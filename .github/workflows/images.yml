@@ -1,0 +1,99 @@
+# Tests every change. Publishes the Docker images from main (latest, cuda) and from version tags such as v1.2.0.
+name: Images
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Web app
+        working-directory: web
+        run: |
+          npm ci --no-fund --no-audit
+          npx tsc --noEmit
+          npm test
+          npm run build
+      - name: 7-Zip, for RAR files
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq 7zip 7zip-rar
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest
+      - run: playwright install --with-deps chromium
+      - run: python -m pytest -m browser
+
+  image:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { gpu: intel, latest: latest, suffix: "", provider: OpenVINOExecutionProvider }
+          - { gpu: nvidia, latest: cuda, suffix: -cuda, provider: CUDAExecutionProvider }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=${{ matrix.latest }},enable={{is_default_branch}}
+            type=semver,pattern={{version}},suffix=${{ matrix.suffix }}
+            type=semver,pattern={{major}}.{{minor}},suffix=${{ matrix.suffix }}
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          build-args: GPU=${{ matrix.gpu }}
+          load: true
+          tags: panelglide:check
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.gpu }}
+          cache-to: type=gha,scope=${{ matrix.gpu }},mode=max
+      - name: Check that it starts
+        run: sh tools/check_image.sh panelglide:check ${{ matrix.provider }}
+      - if: github.event_name != 'pull_request' && steps.meta.outputs.tags != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the image that was checked
+        if: github.event_name != 'pull_request' && steps.meta.outputs.tags != ''
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          for tag in $TAGS; do
+            docker tag panelglide:check "$tag"
+            docker push "$tag"
+          done

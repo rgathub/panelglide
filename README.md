@@ -32,11 +32,20 @@ Open the page in the reader, show the controls and press Fix panels. The comic m
 
 Corrections are kept apart from the panels found, in `/data/corrections`, so finding the panels again does not lose them. If the page itself changes in the file, its correction is no longer used.
 
-## Build
+## Images
+
+| Image (64-bit Intel or AMD) | For |
+|---|---|
+| `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
+| `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
+
+These follow the main branch. A release such as `v1.2.0` also has `1.2.0`, `1.2` and, for NVIDIA, `1.2.0-cuda` and `1.2-cuda`.
+
+To build them yourself:
 
 ```sh
-docker build --build-arg GPU=nvidia -t panelglide:cuda .   # NVIDIA
-docker build -t panelglide .                               # Intel GPU or CPU
+docker build --build-arg GPU=nvidia -t panelglide:cuda .
+docker build -t panelglide .
 ```
 
 ## Run
@@ -45,11 +54,11 @@ docker build -t panelglide .                               # Intel GPU or CPU
 docker run -d --name panelglide --gpus all -p 8080:8080 \
   -e PANELGLIDE_PASSWORD_FILE=/run/secrets/password -v /path/to/password:/run/secrets/password:ro \
   -v /path/to/comics:/comics:ro -v panelglide-data:/data -v /path/to/models:/data/models:ro \
-  panelglide:cuda
+  ghcr.io/rgathub/panelglide:cuda
 ```
 
 - Unraid: add `--runtime=nvidia`. If `/data` is a host folder, it must be writable by the container user; set one with `--user 99:100`.
-- Intel GPU: use `panelglide`, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
+- Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
 - A new install starts paused. Open the page, sign in and press Start.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
@@ -98,7 +107,10 @@ python -m pytest                     # server
 npm test                             # web app, in web/
 playwright install chromium && python -m pytest -m browser   # both, in a real browser
 python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # against a running container
+sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
+
+GitHub Actions runs the tests on every change, then builds, checks and publishes the images from main and from tags such as `v1.2.0`.
 
 ## License
 
