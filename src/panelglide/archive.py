@@ -1,12 +1,15 @@
 """Read-only access to comic pages in ZIP and RAR archives."""
+import errno
 import io
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import threading
 import zipfile
 import zlib
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -72,13 +75,23 @@ def _is_page(name):
     return not hidden and Path(parts[-1]).suffix.lower() in IMAGE_EXTENSIONS
 
 
+@contextmanager
+def _zip(path):
+    try:
+        with zipfile.ZipFile(path) as z:
+            yield z
+    except (zipfile.BadZipFile, KeyError, RuntimeError, ValueError, struct.error, zlib.error, EOFError) as e:
+        raise ArchiveError(str(e)) from e
+    except OSError as e:
+        if e.errno != errno.EINVAL:     # what a damaged file leads to: a place before its beginning
+            raise
+        raise ArchiveError(str(e)) from e
+
+
 def list_pages(path):
     if _is_zip(path):
-        try:
-            with zipfile.ZipFile(path) as z:
-                names = [i.filename for i in z.infolist() if not i.is_dir()]
-        except zipfile.BadZipFile as e:
-            raise ArchiveError(str(e)) from e
+        with _zip(path) as z:
+            names = [i.filename for i in z.infolist() if not i.is_dir()]
     else:
         out = _run_7z("l", "-slt", "-ba", "-sccUTF-8", "--", str(path)).decode("utf-8", "replace")
         names = [line[7:] for line in out.splitlines() if line.startswith("Path = ")]
@@ -87,13 +100,10 @@ def list_pages(path):
 
 def read_page(path, name):
     if _is_zip(path):
-        try:
-            with zipfile.ZipFile(path) as z:
-                if z.getinfo(name).file_size > MAX_PAGE_BYTES:
-                    raise ArchiveError(f"page too large: {name}")
-                return z.read(name)
-        except (zipfile.BadZipFile, KeyError, RuntimeError, NotImplementedError, zlib.error, EOFError) as e:
-            raise ArchiveError(str(e)) from e
+        with _zip(path) as z:
+            if z.getinfo(name).file_size > MAX_PAGE_BYTES:
+                raise ArchiveError(f"page too large: {name}")
+            return z.read(name)
     # -spd: names are literal, so brackets are not treated as wildcards
     return _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name)
 

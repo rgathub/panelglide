@@ -106,6 +106,7 @@ MAX_ATTEMPTS = 3
 
 # Not part of the store, which is copied to the worker process
 CORRECTING = threading.Lock()
+COVERING = threading.Lock()
 
 
 class Store:
@@ -470,7 +471,7 @@ class Store:
         with self.db() as db:
             found = [{"id": r["id"], "name": r["name"], "comics": r["n"], "users": []} for r in db.execute(
                 "SELECT t.*, (SELECT count(*) FROM tagged JOIN comics c ON c.id=comic_id JOIN libraries l ON l.id=c.library "
-                "WHERE tag_id=t.id AND l.removed=0) AS n FROM tags t")]
+                "WHERE tag_id=t.id AND l.removed=0 AND c.missing<2) AS n FROM tags t")]
             for t in found:
                 t["users"] = [r[0] for r in db.execute("SELECT name FROM users JOIN user_tags ON user_id=id WHERE tag_id=? "
                                                        "AND tag_access<>'all' ORDER BY name COLLATE NOCASE", (t["id"],))]
@@ -552,6 +553,10 @@ class Store:
 
     def set_own_cover(self, comic_id, data=None):
         """Keep this picture as the cover, or go back to the others without one."""
+        with COVERING:      # else one request could remove the picture that another just saved
+            self._set_own_cover(comic_id, data)
+
+    def _set_own_cover(self, comic_id, data):
         mark = hashlib.sha256(data).hexdigest()[:16] if data else ""
         if data:
             self.covers.mkdir(parents=True, exist_ok=True)

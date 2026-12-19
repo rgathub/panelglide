@@ -14,6 +14,7 @@ WIDTHS = (400, 800, 1200, 1600, 2400, 3200)
 COVER_WIDTHS = (200, 400, 800)
 MAX_COVER_BYTES = 50_000_000
 PICTURE_WIDTH = 1600
+TOO_LARGE = f"This picture has more than {MAX_PIXELS // 1_000_000} megapixels. Choose a smaller one"
 
 
 def picture(data):
@@ -21,10 +22,12 @@ def picture(data):
     try:
         with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as im:
             if im.width * im.height > MAX_PIXELS:
-                raise ArchiveError("This picture is too large")
+                raise ArchiveError(TOO_LARGE)
             im = ImageOps.exif_transpose(im).convert("RGBA")
     except ArchiveError:
         raise
+    except Image.DecompressionBombError as e:
+        raise ArchiveError(TOO_LARGE) from e
     except Exception as e:
         raise ArchiveError("This is not a JPEG, PNG or WebP picture that can be read") from e
     im.thumbnail((PICTURE_WIDTH, 2 * PICTURE_WIDTH), Image.LANCZOS)

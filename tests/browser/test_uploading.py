@@ -144,6 +144,8 @@ def test_own_cover_picture(page, server, tmp_path):
         expect(cover).to_be_visible()
         page.wait_for_function("(e) => e.complete && e.naturalWidth", arg=cover.element_handle())
         box = cover.bounding_box()
+        if not box:
+            return None, None       # another picture is just taking its place
         shot = page.screenshot(clip={"x": box["x"] + 30, "y": box["y"] + 60, "width": 2, "height": 2})
         return Image.open(io.BytesIO(shot)).convert("RGB").getpixel((0, 0))
     page.goto(f"{server.url}/#/comic/{key}")
@@ -157,7 +159,7 @@ def test_own_cover_picture(page, server, tmp_path):
     page.get_by_role("alertdialog").get_by_role("button", name="Keep editing").click()
     page.get_by_role("button", name="Save").click()
     expect(page.get_by_role("link", name="Edit details")).to_be_visible()
-    wait_until(lambda: top_left()[0] > 240 and top_left()[1] < 15)
+    wait_until(lambda: (c := top_left())[0] is not None and c[0] > 240 and c[1] < 15)
     page.get_by_role("link", name="Edit details").click()
     expect(page.get_by_text("Your own picture.")).to_be_visible()
     page.get_by_role("button", name="Use the found cover").click()

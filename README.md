@@ -129,6 +129,7 @@ To add comics from the browser, also from a phone, give the container a folder o
 - An upload shows up once it is complete and opens as a comic. No file is ever replaced, and a comic you already have is not added again.
 - A profile says who may upload. Someone on Only these tags does not see what they added until you tag it.
 - The admin can delete a comic of this library on its page. That deletes its file for good.
+- If you empty this folder yourself, put any file in it. An empty folder looks like one that is not mounted, and then nothing can be uploaded.
 - The folder must be writable by the user the container runs as, 1000 unless you set one with `--user`.
 
 A picture of your own can be the cover of any comic, under Edit details. It is kept in `/data/covers`.

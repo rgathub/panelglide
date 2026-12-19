@@ -22,6 +22,7 @@ export function Reader({ id, fromStart }: { id: string; fromStart: boolean }) {
   const load = () => api<OpenComic>(path).then((c) => {
     if (!c.pages.length) throw new Error(c.error || "This comic has no pages");
     setComic(c);
+    return c;
   }).catch((e) => { if (e instanceof Refused && e.status === 404) setGone(true); throw e; });
   const start = () => { setProblem(""); load().catch((e) => setProblem(e.message)); };
   useEffect(start, [id]);
@@ -50,7 +51,7 @@ export function Reader({ id, fromStart }: { id: string; fromStart: boolean }) {
   return comic ? <Reading comic={comic} anew={anew} reload={load} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
 }
 
-function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From the beginning. */ anew: boolean; reload: () => Promise<void>; onGone: () => void }) {
+function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From the beginning. */ anew: boolean; reload: () => Promise<OpenComic>; onGone: () => void }) {
   const { me } = useMe();
   const { pages } = comic;
   const [at, setAt] = useState<Spot>(() => {
@@ -226,7 +227,12 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
       </div>
       </div>
       {editing && <Editor comic={comic} number={at.page} onDone={async (changed) => {
-        if (changed) await reload();
+        if (changed) {
+          const last = view === "panels" && !!panels.length && panel === panels.length;
+          const now = await reload();
+          // From the whole page back to the whole page, which comes after more or fewer panels now
+          if (last) setAt({ page: at.page, panel: stops(now.pages[at.page]).length });
+        }
         setEditing(false);
         setTimeout(() => root.current?.focus());
       }} />}

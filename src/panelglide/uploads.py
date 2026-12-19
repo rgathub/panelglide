@@ -26,12 +26,17 @@ MOST = 5                    # uploads that one user can have open
 STALE, LEFT = 600, 24 * 3600
 FULL = "There is not enough space left for uploads"
 GONE = "This upload is not known any more"
+TURNS = "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"     # can make a name look like another
 
 
 class Problem(Exception):
     def __init__(self, status, text):
         super().__init__(text)
         self.status = status
+
+
+def _bare(stem):
+    return re.sub(r"^[\s.]+|[\s.]+$", "", stem)
 
 
 def clean_name(name):
@@ -41,8 +46,8 @@ def clean_name(name):
     kind = kind.strip().lower()
     if not dot or kind not in ("cbz", "cbr"):
         raise Problem(422, "Only CBZ and CBR files can be uploaded")
-    stem = "".join("_" if c in '<>:"|?*' or not c.isprintable() else c for c in stem).strip(" .")
-    stem = stem.encode("utf-8", "ignore")[:200].decode("utf-8", "ignore").strip(" .") or "Comic"
+    stem = _bare("".join("_" if c in '<>:"|?*' + TURNS or unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") else c for c in stem))
+    stem = _bare(stem.encode("utf-8", "ignore")[:200].decode("utf-8", "ignore")) or "Comic"
     if re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", stem, re.I):
         stem = "_" + stem
     return f"{stem}.{kind}"
@@ -93,7 +98,8 @@ class Uploads:
             if not os.access(self.root, os.W_OK | os.X_OK):
                 return "The app may not write to this folder, so nothing can be uploaded"
             if self._lost():
-                return "The upload folder is empty, so nothing can be uploaded. Is it mounted?"
+                return "The upload folder is empty, so nothing can be uploaded. Is it mounted? " \
+                       "If you emptied it yourself, put any file in it"
         except OSError:
             return "The upload folder cannot be read, so nothing can be uploaded"
         return None
@@ -248,12 +254,20 @@ class Uploads:
             self._drop(key)
             raise Problem(422, "This file does not open as a comic. It may be damaged or have a password") from e
         with self.finishing:
-            if same := self._same(user, about["size"], fingerprint(file, about["size"])):
+            mark = fingerprint(file, about["size"])
+            if same := self._same(user, about["size"], mark):
                 self._drop(key)
                 return {"name": about["name"], "id": same, "known": True}
+            with self.store.db() as db:
+                before = {r["id"] for r in db.execute("SELECT id FROM comics WHERE library=? AND size=? AND fingerprint=?",
+                                                      (LIBRARY, about["size"], mark))}
             name = self._name(file, about["name"])
+            try:
+                comic = add(self.store, self.folders, LIBRARY, name, user, before)
+            except BaseException:       # it can be finished again, without a second copy
+                os.replace(self.root / name, file)
+                raise
             self._drop(key)
-            comic = add(self.store, self.folders, LIBRARY, name, user)
         return {"name": name, "id": comic if self.store.seen(user, comic) else None, "known": False}
 
     def _same(self, user, size, mark):

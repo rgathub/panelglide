@@ -157,6 +157,12 @@ def read(page, server, title):
     page.goto(f"{server.url}/#/read/{row(server, title)['id']}")
     expect(page.get_by_label("Page", exact=True)).to_be_attached()
     expect(page.locator(".message")).to_have_count(0)
+    listening(page)
+
+
+def listening(page):
+    """The reader takes the focus when it opens. A key that is pressed before that is lost."""
+    expect(page.locator(".reader")).to_be_focused()
 
 
 def middle(page):
@@ -182,6 +188,7 @@ def test_read_close_and_continue_at_the_same_panel(page, server):
     assert "<img" not in page.locator(".about").inner_text() and not page.locator(".about img").count()
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    listening(page)
     seen = [middle(page)]
     for _ in range(3):
         page.keyboard.press("ArrowRight")
@@ -256,6 +263,7 @@ def test_last_panel_marks_finished_and_offers_the_next_volume(page, server):
     page.get_by_role("link", name="West 1").click()
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    listening(page)
     for _ in range(12):
         page.keyboard.press("ArrowRight")
     expect(page.get_by_role("heading", name="Next: West 2")).to_be_visible()
@@ -267,6 +275,7 @@ def test_last_panel_marks_finished_and_offers_the_next_volume(page, server):
     page.keyboard.press("ArrowRight")
     page.get_by_role("link", name="Read next").click()
     expect(page.locator(".reader")).to_have_attribute("aria-label", "West 2")
+    listening(page)
     page.keyboard.press("Escape")
     expect(page.get_by_role("heading", name="West 1")).to_be_visible()
 
@@ -709,6 +718,7 @@ def test_close_after_the_next_volume_in_a_fresh_tab(page, server):
     finish_reading(fresh)
     fresh.get_by_role("link", name="Read next").click()
     expect(fresh.locator(".reader")).to_have_attribute("aria-label", "West 2")
+    listening(fresh)
     fresh.keyboard.press("Escape")
     expect(fresh.get_by_role("heading", name="West 2")).to_be_visible()
 
@@ -832,15 +842,19 @@ def test_read_from_beginning(page, server):
     page.get_by_role("link", name="Read from beginning").click()
     where = page.locator(".where")
     expect(where).to_have_text("Page 1 of 3, panel 1 of 4")
+    listening(page)
     page.keyboard.press("Escape")       # only a look: the place stays
     expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
     assert (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (1, 2)
     page.get_by_role("link", name="Read from beginning").click()
     expect(where).to_have_text("Page 1 of 3, panel 1 of 4")
+    listening(page)
     page.keyboard.press("ArrowRight")
+    expect(where).to_have_text("Page 1 of 3, panel 2 of 4")
     wait_until(lambda: (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (0, 1))
     page.reload()                       # goes on, and not from the beginning again
     expect(where).to_have_text("Page 1 of 3, panel 2 of 4")
+    listening(page)
     page.keyboard.press("Escape")
     expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
     assert page.url == address
@@ -863,6 +877,7 @@ def test_whole_page_after_its_panels(page, server):
     wait_until(lambda: row(server, "West 1")["panel"] == 4)
     page.reload()
     expect(where).to_have_text("Page 1 of 3, whole page")
+    listening(page)
     page.keyboard.press("ArrowRight")
     expect(where).to_have_text("Page 2 of 3, panel 1 of 4")
     page.keyboard.press("ArrowLeft")
@@ -875,6 +890,29 @@ def test_whole_page_after_its_panels(page, server):
     expect(switch).to_be_checked()
     switch.uncheck()
     wait_until(lambda: not server.store.user("admin")["whole_page"])
+
+
+def test_fixing_panels_on_the_whole_page_stays_there(page, server):
+    server.store.save_preferences("admin", whole_page=True)
+    server.store.save_place("admin", row(server, "West 1")["id"], 0, 4)
+    page.reload()
+    read(page, server, "West 1")
+    where = page.locator(".where")
+    expect(where).to_have_text("Page 1 of 3, whole page")
+    page.get_by_role("button", name="Fix panels").click()
+    page.get_by_role("button", name="Panel 4").click()
+    page.get_by_role("button", name="Delete panel").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".editor")).to_have_count(0)
+    expect(where).to_have_text("Page 1 of 3, whole page")
+    page.keyboard.press("ArrowLeft")
+    expect(where).to_have_text("Page 1 of 3, panel 3 of 3")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("m")
+    page.get_by_role("button", name="Fix panels").click()
+    page.get_by_role("button", name="Use the panels found").click()     # one more than now
+    expect(page.locator(".editor")).to_have_count(0)
+    expect(where).to_have_text("Page 1 of 3, whole page")
 
 
 def test_finishing_with_the_whole_page(page, server):

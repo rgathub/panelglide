@@ -177,15 +177,17 @@ def _elsewhere(store, folders, library, same, known=lambda comic: True):
     return (rows[0], False) if rows else (None, False)
 
 
-def _place(store, library, entry, before, surely=False):
+def _place(store, library, entry, before, stale=None):
     """Add a file that is not known yet, or move the comic `before` to it. Returns its id, and whether that was needed.
 
-    `surely`: this file is there now, so a different one that had its name is gone."""
+    With `stale`, this file just took its name, so any other comic there is gone. So are those with these ids, even if
+    they are the same file."""
     comic_id = before["id"] if before else uuid.uuid4().hex
     with store.db() as db:
         db.execute("BEGIN IMMEDIATE")
         there = db.execute("SELECT id, missing, size, fingerprint FROM comics WHERE library=? AND path=?", (library, entry["path"])).fetchone()
-        other = surely and there and (there["size"], there["fingerprint"]) != (entry["size"], entry["fingerprint"])
+        other = stale is not None and there and there["id"] != comic_id and (
+            there["id"] in stale or (there["size"], there["fingerprint"]) != (entry["size"], entry["fingerprint"]))
         if there and not there["missing"] and not other:    # an upload or another scan was faster
             return there["id"], False
         if there and there["id"] != comic_id:   # one that is gone leaves its name to this one
@@ -204,7 +206,7 @@ def _place(store, library, entry, before, surely=False):
     return comic_id, True
 
 
-def add(store, folders, library, relative, user):
+def add(store, folders, library, relative, user, stale=()):
     """Add one file that was just put in a library, without a scan. Returns its id.
 
     It can be a comic that was missing or deleted, which then comes back with all it had. Not one that is
@@ -224,7 +226,7 @@ def add(store, folders, library, relative, user):
         before, left = _elsewhere(store, folders, library, same, lambda r: r["id"] in known)
         if not left:
             before = None       # its library is not there now, so nobody can tell whether it moved
-    return _place(store, library, entry, before, surely=True)[0]
+    return _place(store, library, entry, before, stale)[0]
 
 
 def scan(store, folders, library=MAIN):
@@ -255,15 +257,17 @@ def scan(store, folders, library=MAIN):
             print(f"skipped {relative}: {e}", flush=True)
             continue
         found.add(relative)
+        if not size and folder == UPLOADS:
+            continue    # an upload takes its name just before its file is there
         entry = {"path": relative, "size": size, "mtime": mtime, "fingerprint": mark, **metadata(path, relative)}
-        if not old:
-            if size or folder != UPLOADS:   # an upload takes its name just before its file is there
-                new.append(entry)
+        if not old or (old["missing"] == 2 and old["fingerprint"] != mark):     # another file than the one that was deleted
+            new.append(entry)
             continue
         with store.db() as db:
             db.execute("BEGIN IMMEDIATE")   # nobody corrects it meanwhile
-            if db.execute("SELECT path FROM comics WHERE id=?", (old["id"],)).fetchone()[0] != relative:
-                continue    # an upload took its name meanwhile
+            now = db.execute("SELECT path, missing FROM comics WHERE id=?", (old["id"],)).fetchone()
+            if now["path"] != relative or now["missing"] == 2 != old["missing"]:
+                continue    # an upload took its name, or it was deleted meanwhile
             entry = keep(db, old["id"], entry)
             db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
                        "WHERE id=:id", {**_values(entry), "id": old["id"]})
@@ -277,6 +281,8 @@ def scan(store, folders, library=MAIN):
     gone = [r for p, r in known.items() if p not in found]
     held = []
     for entry in new:
+        if not (library / entry["path"]).exists():
+            continue    # deleted meanwhile
         same = (entry["size"], entry["fingerprint"])
         before = next((r for r in gone if (r["size"], r["fingerprint"]) == same), None)
         if not before:

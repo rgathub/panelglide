@@ -75,5 +75,5 @@ test("the whole page can come after its last panel, both ways", () => {
 test("opens at the whole page, or at the last panel once that is switched off", () => {
   expect(open(pages, at(0, 2), false, true)).toEqual(at(0, 2));
   expect(open(pages, at(0, 2), false)).toEqual(at(0, 1));
-  expect(open(pages, at(0, 5), false, true)).toEqual(at(0));
+  expect(open(pages, at(0, 5), false, true)).toEqual(at(0, 2));     // there were more panels
 });

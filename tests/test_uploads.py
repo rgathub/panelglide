@@ -2,6 +2,7 @@
 import hashlib
 import io
 import os
+import sqlite3
 import threading
 import time
 import zipfile
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from test_app import library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
 
+from panelglide import scan as scanning
 from panelglide import uploads as module
 from panelglide.libraries import MARKER, Folders
 from panelglide.scan import LibraryUnavailable, scan
@@ -104,7 +106,8 @@ def test_an_upload_becomes_a_comic(client, store, folders):
 @pytest.mark.parametrize("given, kept", [
     ("../../etc/One.cbz", "One.cbz"), ("C:\\x\\One.CBR", "One.cbr"), ('a:b?"<>|*.cbz', "a_b______.cbz"), ("...hidden.cbz", "hidden.cbz"),
     (" . .cbz", "Comic.cbz"), ("con.cbz", "_con.cbz"), ("COM1.x.cbz", "_COM1.x.cbz"), ("a\nb\x00.cbz", "a_b_.cbz"), ("Zoe\u0308.cbz", "Zoë.cbz"),
-    ("\ud800x.cbz", "_x.cbz"), ("ж" * 300 + ".cbz", "ж" * 100 + ".cbz")])
+    ("\ud800x.cbz", "_x.cbz"), ("進撃\u3000第1巻.cbz", "進撃\u3000第1巻.cbz"), ("می\u200cخواهم.cbz", "می\u200cخواهم.cbz"),
+    ("a\u00a0b.cbz", "a\u00a0b.cbz"), ("a\u202eb.cbz", "a_b.cbz"), ("a\u2028b.cbz", "a_b.cbz"), ("\u3000.cbz", "Comic.cbz"), ("ж" * 300 + ".cbz", "ж" * 100 + ".cbz")])
 def test_names(given, kept):
     assert clean_name(given) == kept
 
@@ -438,6 +441,107 @@ def test_a_file_replaced_by_hand_under_the_same_name(client, store, folders):
     assert send(client, "Three.cbz", comic(1)).json()["id"] == old      # also without a scan
 
 
+def damaged(where, value):
+    """A ZIP file whose directory at the end has this value at `where`."""
+    data = bytearray(comic())
+    at = data.rindex(b"PK\5\6") if where >= 12 else data.index(b"PK\1\2")
+    data[at + where:at + where + len(value)] = value
+    return bytes(data)
+
+
+@pytest.mark.parametrize("data", [damaged(6, b"\xe0"), damaged(16, b"\xff\xff\xff\x7f"), damaged(12, b"\xff\xff\xff\x7f")],
+                         ids=["version", "offset", "size"])
+def test_damaged_files_are_told_apart(client, data):
+    r = send(client, "One.cbz", data)
+    assert r.status_code == 422 and "does not open" in r.json()["detail"]
+
+
+def test_a_failure_at_the_very_end_leaves_no_second_copy(client, store, folders, monkeypatch):
+    data = comic()
+    key = begin(client, "One.cbz", len(data)).json()["id"]
+    client.put(f"/api/uploads/{key}", params={"at": 0}, content=data)
+    real = module.add
+
+    def fail(*_):
+        raise sqlite3.OperationalError("database is locked")
+    for link in (os.link, lambda *_: (_ for _ in ()).throw(OSError(1, "no links"))):
+        monkeypatch.setattr(os, "link", link)
+        monkeypatch.setattr(module, "add", fail)
+        with pytest.raises(sqlite3.Error):
+            client.post(f"/api/uploads/{key}/finish")
+        assert not (folders.uploads / "One.cbz").exists()
+    monkeypatch.setattr(module, "add", real)
+    assert client.post(f"/api/uploads/{key}/finish").json()["name"] == "One.cbz"
+    scan(store, folders, "uploads")
+    assert titles(client) == ["One"] and not list((folders.uploads / ".incoming").iterdir())
+
+
+def during_a_scan(monkeypatch, what):
+    """Do this once the scan has looked at a file, but before it notes it."""
+    real, done = scanning.metadata, []
+
+    def metadata(path, relative):
+        if not done:
+            done.append(1)
+            what()
+        return real(path, relative)
+    monkeypatch.setattr(scanning, "metadata", metadata)
+
+
+def test_deleted_during_a_scan(client, store, folders, monkeypatch):
+    key = send(client, "One.cbz", comic()).json()["id"]
+    during_a_scan(monkeypatch, lambda: client.delete(f"/api/comics/{key}/file"))
+    scan(store, folders, "uploads")
+    assert store.comic(key)["missing"] == 2 and titles(client) == []
+
+
+def test_a_new_file_deleted_during_a_scan(client, store, folders, monkeypatch):
+    file = folders.uploads / "By hand.cbz"
+    file.write_bytes(comic())
+    during_a_scan(monkeypatch, file.unlink)
+    scan(store, folders, "uploads")
+    assert titles(client) == []
+
+
+@pytest.mark.parametrize("data", [b"", comic(5)], ids=["only the name", "before it is noted"])
+def test_a_scan_while_another_file_takes_the_name_of_a_deleted_one(client, store, folders, data):
+    key = send(client, "One.cbz", comic()).json()["id"]
+    client.put(f"/api/comics/{key}/details", json={"title": "Renamed"})
+    client.delete(f"/api/comics/{key}/file")
+    (folders.uploads / "One.cbz").write_bytes(data)
+    scan(store, folders, "uploads")
+    assert store.comic(key)["missing"] == 2 and titles(client) == (["One"] if data else [])
+
+
+def test_a_tag_does_not_count_deleted_comics(client):
+    key = send(client, "One.cbz", comic()).json()["id"]
+    tag = client.post("/api/tags", json={"name": "T"}).json()["id"]
+    client.put(f"/api/tags/{tag}/comics", json={"comics": [key], "tagged": True})
+    assert client.get("/api/tags").json()[0]["comics"] == 1
+    client.delete(f"/api/comics/{key}/file")
+    assert client.get("/api/tags").json()[0]["comics"] == 0
+
+
+def test_the_way_out_of_an_emptied_folder(client, folders):
+    send(client, "One.cbz", comic())
+    for f in (folders.uploads / "One.cbz", folders.uploads / MARKER):
+        f.unlink()
+    (folders.uploads / ".incoming").rmdir()
+    assert "put any file in it" in begin(client, "Two.cbz", 5).json()["detail"]
+    (folders.uploads / "note.txt").write_text("x")
+    assert client.get("/api/me").json()["upload"] and send(client, "Two.cbz", comic(5)).json()["name"] == "Two.cbz"
+
+
+def test_a_hidden_comic_removed_by_hand_is_not_told(client, store, folders):
+    old = send(client, "One.cbz", comic()).json()["id"]
+    tag = client.post("/api/tags", json={"name": "T"}).json()["id"]
+    client.put(f"/api/tags/{tag}/comics", json={"comics": [old], "tagged": True})
+    ann = person(client, tag_access="except", tags=[tag])
+    (folders.uploads / "One.cbz").unlink()      # and no scan since
+    mine = send(ann, "One.cbz", comic()).json()
+    assert mine["id"] not in (None, old) and titles(ann) == ["One"] and store.comic(old)["missing"] == 1
+
+
 # --- own covers ---
 
 def colour(c, key, **params):
@@ -490,3 +594,32 @@ def test_pictures_that_are_refused_or_turned(client, store):
     with Image.open(next(store.covers.iterdir())) as im:
         assert im.size == (600, 900)
     assert client.put("/api/comics/none/cover", content=image()).status_code == 404
+
+
+def test_two_cover_pictures_at_once(client, store):
+    key = rows(store)["Good, Vol. 1"]["id"]
+    real, first, second = store.db, threading.Event(), []
+
+    def db():
+        if threading.current_thread().name == "slow" and not first.is_set():
+            first.set()                         # its picture is saved, and not noted yet
+            second[0].start()
+            second[0].join(1)
+        return real()
+    store.db = db
+    second.append(threading.Thread(target=store.set_own_cover, args=(key, b"two")))
+    slow = threading.Thread(target=store.set_own_cover, args=(key, b"one"), name="slow")
+    slow.start()
+    slow.join()
+    second[0].join()
+    del store.db
+    assert store.own_cover(store.comic(key)).is_file() and len(list(store.covers.iterdir())) == 1
+
+
+def test_very_large_pictures_are_told_the_limit(client, store):
+    key = rows(store)["Good, Vol. 1"]["id"]
+    for size in ((12_000, 9_000), (16_000, 12_500)):
+        out = io.BytesIO()
+        Image.new("1", size).save(out, "PNG")
+        r = client.put(f"/api/comics/{key}/cover", content=out.getvalue())
+        assert r.status_code == 422 and "100 megapixels" in r.json()["detail"]

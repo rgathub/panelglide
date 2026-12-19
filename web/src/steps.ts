@@ -22,7 +22,7 @@ export function open(pages: Page[], saved: Spot | null, finished: boolean, whole
   const page = pages[saved.page], steps = count(page, "panels", whole);
   // At the whole page, which is not shown any more: its last panel
   if (!whole && saved.panel && saved.panel === stops(page).length) return { page: saved.page, panel: saved.panel - 1 };
-  return { page: saved.page, panel: saved.panel < steps ? saved.panel : 0 };
+  return { page: saved.page, panel: saved.panel < steps ? saved.panel : whole ? steps - 1 : 0 };
 }
 
 export function next(pages: Page[], at: Spot, view: View, whole = false): Spot | "end" {
