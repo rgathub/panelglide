@@ -113,13 +113,16 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
 
   // Looking back at the last page does not make a finished comic unfinished
   const done = useRef(false);
+  const finished = useRef(unsaved(comic.id) === "finished" || (!unsaved(comic.id) && !!comic.finished));
   const move = (to: Spot, read = true) => {
     setAt(to);
     if (done.current && to.page === pages.length - 1) return;
-    done.current = false;
+    // Nor does looking for a page with the slider
+    if (!read && finished.current) return;
+    done.current = finished.current = false;
     keeper.current?.moved(to, read);
   };
-  const end = () => { setEnded(true); done.current = true; keeper.current?.finish(); };
+  const end = () => { setEnded(true); done.current = finished.current = true; keeper.current?.finish(); };
   const step = (forward: boolean) => {
     if (!root.current?.querySelector(".controls :focus-visible")) setMenu(false);
     if (ended) return forward ? undefined : setEnded(false);
@@ -141,7 +144,7 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
       await api(`comics/${comic.id}/direction`, { method: "PUT", body: { direction } });
       await reload();
       setEnded(false);
-      latest.current.move({ page: latest.current.page, panel: 0 });   // the reader may have gone on meanwhile
+      latest.current.move({ page: latest.current.page, panel: 0 }, false);   // the reader may have gone on meanwhile
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);

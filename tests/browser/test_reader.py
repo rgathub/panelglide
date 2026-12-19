@@ -522,6 +522,136 @@ def test_fewer_panels_than_the_place(page, server):
     assert where(page) == "Page 2 of 3, panel 1 of 4"
 
 
+def delete_one(page):
+    page.get_by_role("button", name="Panel 4").focus()
+    page.keyboard.press("Delete")
+    expect(page.locator("[data-box]")).to_have_count(3)
+
+
+def test_back_asks_before_losing_edits(page, server):
+    edit(page, server)
+    page.go_back()                       # nothing changed: closes only the editor
+    expect(page.locator(".editor")).to_have_count(0)
+    expect(page.locator(".where")).to_be_attached()
+    page.get_by_role("button", name="Fix panels").click()
+    delete_one(page)
+    page.go_back()
+    expect(page.get_by_text("Lose your changes?")).to_be_visible()
+    page.get_by_role("button", name="Keep editing").click()
+    expect(page.get_by_text("Lose your changes?")).to_have_count(0)
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".editor")).to_have_count(0)
+    assert len(saved(server)) == 3
+    page.get_by_role("button", name="Close").click()      # one step back, to where the reader was opened from
+    expect(page.locator(".reader")).to_have_count(0)
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+
+
+def test_pressing_cancel_twice_loses_nothing(page, server):
+    edit(page, server)
+    delete_one(page)
+    page.get_by_role("button", name="Cancel").dblclick()
+    expect(page.get_by_text("Lose your changes?")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.get_by_text("Lose your changes?")).to_have_count(0)
+    expect(page.locator("[data-box]")).to_have_count(3)
+
+
+def test_the_slider_leaves_a_finished_comic_finished(page, server):
+    comic = row(server, "West 1")["id"]
+    server.store.set_finished(comic, True)
+    read(page, server, "West 1")
+    page.get_by_label("Page", exact=True).focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".where")).to_contain_text("Page 2 of 3")
+    page.wait_for_timeout(2500)
+    assert row(server, "West 1")["finished"]
+
+
+def pointer(page, kind, n, x, y):
+    page.locator(".table").evaluate("""(el, [kind, n, x, y]) => {
+        el.setPointerCapture = () => {};
+        const over = document.elementFromPoint(x, y) ?? el;
+        (el.contains(over) ? over : el).dispatchEvent(new PointerEvent(kind, { pointerId: n, clientX: x, clientY: y, bubbles: true, button: 0, pointerType: "touch" }));
+    }""", [kind, n, x, y])
+    page.wait_for_timeout(60)
+
+
+def boxes_now(page):
+    return page.locator("[data-box]").evaluate_all(
+        "all => all.map(b => ['left', 'top', 'width', 'height'].map(k => Math.round(parseFloat(b.style[k]))))")
+
+
+def test_a_second_finger_does_not_move_the_panel(page, server):
+    s = edit(page, server)
+    at = lambda x, y: (s["x"] + x * s["width"], s["y"] + y * s["height"])
+    pointer(page, "pointerdown", 11, *at(.25, .25))
+    pointer(page, "pointermove", 11, *at(.3, .3))
+    pointer(page, "pointerdown", 12, *at(.9, .9))
+    pointer(page, "pointermove", 12, *at(.8, .8))
+    pointer(page, "pointerup", 12, *at(.8, .8))
+    assert boxes_now(page)[0] == [5, 5, 50, 50]
+    pointer(page, "pointermove", 11, *at(.35, .35))
+    pointer(page, "pointerup", 11, *at(.35, .35))
+    assert boxes_now(page)[0] == [10, 10, 50, 50]
+
+
+def correct(server, panels, title="West 1"):
+    server.store.correct(row(server, title)["id"], 0, {"mode": "panels", "panels": panels})
+
+
+def test_a_panel_inside_the_chosen_one_can_be_chosen(page, server):
+    correct(server, [{"x": .1, "y": .1, "w": .8, "h": .8}, {"x": .4, "y": .15, "w": .2, "h": .2}])
+    s = edit(page, server)
+    page.mouse.click(s["x"] + .3 * s["width"], s["y"] + .7 * s["height"])
+    expect(page.get_by_role("button", name="Panel 1")).to_have_attribute("aria-pressed", "true")
+    page.mouse.click(s["x"] + .5 * s["width"], s["y"] + .25 * s["height"])
+    expect(page.get_by_role("button", name="Panel 2")).to_have_attribute("aria-pressed", "true")
+
+
+def test_a_sliver_does_not_block_saving(page, server):
+    correct(server, [{"x": 0, "y": 0, "w": .5, "h": 1}, {"x": .995, "y": 0, "w": .005, "h": 1}])
+    edit(page, server)
+    page.get_by_role("button", name="Panel 1").focus()
+    page.keyboard.press("ArrowRight")
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".editor")).to_have_count(0)
+    assert server.store.pages(row(server, "West 1")["id"])[0]["panels"][1] == {"x": .99, "y": 0, "w": .01, "h": 1}
+
+
+def test_no_edits_while_saving(page, server):
+    edit(page, server)
+    delete_one(page)
+    held = []
+    page.route("**/panels", held.append)
+    page.get_by_role("button", name="Save").click()
+    wait_until(lambda: page.wait_for_timeout(20) or held)
+    page.get_by_role("button", name="Panel 1").focus()
+    page.keyboard.press("Delete")
+    expect(page.locator("[data-box]")).to_have_count(3)
+    held[0].continue_()
+    expect(page.locator(".editor")).to_have_count(0)
+
+
+def test_a_small_panel_moves_on_a_phone(page, server):
+    correct(server, [{"x": .4, "y": .4, "w": .12, "h": .1}])
+    page.set_viewport_size({"width": 375, "height": 812})
+    s = edit(page, server)
+    page.get_by_role("button", name="Panel 1").click()
+    drag(page, s, (.445, .44), (.545, .54))
+    assert boxes_now(page) == [[50, 50, 12, 10]]
+
+
+def test_a_tapped_day_stays(page, server):
+    server.store.add_reading(row(server, "West 1")["id"], 1500, 12)
+    page.goto(server.url + "/#/stats")
+    day = page.locator(".year i.l2[data-day]")
+    day.evaluate("""el => { for (const kind of ["pointerover", "pointerout", "pointerleave"])
+        (kind === "pointerleave" ? el.parentElement : el).dispatchEvent(new PointerEvent(kind, { pointerType: "touch", bubbles: kind !== "pointerleave" })); }""")
+    page.wait_for_timeout(100)
+    expect(page.locator(".readout")).to_contain_text("25 min")
+
+
 def test_close_after_the_next_volume_in_a_fresh_tab(page, server):
     fresh = page.context.new_page()
     fresh.goto(f"{server.url}/#/read/{row(server, 'West 1')['id']}")
@@ -583,6 +713,7 @@ def test_controls_by_keyboard(page, server):
     read(page, server, "West 1")
     page.keyboard.press("ArrowRight")
     expect(page.locator(".reader")).to_have_class(re.compile("hushed"))
+    page.wait_for_timeout(400)          # the controls fade, and cannot take the focus back before that
     page.keyboard.press("Tab")
     page.keyboard.press("Enter")
     expect(page.get_by_role("button", name="Close")).to_be_focused()

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { draw, HANDLES, move, renumber, resize } from "./edit";
+import { draw, HANDLES, inward, move, renumber, resize, widen } from "./edit";
 
 const box = { x: 0.2, y: 0.2, w: 0.4, h: 0.4 };
 test("a moved box stays on the page and keeps its size", () => {
@@ -34,4 +34,11 @@ test("rounding never leaves the page or goes under the server's least size", () 
 test("renumbering keeps the boxes that were not tapped", () => {
   const boxes = [0.1, 0.2, 0.3, 0.4].map((x) => ({ ...box, x }));
   expect(renumber(boxes, [2, 0]).map((b) => b.x)).toEqual([0.3, 0.1, 0.2, 0.4]);
+});
+test("slivers are widened to what the server takes, others stay as they are", () => {
+  expect(widen({ x: 0.998, y: 0.1, w: 0.002, h: 0.5 })).toEqual({ x: 0.99, y: 0.1, w: 0.01, h: 0.5 });
+  expect(widen(box)).toBe(box);
+});
+test("handles leave the middle of a small box free", () => {
+  expect([400, 40, 20].map(inward)).toEqual([14, 3, 0]);
 });

@@ -56,7 +56,7 @@ export function StatsPage() {
       <section>
         <h2>The past year</h2>
         <div class="year" ref={year} role="img" aria-label={`${duration(total(days))} of reading in the last 365 days`}
-          onPointerOver={(e) => setShown((e.target as HTMLElement).dataset.day ?? "")} onPointerLeave={() => setShown("")}>
+          onPointerOver={(e) => setShown((e.target as HTMLElement).dataset.day ?? "")} onPointerLeave={(e) => { if (e.pointerType !== "touch") setShown(""); }}>
           {days.map((day, i) => (
             <i key={day} class={`l${level(seconds(day))}`} data-day={day}
               style={i ? undefined : { gridRowStart: new Date(day).getUTCDay() + 1 }} />

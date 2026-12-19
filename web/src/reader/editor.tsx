@@ -2,18 +2,18 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, pageUrl } from "../api";
 import { imageWidth } from "../steps";
 import type { Box, OpenComic } from "../types";
-import { draw, type Handle, HANDLES, move, type Point, renumber, resize } from "./edit";
+import { draw, type Handle, HANDLES, inward, move, type Point, renumber, resize, widen } from "./edit";
 
 const STEP = 0.005;
 const ARROWS: Record<string, Point> = {
   ArrowLeft: { x: -STEP, y: 0 }, ArrowRight: { x: STEP, y: 0 }, ArrowUp: { x: 0, y: -STEP }, ArrowDown: { x: 0, y: STEP },
 };
-type Drag = { from: Point; at: Point; box: number | null; handle: Handle | null; moving: boolean };
+type Drag = { finger: number; from: Point; at: Point; box: number | null; handle: Handle | null; moving: boolean };
 
 /** Changes the panels of one page. Nothing is saved until Save. */
 export function Editor({ comic, number, onDone }: { comic: OpenComic; number: number; onDone: (changed: boolean) => Promise<void> }) {
   const page = comic.pages[number]!;
-  const [boxes, setBoxes] = useState<Box[]>(page.mode === "panels" ? page.panels ?? [] : []);
+  const [boxes, setBoxes] = useState<Box[]>(page.mode === "panels" ? (page.panels ?? []).map(widen) : []);
   const [past, setPast] = useState<Box[][]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [tapped, setTapped] = useState<number[] | null>(null);    // while renumbering
@@ -58,7 +58,29 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
   };
   const path = `comics/${comic.id}/pages/${number}/panels`;
   const save = () => finish(() => api(path, { method: "PUT", body: { mode: boxes.length ? "panels" : "full", panels: boxes.map(({ x, y, w, h }) => ({ x, y, w, h })) } }));
-  const cancel = () => (past.length && !asking ? setAsking(true) : onDone(false));
+  // Only "Lose them" gives changes up, so a double click on Cancel does not
+  const cancel = () => (past.length ? setAsking(true) : onDone(false));
+
+  // The browser's Back button closes the editor, not the reader
+  const latest = useRef({ cancel, busy, changed: false });
+  latest.current = { cancel, busy, changed: past.length > 0 };
+  useEffect(() => {
+    const open = () => history.pushState({ editor: true }, "");
+    const back = () => {
+      const { cancel, busy, changed } = latest.current;
+      if (busy || changed) open();
+      if (!busy) cancel();
+    };
+    const leaving = (e: BeforeUnloadEvent) => { if (latest.current.changed) e.preventDefault(); };
+    open();
+    addEventListener("popstate", back);
+    addEventListener("beforeunload", leaving);
+    return () => {
+      removeEventListener("popstate", back);
+      removeEventListener("beforeunload", leaving);
+      if (history.state?.editor) history.back();
+    };
+  }, []);
 
   // What the drag so far gives
   const by = drag && { x: drag.at.x - drag.from.x, y: drag.at.y - drag.from.y };
@@ -77,16 +99,16 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
     if (tapped) return i === null ? undefined : tap(i);
     table.current!.setPointerCapture(e.pointerId);
     setChosen(i);
-    setDrag({ from: at, at, box: i, handle: handle ? HANDLES[Number(handle.dataset.handle)]! : null, moving: false });
+    setDrag({ finger: e.pointerId, from: at, at, box: i, handle: handle ? HANDLES[Number(handle.dataset.handle)]! : null, moving: false });
   };
   const moved = (e: PointerEvent) => {
-    if (!drag) return;
+    if (drag?.finger !== e.pointerId) return;
     const at = point(e);
     const moving = drag.moving || Math.hypot((at.x - drag.from.x) * fit.w, (at.y - drag.from.y) * fit.h) > 5;
     setDrag({ ...drag, at, moving });
   };
   const up = (e: PointerEvent) => {
-    if (!drag) return;
+    if (drag?.finger !== e.pointerId) return;
     setDrag(null);
     if (e.type === "pointercancel" || !drag.moving) return;
     if (drag.box !== null) change(shown);
@@ -94,7 +116,9 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
   };
   const key = (e: KeyboardEvent) => {
     e.stopPropagation();
+    if (busy) return;
     const by = ARROWS[e.key];
+    if (e.key === "Escape" && asking) return setAsking(false);
     if (e.key === "Escape") return tapped ? setTapped(null) : chosen !== null ? setChosen(null) : cancel();
     if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return undo(); }
     if (chosen === null || tapped) return;
@@ -116,7 +140,7 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
       <div class="tools">
         <button class="button" disabled={busy} onClick={cancel}>Cancel</button>
         <p role="status">{hint}</p>
-        {asking && <span class="asking">Lose your changes? <button class="button" onClick={() => onDone(false)}>Lose them</button></span>}
+        {asking && <span class="asking">Lose your changes? <button class="button" disabled={busy} onClick={() => onDone(false)}>Lose them</button> <button class="button" onClick={() => setAsking(false)}>Keep editing</button></span>}
         {problem && <span class="problem" role="alert">{problem}</span>}
         <button class="button main" disabled={busy || !!tapped} onClick={save}>Save</button>
       </div>
@@ -125,13 +149,17 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
           {fit.w > 0 && <img src={pageUrl(comic, number, imageWidth(fit.w, devicePixelRatio))} alt={`Page ${number + 1}`} draggable={false} />}
           {shown.map((b, i) => (
             <button key={i} type="button" data-box={i} class={`box${i === chosen && !tapped ? " chosen" : ""}${tapped && !tapped.includes(i) ? " waiting" : ""}`}
-              aria-label={`Panel ${i + 1}`} aria-pressed={i === chosen} style={{ ...px(b), zIndex: i === chosen ? 101 : layer(b) }}
+              aria-label={`Panel ${i + 1}`} aria-pressed={i === chosen} style={{ ...px(b), zIndex: layer(b) }}
               onFocus={() => { if (!tapped) setChosen(i); }} onClick={(e) => { if (!e.detail) tap(i); }}><b>{label(i)}</b></button>
           ))}
           {drawn && <span class="box chosen" style={px(drawn)} />}
           {selected && HANDLES.map((h, n) => (
             <i key={n} class="handle" data-handle={n} style={{
               left: `${(selected.x + (selected.w * (h.x + 1)) / 2) * 100}%`, top: `${(selected.y + (selected.h * (h.y + 1)) / 2) * 100}%`,
+              "--left": `${-(h.x < 0 ? 14 : inward(selected.w * fit.w))}px`,
+              "--right": `${-(h.x > 0 ? 14 : inward(selected.w * fit.w))}px`,
+              "--top": `${-(h.y < 0 ? 14 : inward(selected.h * fit.h))}px`,
+              "--bottom": `${-(h.y > 0 ? 14 : inward(selected.h * fit.h))}px`,
               cursor: h.x && h.y ? (h.x === h.y ? "nwse-resize" : "nesw-resize") : h.x ? "ew-resize" : "ns-resize",
             }} />
           ))}

@@ -35,6 +35,16 @@ export function draw(a: Point, b: Point): Box | null {
   return x1 - x0 < LEAST || y1 - y0 < LEAST ? null : tidy({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
 }
 
+/** The server takes nothing thinner than this, but slivers are sometimes found. */
+const SLIVER = 0.01;
+export function widen(b: Box): Box {
+  const w = Math.max(b.w, SLIVER), h = Math.max(b.h, SLIVER);
+  return w === b.w && h === b.h ? b : tidy({ x: Math.min(b.x, 1 - w), y: Math.min(b.y, 1 - h), w, h });
+}
+
+/** How far a handle can be touched towards the inside of its box, so that the middle stays free to move it. */
+export const inward = (side: number) => within(side / 4 - 7, 0, 14);
+
 /** The boxes in the order they were tapped; the ones not tapped follow in their old order. */
 export const renumber = (boxes: Box[], tapped: number[]) =>
   [...tapped, ...[...boxes.keys()].filter((i) => !tapped.includes(i))].map((i) => boxes[i]!);

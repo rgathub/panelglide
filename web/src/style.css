@@ -203,7 +203,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .box b { position: absolute; left: 0; top: 0; min-width: 26px; padding: 0 6px; background: var(--accent); color: var(--on-accent); text-align: center; pointer-events: none; }
 .box.chosen b { background: #fff; } .box.waiting b { background: var(--ledge); color: var(--text); }
 .handle { position: absolute; z-index: 200; width: 14px; height: 14px; margin: -7px; background: #fff; border: 2px solid var(--on-accent); border-radius: 50%; }
-.handle::before { content: ""; position: absolute; inset: -14px; }
+.handle::before { content: ""; position: absolute; inset: var(--top) var(--right) var(--bottom) var(--left); }
 
 @media (max-width: 720px) {
   :root { --cover: 116px; --top: 56px; --rail: 0px; --side: 16px; }
