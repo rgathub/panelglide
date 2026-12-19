@@ -89,6 +89,10 @@ AFTER_VERSION_4 = "".join(
 MAX_ATTEMPTS = 3
 
 
+# Not part of the store, which is copied to the worker process
+CORRECTING = threading.Lock()
+
+
 class Store:
     """Opens a short connection per operation, so threads and processes can share it."""
 
@@ -96,7 +100,6 @@ class Store:
         self.data = Path(data)
         self.panels = self.data / "panels"
         self.corrections = self.data / "corrections"
-        self.correcting = threading.Lock()
         self.panels.mkdir(parents=True, exist_ok=True)
         self.file = self.data / "panelglide.db"
         self._prepare()
@@ -518,7 +521,7 @@ class Store:
     def correct(self, comic_id, number, fix):
         """Save the owner's panels for a page, or go back to the ones found when `fix` is None."""
         page = self.read_panels(comic_id)["pages"][number]
-        with self.correcting:
+        with CORRECTING:
             pages = self._corrections(comic_id)
             if fix:
                 pages[page["name"]] = {"width": page["width"], "height": page["height"], **fix}

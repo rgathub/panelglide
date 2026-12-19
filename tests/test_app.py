@@ -1,8 +1,10 @@
 import io
 import json
+import multiprocessing
 import os
 import shutil
 import threading
+import time
 import weakref
 import zipfile
 
@@ -13,6 +15,7 @@ from PIL import Image
 from panelglide import worker
 from panelglide.archive import ArchiveError
 from panelglide.detect import Detection
+from panelglide.libraries import Folders
 from panelglide.order import Box
 from panelglide.pages import PageCache
 from panelglide.scan import LibraryUnavailable, from_names, scan
@@ -310,3 +313,18 @@ def test_cache_stays_under_its_limit(store, library):
     for width in (400, 800, 1200):
         cache.get(library / comic["path"], comic, 0, width)
         assert sum(f.stat().st_size for f in cache.folder.iterdir()) <= 9000
+
+
+def test_the_worker_process_can_be_started(store, library):
+    """What it is given goes to a new process, so all of it must be possible to copy."""
+    store.set("worker", None)
+    started = multiprocessing.get_context("spawn").Process(target=worker.run, args=(store, Folders(library), library, "cpu", 1))
+    started.start()
+    try:
+        end = time.time() + 30
+        while store.get("worker") is None:
+            assert started.is_alive() and time.time() < end
+            time.sleep(.05)
+    finally:
+        started.kill()
+        started.join()
