@@ -7,8 +7,12 @@ from panelglide.scan import scan
 LEFT, RIGHT = {"x": 0, "y": 0, "w": .5, "h": 1}, {"x": .5, "y": 0, "w": .5, "h": 1}
 
 
+def address(client, comic, page=0):
+    return f"/api/comics/{comic}/pages/{page}/panels?version={client.get(f'/api/comics/{comic}').json()['version']}"
+
+
 def fix(client, comic, page=0, mode="panels", panels=(LEFT, RIGHT)):
-    return client.put(f"/api/comics/{comic}/pages/{page}/panels", json={"mode": mode, "panels": list(panels)}).status_code
+    return client.put(address(client, comic, page), json={"mode": mode, "panels": list(panels)}).status_code
 
 
 def page(client, comic, number=0):
@@ -25,9 +29,9 @@ def test_correct_and_reset_a_page(client, store, library):
     assert "corrected" not in page(client, comic, 1)
     assert fix(client, comic, mode="full", panels=()) == 204
     assert page(client, comic)["mode"] == "full" and page(client, comic)["panels"] == []
-    assert client.delete(f"/api/comics/{comic}/pages/0/panels").status_code == 204
+    assert client.delete(address(client, comic)).status_code == 204
     assert page(client, comic) == before
-    assert client.delete(f"/api/comics/{comic}/pages/0/panels").status_code == 204
+    assert client.delete(address(client, comic)).status_code == 204
 
 
 def test_bad_corrections_are_refused(client, store, library):
@@ -35,7 +39,7 @@ def test_bad_corrections_are_refused(client, store, library):
     comic = work(store, library)["id"]
     for panels in ([], [{**LEFT, "x": -.1}], [{**LEFT, "x": .6}], [{**LEFT, "w": .001}], [{"x": 0, "y": 0, "w": 1}], [LEFT] * 101):
         assert fix(client, comic, panels=panels) == 422, panels
-    assert client.put(f"/api/comics/{comic}/pages/0/panels", content='{"mode":"panels","panels":[{"x":NaN,"y":0,"w":1,"h":1}]}',
+    assert client.put(address(client, comic), content='{"mode":"panels","panels":[{"x":NaN,"y":0,"w":1,"h":1}]}',
                       headers={"Content-Type": "application/json"}).status_code == 422
     assert fix(client, comic, page=999) == 404 and fix(client, comic, page=-1) == 404
     with store.db() as db:
@@ -73,7 +77,7 @@ def test_a_corrected_page_is_not_counted_as_shown_whole(client, store, library):
     store.write_json(store.panels / f"{done['id']}.json", result)
     fix(client, done["id"])
     assert store.comic(done["id"])["unsure_pages"] == len(result["pages"]) - 1
-    client.delete(f"/api/comics/{done['id']}/pages/0/panels")
+    client.delete(address(client, done["id"]))
     assert store.comic(done["id"])["unsure_pages"] == len(result["pages"])
 
 
@@ -84,3 +88,17 @@ def test_home_shows_the_corrected_panel(client, store, library):
     client.put(f"/api/comics/{comic}/place", json={"page": 0, "panel": 1})
     shelf = client.get("/api/home").json()[0]
     assert shelf["comics"][0]["stop"]["box"] == RIGHT
+
+
+def test_a_file_changed_meanwhile_is_not_corrected(client, store, library):
+    """The same page number, and often the same name, can be another page now."""
+    sign_in(client)
+    comic = work(store, library)["id"]
+    opened = address(client, comic)
+    with store.db() as db:
+        db.execute("UPDATE comics SET fingerprint='another file'")
+    answer = client.put(opened, json={"mode": "full", "panels": []})
+    assert answer.status_code == 409 and "changed" in answer.json()["detail"]
+    assert client.delete(opened).status_code == 409
+    assert "corrected" not in page(client, comic)
+    assert fix(client, comic) == 204

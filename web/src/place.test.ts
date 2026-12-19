@@ -119,8 +119,18 @@ test("a dropped place is not sent again", async () => {
   expect(of("place").length).toBe(before);
 });
 test("pages passed with the slider are not counted as read", async () => {
-  for (let page = 1; page < 50; page++) keeper.moved(at(page), false);
+  for (let page = 1; page < 50; page++) { keeper.looked(page); keeper.moved(at(page), false); }
   keeper.moved(at(50)); await wait(60_000);
-  expect(of("reading")).toEqual([[60, 1]]);
+  expect(of("reading")).toEqual([[60, 2]]);      // the one the slider was left on, and the next
   expect(of("place").at(-1)).toEqual([at(50)]);
+});
+test("a page reached with the slider counts once it is read", async () => {
+  keeper.moved(at(1));
+  keeper.looked(30); keeper.moved(at(30), false);
+  keeper.moved(at(30, 1)); keeper.moved(at(30, 2)); await wait(60_000);
+  expect(of("reading")).toEqual([[60, 2]]);
+  keeper.looked(40); keeper.looked(30); keeper.moved(at(30, 3)); await wait(60_000);
+  expect(of("reading").at(-1)![1]).toBe(0);       // back where it was: nothing new
+  keeper.looked(40); keeper.finish(); await wait(60_000);
+  expect(of("reading").at(-1)![1]).toBe(1);
 });

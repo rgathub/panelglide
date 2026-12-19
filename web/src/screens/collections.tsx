@@ -27,7 +27,7 @@ function NameForm({ label, name = "", button, onName }: { label: string; name?: 
 const create = (name: string) => api<{ id: string }>("collections", { method: "POST", body: { name } });
 
 export function Collections() {
-  const { data, error } = useLoad<Collection[]>("collections"), { data: comics } = useLoad<Comic[]>("comics");
+  const { data, error, reload } = useLoad<Collection[]>("collections"), { data: comics } = useLoad<Comic[]>("comics");
   useScroll(!!data && !!comics);
   if (!data || !comics) return error ? <Notice title="The collections did not load"><p>{error}</p></Notice> : null;
   const known = new Map(comics.map((c) => [c.id, c]));
@@ -35,7 +35,11 @@ export function Collections() {
     <>
       <div class="bar">
         <h1>{data.length} {data.length === 1 ? "collection" : "collections"}</h1>
-        <NameForm label="New collection" button="Create" onName={async (name) => { location.hash = to("collections", (await create(name)).id); }} />
+        <NameForm label="New collection" button="Create" onName={async (name) => {
+          const { id } = await create(name);
+          await reload();       // or its own screen would not know it yet
+          location.hash = to("collections", id);
+        }} />
       </div>
       {!data.length && <Notice title="No collections yet"><p>Create one here, then add comics to it from their own pages.</p></Notice>}
       <div class="grid wide">

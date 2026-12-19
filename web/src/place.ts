@@ -32,7 +32,8 @@ export class Keeper {
   private counted = Date.now();
   private seconds = 0;
   private pages = 0;
-  private page: number | null = null;
+  private page: number | null = null;       // the last one counted
+  private landed: number | null = null;     // where the slider was left
 
   /** `onSaved` hears false when the place could not be saved, and true once it is. */
   constructor(comic: string, private send: Send, private onSaved: (saved: boolean) => void) {
@@ -46,17 +47,33 @@ export class Keeper {
     this.later(0);
   }
 
-  /** A page passed while dragging the slider was not read. */
+  /** The slider is on this page. It counts as read once the reader goes on from it. */
+  looked(page: number) {
+    this.active();
+    this.landed = page;
+  }
+
+  private read(page: number) {
+    if (page !== this.page) this.pages++;
+    this.page = page;
+  }
+
+  private landing() {
+    if (this.landed !== null) this.read(this.landed);
+    this.landed = null;
+  }
+
+  /** `read` is false for a place chosen with the slider, see `looked`. */
   moved(spot: Spot, read = true) {
     this.active();
-    if (read && spot.page !== this.page) this.pages++;
-    this.page = spot.page;
+    if (read) { this.landing(); this.read(spot.page); }
     this.waiting = { spot, at: Date.now() };
     this.later(SETTLE);
   }
 
   finish() {
     this.active();
+    this.landing();
     this.waiting = { spot: "finished", at: Date.now() };
     this.flush();
   }

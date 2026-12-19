@@ -401,6 +401,44 @@ def test_a_taken_collection_name_is_explained(page, server):
     page.problems.clear()       # the browser logs the refusal
 
 
+def test_a_long_collection_name_fits_a_phone(page, server):
+    key = server.store.name_collection("W" * 100)
+    comic = row(server, "West 1")["id"]
+    server.store.collect(key, comic, True)
+    page.set_viewport_size({"width": 375, "height": 812})
+    for address in ("collections", f"collections/{key}", f"comic/{comic}"):
+        page.goto(f"{server.url}/#/{address}")
+        if address.startswith("comic/"):
+            page.get_by_role("button", name="Collections (1)").click()
+        expect(page.get_by_text("W" * 100)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") <= 375, address
+
+
+def test_a_new_collection_is_there_at_once(page, server):
+    page.goto(server.url + "/#/collections")
+    expect(page.get_by_text("No collections yet")).to_be_visible()
+    page.evaluate("""() => new MutationObserver(() => {
+        if (document.body.innerText.includes("There is no such collection")) window.missed = true;
+    }).observe(document.body, { childList: true, subtree: true, characterData: true })""")
+    page.get_by_label("New collection").fill("Best")
+    page.get_by_role("button", name="Create").click()
+    expect(page.get_by_role("heading", name="Best, 0 comics")).to_be_visible()
+    assert not page.evaluate("window.missed")
+
+
+def test_no_panel_editor_for_an_unreadable_page(page, server):
+    comic = row(server, "West 1")["id"]
+    result = server.store.read_panels(comic)
+    result["pages"][1].update(width=0, height=0, mode="full", panels=[], reason="unreadable")
+    server.store.write_json(server.store.panels / f"{comic}.json", result)
+    read(page, server, "West 1")
+    page.get_by_label("Page", exact=True).focus()
+    expect(page.get_by_role("button", name="Fix panels")).to_be_visible()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".where")).to_contain_text("Page 2 of 3")
+    expect(page.get_by_role("button", name="Fix panels")).to_have_count(0)
+
+
 def test_authors_and_stats(page, server):
     server.store.add_reading(row(server, "West 1")["id"], 1500, 12)
     page.get_by_role("link", name="Authors").click()
@@ -623,7 +661,7 @@ def test_no_edits_while_saving(page, server):
     edit(page, server)
     delete_one(page)
     held = []
-    page.route("**/panels", held.append)
+    page.route(re.compile(r"/panels\?version="), held.append)
     page.get_by_role("button", name="Save").click()
     wait_until(lambda: page.wait_for_timeout(20) or held)
     page.get_by_role("button", name="Panel 1").focus()

@@ -42,3 +42,21 @@ def test_stats(client, store, library):
     assert s["days"] == [{"day": (today - timedelta(days=1)).isoformat(), "seconds": 59, "pages": 1},
                          {"day": today.isoformat(), "seconds": 120, "pages": 5}]
     assert s["run"] == {"now": 1, "longest": 1} and s["today"] == today.isoformat()
+
+
+def test_reading_again_keeps_the_finished_counts(client, store, library):
+    sign_in(client)
+    comic = work(store, library)["id"]
+    finished = lambda: client.get("/api/stats").json()["finished"]
+    store.set_finished(comic, True)
+    store.save_place(comic, 1, 0)
+    assert finished() == {"all": 1, "year": 1}
+    store.set_finished(comic, True)
+    assert finished() == {"all": 1, "year": 1}          # a comic counts once
+    with store.db() as db:
+        db.execute("UPDATE finishes SET finished=finished-2*366*86400")
+    assert finished() == {"all": 1, "year": 0}
+    store.set_finished(comic, True)
+    assert finished() == {"all": 1, "year": 1}
+    store.set_finished(comic, False)                    # marked as unread
+    assert finished() == {"all": 0, "year": 0}

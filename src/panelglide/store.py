@@ -34,9 +34,10 @@ CREATE TABLE IF NOT EXISTS reading (comic_id TEXT, day TEXT, seconds REAL NOT NU
 CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS collection_comics (collection_id TEXT, comic_id TEXT, position INTEGER NOT NULL,
   PRIMARY KEY (collection_id, comic_id));
+CREATE TABLE IF NOT EXISTS finishes (comic_id TEXT, finished REAL NOT NULL, PRIMARY KEY (comic_id, finished));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 """
-VERSION = 2     # 1: places by panel, details, reading time. 2: collections, which only adds tables
+VERSION = 3     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -47,6 +48,7 @@ ALTER TABLE progress ADD COLUMN started REAL;
 ALTER TABLE progress ADD COLUMN finished REAL;
 UPDATE progress SET started=updated;
 """
+TO_VERSION_3 = "INSERT INTO finishes SELECT comic_id, finished FROM progress WHERE finished IS NOT NULL;"
 MAX_ATTEMPTS = 3
 
 
@@ -74,7 +76,7 @@ class Store:
             script = SCHEMA
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
-                script = (TO_VERSION_1 if before < 1 else "") + SCHEMA
+                script = (TO_VERSION_1 if before < 1 else "") + SCHEMA + TO_VERSION_3
             # executescript would end the transaction, so run the statements one by one
             for statement in filter(str.strip, script.split(";")):
                 db.execute(statement)
@@ -214,13 +216,16 @@ class Store:
                        (comic_id, page, panel, now, now))
 
     def set_finished(self, comic_id, finished):
+        """Reading a finished comic again keeps that it was finished; marking it as unread does not."""
         now = time.time()
         with self.db() as db:
             if finished:
                 db.execute("INSERT INTO progress (comic_id, page, updated, started, finished) VALUES (?,0,?,?,?) "
                            "ON CONFLICT(comic_id) DO UPDATE SET updated=excluded.updated, finished=excluded.finished",
                            (comic_id, now, now, now))
+                db.execute("INSERT OR IGNORE INTO finishes VALUES (?,?)", (comic_id, now))
             else:
+                db.execute("DELETE FROM finishes WHERE comic_id=?", (comic_id,))
                 db.execute("DELETE FROM progress WHERE comic_id=?", (comic_id,))
 
     def add_reading(self, comic_id, seconds, pages):

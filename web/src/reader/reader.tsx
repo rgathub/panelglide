@@ -116,6 +116,7 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
   const finished = useRef(unsaved(comic.id) === "finished" || (!unsaved(comic.id) && !!comic.finished));
   const move = (to: Spot, read = true) => {
     setAt(to);
+    if (!read) keeper.current?.looked(to.page);
     if (done.current && to.page === pages.length - 1) return;
     // Nor does looking for a page with the slider
     if (!read && finished.current) return;
@@ -202,7 +203,7 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
         <span class="where" dir="ltr">{position}</span>
         <span dir="ltr"><Choose label="View" value={view} choices={{ panels: "Panels", full: "Full page" }} onChange={setView} /></span>
         <span dir="ltr"><Direction value={comic.direction} onChange={turn} /></span>
-        {comic.state === "done" && !ended && <button class="button" dir="ltr" onClick={() => setEditing(true)}>Fix panels</button>}
+        {comic.state === "done" && !ended && !!page?.width && !!page.height && <button class="button" dir="ltr" onClick={() => setEditing(true)}>Fix panels</button>}
       </div>
       </div>
       {editing && <Editor comic={comic} number={at.page} onDone={async (changed) => {

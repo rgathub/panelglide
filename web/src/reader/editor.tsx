@@ -56,7 +56,7 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
       setBusy(false);
     }
   };
-  const path = `comics/${comic.id}/pages/${number}/panels`;
+  const path = `comics/${comic.id}/pages/${number}/panels?version=${encodeURIComponent(comic.version)}`;
   const save = () => finish(() => api(path, { method: "PUT", body: { mode: boxes.length ? "panels" : "full", panels: boxes.map(({ x, y, w, h }) => ({ x, y, w, h })) } }));
   // Only "Lose them" gives changes up, so a double click on Cancel does not
   const cancel = () => (past.length ? setAsking(true) : onDone(false));

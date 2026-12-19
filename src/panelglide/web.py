@@ -263,7 +263,7 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
             pages = []  # its own page still shows why it failed
         everything = entries(store.library())
         entry = next(e for e in everything if e["id"] == comic["id"])
-        return {**entry, "description": comic["description"], "pages": pages, "next": following(everything, comic["id"])}
+        return {**entry, "description": comic["description"], "version": comic["fingerprint"], "pages": pages, "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
     def page(number: int, width: int = 1600, comic=Depends(readable)):
@@ -296,10 +296,13 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
     def reading(body: Reading, comic=Depends(wanted)):
         store.add_reading(comic["id"], body.seconds, body.pages)
 
-    def correctable(number: int, comic=Depends(wanted)):
+    def correctable(number: int, version: str, comic=Depends(wanted)):
+        """`version` is of the file as it was opened: the same number can be another page since then."""
         result = store.read_panels(comic["id"]) if comic["state"] == "done" else None
         if not result:
             raise HTTPException(409, "The panels of this comic have not been found yet")
+        if version != comic["fingerprint"]:
+            raise HTTPException(409, "The file of this comic has changed. Close it and open it again")
         if not 0 <= number < len(result["pages"]):
             raise HTTPException(404, "No such page")
         return comic["id"]

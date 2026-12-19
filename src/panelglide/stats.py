@@ -28,7 +28,8 @@ def stats(db, series, today):
         "SELECT day, sum(seconds) AS seconds, sum(pages) AS pages FROM reading GROUP BY day ORDER BY day")]
     now, longest = runs([d["day"] for d in by_day if d["seconds"] >= COUNTED], today)
     finished, this_year = db.execute(
-        "SELECT count(*), total(strftime('%Y', finished, 'unixepoch', 'localtime')=?) FROM progress WHERE finished IS NOT NULL",
+        "SELECT count(*), total(strftime('%Y', last, 'unixepoch', 'localtime')=?) FROM "
+        "(SELECT max(finished) AS last FROM finishes GROUP BY comic_id)",
         (str(today.year),)).fetchone()
     since = (today - timedelta(days=365)).isoformat()
     return {
