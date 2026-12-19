@@ -41,7 +41,7 @@ Corrections are kept apart from the panels found, in `/data/corrections`, so fin
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
 
-These follow the main branch. A release such as `v1.2.0` also has `1.2.0`, `1.2` and, for NVIDIA, `1.2.0-cuda` and `1.2-cuda`.
+These are the newest release. A release such as `v1.2.0` also has `1.2.0`, `1.2` and, for NVIDIA, `1.2.0-cuda` and `1.2-cuda`.
 
 To build them yourself:
 
@@ -141,7 +141,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, then builds, checks and publishes the images from main and from tags such as `v1.2.0`.
+GitHub Actions runs the tests on every change, and builds, checks and publishes the images only for a new version, from its tag such as `v1.2.0`.
 
 ## License
 
