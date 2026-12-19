@@ -1,0 +1,363 @@
+"""The built web app in a real browser, against a real server and generated comics.
+
+Run with: pytest -m browser. Needs npm run build in web/, and playwright install chromium."""
+import hashlib
+import io
+import re
+import socket
+import sys
+import threading
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+import uvicorn
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+from panelglide import worker
+from panelglide.detect import Detection
+from panelglide.order import Box
+from panelglide.scan import scan
+from panelglide.store import Store
+from panelglide.web import STATIC, create_app
+
+pytestmark = pytest.mark.browser
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+
+W, H = 900, 1200
+QUARTERS = [(0, 0), (.5, 0), (0, .5), (.5, .5)]
+COLOURS = [(200, 40, 40), (40, 160, 40), (40, 80, 200), (200, 180, 40)]   # top left, top right, bottom left, bottom right
+RED, GREEN, BLUE, YELLOW = COLOURS
+OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title>{title}</dc:title><dc:creator>Zoë Kravić</dc:creator><dc:subject>{tag}</dc:subject><dc:publisher>Press</dc:publisher>
+<dc:description>&lt;p&gt;A &lt;img src=x onerror=alert(1)&gt; story.&lt;/p&gt;</dc:description>
+<meta name="calibre:series" content="{series}"/><meta name="calibre:series_index" content="{number}"/></metadata></package>"""
+
+
+def add_comic(root, title, pages=3, series=None, number=1, tag="Comics"):
+    folder = root / "Author" / title
+    folder.mkdir(parents=True)
+    with zipfile.ZipFile(folder / f"{title}.cbz", "w") as z:
+        for i in range(pages):
+            im = Image.new("RGB", (W, H), "white")
+            draw = ImageDraw.Draw(im)
+            for (x, y), colour in zip(QUARTERS, COLOURS):
+                draw.rectangle((x * W + 20, y * H + 20, (x + .5) * W - 20, (y + .5) * H - 20), fill=colour)
+            draw.rectangle((0, 0, 8, 8), fill=(i, len(title), 0))     # so that no two files are alike
+            out = io.BytesIO()
+            im.save(out, "PNG")
+            z.writestr(f"{i}.png", out.getvalue())
+    if series:
+        (folder / "metadata.opf").write_text(OPF.format(title=title, series=series, number=number, tag=tag), "utf-8")
+        Image.new("RGB", (400, 600), COLOURS[number % 4]).save(folder / "cover.jpg")
+
+
+class Detector:
+    device = "cpu"
+
+    def detect(self, rgb):
+        return Detection([Box(x, y, .5, .5) for x, y in QUARTERS], .9, "panels")
+
+
+def sums(root):
+    return {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+@pytest.fixture
+def server(tmp_path):
+    if not (STATIC / "index.html").is_file():
+        pytest.skip("the web app is not built")
+    library = tmp_path / "comics"
+    add_comic(library, "West 1", series="West", number=1)
+    add_comic(library, "West 2", series="West", number=2)
+    add_comic(library, "East 1", series="East", number=1, tag="Manga")
+    add_comic(library, "Plain")
+    add_comic(library, "Waiting")
+    before = sums(library)
+    store = Store(tmp_path / "data")
+    scan(store, library)
+    store.set("running", True)
+    with store.db() as db:
+        db.execute("UPDATE comics SET state='failed' WHERE title='Waiting'")
+    while comic := store.claim():
+        worker.process(store, library, comic, Detector())
+    with store.db() as db:
+        db.execute("UPDATE comics SET state='queued' WHERE title='Waiting'")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    running = uvicorn.Server(uvicorn.Config(create_app(store, library, "secret"), port=port, log_level="warning"))
+    thread = threading.Thread(target=running.run)
+    thread.start()
+    while not running.started:
+        assert thread.is_alive()
+        time.sleep(.02)
+    running.store, running.url = store, f"http://127.0.0.1:{port}"
+    yield running
+    running.should_exit = True
+    thread.join(10)
+    assert sums(library) == before, "the library changed"
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch()
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def page(browser, server):
+    context = browser.new_context(viewport={"width": 1440, "height": 860}, reduced_motion="reduce")
+    page = context.new_page()
+    page.problems = []
+    page.on("console", lambda m: m.type == "error" and "401" not in m.text and page.problems.append(m.text))
+    page.on("pageerror", lambda e: page.problems.append(str(e)))
+    page.on("request", lambda r: r.url.startswith(server.url) or page.problems.append(r.url))
+    page.goto(server.url)
+    page.get_by_label("Password").fill("secret")
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    yield page
+    context.close()
+    assert not page.problems
+
+
+def row(server, title):
+    with server.store.db() as db:
+        return db.execute("SELECT c.id, c.direction, p.* FROM comics c LEFT JOIN progress p ON p.comic_id=c.id "
+                          "WHERE title=?", (title,)).fetchone()
+
+
+def wait_until(check, seconds=5):
+    end = time.time() + seconds
+    while not check():
+        assert time.time() < end, "timed out"
+        time.sleep(.05)
+
+
+def read(page, server, title):
+    page.goto(f"{server.url}/#/read/{row(server, title)['id']}")
+    expect(page.get_by_label("Page", exact=True)).to_be_attached()
+    expect(page.locator(".message")).to_have_count(0)
+
+
+def middle(page):
+    """The colour in the middle of the screen: which panel is in view."""
+    size = page.viewport_size
+    shot = page.screenshot(clip={"x": size["width"] / 2 - 2, "y": size["height"] / 2 - 2, "width": 4, "height": 4})
+    found = Image.open(io.BytesIO(shot)).convert("RGB").getpixel((2, 2))
+    return min(COLOURS, key=lambda c: sum((a - b) ** 2 for a, b in zip(c, found)))
+
+
+def where(page):
+    return page.locator(".where").text_content()
+
+
+def tap(page, across):
+    page.mouse.click(page.viewport_size["width"] * across, page.viewport_size["height"] / 2)
+
+
+def test_read_close_and_continue_at_the_same_panel(page, server):
+    page.goto(server.url + "/#/library")
+    page.get_by_role("link", name="West 1").click()
+    expect(page.get_by_role("heading", name="West 1")).to_be_visible()
+    assert "<img" not in page.locator(".about").inner_text() and not page.locator(".about img").count()
+    page.get_by_role("link", name="Read", exact=True).click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    seen = [middle(page)]
+    for _ in range(3):
+        page.keyboard.press("ArrowRight")
+        seen.append(middle(page))
+    assert seen == [RED, GREEN, BLUE, YELLOW]
+    tap(page, .9)
+    assert where(page) == "Page 2 of 3, panel 1 of 4"
+    page.keyboard.press("Space")
+    tap(page, .1)
+    page.keyboard.press("PageDown")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
+    wait_until(lambda: (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (1, 1))
+    page.get_by_role("link", name="PanelGlide, home").click()
+    page.get_by_role("link", name="Continue reading West 1, page 2").click()
+    expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 2 of 4")
+    assert middle(page) == GREEN
+
+
+def test_right_to_left_comic(page, server):
+    read(page, server, "East 1")
+    seen = [middle(page)]
+    page.keyboard.press("ArrowLeft")
+    seen.append(middle(page))
+    tap(page, .1)
+    seen.append(middle(page))
+    assert seen == [GREEN, RED, YELLOW]
+    tap(page, .9)
+    page.keyboard.press("ArrowRight")
+    assert middle(page) == GREEN and where(page) == "Page 1 of 3, panel 1 of 4"
+    tap(page, .5)
+    page.get_by_role("button", name="Left to right").click()
+    expect(page.get_by_role("button", name="Left to right")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    assert middle(page) == RED and row(server, "East 1")["direction"] == "ltr"
+
+
+def test_full_pages_slider_and_controls(page, server):
+    read(page, server, "West 1")
+    expect(page.locator(".reader")).not_to_have_class(re.compile("hushed"))
+    expect(page.locator(".reader")).to_have_class(re.compile("hushed"), timeout=4500)
+    tap(page, .5)
+    page.get_by_role("button", name="Full page").click()
+    assert where(page) == "Page 1 of 3"
+    page.keyboard.press("ArrowRight")
+    assert where(page) == "Page 2 of 3"
+    tap(page, .5)
+    page.get_by_label("Page", exact=True).fill("2")
+    assert where(page) == "Page 3 of 3"
+    page.get_by_role("button", name="Panels", exact=True).click()
+    assert where(page) == "Page 3 of 3, panel 1 of 4"
+
+
+def test_zoom_by_hand_ends_with_the_next_step(page, server):
+    read(page, server, "West 1")
+    scale = "new DOMMatrix(getComputedStyle(document.querySelector('.stage')).transform).a"
+    before = page.evaluate(scale)
+    page.mouse.move(700, 400)
+    page.mouse.wheel(0, 400)
+    wait_until(lambda: page.evaluate(scale) < before)
+    place = where(page)
+    page.mouse.down()
+    page.mouse.move(500, 300, steps=4)
+    page.mouse.up()
+    assert where(page) == place     # a drag is not a tap
+    page.keyboard.press("ArrowRight")
+    assert middle(page) == GREEN and page.evaluate(scale) == pytest.approx(before, rel=.01)
+
+
+def test_last_panel_marks_finished_and_offers_the_next_volume(page, server):
+    page.goto(server.url + "/#/library")
+    page.get_by_role("link", name="West 1").click()
+    page.get_by_role("link", name="Read", exact=True).click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    for _ in range(12):
+        page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("heading", name="Next: West 2")).to_be_visible()
+    wait_until(lambda: row(server, "West 1")["finished"])
+    time.sleep(.7)
+    assert row(server, "West 1")["finished"], "a late place must not undo it"
+    page.keyboard.press("ArrowLeft")
+    assert where(page) == "Page 3 of 3, panel 4 of 4" and middle(page) == YELLOW
+    page.keyboard.press("ArrowRight")
+    page.get_by_role("link", name="Read next").click()
+    expect(page.locator(".reader")).to_have_attribute("aria-label", "West 2")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("heading", name="West 1")).to_be_visible()
+
+
+def test_signed_out_while_reading_returns_to_the_panel(page, server):
+    read(page, server, "West 1")
+    page.keyboard.press("ArrowRight")
+    wait_until(lambda: row(server, "West 1")["panel"] == 1)
+    with server.store.db() as db:
+        db.execute("DELETE FROM sessions")
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
+    page.get_by_label("Password").fill("wrong")
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_text("Wrong password")).to_be_visible()
+    page.get_by_label("Password").fill("secret")
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_role("dialog", name="Sign in")).to_have_count(0)
+    assert middle(page) == BLUE
+    wait_until(lambda: row(server, "West 1")["panel"] == 2)
+
+
+def test_failed_page_can_be_tried_again_or_skipped(page, server):
+    page.route("**/pages/0?*", lambda r: r.fulfill(status=422, json={"detail": "bad"}))
+    page.goto(f"{server.url}/#/read/{row(server, 'West 1')['id']}")
+    expect(page.get_by_text("Page 1 did not load")).to_be_visible()
+    page.unroute("**/pages/0?*")
+    page.get_by_role("button", name="Try again").click()
+    expect(page.locator(".message")).to_have_count(0)
+    assert middle(page) == RED
+    page.problems.clear()       # the browser logs the failed image
+
+
+def test_place_that_cannot_be_saved_says_so(page, server):
+    read(page, server, "West 1")
+    page.route("**/place", lambda r: r.abort())
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_text("Place not saved yet")).to_be_visible()
+    page.unroute("**/place")
+    expect(page.get_by_text("Place not saved yet")).to_have_count(0, timeout=8000)
+    assert row(server, "West 1")["panel"] == 1
+    page.problems.clear()
+
+
+def test_unprocessed_comic_reads_whole_and_gains_panels(page, server):
+    read(page, server, "Waiting")
+    assert where(page) == "Page 1 of 3"
+    page.keyboard.press("ArrowRight")
+    assert where(page) == "Page 2 of 3"
+    comic = server.store.claim()
+    worker.process(server.store, page_library(server), comic, Detector())
+    expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 1 of 4", timeout=12000)
+
+
+def page_library(server):
+    return server.config.app.state.library
+
+
+def test_search_filter_sort_and_group(page, server):
+    page.get_by_role("combobox", name="Search").fill("kravic")
+    page.get_by_role("option", name="Zoë Kravić", exact=True).click()
+    expect(page.get_by_role("heading", name="3 of 5 comics")).to_be_visible()
+    page.get_by_label("Show", exact=True).select_option("genre:Manga")
+    expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()
+    page.get_by_label("Show", exact=True).select_option("")
+    expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
+    page.get_by_role("button", name="Group series").click()
+    expect(page.locator(".fan-card")).to_have_count(2)
+    page.reload()
+    expect(page.locator(".fan-card")).to_have_count(2)      # remembered
+    search = page.get_by_role("combobox", name="Search")
+    search.fill("west")
+    expect(page.get_by_role("option", name="West 1")).to_be_visible()
+    search.press("Enter")
+    expect(page.get_by_role("heading", name="2 for “west”")).to_be_visible()
+
+
+def test_series_direction_finished_and_unread(page, server):
+    page.goto(server.url + "/#/series/west")
+    page.get_by_role("button", name="Right to left").click()
+    wait_until(lambda: row(server, "West 1")["direction"] == row(server, "West 2")["direction"] == "rtl")
+    page.get_by_role("link", name="West 1").click()
+    page.get_by_role("button", name="Mark as finished").click()
+    expect(page.get_by_role("link", name="Read again")).to_be_visible()
+    page.get_by_role("button", name="Mark as unread").click()
+    page.get_by_role("button", name="Mark as unread").click()
+    expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
+    assert row(server, "West 1")["page"] is None
+
+
+@pytest.mark.parametrize("place", ["", "library", "series", "series/west", "comic/{}", "settings", "read/{}"])
+def test_phone_size_has_no_sideways_scroll(page, server, place):
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.goto(f"{server.url}/#/{place.format(row(server, 'West 1')['id'])}")
+    page.wait_for_load_state("networkidle")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    small = page.evaluate("""[...document.querySelectorAll('button, select, input, .button, .rail a')].filter((e) => {
+        const r = e.getBoundingClientRect(); return r.width && (r.height < 42 || r.width < 40); }).map((e) => e.outerHTML.slice(0, 80))""")
+    assert not small
+
+
+def test_sign_out(page, server):
+    page.goto(server.url + "/#/settings")
+    page.get_by_role("button", name="Wood").click()
+    assert page.evaluate("document.body.dataset.shelves") == "wood"
+    page.get_by_role("button", name="Sign out").click()
+    expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()

@@ -2,7 +2,21 @@
 
 A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ or CBR and saves them as JSON. The comics themselves are never changed.
 
-So far: library scan, panel worker, API, login and a status page. The reader itself comes next.
+- Home with shelves: continue reading at the panel where you stopped, the next volume of a series, recently added
+- Library with search, filters, sorting and series
+- Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
+- Titles, series, authors and covers from Calibre's `metadata.opf` and `cover.jpg`, when they are there
+
+Panel finding is not perfect. Pages where the panels are unsure are shown whole.
+
+## Reading
+
+| | |
+|---|---|
+| Next or previous panel | Tap or click the sides of the screen, arrow keys, Space, Page Down and Page Up |
+| Show or hide the controls | Tap the middle |
+| Zoom | Pinch or mouse wheel, then drag; the next step ends it |
+| Close | Escape |
 
 ## Build
 
@@ -33,16 +47,31 @@ The models folder needs `inkwell.onnx` and `koharu.onnx`. They are not part of t
 | `PANELGLIDE_DEVICE` | `auto` | `auto`, `nvidia`, `intel` or `cpu` |
 | `PANELGLIDE_THREADS` | `4` | CPU threads for detection |
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
+| `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
+
+An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v1.db`.
+
+The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS.
 
 ## Reading direction
 
-Comics with a "Manga" subject in Calibre start as right-to-left, the rest as left-to-right. The tag is often wrong, so check a new manga series. Changing the direction re-sorts the saved panels without finding them again:
+Comics with a "Manga" subject in Calibre start as right-to-left, the rest as left-to-right. The tag is often wrong, so check a new manga series. Change it for one comic on its page or in the reader, or for a whole series on the series page. This re-sorts the saved panels without finding them again.
 
-`PUT /api/comics/<id>/direction` with `{"direction": "rtl"}` or `{"direction": "ltr"}`
+## Develop
+
+The server is Python (`src/panelglide`), the web app is TypeScript and Preact (`web`).
+
+```sh
+pip install -e ".[dev]"
+cd web && npm ci && npm run build    # the server serves the result
+npm run dev                          # or: live reload, with the server on port 8080
+```
 
 ## Test
 
 ```sh
-python -m pytest
-python tools/smoke.py http://127.0.0.1:8080 run/password "Some Title"   # against a running container
+python -m pytest                     # server
+npm test                             # web app, in web/
+playwright install chromium && python -m pytest -m browser   # both, in a real browser
+python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # against a running container
 ```
