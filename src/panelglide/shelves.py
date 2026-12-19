@@ -25,14 +25,14 @@ def entries(rows):
     for r in rows:
         key = series_key(r["series"])
         entry = {k: r[k] for k in ("id", "title", "authors", "series_index", "direction", "state", "error", "page_count",
-                                   "pages_done", "unsure_pages", "publisher", "year", "tags", "added", "started",
+                                   "pages_done", "unsure_pages", "publisher", "year", "library", "genres", "tags", "added", "started",
                                    "finished", "updated")}
         entry.update(series="", series_key=key, position=0, missing=bool(r["missing"]),
                      cover_version=f"{r['cover']}-{r['fingerprint'][:8]}",
                      place=None if r["page"] is None else {"page": r["page"], "panel": r["panel"]})
         found.append(entry)
         if key:
-            groups.setdefault(key, []).append((series_name(r["series"]), entry))
+            groups.setdefault((r["library"], key), []).append((series_name(r["series"]), entry))
     for group in groups.values():
         spellings = Counter(name for name, _ in group)
         numbers = Counter(e["series_index"] for _, e in group)
@@ -49,7 +49,7 @@ def _series(comics):
     groups = {}
     for c in sorted(comics, key=lambda c: c["position"]):
         if c["series_key"] and not c["missing"]:
-            groups.setdefault(c["series_key"], []).append(c)
+            groups.setdefault((c["library"], c["series_key"]), []).append(c)
     return groups
 
 

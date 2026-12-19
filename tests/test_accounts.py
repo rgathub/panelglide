@@ -1,0 +1,170 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from test_app import client, library, rows, sign_in, store  # noqa: F401 (fixtures)
+
+from panelglide.accounts import STANDARD, hashed, matches
+from panelglide.web import create_app
+
+NEW = "a longer one"
+SRC = str(Path(__file__).parents[1] / "src")
+
+
+def start(store, library, password=None):
+    return TestClient(create_app(store, library, password))
+
+
+def own(client, password, old=""):
+    return client.put("/api/me/password", json={"old": old, "password": password}).status_code
+
+
+def add(client, name="Kid", password=NEW, **more):
+    r = client.post("/api/users", json={"name": name, "password": password, **more})
+    return r.json()["id"] if r.status_code == 200 else r.status_code
+
+
+def test_passwords_are_salted_and_not_kept():
+    one, two = hashed("péss"), hashed("péss")
+    assert one != two and "péss" not in one and matches("péss", one) and matches("péss", two)
+    assert not matches("pess", one) and not matches("", None) and not matches("", "")
+
+
+def test_fresh_install_opens_only_the_form_for_a_new_password(store, library):
+    c = start(store, library)
+    r = c.post("/api/login", json={"name": " Admin ", "password": STANDARD})
+    assert r.json() == {"id": "admin", "must_change": True}
+    assert c.get("/api/me").json() == {"id": "admin", "name": "admin", "admin": True, "fix": True, "must_change": True, "libraries": []}
+    for route in c.app.routes:
+        if not route.path.startswith("/api/") or route.path in ("/api/health", "/api/login", "/api/logout", "/api/me", "/api/me/password"):
+            continue
+        for method in route.methods - {"HEAD"}:
+            url = route.path.replace("{number}", "0")
+            assert c.request(method, url, json={}).status_code == 403, (method, url)
+    assert own(c, STANDARD) == 422 and own(c, "short") == 422
+    assert own(c, NEW) == 204 and c.get("/api/comics").status_code == 200
+    again = start(store, library)
+    assert sign_in(again, STANDARD) == 401 and sign_in(again, NEW) == 200
+
+
+def test_password_setting_counts_only_the_first_time(store, library):
+    c = start(store, library, "from the setting")
+    assert sign_in(c, STANDARD) == 401
+    assert sign_in(c, "from the setting") == 200 and not c.get("/api/me").json()["must_change"]
+    assert own(c, NEW, "from the setting") == 204
+    later = start(store, library, "from the setting")
+    assert sign_in(later, "from the setting") == 401 and sign_in(later, NEW) == 200
+
+
+def test_the_standard_password_as_the_setting_must_be_replaced_too(store, library):
+    c = start(store, library, STANDARD)
+    sign_in(c, STANDARD)
+    assert c.get("/api/me").json()["must_change"]
+
+
+def test_changing_a_password_needs_the_old_one_and_ends_other_sessions(client, store, library):
+    other = TestClient(client.app)
+    assert sign_in(client) == sign_in(other) == 200
+    assert own(client, NEW, "wrong") == 403
+    assert other.get("/api/me").status_code == 200
+    assert own(client, NEW, "secret") == 204
+    assert client.get("/api/me").status_code == 200 and other.get("/api/me").status_code == 401
+
+
+def test_guessing_the_old_password_is_limited(client):
+    sign_in(client)
+    assert [own(client, NEW, "wrong") for _ in range(6)] == [403] * 5 + [429]
+
+
+def test_unknown_names_look_like_wrong_passwords(client):
+    sign_in(client)
+    key = add(client)
+    client.put(f"/api/users/{key}", json={"disabled": True})
+    answers = [client.post("/api/login", json={"name": n, "password": NEW}) for n in ("nobody", "admin", "Kid")]
+    assert {(a.status_code, a.text) for a in answers} == {(401, '{"detail":"Wrong name or password"}')}
+
+
+def test_users_are_added_changed_and_deleted(client, store):
+    sign_in(client)
+    assert add(client, password="short") == 422 and add(client, password=STANDARD) == 422 and add(client, name=" ") == 422
+    key = add(client, "Zoë")
+    assert add(client, "ZOË") == 409 and add(client, "ADMIN") == 409
+    kid = next(u for u in client.get("/api/users").json() if u["id"] == key)
+    assert kid == {"id": key, "name": "Zoë", "must_change": False, "disabled": False, "fix": False, "all_libraries": True,
+                   "tag_access": "only", "comics": 0, "tags": [], "libraries": []}
+    them = TestClient(client.app)
+    assert sign_in(them, NEW, "zoë") == 200
+    for change in ({"password": "another long one"}, {"disabled": True}):
+        assert them.get("/api/me").status_code == 200
+        assert client.put(f"/api/users/{key}", json=change).status_code == 204
+        assert them.get("/api/me").status_code == 401
+        client.put(f"/api/users/{key}", json={"disabled": False})
+        sign_in(them, "another long one", "Zoë")
+    assert client.put(f"/api/users/{key}", json={"name": "Admin"}).status_code == 409
+    comic = next(iter(rows(store).values()))["id"]
+    client.put(f"/api/users/{key}", json={"tag_access": "all"})
+    them.put(f"/api/comics/{comic}/place", json={"page": 1})
+    them.put(f"/api/comics/{comic}/finished", json={"finished": True})
+    them.post(f"/api/comics/{comic}/reading", json={"seconds": 5, "pages": 1})
+    mine = them.post("/api/collections", json={"name": "Mine"}).json()["id"]
+    them.put(f"/api/collections/{mine}/comics/{comic}")
+    assert client.delete(f"/api/users/{key}").status_code == 204
+    assert them.get("/api/me").status_code == 401 and client.delete(f"/api/users/{key}").status_code == 404
+    with store.db() as db:
+        for table in ("progress", "finishes", "reading", "collections", "collection_comics"):
+            assert not db.execute(f"SELECT 1 FROM {table}").fetchone(), table
+
+
+def test_the_admin_cannot_be_changed_or_deleted_as_a_user(client):
+    sign_in(client)
+    assert client.delete("/api/users/admin").status_code == 409
+    assert client.put("/api/users/admin", json={"disabled": True}).status_code == 409
+
+
+def test_a_request_meant_for_someone_else_is_refused(client, store):
+    sign_in(client)
+    key = add(client, tag_access="all")
+    comic = next(iter(rows(store).values()))["id"]
+    sign_in(client, NEW, "Kid")      # in another tab of the same browser
+    late = client.put(f"/api/comics/{comic}/place", json={"page": 1}, headers={"PanelGlide-User": "admin"})
+    assert late.status_code == 401
+    assert client.put(f"/api/comics/{comic}/place", json={"page": 1}, headers={"PanelGlide-User": key}).status_code == 204
+    with store.db() as db:
+        assert [r["user_id"] for r in db.execute("SELECT * FROM progress")] == [key]
+
+
+def test_two_people_on_one_comic(client, store):
+    sign_in(client)
+    add(client, tag_access="all")
+    kid, comic = TestClient(client.app), next(iter(rows(store).values()))["id"]
+    sign_in(kid, NEW, "Kid")
+    client.put(f"/api/comics/{comic}/place", json={"page": 1})
+    client.post(f"/api/comics/{comic}/reading", json={"seconds": 60, "pages": 4})
+    kid.put(f"/api/comics/{comic}/finished", json={"finished": True})
+    mine, theirs = client.get(f"/api/comics/{comic}").json(), kid.get(f"/api/comics/{comic}").json()
+    assert mine["place"]["page"] == 1 and not mine["finished"] and theirs["finished"] and theirs["place"]["page"] == 0
+    one = client.post("/api/collections", json={"name": "Best"}).json()["id"]
+    assert kid.post("/api/collections", json={"name": "Best"}).status_code == 200       # names are per person
+    assert kid.put(f"/api/collections/{one}", json={"name": "x"}).status_code == 404
+    assert kid.delete(f"/api/collections/{one}").status_code == 404 and len(client.get("/api/collections").json()) == 1
+    a, b = client.get("/api/stats").json(), kid.get("/api/stats").json()
+    assert (len(a["days"]), a["finished"]["all"], len(b["days"]), b["finished"]["all"]) == (1, 0, 0, 1)
+
+
+def test_reset_command_while_the_app_runs(client, store, library):
+    sign_in(client)
+    env = {**os.environ, "PANELGLIDE_DATA": str(store.data), "PANELGLIDE_LIBRARY": str(library), "PYTHONPATH": SRC}
+    done = subprocess.run([sys.executable, "-m", "panelglide", "reset-admin"], env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0 and STANDARD in done.stdout, done
+    assert client.get("/api/me").status_code == 401
+    assert client.post("/api/login", json={"name": "admin", "password": STANDARD}).json()["must_change"]
+
+
+@pytest.mark.parametrize("wrong", ["reset", "reset-admin now"])
+def test_unknown_commands_do_nothing(wrong):
+    done = subprocess.run([sys.executable, "-m", "panelglide", *wrong.split()], env={**os.environ, "PYTHONPATH": SRC},
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 1 and "Usage" in done.stderr

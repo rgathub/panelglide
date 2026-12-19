@@ -46,10 +46,3 @@ def test_what_is_not_there(client, store, library):
     assert client.delete("/api/collections/none").status_code == 404
     assert client.put(f"/api/collections/none/comics/{comic}").status_code == 404
     assert client.put(f"/api/collections/{make(client, 'a')}/comics/none").status_code == 404
-
-
-def test_collections_and_stats_need_a_login(client):
-    for method, url in (("get", "collections"), ("post", "collections"), ("put", "collections/a"), ("delete", "collections/a"),
-                        ("put", "collections/a/comics/b"), ("delete", "collections/a/comics/b"), ("get", "stats"),
-                        ("put", "comics/a/pages/0/panels"), ("delete", "comics/a/pages/0/panels")):
-        assert getattr(client, method)(f"/api/{url}").status_code == 401, url

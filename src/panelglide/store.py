@@ -8,11 +8,14 @@ import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+from .access import rule
+from .accounts import ADMIN, STANDARD, hashed
+from .libraries import MAIN
 from .order import order
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS comics (
-  id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL,
+  id TEXT PRIMARY KEY, library TEXT NOT NULL DEFAULT 'main', path TEXT NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL,
   fingerprint TEXT NOT NULL, title TEXT NOT NULL, authors TEXT NOT NULL DEFAULT '',
   series TEXT NOT NULL DEFAULT '', series_index REAL, direction TEXT NOT NULL DEFAULT 'ltr',
   state TEXT NOT NULL DEFAULT 'queued', missing INTEGER NOT NULL DEFAULT 0,
@@ -20,24 +23,37 @@ CREATE TABLE IF NOT EXISTS comics (
   page_count INTEGER NOT NULL DEFAULT 0, pages_done INTEGER NOT NULL DEFAULT 0,
   unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
   description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER,
-  cover INTEGER NOT NULL DEFAULT 0);
+  cover INTEGER NOT NULL DEFAULT 0, UNIQUE (library, path));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS progress (comic_id TEXT PRIMARY KEY, page INTEGER NOT NULL, updated REAL NOT NULL,
-  panel INTEGER NOT NULL DEFAULT 0, started REAL, finished REAL);
+CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, password TEXT NOT NULL DEFAULT '',
+  must_change INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, fix INTEGER NOT NULL DEFAULT 0,
+  all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only');
+CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
+  removed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tagged (comic_id TEXT, tag_id TEXT, PRIMARY KEY (comic_id, tag_id));
+CREATE TABLE IF NOT EXISTS user_tags (user_id TEXT, tag_id TEXT, PRIMARY KEY (user_id, tag_id));
+CREATE TABLE IF NOT EXISTS user_libraries (user_id TEXT, library_id TEXT, PRIMARY KEY (user_id, library_id));
+CREATE TABLE IF NOT EXISTS progress (user_id TEXT, comic_id TEXT, page INTEGER NOT NULL, updated REAL NOT NULL,
+  panel INTEGER NOT NULL DEFAULT 0, started REAL, finished REAL, PRIMARY KEY (user_id, comic_id));
 CREATE TABLE IF NOT EXISTS comic_tags (comic_id TEXT, position INTEGER, tag TEXT NOT NULL,
   PRIMARY KEY (comic_id, position));
 CREATE TABLE IF NOT EXISTS comic_authors (comic_id TEXT, position INTEGER, name TEXT NOT NULL,
   PRIMARY KEY (comic_id, position));
-CREATE TABLE IF NOT EXISTS reading (comic_id TEXT, day TEXT, seconds REAL NOT NULL, pages INTEGER NOT NULL,
-  PRIMARY KEY (comic_id, day));
-CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS reading (user_id TEXT, comic_id TEXT, day TEXT, seconds REAL NOT NULL, pages INTEGER NOT NULL,
+  PRIMARY KEY (user_id, comic_id, day));
+CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS collection_comics (collection_id TEXT, comic_id TEXT, position INTEGER NOT NULL,
   PRIMARY KEY (collection_id, comic_id));
-CREATE TABLE IF NOT EXISTS finishes (comic_id TEXT, finished REAL NOT NULL, PRIMARY KEY (comic_id, finished));
-CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS finishes (user_id TEXT, comic_id TEXT, finished REAL NOT NULL,
+  PRIMARY KEY (user_id, comic_id, finished));
+CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
+INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
+INSERT INTO libraries (id, name, folder) VALUES ('main', 'Comics', '');
 """
-VERSION = 3     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished
+VERSION = 4     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+                # 4: users, tags and libraries
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -48,7 +64,28 @@ ALTER TABLE progress ADD COLUMN started REAL;
 ALTER TABLE progress ADD COLUMN finished REAL;
 UPDATE progress SET started=updated;
 """
-TO_VERSION_3 = "INSERT INTO finishes SELECT comic_id, finished FROM progress WHERE finished IS NOT NULL;"
+# The tables that versions 1 to 3 added, for a database that lacks some of them
+TO_VERSION_3 = """
+CREATE TABLE IF NOT EXISTS comic_tags (comic_id TEXT, position INTEGER, tag TEXT NOT NULL,
+  PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS comic_authors (comic_id TEXT, position INTEGER, name TEXT NOT NULL,
+  PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS reading (comic_id TEXT, day TEXT, seconds REAL NOT NULL, pages INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS finishes (comic_id TEXT, finished REAL NOT NULL, PRIMARY KEY (comic_id, finished));
+INSERT INTO finishes SELECT comic_id, finished FROM progress WHERE finished IS NOT NULL;
+"""
+# These get other keys, so they are made anew. All that was read belongs to the admin
+COMIC = ("id, path, size, mtime, fingerprint, title, authors, series, series_index, direction, state, missing, priority, "
+         "attempts, error, page_count, pages_done, unsure_pages, added, processed, description, publisher, year, cover")
+MOVED = {"comics": COMIC, "progress": "comic_id, page, updated, panel, started, finished",
+         "reading": "comic_id, day, seconds, pages", "finishes": "comic_id, finished", "collections": "id, name, created"}
+BEFORE_VERSION_4 = "DROP TABLE sessions; DROP INDEX IF EXISTS queue;" + "".join(
+    f"ALTER TABLE {table} RENAME TO old_{table};" for table in MOVED)
+AFTER_VERSION_4 = "".join(
+    f"INSERT INTO {table} ({columns}{'' if table == 'comics' else ', user_id'}) "
+    f"SELECT {columns}{'' if table == 'comics' else ', ' + repr(ADMIN)} FROM old_{table}; DROP TABLE old_{table};"
+    for table, columns in MOVED.items())
 MAX_ATTEMPTS = 3
 
 
@@ -76,7 +113,8 @@ class Store:
             script = SCHEMA
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
-                script = (TO_VERSION_1 if before < 1 else "") + SCHEMA + TO_VERSION_3
+                script = "".join((TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
+                                  BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4))
             # executescript would end the transaction, so run the statements one by one
             for statement in filter(str.strip, script.split(";")):
                 db.execute(statement)
@@ -112,8 +150,17 @@ class Store:
                        (key, json.dumps(value)))
 
     def comic(self, comic_id):
+        """For the app's own work. For a person, use `seen`."""
         with self.db() as db:
-            return db.execute("SELECT * FROM comics WHERE id=?", (comic_id,)).fetchone()
+            return db.execute("SELECT c.*, l.folder FROM comics c JOIN libraries l ON l.id=c.library WHERE c.id=?",
+                              (comic_id,)).fetchone()
+
+    def seen(self, user, comic_id):
+        """The comic if this user may see it, else None."""
+        allowed, values = rule(user)
+        with self.db() as db:
+            return db.execute("SELECT c.*, l.folder FROM comics c JOIN libraries l ON l.id=c.library "
+                              f"WHERE c.id=? AND {allowed}", (comic_id, *values)).fetchone()
 
     # --- queue ---
 
@@ -126,10 +173,11 @@ class Store:
 
     def claim(self):
         with self.db() as db:
-            return db.execute(
+            row = db.execute(
                 "UPDATE comics SET state='processing', attempts=attempts+1, pages_done=0, error='' WHERE id="
-                "(SELECT id FROM comics WHERE state='queued' AND missing=0 ORDER BY priority DESC, path LIMIT 1) "
-                "RETURNING *").fetchone()
+                "(SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE c.state='queued' AND c.missing=0 "
+                "AND l.removed=0 ORDER BY c.priority DESC, c.path LIMIT 1) RETURNING id").fetchone()
+        return row and self.comic(row["id"])
 
     def release(self, comic_id):
         """Put a comic back because of a pause or shutdown, which is not its fault."""
@@ -185,83 +233,95 @@ class Store:
 
     # --- reading ---
 
-    def library(self):
-        """Every comic with its place, tags and authors."""
+    def library(self, user, library=None):
+        """Every comic the user may see, with their place, its genres and authors, and for the admin its tags."""
+        allowed, values = rule(user, library)
         with self.db() as db:
             rows = [dict(r) for r in db.execute(
                 "SELECT c.*, p.page, p.panel, p.updated, p.started, p.finished FROM comics c "
-                "LEFT JOIN progress p ON p.comic_id=c.id ORDER BY c.title COLLATE NOCASE, c.id")]
-            lists = {"tags": {}, "authors": {}}
-            for name, table, column in (("tags", "comic_tags", "tag"), ("authors", "comic_authors", "name")):
+                f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? WHERE {allowed} "
+                "ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], *values))]
+            lists = {"genres": {}, "authors": {}, "tags": {}}
+            for name, table, column in (("genres", "comic_tags", "tag"), ("authors", "comic_authors", "name")):
                 for r in db.execute(f"SELECT comic_id, {column} FROM {table} ORDER BY comic_id, position"):
                     lists[name].setdefault(r[0], []).append(r[1])
+            if user["id"] == ADMIN:
+                for r in db.execute("SELECT comic_id, tag_id FROM tagged"):
+                    lists["tags"].setdefault(r[0], []).append(r[1])
         for r in rows:
             # Comics from before the upgrade have no author rows until the next scan
             r["authors"] = lists["authors"].get(r["id"]) or ([r["authors"]] if r["authors"] else [])
-            r["tags"] = lists["tags"].get(r["id"], [])
+            r["genres"], r["tags"] = lists["genres"].get(r["id"], []), lists["tags"].get(r["id"], [])
         return rows
 
-    def save_place(self, comic_id, page, panel, age=0):
+    def save_place(self, user_id, comic_id, page, panel, age=0):
         """A finished comic stays finished until it is read past its first page again.
 
         `age` is how many seconds ago the reader was there. A place that was held up, such as by a
         lost connection, does not replace one that is newer by more than a slow request explains."""
         now = time.time() - age
         with self.db() as db:
-            db.execute("INSERT INTO progress (comic_id, page, panel, updated, started) VALUES (?,?,?,?,?) "
-                       "ON CONFLICT(comic_id) DO UPDATE SET page=excluded.page, panel=excluded.panel, "
+            db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated, started) VALUES (?,?,?,?,?,?) "
+                       "ON CONFLICT(user_id, comic_id) DO UPDATE SET page=excluded.page, panel=excluded.panel, "
                        "updated=excluded.updated, finished=NULL, "
                        "started=CASE WHEN finished IS NULL THEN started ELSE excluded.started END "
                        "WHERE (finished IS NULL OR excluded.page>0) AND excluded.updated>updated-30",
-                       (comic_id, page, panel, now, now))
+                       (user_id, comic_id, page, panel, now, now))
 
-    def set_finished(self, comic_id, finished):
+    def set_finished(self, user_id, comic_id, finished):
         """Reading a finished comic again keeps that it was finished; marking it as unread does not."""
         now = time.time()
         with self.db() as db:
             if finished:
-                db.execute("INSERT INTO progress (comic_id, page, updated, started, finished) VALUES (?,0,?,?,?) "
-                           "ON CONFLICT(comic_id) DO UPDATE SET updated=excluded.updated, finished=excluded.finished",
-                           (comic_id, now, now, now))
-                db.execute("INSERT OR IGNORE INTO finishes VALUES (?,?)", (comic_id, now))
+                db.execute("INSERT INTO progress (user_id, comic_id, page, updated, started, finished) VALUES (?,?,0,?,?,?) "
+                           "ON CONFLICT(user_id, comic_id) DO UPDATE SET updated=excluded.updated, finished=excluded.finished",
+                           (user_id, comic_id, now, now, now))
+                db.execute("INSERT OR IGNORE INTO finishes VALUES (?,?,?)", (user_id, comic_id, now))
             else:
-                db.execute("DELETE FROM finishes WHERE comic_id=?", (comic_id,))
-                db.execute("DELETE FROM progress WHERE comic_id=?", (comic_id,))
+                db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=?", (user_id, comic_id))
+                db.execute("DELETE FROM progress WHERE user_id=? AND comic_id=?", (user_id, comic_id))
 
-    def add_reading(self, comic_id, seconds, pages):
+    def add_reading(self, user_id, comic_id, seconds, pages):
         with self.db() as db:
-            db.execute("INSERT INTO reading VALUES (?,?,?,?) ON CONFLICT(comic_id, day) DO UPDATE SET "
+            db.execute("INSERT INTO reading VALUES (?,?,?,?,?) ON CONFLICT(user_id, comic_id, day) DO UPDATE SET "
                        "seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
-                       (comic_id, time.strftime("%Y-%m-%d"), seconds, pages))
+                       (user_id, comic_id, time.strftime("%Y-%m-%d"), seconds, pages))
 
     # --- collections ---
 
-    def collections(self):
+    def collections(self, user):
+        allowed, values = rule(user)
         with self.db() as db:
-            found = {r["id"]: {"id": r["id"], "name": r["name"], "comics": []} for r in db.execute("SELECT * FROM collections")}
-            for r in db.execute("SELECT c.collection_id, c.comic_id FROM collection_comics c "
-                                "JOIN comics ON comics.id=c.comic_id ORDER BY c.position"):
+            found = {r["id"]: {"id": r["id"], "name": r["name"], "comics": []}
+                     for r in db.execute("SELECT * FROM collections WHERE user_id=?", (user["id"],))}
+            for r in db.execute("SELECT l.collection_id, l.comic_id FROM collection_comics l "
+                                f"JOIN comics c ON c.id=l.comic_id WHERE {allowed} ORDER BY l.position", values):
                 if r[0] in found:
                     found[r[0]]["comics"].append(r[1])
         return sorted(found.values(), key=lambda c: c["name"].casefold())
 
-    def name_collection(self, name, key=None):
+    def name_collection(self, user_id, name, key=None):
         """Make a collection, or rename the one with this key. Returns its key, or None if the name is taken."""
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            # SQLite only compares ASCII letters without regard to case
-            if any(r["name"].casefold() == name.casefold() and r["id"] != key for r in db.execute("SELECT * FROM collections")):
+            if self._taken(db, "collections", name, key, " WHERE user_id=?", (user_id,)):
                 return None
             if key:
                 db.execute("UPDATE collections SET name=? WHERE id=?", (name, key))
                 return key
             key = uuid.uuid4().hex
-            db.execute("INSERT INTO collections VALUES (?,?,?)", (key, name, time.time()))
+            db.execute("INSERT INTO collections VALUES (?,?,?,?)", (key, user_id, name, time.time()))
             return key
 
-    def has_collection(self, key):
+    @staticmethod
+    def _taken(db, table, name, key, where="", values=()):
+        # SQLite only compares ASCII letters without regard to case
+        return any(r["name"].casefold() == name.casefold() and r["id"] != key
+                   for r in db.execute(f"SELECT id, name FROM {table}{where}", values))
+
+    def has_collection(self, user_id, key):
         with self.db() as db:
-            return bool(db.execute("SELECT 1 FROM collections WHERE id=?", (key,)).fetchone())
+            return bool(db.execute("SELECT 1 FROM collections WHERE id=? AND user_id=?", (key, user_id)).fetchone())
 
     def delete_collection(self, key):
         with self.db() as db:
@@ -285,6 +345,146 @@ class Store:
             wanted = [c for c in dict.fromkeys(comic_ids) if c in there]
             db.executemany("UPDATE collection_comics SET position=? WHERE collection_id=? AND comic_id=?",
                            [(i, key, c) for i, c in enumerate(wanted + [c for c in there if c not in wanted])])
+
+    # --- users ---
+
+    def first_password(self, password=None):
+        """Gives the admin this password, or the standard one, if there is none yet."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT password FROM users WHERE id=?", (ADMIN,)).fetchone()[0]:
+                self._set_password(db, ADMIN, password or STANDARD)
+
+    @staticmethod
+    def _set_password(db, user_id, password):
+        db.execute("UPDATE users SET password=?, must_change=? WHERE id=?", (hashed(password), password == STANDARD, user_id))
+        db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+    def set_password(self, user_id, password):
+        """Also ends every session of this user."""
+        with self.db() as db:
+            self._set_password(db, user_id, password)
+
+    def user(self, user_id):
+        with self.db() as db:
+            return db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+
+    def user_named(self, name):
+        with self.db() as db:
+            return next((r for r in db.execute("SELECT * FROM users") if r["name"].casefold() == name.strip().casefold()), None)
+
+    def users(self):
+        """Everyone with their access, without the passwords."""
+        with self.db() as db:
+            found = [dict(r) for r in db.execute("SELECT * FROM users")]
+            for u in found:
+                del u["password"]
+                allowed, values = rule(u)
+                u["comics"] = db.execute(f"SELECT count(*) FROM comics c WHERE {allowed}", values).fetchone()[0]
+                for name, table, column in (("tags", "user_tags", "tag_id"), ("libraries", "user_libraries", "library_id")):
+                    u[name] = [r[0] for r in db.execute(f"SELECT {column} FROM {table} WHERE user_id=? ORDER BY 1", (u["id"],))]
+        return sorted(found, key=lambda u: (u["id"] != ADMIN, u["name"].casefold()))
+
+    def save_user(self, key=None, *, name=None, password=None, tags=None, libraries=None, **flags):
+        """Make a user, or change the one with this key. Returns the key, or None if the name is taken."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if name is not None and self._taken(db, "users", name, key):
+                return None
+            if not key:
+                key = uuid.uuid4().hex
+                db.execute("INSERT INTO users (id, name) VALUES (?,?)", (key, name))
+            if name is not None:
+                db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
+            for flag in ("disabled", "fix", "all_libraries", "tag_access"):
+                if flags.get(flag) is not None:
+                    db.execute(f"UPDATE users SET {flag}=? WHERE id=?", (flags[flag], key))
+            if flags.get("disabled"):
+                db.execute("DELETE FROM sessions WHERE user_id=?", (key,))
+            for chosen, table, every in ((tags, "user_tags", "tags"), (libraries, "user_libraries", "libraries")):
+                if chosen is not None:
+                    db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
+                    db.executemany(f"INSERT OR IGNORE INTO {table} SELECT ?, id FROM {every} WHERE id=?", [(key, c) for c in chosen])
+            if password is not None:
+                self._set_password(db, key, password)
+            return key
+
+    def delete_user(self, key):
+        with self.db() as db:
+            db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
+            for table in ("collections", "progress", "reading", "finishes", "sessions", "user_tags", "user_libraries"):
+                db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
+            db.execute("DELETE FROM users WHERE id=?", (key,))
+
+    # --- tags ---
+
+    def tags(self):
+        """Every tag, on how many comics it is, and the names of the users whose access it decides."""
+        with self.db() as db:
+            found = [{"id": r["id"], "name": r["name"], "comics": r["n"], "users": []} for r in db.execute(
+                "SELECT t.*, (SELECT count(*) FROM tagged JOIN comics c ON c.id=comic_id JOIN libraries l ON l.id=c.library "
+                "WHERE tag_id=t.id AND l.removed=0) AS n FROM tags t")]
+            for t in found:
+                t["users"] = [r[0] for r in db.execute("SELECT name FROM users JOIN user_tags ON user_id=id WHERE tag_id=? "
+                                                       "AND tag_access<>'all' ORDER BY name COLLATE NOCASE", (t["id"],))]
+        return sorted(found, key=lambda t: t["name"].casefold())
+
+    def save_tag(self, name, key=None):
+        """Make a tag, or rename the one with this key. Returns the key, or None if the name is taken."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if self._taken(db, "tags", name, key):
+                return None
+            if key:
+                db.execute("UPDATE tags SET name=? WHERE id=?", (name, key))
+                return key
+            key = uuid.uuid4().hex
+            db.execute("INSERT INTO tags VALUES (?,?)", (key, name))
+            return key
+
+    def delete_tag(self, key):
+        with self.db() as db:
+            for table in ("tagged", "user_tags"):
+                db.execute(f"DELETE FROM {table} WHERE tag_id=?", (key,))
+            db.execute("DELETE FROM tags WHERE id=?", (key,))
+
+    def tag(self, key, comic_ids, wanted):
+        with self.db() as db:
+            if wanted:
+                db.executemany("INSERT OR IGNORE INTO tagged SELECT id, ? FROM comics WHERE id=?", [(key, c) for c in comic_ids])
+            else:
+                db.executemany("DELETE FROM tagged WHERE tag_id=? AND comic_id=?", [(key, c) for c in comic_ids])
+
+    # --- libraries ---
+
+    def libraries(self, user=None, removed=False):
+        """Those of one user, or all of them."""
+        with self.db() as db:
+            rows = [dict(r) for r in db.execute(
+                "SELECT l.*, (SELECT count(*) FROM comics WHERE library=l.id AND missing=0) AS comics FROM libraries l")]
+            mine = {r[0] for r in db.execute("SELECT library_id FROM user_libraries WHERE user_id=?", (user["id"],))} if user else ()
+        every = not user or user["id"] == ADMIN or user["all_libraries"]
+        return sorted((r for r in rows if (removed or not r["removed"]) and (every or r["id"] in mine)),
+                      key=lambda r: (r["id"] != MAIN, r["name"].casefold()))
+
+    def name_library(self, name, key=None, folder=None):
+        """Rename a library, or add the one in `folder`. One that was removed comes back with all it had."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not key:
+                row = db.execute("SELECT id FROM libraries WHERE folder=?", (folder,)).fetchone()
+                key = row["id"] if row else None
+            if self._taken(db, "libraries", name, key, " WHERE removed=0"):
+                return None
+            if not key:
+                key = uuid.uuid4().hex
+                db.execute("INSERT INTO libraries (id, name, folder) VALUES (?,?,?)", (key, name, folder))
+            db.execute("UPDATE libraries SET name=?, removed=0 WHERE id=?", (name, key))
+            return key
+
+    def remove_library(self, key):
+        with self.db() as db:
+            db.execute("UPDATE libraries SET removed=1 WHERE id=?", (key,))
 
     # --- panel files ---
 

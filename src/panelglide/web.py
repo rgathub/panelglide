@@ -1,6 +1,5 @@
 """The HTTP API, and the files of the web app."""
 import hashlib
-import hmac
 import re
 import secrets
 import threading
@@ -12,9 +11,12 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
+from .access import rule
+from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
+from .libraries import Folders
 from .pages import PageCache, page_names
 from .scan import scan
 from .shelves import entries, following, home, series_key
@@ -24,13 +26,32 @@ COOKIE = "panelglide"
 SESSION_SECONDS = 90 * 24 * 3600
 ATTEMPTS, WINDOW = 5, 60
 STATIC = Path(__file__).with_name("static")
+WHO = "PanelGlide-User"      # the user a request is meant for
+WRONG = "Wrong name or password"
 ASSET = re.compile(r"[\w-][\w.-]*")
 PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "state", "missing", "error",
           "page_count", "pages_done", "unsure_pages")
 
 
+def _strong(password):
+    if len(password) < 8:
+        raise ValueError("The password needs at least 8 characters")
+    if password == STANDARD:
+        raise ValueError("That is the standard password. Choose another one")
+    return password
+
+
+Password = Annotated[str, Field(max_length=1000), AfterValidator(_strong)]
+
+
 class Login(BaseModel):
+    name: str = Field(max_length=1000)
     password: str = Field(max_length=1000)
+
+
+class OwnPassword(BaseModel):
+    old: str = Field("", max_length=1000)
+    password: Password
 
 
 class Running(BaseModel):
@@ -59,13 +80,38 @@ class Reading(BaseModel):
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
-class NewCollection(BaseModel):
-    name: Name
-
-
 class Collection(BaseModel):
     name: Name | None = None
     comics: list[str] | None = Field(None, max_length=100_000)
+
+
+class Named(BaseModel):
+    name: Name
+
+
+class Tagging(BaseModel):
+    comics: list[str] = Field(max_length=100_000)
+    tagged: bool
+
+
+class NewLibrary(Named):
+    folder: str = Field(max_length=1000)
+
+
+class ChangedUser(BaseModel):
+    name: Name | None = None
+    password: Password | None = None
+    disabled: bool | None = None
+    fix: bool | None = None
+    all_libraries: bool | None = None
+    libraries: list[str] | None = Field(None, max_length=10_000)
+    tag_access: Literal["all", "only", "except"] | None = None
+    tags: list[str] | None = Field(None, max_length=10_000)
+
+
+class NewUser(ChangedUser):
+    name: Name
+    password: Password
 
 
 class Panel(BaseModel):
@@ -94,28 +140,38 @@ class Panels(BaseModel):
 
 
 class SeriesDirection(Direction):
+    library: str = Field(max_length=100)
     key: str = Field(max_length=1000)
 
 
 class Scanner:
     def __init__(self, store, library):
-        self.store, self.library, self.lock = store, library, threading.Lock()
+        self.store, self.folders, self.lock, self.wanted = store, Folders.of(library), threading.Lock(), threading.Event()
 
     def run(self):
-        """False if a scan is already going."""
-        if not self.lock.acquire(blocking=False):
-            return False
-        try:
-            self.store.set("scan", {"active": True})
+        """Scans every library. If that is going on already, it is done once more afterwards."""
+        self.wanted.set()
+        while self.wanted.is_set() and self.lock.acquire(blocking=False):
             try:
-                result = {"counts": scan(self.store, self.library), "error": None}
+                self.wanted.clear()
+                self._scan()
+            finally:
+                self.lock.release()
+
+    def _scan(self):
+        self.store.set("scan", {"active": True})
+        counts, errors = {}, {}
+        libraries = self.store.libraries()
+        for one in libraries:
+            try:
+                for what, n in scan(self.store, self.folders, one["id"]).items():
+                    counts[what] = counts.get(what, 0) + n
             except Exception as e:
-                result = {"counts": None, "error": str(e)}
-            self.store.set("scan", {"active": False, "finished": time.time(), **result})
-            print("scan:", result["error"] or result["counts"], flush=True)
-        finally:
-            self.lock.release()
-        return True
+                errors[one["id"]] = str(e)
+        error = "; ".join(f"{one['name']}: {errors[one['id']]}" if len(libraries) > 1 else errors[one["id"]]
+                          for one in libraries if one["id"] in errors) or None
+        self.store.set("scan", {"active": False, "finished": time.time(), "counts": counts, "error": error, "errors": errors})
+        print("scan:", error or counts, flush=True)
 
     def start(self):
         threading.Thread(target=self.run, daemon=True).start()
@@ -128,31 +184,69 @@ class Scanner:
         threading.Thread(target=loop, daemon=True).start()
 
 
-def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC):
-    if not password:
-        raise ValueError("a password is required")
-    library = Path(library)
+def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC):
+    """`password` is for the admin, and only used if there is none yet."""
+    store.first_password(password)
+    folders = Folders.of(library)
     cache = PageCache(store.data / "cache", cache_bytes)
-    scanner = scanner or Scanner(store, library)
+    scanner = scanner or Scanner(store, folders)
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.library = library
+    app.state.library = folders.main
     failures, failures_lock = {}, threading.Lock()
 
     def session_key(token):
-        # Includes the password, so changing it ends every session
-        return hmac.new(password.encode(), token.encode(), hashlib.sha256).hexdigest()
+        return hashlib.sha256(token.encode()).hexdigest()
 
     def signed_in(request: Request):
-        token = request.cookies.get(COOKIE)
-        if token:
+        """The user, who may still have to choose a password."""
+        if token := request.cookies.get(COOKIE):
             with store.db() as db:
-                if db.execute("SELECT 1 FROM sessions WHERE token=? AND expires>?",
-                              (session_key(token), time.time())).fetchone():
-                    return
+                found = db.execute("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>? "
+                                   "AND u.disabled=0", (session_key(token), time.time())).fetchone()
+            # A page that someone else left open must not act as the one who signed in after them
+            if found and request.headers.get(WHO, found["id"]) == found["id"]:
+                return found
         raise HTTPException(401, "Please sign in")
 
-    def wanted(comic_id: str):
-        comic = store.comic(comic_id)
+    def user(found=Depends(signed_in)):
+        if found["must_change"]:
+            raise HTTPException(403, "Choose a new password first")
+        return found
+
+    def admin(found=Depends(user)):
+        if found["id"] != ADMIN:
+            raise HTTPException(403, "Only the admin can do this")
+        return found
+
+    def fixer(found=Depends(user)):
+        if found["id"] != ADMIN and not found["fix"]:
+            raise HTTPException(403, "Only the admin can do this")
+        return found
+
+    def start_session(user_id, request, response):
+        token, now = secrets.token_urlsafe(32), time.time()
+        with store.db() as db:
+            db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
+            db.execute("INSERT INTO sessions VALUES (?,?,?)", (session_key(token), user_id, now + SESSION_SECONDS))
+        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="strict",
+                            secure=request.url.scheme == "https")
+
+    def check_password(request, password, stored, problem):
+        """Counts wrong ones. Passwords are compared one at a time, as that takes memory."""
+        who, now = request.client.host if request.client else "", time.time()
+        with failures_lock:
+            for key in [k for k, times in failures.items() if times[-1] <= now - WINDOW]:
+                del failures[key]
+            recent = [t for t in failures.get(who, []) if t > now - WINDOW]
+            if len(recent) >= ATTEMPTS:
+                raise HTTPException(429, "Too many attempts. Wait a minute.")
+            if not matches(password, stored):
+                failures[who] = recent + [now]
+                raise HTTPException(401 if problem == WRONG else 403, problem)
+            failures.pop(who, None)
+
+    def wanted(comic_id: str, me=Depends(user)):
+        comic = store.seen(me, comic_id)
         if not comic:
             raise HTTPException(404, "No such comic")
         return comic
@@ -162,7 +256,7 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
             raise HTTPException(404, "The comic's file is missing from the library")
         return comic
 
-    private = [Depends(signed_in)]
+    private, admins, fixers = [Depends(user)], [Depends(admin)], [Depends(fixer)]
 
     @app.middleware("http")
     async def headers(request, call_next):
@@ -183,58 +277,145 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
         store.get("running")
         return {"ok": True}
 
-    @app.post("/api/login", status_code=204)
+    @app.post("/api/login")
     def login(body: Login, request: Request, response: Response):
-        who, now = request.client.host if request.client else "", time.time()
-        with failures_lock:
-            for key in [k for k, times in failures.items() if times[-1] <= now - WINDOW]:
-                del failures[key]
-            recent = [t for t in failures.get(who, []) if t > now - WINDOW]
-            if len(recent) >= ATTEMPTS:
-                raise HTTPException(429, "Too many attempts. Wait a minute.")
-            if not hmac.compare_digest(body.password.encode(), password.encode()):
-                failures[who] = recent + [now]
-                raise HTTPException(401, "Wrong password")
-            failures.pop(who, None)
-        token = secrets.token_urlsafe(32)
-        with store.db() as db:
-            db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
-            db.execute("INSERT INTO sessions VALUES (?,?)", (session_key(token), now + SESSION_SECONDS))
-        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="strict",
-                            secure=request.url.scheme == "https")
+        found = store.user_named(body.name)
+        check_password(request, body.password, found["password"] if found and not found["disabled"] else None, WRONG)
+        start_session(found["id"], request, response)
+        return {"id": found["id"], "must_change": bool(found["must_change"])}
 
-    @app.post("/api/logout", status_code=204, dependencies=private)
+    @app.post("/api/logout", status_code=204, dependencies=[Depends(signed_in)])
     def logout(request: Request, response: Response):
         with store.db() as db:
             db.execute("DELETE FROM sessions WHERE token=?", (session_key(request.cookies[COOKIE]),))
         response.delete_cookie(COOKIE)
 
-    @app.get("/api/status", dependencies=private)
-    def status():
+    @app.get("/api/me")
+    def about_me(me=Depends(signed_in)):
+        mine = [] if me["must_change"] else store.libraries(me)
+        return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
+                "must_change": bool(me["must_change"]), "libraries": [{"id": one["id"], "name": one["name"]} for one in mine]}
+
+    @app.put("/api/me/password", status_code=204)
+    def own_password(body: OwnPassword, request: Request, response: Response, me=Depends(signed_in)):
+        if not me["must_change"]:
+            check_password(request, body.old, me["password"], "The current password is not right")
+        store.set_password(me["id"], body.password)
+        start_session(me["id"], request, response)
+
+    def person(user_id: str):
+        if user_id == ADMIN:
+            raise HTTPException(409, "The admin can see everything, and only has a password to change")
+        if not (found := store.user(user_id)):
+            raise HTTPException(404, "No such user")
+        return found
+
+    def saved(key, what):
+        if not key:
+            raise HTTPException(409, f"There is already a {what} with that name")
+        return key
+
+    @app.get("/api/users", dependencies=admins)
+    def users():
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "all_libraries")}} for u in store.users()]
+
+    @app.post("/api/users", dependencies=admins)
+    def add_user(body: NewUser):
+        return {"id": saved(store.save_user(**body.model_dump()), "user")}
+
+    @app.put("/api/users/{user_id}", status_code=204, dependencies=admins)
+    def change_user(body: ChangedUser, found=Depends(person)):
+        saved(store.save_user(found["id"], **body.model_dump()), "user")
+
+    @app.delete("/api/users/{user_id}", status_code=204, dependencies=admins)
+    def delete_user(found=Depends(person)):
+        store.delete_user(found["id"])
+
+    @app.get("/api/users/{user_id}/comics", dependencies=admins)
+    def what_a_user_sees(found=Depends(person)):
+        return [{"id": r["id"], "title": r["title"]} for r in store.library(found)]
+
+    def tag(tag_id: str):
+        if not any(t["id"] == tag_id for t in store.tags()):
+            raise HTTPException(404, "No such tag")
+        return tag_id
+
+    @app.get("/api/tags", dependencies=admins)
+    def tags():
+        return store.tags()
+
+    @app.post("/api/tags", dependencies=admins)
+    def add_tag(body: Named):
+        return {"id": saved(store.save_tag(body.name), "tag")}
+
+    @app.put("/api/tags/{tag_id}", status_code=204, dependencies=admins)
+    def rename_tag(body: Named, key=Depends(tag)):
+        saved(store.save_tag(body.name, key), "tag")
+
+    @app.delete("/api/tags/{tag_id}", status_code=204, dependencies=admins)
+    def delete_tag(key=Depends(tag)):
+        store.delete_tag(key)
+
+    @app.put("/api/tags/{tag_id}/comics", status_code=204, dependencies=admins)
+    def tag_comics(body: Tagging, key=Depends(tag)):
+        store.tag(key, body.comics, body.tagged)
+
+    def shelf(library_id: str):
+        if not any(one["id"] == library_id for one in store.libraries()):
+            raise HTTPException(404, "No such library")
+        return library_id
+
+    @app.get("/api/libraries", dependencies=admins)
+    def libraries():
+        added = store.libraries()
+        errors = (store.get("scan") or {}).get("errors") or {}
+        return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
+                               "error": errors.get(one["id"])} for one in added],
+                "available": folders.available([one["folder"] for one in added])}
+
+    @app.post("/api/libraries", dependencies=admins)
+    def add_library(body: NewLibrary):
+        if body.folder not in folders.available([one["folder"] for one in store.libraries()]):
+            raise HTTPException(409, "That folder cannot be added")
+        key = saved(store.name_library(body.name, folder=body.folder), "library")
+        scanner.start()
+        return {"id": key}
+
+    @app.put("/api/libraries/{library_id}", status_code=204, dependencies=admins)
+    def rename_library(body: Named, key=Depends(shelf)):
+        saved(store.name_library(body.name, key), "library")
+
+    @app.delete("/api/libraries/{library_id}", status_code=204, dependencies=admins)
+    def remove_library(key=Depends(shelf)):
+        store.remove_library(key)
+
+    @app.get("/api/status")
+    def status(me=Depends(admin)):
+        shown, values = rule(me)
         with store.db() as db:
-            counts = {r[0]: r[1] for r in
-                      db.execute("SELECT state, count(*) FROM comics WHERE missing=0 GROUP BY state")}
-            missing = db.execute("SELECT count(*) FROM comics WHERE missing=1").fetchone()[0]
-            current = db.execute("SELECT * FROM comics WHERE state='processing' LIMIT 1").fetchone()
+            counts = {r[0]: r[1] for r in db.execute(
+                f"SELECT c.state, count(*) FROM comics c WHERE c.missing=0 AND {shown} GROUP BY c.state", values)}
+            missing = db.execute(f"SELECT count(*) FROM comics c WHERE c.missing=1 AND {shown}", values).fetchone()[0]
+            current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
         return {"running": store.get("running", False), "counts": counts, "missing": missing,
                 "current": {k: current[k] for k in PUBLIC} if current else None,
                 "pages_per_minute": store.get("speed"), "worker": store.get("worker"), "scan": store.get("scan")}
 
-    @app.post("/api/worker", status_code=204, dependencies=private)
+    @app.post("/api/worker", status_code=204, dependencies=admins)
     def worker(body: Running):
         store.set("running", body.running)
 
-    @app.post("/api/scan", status_code=202, dependencies=private)
+    @app.post("/api/scan", status_code=202, dependencies=admins)
     def start_scan():
         scanner.start()
 
-    @app.get("/api/comics", dependencies=private)
-    def comics():
-        return entries(store.library())
+    @app.get("/api/comics")
+    def comics(library: str | None = None, me=Depends(user)):
+        return entries(store.library(me, library))
 
-    @app.get("/api/home", dependencies=private)
-    def home_shelves():
-        shelves = home(entries(store.library()), date.today())
+    @app.get("/api/home")
+    def home_shelves(library: str | None = None, me=Depends(user)):
+        shelves = home(entries(store.library(me, library)), date.today())
         return [{"name": name, "comics": [{**c, "stop": stop(c)} for c in found] if name == "Continue reading" else found}
                 for name, found in shelves]
 
@@ -250,25 +431,27 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
                 found["box"] = {k: saved["panels"][panel][k] for k in "xywh"}
         return found
 
-    @app.get("/api/comics/{comic_id}", dependencies=private)
-    def open_comic(comic=Depends(readable)):
+    @app.get("/api/comics/{comic_id}")
+    def open_comic(comic=Depends(readable), me=Depends(user)):
         """Opening a comic that is still waiting moves it to the front of the queue."""
         store.bump(comic["id"])
         found = store.pages(comic["id"]) if comic["state"] == "done" else None
         try:
-            pages = found if found is not None else [{"name": n} for n in page_names(library / comic["path"], comic)]
+            pages = found if found is not None else [{"name": n} for n in page_names(folders.path(comic), comic)]
         except (ArchiveError, OSError) as e:
             if comic["state"] != "failed":
                 raise HTTPException(422, f"Cannot read this comic: {e}") from e
             pages = []  # its own page still shows why it failed
-        everything = entries(store.library())
-        entry = next(e for e in everything if e["id"] == comic["id"])
+        everything = entries(store.library(me, comic["library"]))
+        entry = next((e for e in everything if e["id"] == comic["id"]), None)
+        if not entry:       # hidden a moment ago
+            raise HTTPException(404, "No such comic")
         return {**entry, "description": comic["description"], "version": comic["fingerprint"], "pages": pages, "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
     def page(number: int, width: int = 1600, comic=Depends(readable)):
         try:
-            data = cache.get(library / comic["path"], comic, number, width)
+            data = cache.get(folders.path(comic), comic, number, width)
         except IndexError:
             raise HTTPException(404, "No such page") from None
         except (ArchiveError, OSError) as e:
@@ -278,23 +461,23 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
     @app.get("/api/comics/{comic_id}/cover", dependencies=private)
     def cover(width: int = 400, comic=Depends(readable)):
         try:
-            data = cache.cover(library / comic["path"], comic, width)
+            data = cache.cover(folders.path(comic), comic, width)
         except (ArchiveError, OSError) as e:
             raise HTTPException(422, f"Cannot read this cover: {e}") from e
         # The address includes the cover's version, so a replaced cover has a new address
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=2592000"})
 
-    @app.put("/api/comics/{comic_id}/place", status_code=204, dependencies=private)
-    def place(body: Place, comic=Depends(wanted)):
-        store.save_place(comic["id"], body.page, body.panel, body.age)
+    @app.put("/api/comics/{comic_id}/place", status_code=204)
+    def place(body: Place, comic=Depends(wanted), me=Depends(user)):
+        store.save_place(me["id"], comic["id"], body.page, body.panel, body.age)
 
-    @app.put("/api/comics/{comic_id}/finished", status_code=204, dependencies=private)
-    def finished(body: Finished, comic=Depends(wanted)):
-        store.set_finished(comic["id"], body.finished)
+    @app.put("/api/comics/{comic_id}/finished", status_code=204)
+    def finished(body: Finished, comic=Depends(wanted), me=Depends(user)):
+        store.set_finished(me["id"], comic["id"], body.finished)
 
-    @app.post("/api/comics/{comic_id}/reading", status_code=204, dependencies=private)
-    def reading(body: Reading, comic=Depends(wanted)):
-        store.add_reading(comic["id"], body.seconds, body.pages)
+    @app.post("/api/comics/{comic_id}/reading", status_code=204)
+    def reading(body: Reading, comic=Depends(wanted), me=Depends(user)):
+        store.add_reading(me["id"], comic["id"], body.seconds, body.pages)
 
     def correctable(number: int, version: str, comic=Depends(wanted)):
         """`version` is of the file as it was opened: the same number can be another page since then."""
@@ -307,36 +490,31 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
             raise HTTPException(404, "No such page")
         return comic["id"]
 
-    @app.put("/api/comics/{comic_id}/pages/{number}/panels", status_code=204, dependencies=private)
+    @app.put("/api/comics/{comic_id}/pages/{number}/panels", status_code=204, dependencies=fixers)
     def correct(body: Panels, number: int, comic_id=Depends(correctable)):
         store.correct(comic_id, number, body.model_dump())
 
-    @app.delete("/api/comics/{comic_id}/pages/{number}/panels", status_code=204, dependencies=private)
+    @app.delete("/api/comics/{comic_id}/pages/{number}/panels", status_code=204, dependencies=fixers)
     def reset(number: int, comic_id=Depends(correctable)):
         store.correct(comic_id, number, None)
 
-    def collection(collection_id: str):
-        if not store.has_collection(collection_id):
+    def collection(collection_id: str, me=Depends(user)):
+        if not store.has_collection(me["id"], collection_id):
             raise HTTPException(404, "No such collection")
         return collection_id
 
-    def named(name, key=None):
-        if not (key := store.name_collection(name, key)):
-            raise HTTPException(409, "There is already a collection with that name")
-        return key
+    @app.get("/api/collections")
+    def collections(me=Depends(user)):
+        return store.collections(me)
 
-    @app.get("/api/collections", dependencies=private)
-    def collections():
-        return store.collections()
+    @app.post("/api/collections")
+    def add_collection(body: Named, me=Depends(user)):
+        return {"id": saved(store.name_collection(me["id"], body.name), "collection")}
 
-    @app.post("/api/collections", dependencies=private)
-    def add_collection(body: NewCollection):
-        return {"id": named(body.name)}
-
-    @app.put("/api/collections/{collection_id}", status_code=204, dependencies=private)
-    def change_collection(body: Collection, key=Depends(collection)):
+    @app.put("/api/collections/{collection_id}", status_code=204)
+    def change_collection(body: Collection, key=Depends(collection), me=Depends(user)):
         if body.name is not None:
-            named(body.name, key)
+            saved(store.name_collection(me["id"], body.name, key), "collection")
         if body.comics is not None:
             store.order_collection(key, body.comics)
 
@@ -352,27 +530,27 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
     def uncollect(key=Depends(collection), comic=Depends(wanted)):
         store.collect(key, comic["id"], False)
 
-    @app.get("/api/stats", dependencies=private)
-    def statistics():
+    @app.get("/api/stats")
+    def statistics(library: str | None = None, me=Depends(user)):
         with store.db() as db:
-            names = {series_key(r[0]) for r in db.execute("SELECT series FROM comics WHERE missing=0")} - {""}
-            return stats(db, len(names), date.today())
+            return stats(db, me, library, date.today(), series_key)
 
-    @app.put("/api/series/direction", status_code=204, dependencies=private)
-    def series_direction(body: SeriesDirection):
+    @app.put("/api/series/direction", status_code=204)
+    def series_direction(body: SeriesDirection, me=Depends(fixer)):
+        shown, values = rule(me, body.library)
         with store.db() as db:
-            rows = db.execute("SELECT id, series FROM comics").fetchall()
+            rows = db.execute(f"SELECT c.id, c.series FROM comics c WHERE {shown}", values).fetchall()
         ids = [r["id"] for r in rows if body.key and series_key(r["series"]) == body.key]
         if not ids:
             raise HTTPException(404, "No such series")
         for comic_id in ids:
             store.set_direction(comic_id, body.direction)
 
-    @app.put("/api/comics/{comic_id}/direction", status_code=204, dependencies=private)
+    @app.put("/api/comics/{comic_id}/direction", status_code=204, dependencies=fixers)
     def direction(body: Direction, comic=Depends(wanted)):
         store.set_direction(comic["id"], body.direction)
 
-    @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=private)
+    @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=admins)
     def process(comic=Depends(readable)):
         store.retry(comic["id"])
         store.bump(comic["id"])

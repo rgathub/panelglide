@@ -76,19 +76,19 @@ def test_direction_for_a_series(client, store, library):
     make_comic(library / "GOOD v03.cbz", colour=6)
     scan(store, library)
     sign_in(client)
-    assert put(client, "/api/series/direction", key="good", direction="ltr") == 204
+    assert put(client, "/api/series/direction", library="main", key="good", direction="ltr") == 204
     assert {r["direction"] for r in rows(store).values()} == {"ltr"}
-    assert put(client, "/api/series/direction", key="good", direction="rtl") == 204
+    assert put(client, "/api/series/direction", library="main", key="good", direction="rtl") == 204
     assert sorted(t for t, r in rows(store).items() if r["direction"] == "rtl") == ["GOOD v03", "Good v02", "Good, Vol. 1"]
-    assert put(client, "/api/series/direction", key="none", direction="rtl") == 404
-    assert put(client, "/api/series/direction", key="", direction="rtl") == 404
+    assert put(client, "/api/series/direction", library="main", key="none", direction="rtl") == 404
+    assert put(client, "/api/series/direction", library="main", key="", direction="rtl") == 404
 
 
 def test_new_calls_need_a_session(client, store):
     url = "/api/comics/" + rows(store)["Good, Vol. 1"]["id"]
     assert put(client, url + "/finished", finished=True) == 401
     assert client.post(url + "/reading", json={"seconds": 1, "pages": 1}).status_code == 401
-    assert put(client, "/api/series/direction", key="good", direction="ltr") == 401
+    assert put(client, "/api/series/direction", library="main", key="good", direction="ltr") == 401
     assert client.get("/api/home").status_code == 401
 
 
@@ -102,7 +102,7 @@ def test_list_and_opened_comic(client, store, library):
     good, second, other = listed["Good, Vol. 1"], listed["good v02"], listed["Other Vol. 3"]
     assert good["series"] == second["series"] and good["series_key"] == second["series_key"] == "good"
     assert (good["position"], second["position"], second["series_index"]) == (0, 1, 2)
-    assert good["authors"] == ["An Author"] and good["tags"] == ["Manga"]
+    assert good["authors"] == ["An Author"] and good["genres"] == ["Manga"]
     assert good["place"] is None and good["finished"] is None and good["cover_version"]
     assert "description" not in good and "path" not in good and "fingerprint" not in good
     opened = client.get("/api/comics/" + good["id"]).json()

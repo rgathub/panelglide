@@ -8,6 +8,7 @@ from pathlib import Path
 from .archive import ArchiveError, decode, list_pages, read_page
 from .detect import Detection
 from .leftover import complete
+from .libraries import Folders
 from .model import SecondOpinion, load
 from .order import order
 
@@ -49,7 +50,7 @@ def find_page(path, name, direction, detector):
 
 def process(store, library, comic, detector, stopping=lambda: False):
     """Returns the number of pages finished."""
-    path, pages = Path(library) / comic["path"], []
+    path, pages = Folders.of(library).path(comic), []
     try:
         names = list_pages(path)
         if not names:

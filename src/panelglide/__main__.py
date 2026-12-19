@@ -8,6 +8,8 @@ from pathlib import Path
 import uvicorn
 
 from . import worker
+from .accounts import ADMIN, STANDARD
+from .libraries import Folders
 from .store import Store
 from .web import Scanner, create_app
 
@@ -37,20 +39,26 @@ def keep_alive(context, args, stopping):
 
 
 def main():
-    password = setting("PASSWORD")
-    if not password:
-        sys.exit("Set PANELGLIDE_PASSWORD or PANELGLIDE_PASSWORD_FILE. PanelGlide does not start without a password.")
+    if sys.argv[1:] not in ([], ["reset-admin"]):
+        sys.exit("Usage: python -m panelglide [reset-admin]")
     device = setting("DEVICE", "auto")
     if device not in ("auto", "nvidia", "intel", "cpu"):
         sys.exit(f"PANELGLIDE_DEVICE must be auto, nvidia, intel or cpu, not {device}")
     library, data = Path(setting("LIBRARY", "/comics")).resolve(), Path(setting("DATA", "/data")).resolve()
-    if data.is_relative_to(library):
+    more = Path(setting("LIBRARIES", "/libraries")).resolve()
+    if data.is_relative_to(library) or data.is_relative_to(more):
         sys.exit("The data folder must not be inside the library")
     try:
         store = Store(data)
     except Exception as e:
         sys.exit(f"Cannot use the data folder {data}: {e}")
+    if sys.argv[1:]:
+        store.set_password(ADMIN, STANDARD)
+        sys.exit(print(f"Sign in as {ADMIN} with the password {STANDARD}, then choose a new one."))
+    library = Folders(library, more)
     scanner = Scanner(store, library)
+    # Only for the first start or the upgrade. After that its file may be gone
+    password = None if store.user(ADMIN)["password"] else setting("PASSWORD")
     app = create_app(store, library, password, int(float(setting("CACHE_GB", "5")) * 1024 ** 3), scanner)
     stopping = threading.Event()
     args = (store, library, Path(setting("MODELS", str(data / "models"))), device, int(setting("THREADS", "4")))
