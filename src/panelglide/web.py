@@ -331,8 +331,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return found
 
     def uploader(found=Depends(user)):
-        if (found["id"] != ADMIN and not found["upload"]) or not uploads.allowed(found):
+        if not uploads.allowed(found):
             raise HTTPException(403, "You cannot upload comics now. Ask the admin")
+        if problem := uploads.problem():        # it can be over in a moment
+            raise HTTPException(503, problem if found["id"] == ADMIN else "The upload folder cannot be used now. Ask the admin")
         return found
 
     async def received(request, most, problem):
@@ -424,7 +426,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         mine = [] if me["must_change"] else store.libraries(me)
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]),
-                "upload": not me["must_change"] and (me["id"] == ADMIN or bool(me["upload"])) and uploads.allowed(me),
+                "upload": not me["must_change"] and uploads.allowed(me) and not uploads.problem(),
                 "must_change": bool(me["must_change"]), "libraries": [{"id": one["id"], "name": one["name"]} for one in mine]}
 
     @app.put("/api/me/password", status_code=204)

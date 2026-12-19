@@ -6,6 +6,7 @@ import threading
 import time
 import zipfile
 from functools import lru_cache
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -350,6 +351,91 @@ def test_a_comic_that_is_missing_elsewhere_comes_over(client, store, folders, li
         assert not store.comic(key)["missing"] and store.comic(key)["library"] == "uploads"
     finally:
         path.write_bytes(data)
+
+
+def test_a_folder_that_cannot_be_read_does_not_stop_the_app(client, store, folders, monkeypatch):
+    (folders.uploads / MARKER).unlink()
+    real = Path.iterdir
+
+    def refuse(self):
+        if self == folders.uploads:
+            raise PermissionError(13, "not yours")
+        return real(self)
+    monkeypatch.setattr(Path, "iterdir", refuse)
+    assert client.get("/api/me").json()["upload"] is False
+    again = made(store, folders)
+    sign_in(again)
+    assert again.get("/api/me").json()["upload"] is False and len(titles(again, "main")) > 1
+    assert "cannot be read" in next(one for one in again.get("/api/libraries").json()["libraries"] if one["id"] == "uploads")["error"]
+
+
+def test_a_folder_that_is_away_for_a_moment_is_worth_another_try(client, folders):
+    ann, data = person(client), comic()
+    key = begin(ann, "One.cbz", len(data)).json()["id"]
+    away = folders.uploads.with_name("away")
+    folders.uploads.rename(away)
+    r = ann.put(f"/api/uploads/{key}", params={"at": 0}, content=data)
+    assert r.status_code == 503 and "Ask the admin" in r.json()["detail"]
+    assert begin(client, "x.cbz", 5).json()["detail"] == "The upload folder is not there"
+    away.rename(folders.uploads)
+    assert ann.put(f"/api/uploads/{key}", params={"at": 0}, content=data).json() == {"received": len(data)}
+
+
+def test_what_was_left_takes_no_space_from_others(client, store, folders):
+    up, me = Uploads(store, folders, lambda _: KEEP_FREE + 6000), store.user("admin")
+    key = up.start(me, "a.cbz", 4000)
+    with pytest.raises(module.Problem, match="space"):
+        up.start(me, "b.cbz", 4000)
+    os.utime(folders.uploads / f".incoming/{key}.part", (time.time() - 700,) * 2)
+    assert up.start(me, "b.cbz", 4000)
+
+
+@pytest.mark.parametrize("gone", ["deleted", "missing"])
+def test_a_hidden_comic_that_is_gone_is_not_given_back(client, store, folders, gone):
+    old = send(client, "One.cbz", comic()).json()["id"]
+    client.put(f"/api/comics/{old}/details", json={"title": "Secret"})
+    tag = client.post("/api/tags", json={"name": "T"}).json()["id"]
+    client.put(f"/api/tags/{tag}/comics", json={"comics": [old], "tagged": True})
+    if gone == "deleted":
+        client.delete(f"/api/comics/{old}/file")
+    else:
+        (folders.uploads / "One.cbz").unlink()
+        scan(store, folders, "uploads")
+    ann = person(client, tag_access="except", tags=[tag])
+    mine = send(ann, "One.cbz", comic()).json()
+    assert mine["known"] is False and mine["id"] not in (None, old) and titles(ann) == ["One"]
+
+
+def test_a_comic_of_a_library_they_cannot_see_stays_there(client, store, folders, library):
+    path = library / "B/Other Vol. 3 (2)/other - B.cbz"
+    data, key = path.read_bytes(), rows(store)["Other Vol. 3"]["id"]
+    ann = person(client, all_libraries=False, libraries=["uploads"])
+    stat = path.stat()
+    path.unlink()
+    try:
+        scan(store, folders)
+        assert send(ann, "back.cbz", data).json()["id"] not in (None, key) and titles(ann) == ["back"]
+    finally:
+        path.write_bytes(data)
+        os.utime(path, (stat.st_atime, stat.st_mtime))
+    scan(store, folders)
+    assert (store.comic(key)["library"], store.comic(key)["missing"]) == ("main", 0)
+
+
+def test_a_file_replaced_by_hand_under_the_same_name(client, store, folders):
+    old = send(client, "One.cbz", comic(1)).json()["id"]
+    client.put(f"/api/comics/{old}/details", json={"title": "Renamed"})
+    client.put(f"/api/comics/{old}/place", json={"page": 1})
+    (folders.uploads / "One.cbz").unlink()      # and no scan since
+    new = send(client, "One.cbz", comic(2)).json()["id"]
+    found = client.get(f"/api/comics/{new}").json()
+    assert new != old and (found["title"], found["place"]) == ("One", None)
+    for _ in range(2):
+        assert (store.comic(new)["missing"], store.comic(old)["missing"], len(titles(client))) == (0, 1, 2)
+        scan(store, folders, "uploads")
+    assert send(client, "Two.cbz", comic(1)).json()["id"] == old and sorted(titles(client)) == ["One", "Renamed"]
+    (folders.uploads / "Two.cbz").unlink()
+    assert send(client, "Three.cbz", comic(1)).json()["id"] == old      # also without a scan
 
 
 # --- own covers ---

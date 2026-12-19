@@ -10,6 +10,8 @@ from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
+from .access import rule
+from .accounts import ADMIN
 from .details import keep, write
 from .libraries import MAIN, MARKER, UPLOADS, Folders
 
@@ -161,30 +163,33 @@ def _walk(root):
                 yield Path(folder) / name
 
 
-def _elsewhere(store, folders, library, same):
+def _elsewhere(store, folders, library, same, known=lambda comic: True):
     """The comic with this size and fingerprint that was in another library, and whether its file has surely left it.
 
     Where that library is empty or not there, nobody can tell a moved file from a copy, until the admin removes it."""
     with store.db() as db:
         rows = db.execute("SELECT c.*, l.folder, l.removed FROM comics c JOIN libraries l ON l.id=c.library "
                           "WHERE c.library<>? AND c.size=? AND c.fingerprint=?", (library, *same)).fetchall()
-    rows = [r for r in rows if not folders.path(r).exists()]
+    rows = [r for r in rows if known(r) and not folders.path(r).exists()]
     for r in rows:
         if r["missing"] or r["removed"] or folders.there(r["folder"]):
             return r, True
     return (rows[0], False) if rows else (None, False)
 
 
-def _place(store, library, entry, before):
-    """Add a file that is not known yet, or move the comic `before` to it. Returns its id, and whether that was needed."""
+def _place(store, library, entry, before, surely=False):
+    """Add a file that is not known yet, or move the comic `before` to it. Returns its id, and whether that was needed.
+
+    `surely`: this file is there now, so a different one that had its name is gone."""
     comic_id = before["id"] if before else uuid.uuid4().hex
     with store.db() as db:
         db.execute("BEGIN IMMEDIATE")
-        there = db.execute("SELECT id, missing FROM comics WHERE library=? AND path=?", (library, entry["path"])).fetchone()
-        if there and not there["missing"]:      # an upload or another scan was faster
+        there = db.execute("SELECT id, missing, size, fingerprint FROM comics WHERE library=? AND path=?", (library, entry["path"])).fetchone()
+        other = surely and there and (there["size"], there["fingerprint"]) != (entry["size"], entry["fingerprint"])
+        if there and not there["missing"] and not other:    # an upload or another scan was faster
             return there["id"], False
         if there and there["id"] != comic_id:   # one that is gone leaves its name to this one
-            db.execute("UPDATE comics SET path='.gone/' || id || '/' || path WHERE id=?", (there["id"],))
+            db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE id=?", (there["id"],))
         entry = keep(db, comic_id, entry)
         values = {**_values(entry), "id": comic_id, "library": library}
         if before:
@@ -199,24 +204,27 @@ def _place(store, library, entry, before):
     return comic_id, True
 
 
-def add(store, folders, library, relative):
+def add(store, folders, library, relative, user):
     """Add one file that was just put in a library, without a scan. Returns its id.
 
-    It can be a comic that was missing or deleted, which then comes back with all it had."""
+    It can be a comic that was missing or deleted, which then comes back with all it had. Not one that is
+    hidden from this user: it would give them its details, or tell them that there is something hidden."""
+    allowed, values = ("1", []) if user["id"] == ADMIN else rule(user, deleted=True)
     with store.db() as db:
         root = folders.root(db.execute("SELECT folder FROM libraries WHERE id=?", (library,)).fetchone()[0])
         path = root / relative
         stat = path.stat()
         same = stat.st_size, fingerprint(path, stat.st_size)
-        gone = db.execute("SELECT * FROM comics WHERE library=? AND missing>0 AND size=? AND fingerprint=? ORDER BY path<>?",
+        known = {r["id"] for r in db.execute(f"SELECT c.id FROM comics c WHERE c.size=? AND c.fingerprint=? AND {allowed}", (*same, *values))}
+        gone = db.execute("SELECT * FROM comics WHERE library=? AND size=? AND fingerprint=? ORDER BY path<>?",
                           (library, *same, relative)).fetchall()
     entry = {"path": relative, "size": same[0], "mtime": int(stat.st_mtime), "fingerprint": same[1], **metadata(path, relative)}
-    before = next((r for r in gone if r["path"] == relative or not (root / r["path"]).exists()), None)
+    before = next((r for r in gone if r["id"] in known and (r["path"] == relative or not (root / r["path"]).exists())), None)
     if not before:
-        before, left = _elsewhere(store, folders, library, same)
+        before, left = _elsewhere(store, folders, library, same, lambda r: r["id"] in known)
         if not left:
             before = None       # its library is not there now, so nobody can tell whether it moved
-    return _place(store, library, entry, before)[0]
+    return _place(store, library, entry, before, surely=True)[0]
 
 
 def scan(store, folders, library=MAIN):
@@ -254,6 +262,8 @@ def scan(store, folders, library=MAIN):
             continue
         with store.db() as db:
             db.execute("BEGIN IMMEDIATE")   # nobody corrects it meanwhile
+            if db.execute("SELECT path FROM comics WHERE id=?", (old["id"],)).fetchone()[0] != relative:
+                continue    # an upload took its name meanwhile
             entry = keep(db, old["id"], entry)
             db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
                        "WHERE id=:id", {**_values(entry), "id": old["id"]})

@@ -33,7 +33,8 @@ export class Queue {
   private keys = 0;
   private busy = false;
   private stopped = false;
-  private current: { key: number; id: string } | null = null;
+  /** What the server has of each file, until it is finished or given up. */
+  private open = new Map<number, string>();
 
   constructor(private changed: () => void, private send: Send = server, private wait = pause) {}
 
@@ -44,7 +45,7 @@ export class Queue {
   }
 
   retry(key: number) {
-    this.set(key, { state: "waiting", problem: "", again: false, sent: 0 });
+    this.set(key, { state: "waiting", problem: "", again: false });
     this.run();
   }
 
@@ -57,15 +58,16 @@ export class Queue {
   /** The screen is left: what is not finished is given up. */
   stop() {
     this.stopped = true;
-    if (this.current) this.forget(this.current.key);
+    for (const key of [...this.open.keys()]) this.forget(key);
   }
 
   get left() { return this.items.some((i) => i.state === "waiting" || i.state === "sending" || i.state === "checking"); }
 
   private forget(key: number) {
-    if (this.current?.key !== key) return;
-    this.send.cancel(this.current.id).catch(() => {});
-    this.current = null;
+    const id = this.open.get(key);
+    if (id === undefined) return;
+    this.open.delete(key);
+    this.send.cancel(id).catch(() => {});
   }
 
   private set(key: number, next: Partial<Item>) {
@@ -88,28 +90,34 @@ export class Queue {
       for (let start = 0; ; start++) {
         try {
           const answer = await this.sendFile(key, file);
-          if (answer) this.set(key, { state: "done", answer, sent: file.size });
+          if (!answer) return;
+          this.open.delete(key);
+          this.set(key, { state: "done", answer, sent: file.size });
           return;
         } catch (e) {
           // The server lost it, such as after a day: from the beginning, once
           if (start || !(e instanceof Refused) || e.status !== GONE || !this.wanted(key)) throw e;
+          this.open.delete(key);
         }
       }
     } catch (e) {
       const problem = e instanceof TypeError ? "The connection was lost" : (e as Error).message;
-      this.forget(key);
+      if (final(e) || (e as Refused).status === 507) this.forget(key);      // else it can go on from here
       this.set(key, { state: "failed", problem, again: !final(e) || (e as Refused).status === 429 });
-    } finally {
-      if (this.current?.key === key) this.current = null;
     }
   }
 
   /** Nothing if it is not wanted any more. */
   private async sendFile(key: number, file: File): Promise<Answer | null> {
-    const { id } = await this.keepTrying(key, () => this.send.start(file.name, file.size));
-    this.current = { key, id };
-    if (!this.wanted(key)) return this.forget(key), null;
-    for (let at = 0; at < file.size;) {
+    let id = this.open.get(key)!, at = this.items.find((i) => i.key === key)!.sent;
+    if (id === undefined) {
+      at = 0;
+      this.set(key, { sent: 0 });
+      ({ id } = await this.keepTrying(key, () => this.send.start(file.name, file.size)));
+      this.open.set(key, id);
+      if (!this.wanted(key)) return this.forget(key), null;
+    }
+    while (at < file.size) {
       const from = at;
       at = (await this.keepTrying(key, () => this.send.piece(id, from, file.slice(from, from + PIECE)))).received;
       if (!this.wanted(key)) return null;

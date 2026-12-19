@@ -174,3 +174,20 @@ def test_phone(page, server):
     expect(page.get_by_role("heading", name="1 added, 1 failed")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
     page.problems.clear()
+
+
+def test_phone_can_answer_the_question(page, server):
+    page.set_viewport_size({"width": 375, "height": 700})
+    page.goto(server.url + "/#/upload")
+    expect(page.get_by_role("button", name="Choose files")).to_be_visible()
+    slow(page)
+    choose(page, *[file(f"{i}.cbz", comic(60 + i)) for i in range(8)])
+    expect(page.get_by_text("Keep this page open")).to_be_visible()
+    page.get_by_role("link", name="Series", exact=True).click()
+    ask = page.get_by_role("alertdialog", name="Stop the uploads?")
+    expect(ask).to_be_visible()
+    for name in ("Stay here", "Leave"):
+        assert ask.get_by_role("button", name=name).evaluate("""(e) => { const b = e.getBoundingClientRect();
+            return e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }"""), name
+    ask.get_by_role("button", name="Leave").click()
+    page.problems.clear()

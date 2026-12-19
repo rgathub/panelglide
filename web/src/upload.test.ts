@@ -61,6 +61,29 @@ test("gives up after a while, and tries again when asked", async () => {
   expect(queue.items[0]!.state).toBe("done");
   expect(calls.at(-1)).toBe("finish 1");
 });
+test("trying again goes on where the connection was lost", async () => {
+  const trouble: Record<number, unknown> = {};
+  for (let i = 2; i < 8; i++) trouble[i] = lost;
+  const { send, calls } = fake(trouble), { queue, done } = run(send, file("a.cbz", PIECE * 2 + 1));
+  await done();
+  expect(queue.items[0]).toMatchObject({ state: "failed", again: true, sent: PIECE });
+  expect(calls.some((c) => c.startsWith("cancel"))).toBe(false);
+  calls.length = 0;
+  queue.retry(0);
+  await done();
+  expect(calls).toEqual([`piece 0 ${PIECE} ${PIECE}`, `piece 0 ${PIECE * 2} 1`, "finish 0"]);
+  expect(queue.items[0]!.state).toBe("done");
+});
+test("what could have gone on is given up when the file is removed or the screen is left", async () => {
+  const trouble: Record<number, unknown> = {};
+  for (let i = 1; i < 7; i++) trouble[i] = lost;
+  for (const leave of [(q: Queue) => q.remove(0), (q: Queue) => q.stop()]) {
+    const { send, calls } = fake(trouble), { queue, done } = run(send, file("a.cbz"));
+    await done();
+    leave(queue);
+    expect(calls.at(-1)).toBe("cancel 0");
+  }
+});
 test("a file that is refused does not stop the others", async () => {
   const { send } = fake({ 0: new Refused("Only CBZ and CBR files can be uploaded", 422) }), { queue, waited, done } = run(send, file("a.pdf"), file("b.cbz"));
   await done();

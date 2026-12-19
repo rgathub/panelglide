@@ -13,6 +13,7 @@ import unicodedata
 import uuid
 
 from .access import rule
+from .accounts import ADMIN
 from .archive import ArchiveError, decode, list_pages, read_page
 from .libraries import MARKER
 from .scan import add, fingerprint
@@ -63,12 +64,15 @@ class Uploads:
 
     def open(self):
         """Make the library if there is a folder for it."""
-        if not self.root or not self.root.is_dir():
-            return
-        self.store.open_uploads()
-        if not self._lost():
-            self._mark()
-        self.tidy()
+        try:
+            if not self.root or not self.root.is_dir():
+                return
+            self.store.open_uploads()
+            if not self._lost():
+                self._mark()
+            self.tidy()
+        except OSError as e:        # the rest of the app works without it
+            print(f"cannot read the upload folder: {e}", flush=True)
 
     def _lost(self):
         """The folder is empty, but should not be."""
@@ -83,16 +87,20 @@ class Uploads:
 
     def problem(self):
         """Why nothing can be uploaded now, for the admin. None if all is well."""
-        if not self.root or not self.root.is_dir():
-            return "The upload folder is not there"
-        if not os.access(self.root, os.W_OK | os.X_OK):
-            return "The app may not write to this folder, so nothing can be uploaded"
-        if self._lost():
-            return "The upload folder is empty, so nothing can be uploaded. Is it mounted?"
+        try:
+            if not self.root or not self.root.is_dir():
+                return "The upload folder is not there"
+            if not os.access(self.root, os.W_OK | os.X_OK):
+                return "The app may not write to this folder, so nothing can be uploaded"
+            if self._lost():
+                return "The upload folder is empty, so nothing can be uploaded. Is it mounted?"
+        except OSError:
+            return "The upload folder cannot be read, so nothing can be uploaded"
         return None
 
     def allowed(self, user):
-        return any(one["id"] == LIBRARY for one in self.store.libraries(user)) and not self.problem()
+        """Whether they have the right to it. The folder can still have a problem."""
+        return (user["id"] == ADMIN or bool(user["upload"])) and any(one["id"] == LIBRARY for one in self.store.libraries(user))
 
     def _about(self, key):
         if not re.fullmatch(r"[0-9a-f]{32}", key):
@@ -139,7 +147,8 @@ class Uploads:
                 if time.time() - mine[0][3] < STALE:
                     raise Problem(429, "Too many uploads at once. Wait until the others are done")
                 self._drop(mine.pop(0)[0])
-            waiting = sum(about["size"] - received for _, about, received, _ in self._unfinished())
+            waiting = sum(about["size"] - received for _, about, received, touched in self._unfinished()
+                          if time.time() - touched < STALE)
             if self.free(self.root) - waiting - size < KEEP_FREE:
                 raise Problem(507, FULL)
             key = uuid.uuid4().hex
@@ -244,7 +253,7 @@ class Uploads:
                 return {"name": about["name"], "id": same, "known": True}
             name = self._name(file, about["name"])
             self._drop(key)
-            comic = add(self.store, self.folders, LIBRARY, name)
+            comic = add(self.store, self.folders, LIBRARY, name, user)
         return {"name": name, "id": comic if self.store.seen(user, comic) else None, "known": False}
 
     def _same(self, user, size, mark):
