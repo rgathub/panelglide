@@ -221,10 +221,12 @@ def test_change_and_delete_a_user(page, server):
 
 
 def test_add_switch_and_remove_a_library(page, server):
+    server.store.remove_library("uploads")      # so that there is one library
+    page.reload()
     expect(page.get_by_label("Library", exact=True)).to_have_count(0)
     page.goto(server.url + "/#/settings/libraries")
     page.get_by_label("Name for manga").fill("Manga")
-    page.get_by_role("button", name="Add").click()
+    page.get_by_role("listitem").filter(has_text="Folder manga").get_by_role("button", name="Add").click()
     expect(page.get_by_text("Folder manga, 1 comic")).to_be_visible(timeout=12_000)
     switch = page.get_by_role("combobox", name="Library")
     page.get_by_role("link", name="Library", exact=True).click()
