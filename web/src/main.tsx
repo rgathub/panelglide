@@ -81,7 +81,7 @@ function App() {
           : me.must_change ? <FirstPassword name={me.name} onDone={refresh} />
           : (
             <Session.Provider value={{ me, library: shown!, pick, refresh }}>
-              {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} />
+              {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} fromStart={route[2] === "start"} />
                 : <Frame place={route[0] ?? ""}><Screen route={route} /></Frame>}
             </Session.Provider>
           )}

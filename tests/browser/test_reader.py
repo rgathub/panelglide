@@ -815,3 +815,29 @@ def test_failed_page_does_not_trap_the_reader(page, server):
     page.get_by_role("alert").get_by_role("button", name="Close").click()
     expect(page.locator(".reader")).to_have_count(0)
     page.problems.clear()
+
+
+def test_read_from_beginning(page, server):
+    key = row(server, "West 1")["id"]
+    address = f"{server.url}/#/comic/{key}"
+    page.goto(address)
+    expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="Read from beginning")).to_have_count(0)      # not started yet
+    server.store.save_place("admin", key, 1, 2)
+    page.reload()
+    expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
+    page.get_by_role("link", name="Read from beginning").click()
+    where = page.locator(".where")
+    expect(where).to_have_text("Page 1 of 3, panel 1 of 4")
+    page.keyboard.press("Escape")       # only a look: the place stays
+    expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
+    assert (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (1, 2)
+    page.get_by_role("link", name="Read from beginning").click()
+    expect(where).to_have_text("Page 1 of 3, panel 1 of 4")
+    page.keyboard.press("ArrowRight")
+    wait_until(lambda: (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (0, 1))
+    page.reload()                       # goes on, and not from the beginning again
+    expect(where).to_have_text("Page 1 of 3, panel 2 of 4")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
+    assert page.url == address

@@ -12,7 +12,10 @@ import { Stage, widthFor } from "./stage";
 
 const AHEAD = 2;
 
-export function Reader({ id }: { id: string }) {
+export function Reader({ id, fromStart }: { id: string; fromStart: boolean }) {
+  const [anew] = useState(fromStart);
+  // Loading the page again then goes on where the reader was
+  useEffect(() => { if (fromStart) replace(to("read", id)); }, []);
   const [comic, setComic] = useState<OpenComic | null>(null);
   const [problem, setProblem] = useState(""), [gone, setGone] = useState(false);
   const path = `comics/${encodeURIComponent(id)}`;
@@ -44,13 +47,14 @@ export function Reader({ id }: { id: string }) {
       </Notice></div>
     );
   }
-  return comic ? <Reading comic={comic} reload={load} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
+  return comic ? <Reading comic={comic} anew={anew} reload={load} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
 }
 
-function Reading({ comic, reload, onGone }: { comic: OpenComic; reload: () => Promise<void>; onGone: () => void }) {
+function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From the beginning. */ anew: boolean; reload: () => Promise<void>; onGone: () => void }) {
   const { me } = useMe();
   const { pages } = comic;
   const [at, setAt] = useState<Spot>(() => {
+    if (anew) return open(pages, null, false);
     const newer = unsaved(comic.id);
     return newer === "finished" ? open(pages, null, true) : open(pages, newer ?? comic.place, !newer && !!comic.finished);
   });
