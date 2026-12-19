@@ -58,7 +58,7 @@ They are not part of the image, so do not publish an image that contains them.
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
-An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v1.db`.
+An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v2.db`.
 
 The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS.
 

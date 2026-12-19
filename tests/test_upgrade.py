@@ -23,7 +23,7 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-COPY = "panelglide-before-v1.db"
+COPY = "panelglide-before-v2.db"
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ def check(store):
     assert store.comic("a")["state"] == "done" and store.comic("a")["description"] == ""
     with store.db() as db:
         row = db.execute("SELECT * FROM progress").fetchone()
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
     assert (row["page"], row["panel"], row["finished"]) == (7, 0, None)
     assert row["started"] == row["updated"] == 123.5
     assert store.read_panels("a") is not None
@@ -68,3 +68,16 @@ def test_new_database_makes_no_copy(tmp_path):
     Store(tmp_path)
     Store(tmp_path)
     assert not (tmp_path / COPY).exists()
+
+
+def test_upgrade_from_the_first_reader(tmp_path):
+    store = Store(tmp_path)
+    with store.db() as db:
+        db.execute("INSERT INTO progress (comic_id, page, panel, updated, started) VALUES ('a', 3, 2, 9, 8)")
+        db.execute("DROP TABLE collections")
+        db.execute("DROP TABLE collection_comics")
+        db.execute("PRAGMA user_version=1")
+    store = Store(tmp_path)
+    assert store.collections() == [] and (tmp_path / COPY).is_file()
+    with store.db() as db:
+        assert tuple(db.execute("SELECT page, panel, started FROM progress").fetchone()) == (3, 2, 8)

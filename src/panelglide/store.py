@@ -2,7 +2,9 @@
 import json
 import os
 import sqlite3
+import threading
 import time
+import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 
@@ -29,9 +31,12 @@ CREATE TABLE IF NOT EXISTS comic_authors (comic_id TEXT, position INTEGER, name 
   PRIMARY KEY (comic_id, position));
 CREATE TABLE IF NOT EXISTS reading (comic_id TEXT, day TEXT, seconds REAL NOT NULL, pages INTEGER NOT NULL,
   PRIMARY KEY (comic_id, day));
+CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS collection_comics (collection_id TEXT, comic_id TEXT, position INTEGER NOT NULL,
+  PRIMARY KEY (collection_id, comic_id));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 """
-VERSION = 1
+VERSION = 2     # 1: places by panel, details, reading time. 2: collections, which only adds tables
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -51,6 +56,8 @@ class Store:
     def __init__(self, data):
         self.data = Path(data)
         self.panels = self.data / "panels"
+        self.corrections = self.data / "corrections"
+        self.correcting = threading.Lock()
         self.panels.mkdir(parents=True, exist_ok=True)
         self.file = self.data / "panelglide.db"
         self._prepare()
@@ -61,12 +68,13 @@ class Store:
             if db.execute("PRAGMA user_version").fetchone()[0] >= VERSION:
                 return
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("PRAGMA user_version").fetchone()[0] >= VERSION:
+            before = db.execute("PRAGMA user_version").fetchone()[0]
+            if before >= VERSION:
                 return
             script = SCHEMA
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
-                script = TO_VERSION_1 + SCHEMA
+                script = (TO_VERSION_1 if before < 1 else "") + SCHEMA
             # executescript would end the transaction, so run the statements one by one
             for statement in filter(str.strip, script.split(";")):
                 db.execute(statement)
@@ -135,8 +143,8 @@ class Store:
 
     def finish(self, comic, result):
         pages = result["pages"]
-        unsure = sum(p["mode"] == "full" and p["reason"] not in ("no panels", "single image") for p in pages)
         self.write_json(self.panels / f"{comic['id']}.json", result)
+        unsure = self._unsure(comic["id"])
         with self.db() as db:
             db.execute("UPDATE comics SET state='done', attempts=0, page_count=?, pages_done=?, unsure_pages=?, "
                        "processed=? WHERE id=? AND state='processing' AND size=? AND mtime=?",
@@ -221,7 +229,98 @@ class Store:
                        "seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
                        (comic_id, time.strftime("%Y-%m-%d"), seconds, pages))
 
+    # --- collections ---
+
+    def collections(self):
+        with self.db() as db:
+            found = {r["id"]: {"id": r["id"], "name": r["name"], "comics": []} for r in db.execute("SELECT * FROM collections")}
+            for r in db.execute("SELECT c.collection_id, c.comic_id FROM collection_comics c "
+                                "JOIN comics ON comics.id=c.comic_id ORDER BY c.position"):
+                if r[0] in found:
+                    found[r[0]]["comics"].append(r[1])
+        return sorted(found.values(), key=lambda c: c["name"].casefold())
+
+    def name_collection(self, name, key=None):
+        """Make a collection, or rename the one with this key. Returns its key, or None if the name is taken."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            # SQLite only compares ASCII letters without regard to case
+            if any(r["name"].casefold() == name.casefold() and r["id"] != key for r in db.execute("SELECT * FROM collections")):
+                return None
+            if key:
+                db.execute("UPDATE collections SET name=? WHERE id=?", (name, key))
+                return key
+            key = uuid.uuid4().hex
+            db.execute("INSERT INTO collections VALUES (?,?,?)", (key, name, time.time()))
+            return key
+
+    def has_collection(self, key):
+        with self.db() as db:
+            return bool(db.execute("SELECT 1 FROM collections WHERE id=?", (key,)).fetchone())
+
+    def delete_collection(self, key):
+        with self.db() as db:
+            db.execute("DELETE FROM collection_comics WHERE collection_id=?", (key,))
+            db.execute("DELETE FROM collections WHERE id=?", (key,))
+
+    def collect(self, key, comic_id, wanted):
+        with self.db() as db:
+            if wanted:
+                db.execute("INSERT OR IGNORE INTO collection_comics SELECT ?, ?, coalesce(max(position), 0)+1 "
+                           "FROM collection_comics WHERE collection_id=?", (key, comic_id, key))
+            else:
+                db.execute("DELETE FROM collection_comics WHERE collection_id=? AND comic_id=?", (key, comic_id))
+
+    def order_collection(self, key, comic_ids):
+        """Comics that are not in the given order, such as one added from another screen, go last."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            there = [r[0] for r in db.execute(
+                "SELECT comic_id FROM collection_comics WHERE collection_id=? ORDER BY position", (key,))]
+            wanted = [c for c in dict.fromkeys(comic_ids) if c in there]
+            db.executemany("UPDATE collection_comics SET position=? WHERE collection_id=? AND comic_id=?",
+                           [(i, key, c) for i, c in enumerate(wanted + [c for c in there if c not in wanted])])
+
     # --- panel files ---
+
+    def _corrections(self, comic_id):
+        try:
+            return json.loads((self.corrections / f"{comic_id}.json").read_text("utf-8"))["pages"]
+        except FileNotFoundError:
+            return {}
+
+    def pages(self, comic_id):
+        """The pages with the panels to show: corrected ones where there are any, else those found. None if not processed."""
+        result = self.read_panels(comic_id)
+        if not result:
+            return None
+        fixed = self._corrections(comic_id)
+
+        def shown(page):
+            fix = fixed.get(page["name"])
+            # A replaced file can hold another page under the same name
+            if not fix or (fix["width"], fix["height"]) != (page["width"], page["height"]):
+                return page
+            return {**page, "mode": fix["mode"], "panels": fix["panels"], "corrected": True}
+        return [shown(p) for p in result["pages"]]
+
+    def _unsure(self, comic_id):
+        return sum(p["mode"] == "full" and p["reason"] not in ("no panels", "single image") and not p.get("corrected")
+                   for p in self.pages(comic_id))
+
+    def correct(self, comic_id, number, fix):
+        """Save the owner's panels for a page, or go back to the ones found when `fix` is None."""
+        page = self.read_panels(comic_id)["pages"][number]
+        with self.correcting:
+            pages = self._corrections(comic_id)
+            if fix:
+                pages[page["name"]] = {"width": page["width"], "height": page["height"], **fix}
+            else:
+                pages.pop(page["name"], None)
+            self.corrections.mkdir(exist_ok=True)
+            self.write_json(self.corrections / f"{comic_id}.json", {"schema": 1, "pages": pages})
+            with self.db() as db:
+                db.execute("UPDATE comics SET unsure_pages=? WHERE id=?", (self._unsure(comic_id), comic_id))
 
     def read_panels(self, comic_id):
         try:

@@ -7,16 +7,18 @@ import threading
 import time
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, PlainTextResponse
-from pydantic import BaseModel, Field
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .archive import ArchiveError
 from .pages import PageCache, page_names
 from .scan import scan
 from .shelves import entries, following, home, series_key
+from .stats import stats
 
 COOKIE = "panelglide"
 SESSION_SECONDS = 90 * 24 * 3600
@@ -52,6 +54,43 @@ class Finished(BaseModel):
 class Reading(BaseModel):
     seconds: float = Field(ge=0, le=600)
     pages: int = Field(ge=0, le=1000)
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class NewCollection(BaseModel):
+    name: Name
+
+
+class Collection(BaseModel):
+    name: Name | None = None
+    comics: list[str] | None = Field(None, max_length=100_000)
+
+
+class Panel(BaseModel):
+    """Fractions of the page."""
+    x: float = Field(ge=0, le=1, allow_inf_nan=False)
+    y: float = Field(ge=0, le=1, allow_inf_nan=False)
+    w: float = Field(ge=.01, le=1, allow_inf_nan=False)
+    h: float = Field(ge=.01, le=1, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def inside(self):
+        if max(self.x + self.w, self.y + self.h) > 1.0001:
+            raise ValueError("the panel goes off the page")
+        return self
+
+
+class Panels(BaseModel):
+    mode: Literal["panels", "full"]
+    panels: list[Panel] = Field([], max_length=100)
+
+    @model_validator(mode="after")
+    def fits(self):
+        if (self.mode == "panels") != bool(self.panels):
+            raise ValueError("a page in panels needs at least one, and a whole page none")
+        return self
 
 
 class SeriesDirection(Direction):
@@ -133,6 +172,12 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
         response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
         return response
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_, error):
+        # One sentence for the screen. Leaves out the input, which can hold numbers that JSON does not know
+        first = error.errors()[0]
+        return JSONResponse({"detail": first["msg"].removeprefix("Value error, ")}, 422)
+
     @app.get("/api/health")
     def health():
         store.get("running")
@@ -197,9 +242,9 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
         """The page and panel where reading stopped, to show on Home."""
         page, panel = entry["place"]["page"], entry["place"]["panel"]
         found = {"page": page, "width": None, "height": None, "box": None}
-        result = store.read_panels(entry["id"]) if entry["state"] == "done" else None
-        if result and page < len(result["pages"]):
-            saved = result["pages"][page]
+        pages = store.pages(entry["id"]) if entry["state"] == "done" else None
+        if pages and page < len(pages):
+            saved = pages[page]
             found.update(width=saved["width"], height=saved["height"])
             if saved["mode"] == "panels" and panel < len(saved["panels"]):
                 found["box"] = {k: saved["panels"][panel][k] for k in "xywh"}
@@ -209,9 +254,9 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
     def open_comic(comic=Depends(readable)):
         """Opening a comic that is still waiting moves it to the front of the queue."""
         store.bump(comic["id"])
-        result = store.read_panels(comic["id"]) if comic["state"] == "done" else None
+        found = store.pages(comic["id"]) if comic["state"] == "done" else None
         try:
-            pages = result["pages"] if result else [{"name": n} for n in page_names(library / comic["path"], comic)]
+            pages = found if found is not None else [{"name": n} for n in page_names(library / comic["path"], comic)]
         except (ArchiveError, OSError) as e:
             if comic["state"] != "failed":
                 raise HTTPException(422, f"Cannot read this comic: {e}") from e
@@ -250,6 +295,65 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
     @app.post("/api/comics/{comic_id}/reading", status_code=204, dependencies=private)
     def reading(body: Reading, comic=Depends(wanted)):
         store.add_reading(comic["id"], body.seconds, body.pages)
+
+    def correctable(number: int, comic=Depends(wanted)):
+        result = store.read_panels(comic["id"]) if comic["state"] == "done" else None
+        if not result:
+            raise HTTPException(409, "The panels of this comic have not been found yet")
+        if not 0 <= number < len(result["pages"]):
+            raise HTTPException(404, "No such page")
+        return comic["id"]
+
+    @app.put("/api/comics/{comic_id}/pages/{number}/panels", status_code=204, dependencies=private)
+    def correct(body: Panels, number: int, comic_id=Depends(correctable)):
+        store.correct(comic_id, number, body.model_dump())
+
+    @app.delete("/api/comics/{comic_id}/pages/{number}/panels", status_code=204, dependencies=private)
+    def reset(number: int, comic_id=Depends(correctable)):
+        store.correct(comic_id, number, None)
+
+    def collection(collection_id: str):
+        if not store.has_collection(collection_id):
+            raise HTTPException(404, "No such collection")
+        return collection_id
+
+    def named(name, key=None):
+        if not (key := store.name_collection(name, key)):
+            raise HTTPException(409, "There is already a collection with that name")
+        return key
+
+    @app.get("/api/collections", dependencies=private)
+    def collections():
+        return store.collections()
+
+    @app.post("/api/collections", dependencies=private)
+    def add_collection(body: NewCollection):
+        return {"id": named(body.name)}
+
+    @app.put("/api/collections/{collection_id}", status_code=204, dependencies=private)
+    def change_collection(body: Collection, key=Depends(collection)):
+        if body.name is not None:
+            named(body.name, key)
+        if body.comics is not None:
+            store.order_collection(key, body.comics)
+
+    @app.delete("/api/collections/{collection_id}", status_code=204, dependencies=private)
+    def delete_collection(key=Depends(collection)):
+        store.delete_collection(key)
+
+    @app.put("/api/collections/{collection_id}/comics/{comic_id}", status_code=204, dependencies=private)
+    def collect(key=Depends(collection), comic=Depends(wanted)):
+        store.collect(key, comic["id"], True)
+
+    @app.delete("/api/collections/{collection_id}/comics/{comic_id}", status_code=204, dependencies=private)
+    def uncollect(key=Depends(collection), comic=Depends(wanted)):
+        store.collect(key, comic["id"], False)
+
+    @app.get("/api/stats", dependencies=private)
+    def statistics():
+        with store.db() as db:
+            names = {series_key(r[0]) for r in db.execute("SELECT series FROM comics WHERE missing=0")} - {""}
+            return stats(db, len(names), date.today())
 
     @app.put("/api/series/direction", status_code=204, dependencies=private)
     def series_direction(body: SeriesDirection):
