@@ -237,3 +237,8 @@ def test_details_of_a_comic_without_its_file(client, store, library, good):
     assert store.comic(good)["missing"]
     several(client, [good], publisher="Still")
     assert store.comic(good)["publisher"] == "Still"
+
+
+def test_the_last_number_must_fit_too(client, three):
+    several(client, three, 422, number_from=99_999)
+    several(client, three, number_from=99_998)

@@ -1,6 +1,6 @@
 /** Correcting the details of one comic, or of several at once. */
 import type { ComponentChildren } from "preact";
-import { useEffect, useId, useMemo, useState } from "preact/hooks";
+import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { Choose, Notice } from "../cards";
 import { all, changes, chosenComics, type Draft, draftOf, type How, type Names, NOTHING, plan, type Several, valuesOf } from "../edit";
@@ -22,7 +22,7 @@ function useSuggestions() {
 
 const Options = ({ id, values }: { id: string; values: string[] }) => <datalist id={id}>{values.map((v) => <option key={v} value={v} />)}</datalist>;
 
-type TextProps = { label: string; value: string; onValue: (value: string) => void; options?: string[]; number?: { min: number; max: number }; needed?: boolean; disabled?: boolean };
+type TextProps = { label: string; value: string; onValue: (value: string) => void; options?: string[]; number?: { min?: number; max?: number }; needed?: boolean; disabled?: boolean };
 function Text({ label, value, onValue, options, number, needed, disabled }: TextProps) {
   const id = useId();
   return (
@@ -51,7 +51,7 @@ function NamesField({ field, one, names, options, onNames }: { field: "authors" 
       <div class="adding">
         <input class="field" aria-label={`Add ${one}`} placeholder={`Add ${one}`} value={names.text} maxLength={200} autocomplete="off" list={id}
           onInput={(e) => onNames({ ...names, text: e.currentTarget.value })}
-          onKeyDown={(e) => { if (e.key === "Enter" && names.text.trim()) { e.preventDefault(); add(); } }} />
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
         <button type="button" class="button" disabled={!names.text.trim()} onClick={add}>Add</button>
       </div>
       <Options id={id} values={options.filter((o) => !names.list.includes(o))} />
@@ -61,16 +61,24 @@ function NamesField({ field, one, names, options, onNames }: { field: "authors" 
 
 /** Asks before changes are lost, wherever the way out was. */
 function Leaving({ changed }: { changed: boolean }) {
-  const [asking, setAsking] = useState(false);
-  useGuard(changed, () => setAsking(true));
+  const [asking, setAsking] = useState(false), keep = useRef<HTMLButtonElement>(null), before = useRef<Element | null>(null);
+  useGuard(changed, () => { before.current = document.activeElement; setAsking(true); });
+  useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);
   if (!asking) return null;
   return (
     <div class="asking leaving" role="alertdialog" aria-label="Leave without saving?">
       <span>Your changes are not saved.</span>
-      <button type="button" class="button" ref={(b) => b?.focus()} onClick={() => setAsking(false)}>Keep editing</button>
+      <button type="button" class="button" ref={keep} onClick={() => { setAsking(false); (before.current as HTMLElement | null)?.focus(); }}>Keep editing</button>
       <button type="button" class="button" onClick={leaveGuarded}>Leave without saving</button>
     </div>
   );
+}
+
+/** Goes on after saving, unless the person has left the form meanwhile. */
+function useGoOn() {
+  const here = useRef(true);
+  useEffect(() => () => { here.current = false; }, []);
+  return (address: string) => { if (here.current) goTo(address); };
 }
 
 type Problem = { text: string; field?: string } | null;
@@ -97,7 +105,7 @@ export function EditComic({ id }: { id: string }) {
 function OneForm({ id, details }: { id: string; details: Details }) {
   const before = details.values, options = useSuggestions();
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
-  const [cover, setCover] = useState(details.cover_page);
+  const [cover, setCover] = useState(details.cover_page), goOn = useGoOn();
   const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
   useScroll(true);
   const set = <K extends Field>(field: K, value: Draft[K]) => {
@@ -120,7 +128,7 @@ function OneForm({ id, details }: { id: string; details: Details }) {
       if (any) {
         await api(`comics/${id}/details`, { method: "PUT", body: { ...changed, back, ...(cover !== details.cover_page && { cover_page: cover, version: details.version }) } });
       }
-      goTo(to("comic", id));
+      goOn(to("comic", id));
     } catch (x) {
       setProblem(problemOf(x));
       setSaving(false);
@@ -144,6 +152,8 @@ function OneForm({ id, details }: { id: string; details: Details }) {
   };
   const text = (field: "title" | "series" | "publisher" | "year" | "series_index", more: Partial<TextProps> = {}) =>
     row(field, <Text label={NAMES[field]} value={draft[field]} onValue={(v) => set(field, v)} {...more} />);
+  // A found number that was not touched must not stop the rest from being saved
+  const limits = (field: "year" | "series_index", range: { min: number; max: number }) => (draft[field] === String(before[field] ?? "") ? {} : range);
   const names = (field: "authors" | "genres", one: string) =>
     <NamesField field={field} one={one} names={draft[field]} options={options[field]} onNames={(n) => set(field, n)} />;
   return (
@@ -155,17 +165,17 @@ function OneForm({ id, details }: { id: string; details: Details }) {
         {text("title", { needed: true })}
         {row("authors", names("authors", "an author"))}
         {text("series", { options: options.series })}
-        {text("series_index", { number: NUMBER, disabled: !draft.series.trim() })}
+        {text("series_index", { number: limits("series_index", NUMBER), disabled: !draft.series.trim() })}
         {text("publisher", { options: options.publisher })}
-        {text("year", { number: YEAR })}
+        {text("year", { number: limits("year", YEAR) })}
         {row("genres", <>{names("genres", "a genre")}<p><small>{MANGA}</small></p></>)}
         {row("description", <textarea class="field" aria-label="Description" rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
         <CoverPicker id={id} details={details} cover={cover} onCover={setCover} />
         {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
-        <Leaving changed={any && !saving} />
+        <Leaving changed={any} />
         <div class="actions saving">
           <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
-          <a class="button" href={to("comic", id)}>Cancel</a>
+          <a class="button" href={to("comic", id)} onClick={(e) => { if (!any) { e.preventDefault(); goTo(to("comic", id)); } }}>Cancel</a>
           {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
         </div>
       </form>
@@ -209,7 +219,7 @@ export function EditSeveral() {
 }
 
 function SeveralForm({ comics, from }: { comics: Comic[]; from: string }) {
-  const [draft, setDraft] = useState(NOTHING), options = useSuggestions();
+  const [draft, setDraft] = useState(NOTHING), options = useSuggestions(), goOn = useGoOn();
   const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
   useScroll(true);
   const set = (next: Partial<Several>) => { setDraft((d) => ({ ...d, ...next })); setProblem(null); };
@@ -227,7 +237,7 @@ function SeveralForm({ comics, from }: { comics: Comic[]; from: string }) {
         const key = (await api<Comic[]>("comics").catch(() => [])).find((c) => c.id === comics[0]!.id)?.series_key;
         next = key ? to("series", key) : "#/library";
       }
-      goTo(next);
+      goOn(next);
     } catch (x) {
       setProblem(problemOf(x));
       setSaving(false);
@@ -275,10 +285,10 @@ function SeveralForm({ comics, from }: { comics: Comic[]; from: string }) {
           {says.length ? <ul class="says">{says.map((s) => <li key={s}>{s}</li>)}</ul> : <p>Nothing changes yet.</p>}
         </div>
         {problem && !problems.includes(problem.field ?? "") && <Said problem={problem} />}
-        <Leaving changed={!!says.length && !saving} />
+        <Leaving changed={!!says.length} />
         <div class="actions saving">
           <button class="button main" disabled={saving || !says.length}>{problem ? "Try again" : `Save ${count}`}</button>
-          <a class="button" href={from}>Cancel</a>
+          <a class="button" href={from} onClick={(e) => { if (!says.length) { e.preventDefault(); goTo(from); } }}>Cancel</a>
         </div>
       </form>
     </div>

@@ -29,12 +29,16 @@ test("nothing is planned until a field is switched on", () => {
 test("says how many comics change", () => {
   expect(plan(two, { ...NOTHING, series: " S ", genres: { how: "add", list: ["horror"], text: "" } })).toEqual({
     body: { series: "S", genres: { how: "add", names: ["horror"] } },
-    says: ["Series becomes “S” on 1 comic", "Genres change on 1 comic"],
+    says: ["Series becomes “S” on 1 comic", "Genres: “horror” added on 1 comic"],
   });
   expect(plan(two, { ...NOTHING, year: "", number: "3", authors: { how: "replace", list: [], text: "" } })).toEqual({
     body: { year: null, number_from: 3, authors: { how: "replace", names: [] } },
-    says: ["Numbers become 3 to 4, in the order below", "Year is removed on 2 comics", "Authors change on 2 comics"],
+    says: ["Numbers become 3 to 4, in the order below", "Year is removed on 2 comics", "All authors are removed on 2 comics"],
   });
   expect(plan(two, { ...NOTHING, publisher: "P" }).says).toEqual([]);
-  expect(plan(two, { ...NOTHING, genres: { how: "remove", list: ["HORROR"], text: "" } }).says).toEqual(["Genres change on 1 comic"]);
+  expect(plan(two, { ...NOTHING, genres: { how: "remove", list: ["HORROR"], text: "" } }).says).toEqual(["Genres: “HORROR” removed on 1 comic"]);
+});
+
+test("names what replaces the genres", () => {
+  expect(plan(two, { ...NOTHING, genres: { how: "replace", list: ["A"], text: "B" } }).says).toEqual(["Genres become “A, B” on 2 comics"]);
 });

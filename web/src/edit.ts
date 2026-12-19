@@ -87,7 +87,8 @@ export function plan(comics: Comic[], d: Several) {
     const { how } = d[field], names = all(field, d[field]);
     if (!how || (how !== "replace" && !names.length)) continue;
     body[field] = { how, names };
-    note(field === "authors" ? "Authors change" : "Genres change", (c) => JSON.stringify(applied(how, names, c[field])) !== JSON.stringify(c[field]));
+    const named = `“${names.join(", ")}”`, what = field === "authors" ? "Authors" : "Genres";
+    note(how !== "replace" ? `${what}: ${named} ${how === "add" ? "added" : "removed"}` : names.length ? `${what} become ${named}` : `All ${field} are removed`, (c) => JSON.stringify(applied(how, names, c[field])) !== JSON.stringify(c[field]));
   }
   return { body, says };
 }

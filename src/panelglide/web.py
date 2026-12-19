@@ -595,6 +595,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/details", status_code=204)
     def edit_several(body: SeveralDetails, me=Depends(editor)):
+        if body.number_from is not None and body.number_from + len(body.comics) - 1 > 100_000:
+            raise HTTPException(422, "The last number would be over 100000")
         same = body.model_dump(include={"series", "publisher", "year"}, exclude_unset=True)
 
         def changes(i, now):
