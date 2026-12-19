@@ -8,3 +8,8 @@ __pycache__/
 /models/
 # Local settings, including the password
 /run/
+node_modules/
+# Built from web/
+/src/panelglide/static/
+# Planning notes about the owner's own setup
+/docs/superpowers/

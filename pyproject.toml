@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["fastapi", "numpy", "opencv-python-headless", "pillow", "uvicorn"]
 
 [project.optional-dependencies]
-dev = ["httpx", "onnxruntime", "pytest"]
+dev = ["httpx", "onnxruntime", "playwright", "pytest"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -16,8 +16,10 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-panelglide = ["static/*"]
+panelglide = ["static/*", "static/assets/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = ["browser: needs the built web app and Chromium (playwright install chromium)"]
+addopts = "-m 'not browser'"

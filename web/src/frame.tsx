@@ -1,0 +1,131 @@
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { signIn, useLoad } from "./api";
+import { condition } from "./cards";
+import icon from "./icon.svg";
+import { search } from "./library";
+import { to } from "./route";
+import type { Comic } from "./types";
+
+const PLACES = [
+  ["", "Home", "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
+  ["library", "Library", "M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4z"],
+  ["series", "Series", "M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"],
+] as const;
+const SLIDERS = "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4";
+
+const Icon = ({ path }: { path: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
+
+function Search() {
+  const [text, setText] = useState(""), [open, setOpen] = useState(false), [chosen, setChosen] = useState(-1);
+  const { data = [] } = useLoad<Comic[]>("comics");
+  const box = useRef<HTMLDivElement>(null);
+  const found = open ? search(data, text) : { comics: [], series: [], authors: [] };
+  type Item = { text: string; note: string; href: string };
+  const groups: [string, Item[]][] = [
+    ["Comics", found.comics.slice(0, 5).map((c) => ({ text: c.title, note: condition(c) || c.authors.join(", "), href: to("comic", c.id) }))],
+    ["Series", found.series.slice(0, 5).map((s) => ({ text: s.name, note: "", href: to("series", s.key) }))],
+    ["Authors", found.authors.slice(0, 5).map((a) => ({ text: a, note: "", href: to("library", "author", a) }))],
+  ];
+  const all = groups.flatMap(([, items]) => items);
+  const go = (href: string) => {
+    setOpen(false);
+    setText("");
+    setChosen(-1);
+    location.hash = href;
+  };
+
+  useEffect(() => {
+    const outside = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    addEventListener("pointerdown", outside);
+    addEventListener("focusin", outside);
+    return () => { removeEventListener("pointerdown", outside); removeEventListener("focusin", outside); };
+  }, []);
+
+  const key = (e: KeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      if (all.length) setChosen((n) => (n < 0 && step < 0 ? all.length - 1 : (n + step + all.length) % all.length));
+    } else if (e.key === "Enter" && text.trim()) {
+      e.preventDefault();
+      go(all[chosen]?.href ?? to("library", "search", text.trim()));
+      (e.target as HTMLElement).blur();
+    } else if (e.key === "Escape") setOpen(false);
+  };
+  const list = open && !!text.trim();
+  return (
+    <div class="search" ref={box}>
+      <input type="search" placeholder="Search comics, series, authors" aria-label="Search" value={text} role="combobox" list={undefined}
+        aria-expanded={list} aria-controls="found" aria-autocomplete="list" autocomplete="off"
+        aria-activedescendant={list && chosen >= 0 ? `found-${chosen}` : undefined} onKeyDown={key} onFocus={() => setOpen(true)}
+        onInput={(e) => { setText(e.currentTarget.value); setChosen(-1); setOpen(true); }} />
+      {list && (
+        <div id="found" role="listbox" aria-label="Results">
+          {!all.length && <p>Nothing found</p>}
+          {groups.map(([name, items]) => !!items.length && (
+            <div role="group" aria-label={name} key={name}>
+              <p>{name}</p>
+              {items.map((item) => {
+                const n = all.indexOf(item);
+                return (
+                  <a key={item.href} id={`found-${n}`} role="option" aria-selected={n === chosen} href={item.href} tabIndex={-1}
+                    onClick={(e) => { e.preventDefault(); go(item.href); }}>
+                    {item.text}{item.note && <small>{item.note}</small>}
+                  </a>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Frame({ place, children }: { place: string; children: ComponentChildren }) {
+  const here = place === "comic" ? "library" : place;
+  return (
+    <>
+      <header class="top">
+        <a class="brand" href="#/" aria-label="PanelGlide, home"><img src={icon} alt="" /><b>PanelGlide</b></a>
+        <Search />
+        <a class="gear" href="#/settings" aria-label="Settings" aria-current={here === "settings" ? "page" : undefined}>
+          <Icon path={SLIDERS} /><b>Settings</b>
+        </a>
+      </header>
+      <nav class="rail" aria-label="Main">
+        {PLACES.map(([key, name, path]) => (
+          <a key={key} href={to(key)} aria-current={here === key ? "page" : undefined}><Icon path={path} />{name}</a>
+        ))}
+      </nav>
+      <main>{children}</main>
+    </>
+  );
+}
+
+export function SignIn() {
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await signIn(field.current!.value);
+    } catch (x) {
+      setError((x as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="sign-in" role="dialog" aria-modal="true" aria-label="Sign in">
+      <form onSubmit={submit}>
+        <h1><img src={icon} alt="" /> PanelGlide</h1>
+        <label>Password<input ref={field} type="password" name="password" autocomplete="current-password" required /></label>
+        <button class="button main" disabled={busy}>Sign in</button>
+        <p role="alert">{error}</p>
+      </form>
+    </div>
+  );
+}

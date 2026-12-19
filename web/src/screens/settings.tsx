@@ -1,0 +1,89 @@
+import { useEffect, useState } from "preact/hooks";
+import { api, forget, useLoad } from "../api";
+import { Choose } from "../cards";
+import { to } from "../route";
+import { remember, settings, type Settings } from "../settings";
+import type { Comic, Status } from "../types";
+
+export function SettingsPage() {
+  const { data: s, error, reload } = useLoad<Status>("status");
+  const { data: comics = [], reload: reloadComics } = useLoad<Comic[]>("comics");
+  const [, redraw] = useState(settings), [problem, setProblem] = useState("");
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) reload(); }, 3000);
+    return () => clearInterval(timer);
+  }, []);
+  const change = (next: Partial<Settings>) => {
+    remember(next);
+    document.body.dataset.shelves = settings.shelves;
+    redraw(settings);
+  };
+  const act = async (path: string, body?: unknown) => {
+    try {
+      await api(path, { method: "POST", body });
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await Promise.all([reload(), reloadComics()]);
+  };
+  const signOut = async () => {
+    try {
+      await api("logout", { method: "POST" });
+    } catch (e) {
+      return setProblem((e as Error).message);
+    }
+    forget();
+    location.hash = "#/";
+  };
+  const total = Object.values(s?.counts ?? {}).reduce((a, b) => a + b, 0), done = s?.counts.done ?? 0;
+  const failed = comics.filter((c) => c.state === "failed" && !c.missing);
+  const busy = !s ? "" : s.current ? `${s.current.title}: page ${s.current.pages_done} of ${s.current.page_count || "?"}`
+    : total === done + (s.counts.failed ?? 0) ? "Nothing left to do" : s.running ? "Getting ready" : "Paused";
+  const facts = s && [s.worker?.device && `Runs on ${s.worker.device}`,
+    s.current && s.pages_per_minute && `${Math.round(s.pages_per_minute)} pages a minute`,
+    s.missing && `${s.missing} files missing`].filter(Boolean).join(", ");
+  return (
+    <div class="settings">
+      <h1>Settings</h1>
+      <section>
+        <h2>Panel finder</h2>
+        {s && (
+          <>
+            <p aria-live="polite">{done} of {total} comics done. {busy}</p>
+            <progress max={total || 1} value={done} aria-label="Comics done" />
+            {facts && <p>{facts}</p>}
+            {(s.worker?.warning || s.scan?.error) && <p class="problem">{[s.worker?.warning, s.scan?.error].filter(Boolean).join(" ")}</p>}
+            <div class="actions">
+              <button class="button" onClick={() => act("worker", { running: !s.running })}>{s.running ? "Pause" : "Start"}</button>
+              <button class="button" disabled={s.scan?.active} onClick={() => act("scan")}>{s.scan?.active ? "Scanning" : "Scan library"}</button>
+            </div>
+          </>
+        )}
+        {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
+        {!!failed.length && (
+          <>
+            <h3>Failed comics</h3>
+            <ul>{failed.map((c) => (
+              <li key={c.id}>
+                <span><a href={to("comic", c.id)}>{c.title}</a><small>{c.error}</small></span>
+                <button class="button" onClick={() => act(`comics/${c.id}/process`)}>Try again</button>
+              </li>
+            ))}</ul>
+          </>
+        )}
+      </section>
+      <section>
+        <h2>Reading</h2>
+        <p>How a comic opens on this device.</p>
+        <Choose label="Open comics in" value={settings.view} choices={{ panels: "Panels", full: "Full pages" }} onChange={(view) => change({ view })} />
+      </section>
+      <section>
+        <h2>Shelves</h2>
+        <p>The look of the shelves on Home.</p>
+        <Choose label="Shelves" value={settings.shelves} choices={{ slate: "Slate", wood: "Wood" }} onChange={(shelves) => change({ shelves })} />
+      </section>
+      <section><button class="button" onClick={signOut}>Sign out</button></section>
+    </div>
+  );
+}

@@ -1,0 +1,93 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Keeper } from "./place";
+
+let calls: unknown[][], fail: boolean, saved: boolean[], keeper: Keeper;
+const answer = (...call: unknown[]) => { calls.push(call); return fail ? Promise.reject(new Error("offline")) : Promise.resolve(); };
+const at = (page: number, panel = 0) => ({ page, panel });
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const of = (kind: string) => calls.filter((c) => c[0] === kind).map((c) => c.slice(1));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  calls = []; fail = false; saved = [];
+  keeper = new Keeper({
+    place: (spot) => answer("place", spot), finished: () => answer("finished"),
+    reading: (seconds, pages) => answer("reading", seconds, pages),
+  }, (value) => saved.push(value));
+});
+afterEach(() => { keeper.close(); vi.useRealTimers(); });
+
+test("saves half a second after the last move, once", async () => {
+  keeper.moved(at(0, 1)); await wait(400);
+  keeper.moved(at(0, 2)); await wait(499);
+  expect(of("place")).toEqual([]);
+  await wait(5000);
+  expect(of("place")).toEqual([[at(0, 2)]]);
+});
+test("saves at once when hidden or closed", async () => {
+  keeper.moved(at(1)); keeper.hidden();
+  expect(of("place")).toEqual([[at(1)]]);
+  await wait(1);
+  keeper.shown(); keeper.moved(at(2)); keeper.close();
+  expect(of("place")).toEqual([[at(1)], [at(2)]]);
+});
+test("a failed save is tried again after 2, 4, 8, then every 30 seconds, with the newest place only", async () => {
+  fail = true;
+  keeper.moved(at(1)); await wait(500);
+  expect(saved).toEqual([false]);
+  for (const [seconds, tries] of [[2, 2], [4, 3], [8, 4], [30, 5], [30, 6]] as const) {
+    await wait(seconds * 1000 - 10);
+    expect(of("place").length).toBe(tries - 1);
+    await wait(10);
+    expect(of("place").length).toBe(tries);
+  }
+  keeper.moved(at(2)); fail = false;
+  await wait(500);
+  expect(of("place").at(-1)).toEqual([at(2)]);
+  expect(saved).toEqual([false, true]);
+  await wait(60_000);
+  expect(of("place").length).toBe(7);
+});
+test("a place still waits its turn behind one being sent", async () => {
+  let done = () => {};
+  const sent: number[] = [];
+  const slow = new Keeper({ place: (s) => { sent.push(s.page); return new Promise<void>((r) => { done = r; }); },
+    finished: async () => { sent.push(-1); }, reading: async () => {} }, () => {});
+  slow.moved(at(1)); await wait(500);
+  slow.moved(at(2)); await wait(500);
+  slow.finish(); await wait(1);
+  expect(sent).toEqual([1]);
+  done(); await wait(1);
+  expect(sent).toEqual([1, -1]);
+  slow.close();
+});
+test("finish drops a waiting place, and nothing follows unless the reader moves again", async () => {
+  keeper.moved(at(9)); keeper.finish(); await wait(5000);
+  keeper.hidden();
+  expect(of("place")).toEqual([]);
+  expect(of("finished").length).toBe(1);
+  keeper.shown(); keeper.moved(at(8)); await wait(500);
+  expect(of("place")).toEqual([[at(8)]]);
+});
+test("counts time only while visible, and stops 2 minutes after the last input", async () => {
+  keeper.active(); await wait(30_000);
+  keeper.hidden(); await wait(600_000);
+  keeper.shown(); await wait(600_000);
+  keeper.hidden();
+  const total = of("reading").reduce((sum, [seconds]) => sum + (seconds as number), 0);
+  expect(total).toBeCloseTo(150);
+});
+test("sends reading time each minute and on close, and keeps it if sending fails", async () => {
+  keeper.moved(at(1)); keeper.moved(at(2)); fail = true;
+  await wait(60_000);
+  expect(of("reading")).toEqual([[60, 2]]);
+  fail = false;
+  await wait(60_000);
+  expect(of("reading")[1]).toEqual([120, 2]);
+  keeper.active(); await wait(10_000); keeper.close();
+  expect(of("reading")[2]).toEqual([10, 0]);
+});
+test("opening a comic without moving saves no place", async () => {
+  await wait(10_000); keeper.hidden(); keeper.close();
+  expect(of("place")).toEqual([]);
+});

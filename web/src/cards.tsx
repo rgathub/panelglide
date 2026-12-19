@@ -1,0 +1,120 @@
+import type { ComponentChildren } from "preact";
+import { useState } from "preact/hooks";
+import { coverUrl, pageUrl } from "./api";
+import { progress } from "./library";
+import { to } from "./route";
+import { imageWidth } from "./steps";
+import type { Comic, Direction as Reads, Shelf, Stop } from "./types";
+
+export function Bar({ comic }: { comic: Comic }) {
+  const done = progress(comic);
+  return done ? <i class={comic.finished ? "progress finished" : "progress"} style={{ width: `${done * 100}%` }} /> : null;
+}
+
+/** A cover. One that is not cover-shaped is shown whole, on a blurred copy of itself. */
+export function Cover({ comic, width = 400, children }: { comic: Comic; width?: number; children?: ComponentChildren }) {
+  const [look, setLook] = useState<"" | "odd" | "none">("");
+  const src = coverUrl(comic, width);
+  return (
+    <span class={`cover ${look}`}>
+      {look === "odd" && <img key="backdrop" class="backdrop" src={src} alt="" />}
+      {look === "none" ? <span class="no-cover">{comic.title}</span> : (
+        <img key="front" class="front" src={src} alt="" loading="lazy" onError={() => setLook("none")} onLoad={(e) => {
+          const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+          if (Math.abs(w / h - 2 / 3) > 0.06) setLook("odd");
+        }} />
+      )}
+      {children}
+      <Bar comic={comic} />
+    </span>
+  );
+}
+
+export const condition = (c: Comic) =>
+  c.missing ? "File missing" : c.state === "failed" ? "Failed" : c.state === "done" ? "" : "Not processed yet";
+
+export function Card({ comic: c, text }: { comic: Comic; text?: boolean }) {
+  const state = c.finished ? ", finished" : c.place ? `, ${Math.round(progress(c) * 100)}% read` : "";
+  return (
+    <a class="card" href={to("comic", c.id)} title={c.title} aria-label={c.title + state}>
+      <Cover key={c.cover_version} comic={c}>{c.series_index !== null && <span class="number">#{c.series_index}</span>}</Cover>
+      {text && <small>{c.title}</small>}
+      {text && <small>{condition(c) || c.authors.join(", ")}</small>}
+    </a>
+  );
+}
+
+const WIDEST = 1.9;
+
+/** The panel where reading stopped. Opens the reader there. */
+export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
+  const { box, width, height } = stop;
+  const shown = box && width && height ? { ...box, shape: (box.w * width) / (box.h * height) } : null;
+  if (shown && shown.shape > WIDEST) {
+    const w = (shown.w * WIDEST) / shown.shape;
+    Object.assign(shown, { x: shown.x + (shown.w - w) / 2, w, shape: WIDEST });
+  }
+  return (
+    <a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`Continue reading ${c.title}, page ${stop.page + 1}`}
+      style={shown ? { aspectRatio: String(shown.shape) } : undefined}>
+      {shown ? (
+        <>
+          <img alt="" src={pageUrl(c, stop.page, imageWidth((240 * shown.shape) / shown.w, devicePixelRatio))} style={{
+            width: `${100 / shown.w}%`, height: `${100 / shown.h}%`,
+            left: `${(-100 * shown.x) / shown.w}%`, top: `${(-100 * shown.y) / shown.h}%`,
+          }} />
+          <span class="name">{c.title}</span>
+          <Bar comic={c} />
+        </>
+      ) : <Cover comic={c}><span class="name">{c.title}</span></Cover>}
+    </a>
+  );
+}
+
+export function ShelfRow({ shelf }: { shelf: Shelf }) {
+  return (
+    <section aria-label={shelf.name}>
+      <div class="row">
+        {shelf.comics.map((c) => c.stop ? <StopCard key={c.id} comic={c} stop={c.stop} /> : <Card key={c.id} comic={c} />)}
+      </div>
+      <div class="ledge"><h2>{shelf.name}</h2></div>
+    </section>
+  );
+}
+
+/** A series: its covers fanned out, and the number of volumes. */
+export function Fan({ name, series, comics }: { name: string; series: string; comics: Comic[] }) {
+  return (
+    <a class="fan-card" href={to("series", series)}>
+      <span class="fan">
+        {comics.length < 5 && <img class="backdrop" src={coverUrl(comics[0]!, 200)} alt="" loading="lazy" />}
+        {comics.slice(0, 6).map((c, i) => (
+          <span key={c.id} class="slice" style={{ left: `${i * 44}px`, zIndex: 6 - i }}>
+            <Cover comic={{ ...c, place: null, finished: null }} />
+          </span>
+        ))}
+        <span class="number count">{comics.length}</span>
+      </span>
+      <span class="name">{name}</span>
+      <small>{[...new Set(comics.flatMap((c) => c.authors))].slice(0, 3).join(", ")}</small>
+    </a>
+  );
+}
+
+type Choice<T extends string> = { label: string; value: T | null; choices: Record<T, string>; onChange: (value: T) => void };
+export function Choose<T extends string>({ label, value, choices, onChange }: Choice<T>) {
+  return (
+    <span class="choose" role="group" aria-label={label}>
+      {(Object.entries(choices) as [T, string][]).map(([key, text]) => (
+        <button type="button" key={key} aria-pressed={key === value} onClick={() => { if (key !== value) onChange(key); }}>{text}</button>
+      ))}
+    </span>
+  );
+}
+
+export const Direction = ({ value, onChange }: { value: Reads | null; onChange: (value: Reads) => void }) =>
+  <Choose label="Reading direction" value={value} onChange={onChange} choices={{ ltr: "Left to right", rtl: "Right to left" }} />;
+
+export function Notice({ title, children }: { title: string; children?: ComponentChildren }) {
+  return <div class="notice"><h2>{title}</h2>{children}</div>;
+}
