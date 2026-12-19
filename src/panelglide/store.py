@@ -1,4 +1,5 @@
 """The SQLite index, queue and settings, and the panel JSON files."""
+import hashlib
 import json
 import os
 import sqlite3
@@ -11,7 +12,7 @@ from pathlib import Path
 from . import details
 from .access import rule
 from .accounts import ADMIN, STANDARD, hashed
-from .libraries import MAIN
+from .libraries import MAIN, UPLOADS
 from .order import order
 
 SCHEMA = """
@@ -24,13 +25,13 @@ CREATE TABLE IF NOT EXISTS comics (
   page_count INTEGER NOT NULL DEFAULT 0, pages_done INTEGER NOT NULL DEFAULT 0,
   unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
   description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER,
-  cover INTEGER NOT NULL DEFAULT 0, cover_page INTEGER, UNIQUE (library, path));
+  cover INTEGER NOT NULL DEFAULT 0, cover_page INTEGER, own_cover TEXT NOT NULL DEFAULT '', UNIQUE (library, path));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, password TEXT NOT NULL DEFAULT '',
   must_change INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, fix INTEGER NOT NULL DEFAULT 0,
   all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only', edit INTEGER NOT NULL DEFAULT 0,
-  whole_page INTEGER NOT NULL DEFAULT 0);
+  whole_page INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
   removed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -55,8 +56,8 @@ CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NU
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder) VALUES ('main', 'Comics', '');
 """
-VERSION = 6     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
-                # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels
+VERSION = 7     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+                # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -95,6 +96,11 @@ ALTER TABLE users ADD COLUMN edit INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE corrected (comic_id TEXT, field TEXT, found TEXT NOT NULL, PRIMARY KEY (comic_id, field));
 """
 TO_VERSION_6 = "ALTER TABLE users ADD COLUMN whole_page INTEGER NOT NULL DEFAULT 0;"
+TO_VERSION_7 = """
+ALTER TABLE users ADD COLUMN upload INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE comics ADD COLUMN own_cover TEXT NOT NULL DEFAULT '';
+"""
+# `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 
 
@@ -109,6 +115,7 @@ class Store:
         self.data = Path(data)
         self.panels = self.data / "panels"
         self.corrections = self.data / "corrections"
+        self.covers = self.data / "covers"
         self.panels.mkdir(parents=True, exist_ok=True)
         self.file = self.data / "panelglide.db"
         self._prepare()
@@ -125,7 +132,7 @@ class Store:
             script = SCHEMA
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
-                script = (TO_VERSION_5 if before < 5 else "") + TO_VERSION_6 if before > 3 else "".join((
+                script = (TO_VERSION_5 if before < 5 else "") + (TO_VERSION_6 if before < 6 else "") + TO_VERSION_7 if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4))
             # executescript would end the transaction, so run the statements one by one
@@ -432,7 +439,7 @@ class Store:
                 db.execute("INSERT INTO users (id, name) VALUES (?,?)", (key, name))
             if name is not None:
                 db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
-            for flag in ("disabled", "fix", "edit", "all_libraries", "tag_access"):
+            for flag in ("disabled", "fix", "edit", "upload", "all_libraries", "tag_access"):
                 if flags.get(flag) is not None:
                     db.execute(f"UPDATE users SET {flag}=? WHERE id=?", (flags[flag], key))
             if flags.get("disabled"):
@@ -521,6 +528,44 @@ class Store:
                 db.execute("INSERT INTO libraries (id, name, folder) VALUES (?,?,?)", (key, name, folder))
             db.execute("UPDATE libraries SET name=?, removed=0 WHERE id=?", (name, key))
             return key
+
+    def open_uploads(self):
+        """The library for uploads, made the first time. The admin may have removed it since."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM libraries WHERE folder=?", (UPLOADS,)).fetchone():
+                name, n = "Uploads", 1
+                while self._taken(db, "libraries", name, None):
+                    n += 1
+                    name = f"Uploads {n}"
+                db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', ?, ?)", (name, UPLOADS))
+
+    def delete_comic(self, comic_id):
+        """Its file is gone for good. What was read stays, and comes back with the same file."""
+        with self.db() as db:
+            db.execute("UPDATE comics SET missing=2, pages_done=CASE state WHEN 'processing' THEN 0 ELSE pages_done END, "
+                       "state=CASE state WHEN 'processing' THEN 'queued' ELSE state END WHERE id=?", (comic_id,))
+
+    def own_cover(self, comic):
+        """The file of a comic's own cover picture, or None."""
+        return self.covers / f"{comic['id']}-{comic['own_cover']}.jpg" if comic["own_cover"] else None
+
+    def set_own_cover(self, comic_id, data=None):
+        """Keep this picture as the cover, or go back to the others without one."""
+        mark = hashlib.sha256(data).hexdigest()[:16] if data else ""
+        if data:
+            self.covers.mkdir(parents=True, exist_ok=True)
+            temporary = self.covers / f"{uuid.uuid4().hex}.tmp"
+            try:
+                temporary.write_bytes(data)
+                os.replace(temporary, self.covers / f"{comic_id}-{mark}.jpg")
+            finally:
+                temporary.unlink(missing_ok=True)
+        with self.db() as db:
+            db.execute("UPDATE comics SET own_cover=? WHERE id=?", (mark, comic_id))
+        for old in self.covers.glob(f"{comic_id}-*.jpg"):
+            if old.name != f"{comic_id}-{mark}.jpg":
+                old.unlink(missing_ok=True)
 
     def remove_library(self, key):
         with self.db() as db:

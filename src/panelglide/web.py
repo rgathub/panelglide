@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
@@ -17,11 +18,12 @@ from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
 from .details import FIELDS
-from .libraries import Folders
-from .pages import PageCache, page_names
+from .libraries import UPLOADS, Folders
+from .pages import PageCache, page_names, picture
 from .scan import scan
 from .shelves import entries, following, home, series_key, series_name
 from .stats import stats
+from .uploads import MAX_PIECE, Problem, Uploads
 
 COOKIE = "panelglide"
 SESSION_SECONDS = 90 * 24 * 3600
@@ -110,6 +112,11 @@ class Preferences(BaseModel):
     whole_page: bool        # shown after the last panel of a page
 
 
+class NewUpload(BaseModel):
+    name: str = Field(min_length=1, max_length=1000)
+    size: int = Field(ge=0, le=2 ** 53)
+
+
 class Place(BaseModel):
     page: int = Field(ge=0, le=100_000)
     panel: int = Field(0, ge=0, le=10_000)
@@ -152,6 +159,7 @@ class ChangedUser(BaseModel):
     disabled: bool | None = None
     fix: bool | None = None
     edit: bool | None = None
+    upload: bool | None = None
     all_libraries: bool | None = None
     libraries: list[str] | None = Field(None, max_length=10_000)
     tag_access: Literal["all", "only", "except"] | None = None
@@ -282,6 +290,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     folders = Folders.of(library)
     cache = PageCache(store.data / "cache", cache_bytes)
     scanner = scanner or Scanner(store, folders)
+    uploads = Uploads(store, folders)
+    uploads.open()
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.library = folders.main
     failures, failures_lock = {}, threading.Lock()
@@ -319,6 +329,19 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         if found["id"] != ADMIN and not found["edit"]:
             raise HTTPException(403, "Only the admin can do this")
         return found
+
+    def uploader(found=Depends(user)):
+        if (found["id"] != ADMIN and not found["upload"]) or not uploads.allowed(found):
+            raise HTTPException(403, "You cannot upload comics now. Ask the admin")
+        return found
+
+    async def received(request, most, problem):
+        data = bytearray()
+        async for part in request.stream():
+            data += part
+            if len(data) > most:
+                raise HTTPException(413, problem)
+        return bytes(data)
 
     def start_session(user_id, request, response):
         token, now = secrets.token_urlsafe(32), time.time()
@@ -364,7 +387,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'"
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -373,6 +396,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         first = error.errors()[0]
         field = next((part for part in reversed(first["loc"]) if isinstance(part, str)), None)
         return JSONResponse({"detail": first["msg"].removeprefix("Value error, "), "field": field}, 422)
+
+    @app.exception_handler(Problem)
+    async def refused(_, problem):
+        return JSONResponse({"detail": str(problem)}, problem.status)
 
     @app.get("/api/health")
     def health():
@@ -397,6 +424,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         mine = [] if me["must_change"] else store.libraries(me)
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]),
+                "upload": not me["must_change"] and (me["id"] == ADMIN or bool(me["upload"])) and uploads.allowed(me),
                 "must_change": bool(me["must_change"]), "libraries": [{"id": one["id"], "name": one["name"]} for one in mine]}
 
     @app.put("/api/me/password", status_code=204)
@@ -424,7 +452,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/users", dependencies=admins)
     def users():
-        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "all_libraries", "whole_page")}} for u in store.users()]
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "all_libraries", "whole_page")}} for u in store.users()]
 
     @app.post("/api/users", dependencies=admins)
     def add_user(body: NewUser):
@@ -477,7 +505,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         added = store.libraries()
         errors = (store.get("scan") or {}).get("errors") or {}
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
-                               "error": errors.get(one["id"])} for one in added],
+                               "error": (uploads.problem() if one["folder"] == UPLOADS else None) or errors.get(one["id"])} for one in added],
+                "uploads": bool(folders.uploads and folders.uploads.is_dir()),
                 "available": folders.available([one["folder"] for one in added])}
 
     @app.post("/api/libraries", dependencies=admins)
@@ -569,7 +598,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/comics/{comic_id}/cover", dependencies=private)
     def cover(width: int = 400, found: bool = False, comic=Depends(readable)):
         try:
-            data = cache.cover(folders.path(comic), comic, width, found)
+            data = cache.cover(folders.path(comic), comic, width, found, store.own_cover(comic))
         except (ArchiveError, OSError) as e:
             raise HTTPException(422, f"Cannot read this cover: {e}") from e
         # The address includes the cover's version, so a replaced cover has a new address
@@ -587,7 +616,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/comics/{comic_id}/details", dependencies=editors)
     def details(comic=Depends(wanted)):
         values, found = store.details(comic["id"])
-        return {"values": named(values), "found": named(found), "cover_page": comic["cover_page"],
+        return {"values": named(values), "found": named(found), "cover_page": comic["cover_page"], "own_cover": bool(comic["own_cover"]),
                 "pages": pages_of(comic), "version": comic["fingerprint"]}
 
     @app.put("/api/comics/{comic_id}/details", status_code=204, dependencies=editors)
@@ -600,6 +629,45 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 raise HTTPException(422, "There is no such page")
         if not store.edit(me, [comic["id"]], lambda i, now: changes, body.back):
             raise HTTPException(404, "No such comic")
+        if "cover_page" in changes:
+            store.set_own_cover(comic["id"])
+
+    @app.put("/api/comics/{comic_id}/cover", status_code=204, dependencies=editors)
+    async def own_cover(request: Request, comic=Depends(wanted)):
+        data = await received(request, 20 * 1024 ** 2, "This picture is larger than 20 MB")
+        try:
+            data = await run_in_threadpool(picture, data)
+        except ArchiveError as e:
+            raise HTTPException(422, str(e)) from e
+        await run_in_threadpool(store.set_own_cover, comic["id"], data)
+
+    @app.delete("/api/comics/{comic_id}/file", status_code=204, dependencies=admins)
+    def delete_file(comic=Depends(wanted)):
+        if comic["folder"] != UPLOADS:
+            raise HTTPException(409, "Only comics in the library for uploads can be deleted here")
+        uploads.delete(comic)
+
+    @app.get("/api/uploads")
+    def about_uploads(me=Depends(uploader)):
+        """`paused` while panels are not being looked for, `hidden` if they may not see what they add."""
+        return {"paused": not store.get("running", False), "hidden": me["id"] != ADMIN and me["tag_access"] == "only"}
+
+    @app.post("/api/uploads")
+    def start_upload(body: NewUpload, me=Depends(uploader)):
+        return {"id": uploads.start(me, body.name, body.size)}
+
+    @app.put("/api/uploads/{upload_id}")
+    async def upload_piece(upload_id: str, at: int, request: Request, me=Depends(uploader)):
+        data = await received(request, MAX_PIECE, "This piece is too large")
+        return {"received": await run_in_threadpool(uploads.piece, me, upload_id, at, data)}
+
+    @app.post("/api/uploads/{upload_id}/finish")
+    def finish_upload(upload_id: str, me=Depends(uploader)):
+        return uploads.finish(me, upload_id)
+
+    @app.delete("/api/uploads/{upload_id}", status_code=204)
+    def cancel_upload(upload_id: str, me=Depends(uploader)):
+        uploads.cancel(me, upload_id)
 
     @app.put("/api/details", status_code=204)
     def edit_several(body: SeveralDetails, me=Depends(editor)):

@@ -1,0 +1,105 @@
+import { expect, test, vi } from "vitest";
+import { Refused } from "./api";
+import { PIECE, Queue, type Send } from "./upload";
+
+const file = (name: string, size = 10) => new File([new Uint8Array(size)], name);
+
+/** A server that keeps what it gets. `trouble` is thrown by the call with that number. */
+function fake(trouble: Record<number, unknown> = {}) {
+  const calls: string[] = [], got = new Map<string, number>();
+  let n = 0, ids = 0;
+  const call = (text: string) => { calls.push(text); const e = trouble[n++]; if (e) throw e; };
+  const send: Send = {
+    async start(name) { call(`start ${name}`); const id = `${ids++}`; got.set(id, 0); return { id }; },
+    async piece(id, at, data) {
+      call(`piece ${id} ${at} ${data.size}`);
+      if (at === got.get(id)) got.set(id, at + data.size);
+      return { received: got.get(id)! };
+    },
+    async finish(id) { call(`finish ${id}`); return { name: `${id}.cbz`, id, known: false }; },
+    async cancel(id) { calls.push(`cancel ${id}`); },
+  };
+  return { send, calls };
+}
+const run = (send: Send, ...files: File[]) => {
+  const waited: number[] = [];
+  const queue = new Queue(() => {}, send, async (ms) => { waited.push(ms); });
+  queue.add(files);
+  return { queue, waited, done: () => vi.waitFor(() => expect(queue.left).toBe(false)) };
+};
+const lost = new TypeError("Failed to fetch");
+
+test("one file after the other, in pieces", async () => {
+  const { send, calls } = fake(), { queue, done } = run(send, file("a.cbz", PIECE + 5), file("b.cbz"));
+  expect(queue.left).toBe(true);
+  await done();
+  expect(calls).toEqual(["start a.cbz", `piece 0 0 ${PIECE}`, `piece 0 ${PIECE} 5`, "finish 0", "start b.cbz", "piece 1 0 10", "finish 1"]);
+  expect(queue.items.map((i) => [i.state, i.sent, i.answer?.id])).toEqual([["done", PIECE + 5, "0"], ["done", 10, "1"]]);
+});
+test("goes on after the connection was lost", async () => {
+  const { send, calls } = fake({ 1: lost, 2: new Refused("busy", 502), 4: lost }), { queue, waited, done } = run(send, file("a.cbz"));
+  await done();
+  expect(calls).toEqual(["start a.cbz", "piece 0 0 10", "piece 0 0 10", "piece 0 0 10", "finish 0", "finish 0"]);
+  expect(waited).toEqual([2000, 4000, 2000]);
+  expect(queue.items[0]!.state).toBe("done");
+});
+test("a piece whose answer was lost is not sent twice into the file", async () => {
+  const { send } = fake();
+  let first = true;
+  const piece = send.piece;
+  send.piece = async (id, at, data) => { const r = await piece(id, at, data); if (first) { first = false; throw lost; } return r; };
+  const { queue, done } = run(send, file("a.cbz", PIECE + 1));
+  await done();
+  expect(queue.items[0]!.sent).toBe(PIECE + 1);
+});
+test("gives up after a while, and tries again when asked", async () => {
+  const { send, calls } = fake({ 0: lost, 1: lost, 2: lost, 3: lost, 4: lost, 5: lost }), { queue, done } = run(send, file("a.cbz"), file("b.cbz"));
+  await done();
+  expect(queue.items.map((i) => [i.state, i.problem, i.again])).toEqual([["failed", "The connection was lost", true], ["done", "", false]]);
+  queue.retry(0);
+  await done();
+  expect(queue.items[0]!.state).toBe("done");
+  expect(calls.at(-1)).toBe("finish 1");
+});
+test("a file that is refused does not stop the others", async () => {
+  const { send } = fake({ 0: new Refused("Only CBZ and CBR files can be uploaded", 422) }), { queue, waited, done } = run(send, file("a.pdf"), file("b.cbz"));
+  await done();
+  expect(queue.items.map((i) => [i.state, i.again])).toEqual([["failed", false], ["done", false]]);
+  expect(waited).toEqual([]);
+});
+test("a full disk is said at once", async () => {
+  const { send, calls } = fake({ 1: new Refused("There is not enough space", 507) }), { queue, waited, done } = run(send, file("a.cbz"));
+  await done();
+  expect(queue.items[0]).toMatchObject({ state: "failed", again: true, problem: "There is not enough space" });
+  expect([waited, calls.at(-1)]).toEqual([[], "cancel 0"]);
+});
+test("starts again once if the server lost the upload", async () => {
+  const gone = new Refused("gone", 404);
+  const { send, calls } = fake({ 1: gone }), { queue, done } = run(send, file("a.cbz"));
+  await done();
+  expect(queue.items[0]!.state).toBe("done");
+  expect(calls.filter((c) => c.startsWith("start"))).toHaveLength(2);
+  const twice = run(fake({ 1: gone, 3: gone }).send, file("a.cbz"));
+  await twice.done();
+  expect(twice.queue.items[0]!.state).toBe("failed");
+});
+test("removing a file or leaving gives up what is on its way", async () => {
+  const { send, calls } = fake();
+  let go = () => {}, sending = false;
+  const held = new Promise<void>((r) => { go = r; }), piece = send.piece;
+  send.piece = async (id, at, data) => { sending = true; await held; return piece(id, at, data); };
+  const { queue, done } = run(send, file("a.cbz", PIECE * 3), file("b.cbz"));
+  await vi.waitFor(() => expect(sending).toBe(true));
+  queue.remove(0);
+  go();
+  await done();
+  expect(calls).toEqual(["start a.cbz", "cancel 0", `piece 0 0 ${PIECE}`, "start b.cbz", "piece 1 0 10", "finish 1"]);
+
+  const left = fake();
+  left.send.piece = () => new Promise(() => {});
+  const other = run(left.send, file("a.cbz"), file("b.cbz"));
+  await vi.waitFor(() => expect(left.calls).toEqual(["start a.cbz"]));
+  await new Promise((r) => setTimeout(r));
+  other.queue.stop();
+  expect(left.calls).toEqual(["start a.cbz", "cancel 0"]);
+});

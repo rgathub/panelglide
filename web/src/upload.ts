@@ -1,0 +1,134 @@
+/** Sends chosen files one after another, in pieces, and goes on by itself after a short break in the connection. */
+import { api, Refused } from "./api";
+
+export const PIECE = 4 * 1024 * 1024;
+const WAITS = [2000, 4000, 8000, 16_000, 30_000];
+
+export type Answer = { name: string; /** Nothing if they may not see it. */ id: string | null; /** It was there before. */ known: boolean };
+export type Item = {
+  key: number; file: File; state: "waiting" | "sending" | "checking" | "done" | "failed"; sent: number;
+  problem: string; /** Could work with another try. */ again: boolean; answer: Answer | null;
+};
+export type Send = {
+  start(name: string, size: number): Promise<{ id: string }>;
+  piece(id: string, at: number, data: Blob): Promise<{ received: number }>;
+  finish(id: string): Promise<Answer>;
+  cancel(id: string): Promise<unknown>;
+};
+
+export const server: Send = {
+  start: (name, size) => api("uploads", { method: "POST", body: { name, size } }),
+  piece: (id, at, data) => api(`uploads/${id}?at=${at}`, { method: "PUT", file: data }),
+  finish: (id) => api(`uploads/${id}/finish`, { method: "POST" }),
+  cancel: (id) => api(`uploads/${id}`, { method: "DELETE", keepalive: true }),
+};
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** The server said no, and would say so again. */
+const final = (e: unknown) => e instanceof Refused && e.status < 500;
+const GONE = 404;
+
+export class Queue {
+  items: Item[] = [];
+  private keys = 0;
+  private busy = false;
+  private stopped = false;
+  private current: { key: number; id: string } | null = null;
+
+  constructor(private changed: () => void, private send: Send = server, private wait = pause) {}
+
+  add(files: Iterable<File>) {
+    for (const file of files) this.items.push({ key: this.keys++, file, state: "waiting", sent: 0, problem: "", again: false, answer: null });
+    this.changed();
+    this.run();
+  }
+
+  retry(key: number) {
+    this.set(key, { state: "waiting", problem: "", again: false, sent: 0 });
+    this.run();
+  }
+
+  remove(key: number) {
+    this.items = this.items.filter((i) => i.key !== key);
+    this.forget(key);
+    this.changed();
+  }
+
+  /** The screen is left: what is not finished is given up. */
+  stop() {
+    this.stopped = true;
+    if (this.current) this.forget(this.current.key);
+  }
+
+  get left() { return this.items.some((i) => i.state === "waiting" || i.state === "sending" || i.state === "checking"); }
+
+  private forget(key: number) {
+    if (this.current?.key !== key) return;
+    this.send.cancel(this.current.id).catch(() => {});
+    this.current = null;
+  }
+
+  private set(key: number, next: Partial<Item>) {
+    this.items = this.items.map((i) => (i.key === key ? { ...i, ...next } : i));
+    if (!this.stopped) this.changed();
+  }
+
+  private wanted = (key: number) => !this.stopped && this.items.some((i) => i.key === key);
+
+  private async run() {
+    if (this.busy) return;
+    this.busy = true;
+    for (let item; !this.stopped && (item = this.items.find((i) => i.state === "waiting"));) await this.one(item);
+    this.busy = false;
+  }
+
+  private async one({ key, file }: Item) {
+    this.set(key, { state: "sending" });
+    try {
+      for (let start = 0; ; start++) {
+        try {
+          const answer = await this.sendFile(key, file);
+          if (answer) this.set(key, { state: "done", answer, sent: file.size });
+          return;
+        } catch (e) {
+          // The server lost it, such as after a day: from the beginning, once
+          if (start || !(e instanceof Refused) || e.status !== GONE || !this.wanted(key)) throw e;
+        }
+      }
+    } catch (e) {
+      const problem = e instanceof TypeError ? "The connection was lost" : (e as Error).message;
+      this.forget(key);
+      this.set(key, { state: "failed", problem, again: !final(e) || (e as Refused).status === 429 });
+    } finally {
+      if (this.current?.key === key) this.current = null;
+    }
+  }
+
+  /** Nothing if it is not wanted any more. */
+  private async sendFile(key: number, file: File): Promise<Answer | null> {
+    const { id } = await this.keepTrying(key, () => this.send.start(file.name, file.size));
+    this.current = { key, id };
+    if (!this.wanted(key)) return this.forget(key), null;
+    for (let at = 0; at < file.size;) {
+      const from = at;
+      at = (await this.keepTrying(key, () => this.send.piece(id, from, file.slice(from, from + PIECE)))).received;
+      if (!this.wanted(key)) return null;
+      this.set(key, { sent: at });
+    }
+    this.set(key, { state: "checking" });
+    return this.keepTrying(key, () => this.send.finish(id));
+  }
+
+  private async keepTrying<T>(key: number, send: () => Promise<T>): Promise<T> {
+    for (let i = 0; ; i++) {
+      try {
+        return await send();
+      } catch (e) {
+        // 507: no space left, which a moment does not change
+        if (final(e) || (e as Refused).status === 507 || i >= WAITS.length || !this.wanted(key)) throw e;
+        await this.wait(WAITS[i]!);
+        if (!this.wanted(key)) throw e;
+      }
+    }
+  }
+}

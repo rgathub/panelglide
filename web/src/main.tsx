@@ -19,6 +19,7 @@ import { Library } from "./screens/library";
 import { OneSeries, Series } from "./screens/series";
 import { SettingsPage } from "./screens/settings";
 import { More, StatsPage } from "./screens/stats";
+import { Upload } from "./screens/upload";
 import { remember, settings } from "./settings";
 import type { Me } from "./types";
 
@@ -41,6 +42,7 @@ function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] 
     case "more": return <More />;
     case "comic": return <ComicPage key={id} id={id} />;
     case "edit": return id ? <EditComic key={id} id={id} /> : <EditSeveral />;
+    case "upload": return <Upload />;
     case "settings": return <SettingsPage />;
     default: return <Notice title="There is nothing here"><a class="button" href="#/">Home</a></Notice>;
   }

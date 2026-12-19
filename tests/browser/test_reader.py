@@ -80,6 +80,8 @@ def server(tmp_path):
     add_comic(library, "Waiting")
     more = tmp_path / "libraries"
     add_comic(more / "manga", "Far 1", series="Far", number=1, tag="Manga")
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
     before = sums(library), sums(more)
     store = Store(tmp_path / "data")
     scan(store, library)
@@ -93,12 +95,13 @@ def server(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(library, more), "secret"), port=port, log_level="warning"))
+    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(library, more, uploads), "secret"), port=port, log_level="warning"))
     thread = threading.Thread(target=running.run)
     thread.start()
     while not running.started:
         assert thread.is_alive()
         time.sleep(.02)
+    running.library, running.uploads = library, uploads
     running.store, running.url = store, f"http://127.0.0.1:{port}"
     yield running
     running.should_exit = True
@@ -121,7 +124,7 @@ def page(browser, server):
     page.problems = []
     page.on("console", lambda m: m.type == "error" and "401" not in m.text and page.problems.append(m.text))
     page.on("pageerror", lambda e: page.problems.append(str(e)))
-    page.on("request", lambda r: r.url.startswith(server.url) or page.problems.append(r.url))
+    page.on("request", lambda r: r.url.startswith((server.url, "blob:")) or page.problems.append(r.url))
     page.goto(server.url)
     sign_in(page, "secret")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()

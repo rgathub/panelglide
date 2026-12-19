@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Comic } from "./types";
 
-type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; keepalive?: boolean };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; /** Sent as it is, instead of a body. */ file?: Blob; keepalive?: boolean };
 
 let who = "", leaving = false;
 /** The page is about to load again for someone else, so nothing may hold it. */
@@ -51,13 +51,13 @@ export function api<T = null>(path: string, options: Options = {}): Promise<T> {
   return answer;
 }
 
-async function call<T>(path: string, { method = "GET", body, keepalive }: Options): Promise<T> {
+async function call<T>(path: string, { method = "GET", body, file, keepalive }: Options): Promise<T> {
   for (;;) {
     if (leaving) return new Promise(() => {});
     const content = typeof body === "function" ? body() : body;
     const response = await fetch(`/api/${path}`, {
-      method, keepalive, body: content === undefined ? undefined : JSON.stringify(content),
-      headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
+      method, keepalive, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
+      headers: { ...(file ? { "Content-Type": "application/octet-stream" } : body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
     });
     if (response.status === 401) await askToSignIn();
     else if (!response.ok) throw await problem(response);

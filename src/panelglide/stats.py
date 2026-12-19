@@ -19,7 +19,7 @@ def runs(days, today):
 def stats(db, user, library, today, series_key):
     """One user's reading in all libraries, and what the given library holds of what they may see."""
     here, values = rule(user, library)
-    allowed, mine = rule(user)
+    allowed, mine = rule(user, deleted=True)
     mine = (user["id"], *mine)
     allowed = f"user_id=? AND comic_id IN (SELECT c.id FROM comics c WHERE {allowed})"
     here = f"FROM comics c WHERE c.missing=0 AND {here}"

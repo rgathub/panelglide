@@ -4,9 +4,13 @@ from .accounts import ADMIN
 TAGGED = "SELECT t.comic_id FROM tagged t JOIN user_tags u ON u.tag_id=t.tag_id WHERE u.user_id=?"
 
 
-def rule(user, library=None):
-    """An SQL condition on `comics c`, and its values. With `library`, only the comics of that one."""
+def rule(user, library=None, deleted=False):
+    """An SQL condition on `comics c`, and its values. With `library`, only the comics of that one.
+
+    Comics the admin deleted are left out. For what was read, `deleted` keeps them."""
     conditions, values = ["c.library IN (SELECT id FROM libraries WHERE removed=0)"], []
+    if not deleted:
+        conditions.append("c.missing<2")
     if library is not None:
         conditions.append("c.library=?")
         values.append(library)

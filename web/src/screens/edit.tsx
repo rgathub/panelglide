@@ -60,16 +60,18 @@ function NamesField({ field, one, names, options, onNames }: { field: "authors" 
 }
 
 /** Asks before changes are lost, wherever the way out was. */
-function Leaving({ changed }: { changed: boolean }) {
+export function Leaving({ changed, label = "Leave without saving?", text = "Your changes are not saved.", stay = "Keep editing", go = "Leave without saving" }:
+  { changed: boolean; label?: string; text?: string; stay?: string; go?: string }) {
   const [asking, setAsking] = useState(false), keep = useRef<HTMLButtonElement>(null), before = useRef<Element | null>(null);
   useGuard(changed, () => { before.current = document.activeElement; setAsking(true); });
   useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);
+  useEffect(() => { if (!changed) setAsking(false); }, [changed]);      // nothing to lose any more
   if (!asking) return null;
   return (
-    <div class="asking leaving" role="alertdialog" aria-label="Leave without saving?">
-      <span>Your changes are not saved.</span>
-      <button type="button" class="button" ref={keep} onClick={() => { setAsking(false); (before.current as HTMLElement | null)?.focus(); }}>Keep editing</button>
-      <button type="button" class="button" onClick={leaveGuarded}>Leave without saving</button>
+    <div class="asking leaving" role="alertdialog" aria-label={label}>
+      <span>{text}</span>
+      <button type="button" class="button" ref={keep} onClick={() => { setAsking(false); (before.current as HTMLElement | null)?.focus(); }}>{stay}</button>
+      <button type="button" class="button" onClick={leaveGuarded}>{go}</button>
     </div>
   );
 }
@@ -105,7 +107,7 @@ export function EditComic({ id }: { id: string }) {
 function OneForm({ id, details }: { id: string; details: Details }) {
   const before = details.values, options = useSuggestions();
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
-  const [cover, setCover] = useState(details.cover_page), goOn = useGoOn();
+  const [cover, setCover] = useState<Cover>(details.own_cover ? "own" : details.cover_page), goOn = useGoOn();
   const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
   useScroll(true);
   const set = <K extends Field>(field: K, value: Draft[K]) => {
@@ -117,17 +119,18 @@ function OneForm({ id, details }: { id: string; details: Details }) {
     setDraft((d) => ({ ...d, ...Object.fromEntries(fields.map((f) => [f, found[f]])) }));
     setBack((b) => [...new Set([...b, ...fields])]);
   };
+  const first = details.own_cover ? "own" : details.cover_page;
   const corrected = (Object.keys(details.found) as Field[]).filter((f) => !back.includes(f));
   const changed = Object.fromEntries(Object.entries(changes(before, valuesOf(draft))).filter(([f]) => !back.includes(f as Field)));
-  const any = !!Object.keys(changed).length || !!back.length || cover !== details.cover_page;
+  const any = !!Object.keys(changed).length || !!back.length || cover !== first;
 
   const submit = async (e: Event) => {
     e.preventDefault();
     setSaving(true);
     try {
-      if (any) {
-        await api(`comics/${id}/details`, { method: "PUT", body: { ...changed, back, ...(cover !== details.cover_page && { cover_page: cover, version: details.version }) } });
-      }
+      if (cover instanceof File) await api(`comics/${id}/cover`, { method: "PUT", file: cover });      // first, as it is the likeliest to be refused
+      const page = cover !== first && !(cover instanceof File) && cover !== "own" && { cover_page: cover, version: details.version };
+      if (Object.keys(changed).length || back.length || page) await api(`comics/${id}/details`, { method: "PUT", body: { ...changed, back, ...page } });
       goOn(to("comic", id));
     } catch (x) {
       setProblem(problemOf(x));
@@ -183,9 +186,18 @@ function OneForm({ id, details }: { id: string; details: Details }) {
   );
 }
 
-function CoverPicker({ id, details, cover, onCover }: { id: string; details: Details; cover: number | null; onCover: (page: number | null) => void }) {
-  const [open, setOpen] = useState(false);
-  const choice = (page: number | null, name: string, src: string) => (
+/** The found one, a page, the picture uploaded before, or a new picture. */
+type Cover = null | number | "own" | File;
+
+function CoverPicker({ id, details, cover, onCover }: { id: string; details: Details; cover: Cover; onCover: (cover: Cover) => void }) {
+  const [open, setOpen] = useState(false), input = useRef<HTMLInputElement>(null), [preview, setPreview] = useState(""), [opened] = useState(Date.now);
+  useEffect(() => {
+    if (!(cover instanceof File)) return setPreview("");
+    const address = URL.createObjectURL(cover);
+    setPreview(address);
+    return () => URL.revokeObjectURL(address);
+  }, [cover]);
+  const choice = (page: Cover, name: string, src: string) => (
     <label key={name} class={page === cover ? "page on" : "page"}>
       <input type="radio" name="cover" checked={page === cover} onChange={() => onCover(page)} />
       <img src={src} alt="" loading="lazy" />
@@ -195,10 +207,21 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
   return (
     <div class="detail" role="group" aria-label="Cover">
       <h2>Cover</h2>
-      <p>{cover === null ? "The one that was found." : `Page ${cover + 1}.`}</p>
-      {details.pages > 0 && <button type="button" class="button" aria-expanded={open} onClick={() => setOpen(!open)}>Choose a page</button>}
+      <p>{cover === null ? "The one that was found." : cover === "own" ? "Your own picture." : cover instanceof File ? `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
+      {preview && <img class="preview" src={preview} alt="The new cover" />}
+      <div class="actions">
+        {details.pages > 0 && <button type="button" class="button" aria-expanded={open} onClick={() => setOpen(!open)}>Choose a page</button>}
+        <input ref={input} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Cover picture" onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          if (file) onCover(file);
+          e.currentTarget.value = "";
+        }} />
+        <button type="button" class="button" onClick={() => input.current!.click()}>Upload a picture</button>
+        {cover !== null && !open && <button type="button" class="button" onClick={() => onCover(null)}>Use the found cover</button>}
+      </div>
       {open && (
         <div class="pages">
+          {details.own_cover && choice("own", "Your picture", `/api/comics/${id}/cover?width=200&v=own-${opened}`)}
           {choice(null, "Found", `/api/comics/${id}/cover?width=200&found=true&v=${details.version}`)}
           {Array.from({ length: details.pages }, (_, i) => choice(i, `Page ${i + 1}`, `/api/comics/${id}/pages/${i}?width=400&v=${details.version}`))}
         </div>

@@ -6,7 +6,7 @@ import { progress } from "../library";
 import { useMe } from "../me";
 import { dropPlace } from "../place";
 import { Collect } from "./collections";
-import { to, useScroll } from "../route";
+import { replace, to, useScroll } from "../route";
 import type { OpenComic, Tag } from "../types";
 import { TagPicker } from "./tags";
 
@@ -25,7 +25,7 @@ function Tags({ ids }: { ids: string[] }) {
 
 export function ComicPage({ id }: { id: string }) {
   const { data: c, error, reload } = useLoad<OpenComic>(`comics/${encodeURIComponent(id)}`);
-  const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false);
+  const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false);
   const { me, library, pick } = useMe();
   useScroll(!!c);
   // Its series and genres are those of its own library
@@ -43,6 +43,14 @@ export function ComicPage({ id }: { id: string }) {
       setProblem((e as Error).message);
     }
     await reload();
+  };
+  const remove = async () => {
+    try {
+      await api(`comics/${c.id}/file`, { method: "DELETE" });
+    } catch (e) {
+      return setProblem((e as Error).message);
+    }
+    replace("#/library");
   };
   const pages = c.page_count || c.pages.length;
   const readable = !!c.pages.length;
@@ -62,7 +70,15 @@ export function ComicPage({ id }: { id: string }) {
           {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
           {c.place && !asking && <button class="button" onClick={() => setAsking(true)}>Mark as unread</button>}
           {me.edit && <a class="button" href={to("edit", c.id)}>Edit details</a>}
+          {me.admin && c.library === "uploads" && !deleting && <button class="button" onClick={() => setDeleting(true)}>Delete</button>}
         </div>
+        {deleting && (
+          <p class="asking">
+            <span>This deletes the file of {c.title} from the folder for uploads. It cannot be undone.</span>
+            <button class="button" onClick={remove}>Delete the file</button>
+            <button class="button" onClick={() => setDeleting(false)}>Keep it</button>
+          </p>
+        )}
         <div class="pickers">
           <Collect comic={c.id} />
           {me.admin && <TagPicker comics={[c]} onChange={reload} />}

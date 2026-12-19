@@ -143,10 +143,12 @@ export function NameForm({ label, name = "", button, onName }: { label: string; 
 
 /** A library without comics, or without any that this user may see. */
 export function Empty() {
-  return useMe().me.admin ? (
+  const { me } = useMe();
+  return me.admin ? (
     <Notice title="No comics yet">
       <p>Put CBZ or CBR files in the library folder, then scan it.</p>
       <a class="button" href="#/settings">Open settings</a>
+      {me.upload && <a class="button" href="#/upload">Upload</a>}
     </Notice>
-  ) : <Notice title="No comics for you yet"><p>Ask the admin which comics you can read.</p></Notice>;
+  ) : <Notice title="No comics for you yet"><p>Ask the admin which comics you can read.</p>{me.upload && <a class="button" href="#/upload">Upload</a>}</Notice>;
 }

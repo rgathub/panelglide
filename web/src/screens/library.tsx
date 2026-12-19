@@ -73,6 +73,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
       <div class="bar">
         <h1>{heading}</h1>
         {kind === "search" && <a class="button" href="#/library">Clear search</a>}
+        {me.upload && <a class="button" href="#/upload">Upload</a>}
         {(me.admin || me.edit) && <button type="button" class="button" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}>Select</button>}
         <button type="button" class="button" aria-pressed={group} onClick={() => change({ group: !group })}>Group series</button>
         <select aria-label="Show" value={filter ? `${filter.kind}:${filter.value}` : ""} onChange={(e) => pickFilter(e.currentTarget.value)}>

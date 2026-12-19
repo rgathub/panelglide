@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from panelglide.store import AFTER_VERSION_4, TO_VERSION_5, TO_VERSION_6, Store
+from panelglide.store import AFTER_VERSION_4, TO_VERSION_5, TO_VERSION_6, TO_VERSION_7, Store
 
 ADMIN = {"id": "admin"}
 # The schema as it was before the reader
@@ -24,7 +24,8 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-COPY = "panelglide-before-v6.db"
+SEVEN = ("ALTER TABLE users DROP COLUMN upload", "ALTER TABLE comics DROP COLUMN own_cover")
+COPY = "panelglide-before-v7.db"
 
 
 @pytest.fixture
@@ -42,7 +43,7 @@ def check(store):
     assert store.comic("a")["state"] == "done" and store.comic("a")["description"] == ""
     with store.db() as db:
         row = db.execute("SELECT * FROM progress").fetchone()
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
     assert (row["page"], row["panel"], row["finished"]) == (7, 0, None)
     assert row["started"] == row["updated"] == 123.5
     assert store.read_panels("a") is not None
@@ -158,7 +159,7 @@ def four(folder):
         db.execute("INSERT INTO sessions VALUES ('t', ?, 9e12)", (user,))
         db.execute("INSERT INTO progress (user_id, comic_id, page, updated) VALUES (?, 'a', 3, 9)", (user,))
         for change in ("DROP TABLE corrected", "ALTER TABLE comics DROP COLUMN cover_page", "ALTER TABLE users DROP COLUMN edit",
-                       "ALTER TABLE users DROP COLUMN whole_page", "PRAGMA user_version=4"):
+                       "ALTER TABLE users DROP COLUMN whole_page", *SEVEN, "PRAGMA user_version=4"):
             db.execute(change)
     return user
 
@@ -172,7 +173,7 @@ def test_upgrade_from_4_keeps_users_and_sessions(tmp_path):
     with store.db() as db:
         assert db.execute("SELECT user_id FROM sessions").fetchone()[0] == user
         assert db.execute("SELECT page FROM progress").fetchone()[0] == 3
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
     copy = sqlite3.connect(tmp_path / COPY)
     assert copy.execute("PRAGMA user_version").fetchone()[0] == 4
     copy.close()
@@ -195,7 +196,8 @@ def test_upgrade_from_5(tmp_path, monkeypatch):
     with store.db() as db:
         db.execute("INSERT INTO sessions VALUES ('t', ?, 9e12)", (user,))
         db.execute("INSERT INTO corrected VALUES ('a', 'title', '1')")
-        db.execute("ALTER TABLE users DROP COLUMN whole_page")
+        for change in ("ALTER TABLE users DROP COLUMN whole_page", *SEVEN):
+            db.execute(change)
         db.execute("PRAGMA user_version=5")
     monkeypatch.setattr("panelglide.store.TO_VERSION_6", TO_VERSION_6 + "INSERT INTO nothing VALUES (1);")
     with pytest.raises(sqlite3.Error):
@@ -209,3 +211,26 @@ def test_upgrade_from_5(tmp_path, monkeypatch):
     with store.db() as db:
         assert db.execute("SELECT count(*) FROM sessions").fetchone()[0] == db.execute("SELECT count(*) FROM corrected").fetchone()[0] == 1
     assert (tmp_path / COPY).is_file()
+
+
+def test_upgrade_from_6(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    user = store.save_user(name="Kid", password="a longer one", edit=True)
+    store.save_preferences(user, True)
+    with store.db() as db:
+        db.execute("INSERT INTO sessions VALUES ('t', ?, 9e12)", (user,))
+        for change in (*SEVEN, "PRAGMA user_version=6"):
+            db.execute(change)
+    monkeypatch.setattr("panelglide.store.TO_VERSION_7", TO_VERSION_7 + "INSERT INTO nothing VALUES (1);")
+    with pytest.raises(sqlite3.Error):
+        Store(tmp_path)
+    monkeypatch.undo()
+    db = sqlite3.connect(tmp_path / "panelglide.db")
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 6
+    db.close()
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda _: Store(tmp_path), range(4)))
+    kid = Store(tmp_path).user(user)
+    assert (kid["edit"], kid["whole_page"], kid["upload"]) == (1, 1, 0) and (tmp_path / COPY).is_file()
+    with Store(tmp_path).db() as db:
+        assert db.execute("SELECT count(*) FROM sessions").fetchone()[0] == 1

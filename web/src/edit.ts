@@ -97,8 +97,8 @@ export function plan(comics: Comic[], d: Several) {
 export type Chosen = { ids: string[]; /** Where they were chosen. */ from: string };
 const KEY = "panelglide-edit";
 let chosen: Chosen | null = null;
-export function choose(ids: string[]) {
-  chosen = { ids, from: location.hash };
+export function choose(ids: string[], from = location.hash) {
+  chosen = { ids, from };
   try { sessionStorage.setItem(KEY, JSON.stringify(chosen)); } catch { /* kept until the page is closed */ }
   location.hash = "#/edit";
 }

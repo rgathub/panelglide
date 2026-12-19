@@ -25,7 +25,7 @@ def row(id, series="", number=None, title=None, state=None, updated=1, added=0, 
     return {"id": id, "series": series, "series_index": number, "title": title or id, "added": added, "missing": missing,
             "page": 3 if state else None, "panel": 0, "updated": updated if state else None,
             "started": updated if state else None, "finished": updated if state == "finished" else None,
-            "cover": 0, "cover_page": None, "fingerprint": id, "library": "main", "genres": [], "tags": [], "authors": [], "direction": "ltr", "state": "done", "error": "",
+            "cover": 0, "cover_page": None, "own_cover": "", "fingerprint": id, "library": "main", "genres": [], "tags": [], "authors": [], "direction": "ltr", "state": "done", "error": "",
             "page_count": 9, "pages_done": 9, "unsure_pages": 0, "publisher": "", "year": None, **more}
 
 

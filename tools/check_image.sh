@@ -5,14 +5,14 @@ image=$1 provider=$2
 name=panelglide-check-$$
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 
-docker run -d --name "$name" -e PANELGLIDE_PASSWORD="check-$$" "$image" >/dev/null
+docker run -d --name "$name" --tmpfs /uploads:uid=1000 -e PANELGLIDE_PASSWORD="check-$$" "$image" >/dev/null
 for _ in $(seq 60); do
   if docker exec "$name" python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/api/health', timeout=5)" 2>/dev/null; then ready=1; break; fi
   sleep 1
 done
 [ "${ready:-}" ] || { docker logs "$name"; echo "the app did not start"; exit 1; }
 
-docker exec -i "$name" python - "$provider" <<'PY'
+docker exec -i "$name" python - "$provider" "check-$$" <<'PY'
 import sqlite3
 import subprocess
 import sys
@@ -39,6 +39,32 @@ for _ in range(60):
     time.sleep(1)
 else:
     sys.exit("the worker process did not start")
+# An upload, as the user the container runs as
+import http.cookiejar
+import io
+import json
+import zipfile
+
+from PIL import Image
+
+client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+def call(method, path, data=None, kind="application/json"):
+    body = data if isinstance(data, bytes) or data is None else json.dumps(data).encode()
+    answer = client.open(urllib.request.Request(f"http://127.0.0.1:8080/api/{path}", body, {"Content-Type": kind}, method=method)).read()
+    return json.loads(answer or "null")
+
+
+call("POST", "login", {"name": "admin", "password": sys.argv[2]})
+call("PUT", "me/password", {"old": sys.argv[2], "password": sys.argv[2] + "-new"})
+comic, picture = io.BytesIO(), io.BytesIO()
+Image.new("RGB", (60, 90), "red").save(picture, "PNG")
+with zipfile.ZipFile(comic, "w") as z:
+    z.writestr("1.png", picture.getvalue())
+key = call("POST", "uploads", {"name": "Check.cbz", "size": len(comic.getvalue())})["id"]
+call("PUT", f"uploads/{key}?at=0", comic.getvalue(), "application/octet-stream")
+assert call("POST", f"uploads/{key}/finish")["id"] == call("GET", "comics")[0]["id"], "the upload did not become a comic"
 # The panel models have their own licenses and must not be in a published image
 found = [p for folder in ("/app", "/data", "/home", "/opt") for p in Path(folder).rglob("*.onnx")]
 assert not found, f"models in the image: {found}"

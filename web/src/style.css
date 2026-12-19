@@ -185,6 +185,12 @@ dt:has(+ dd .choose) { align-self: center; }
 .page.on img { outline: 3px solid var(--accent); outline-offset: 2px; }
 .editing .saving, .leaving { position: sticky; bottom: 0; z-index: 3; margin: 0; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--ledge); }
 .leaving { bottom: 69px; border-color: var(--accent); }
+.settings:not(.editing) > .leaving { bottom: 0; }
+.preview { display: block; width: 140px; margin: 8px 0; }
+.drop { border: 2px dashed var(--ledge) !important; border-radius: 4px; padding: 22px !important; }
+.drop.over { border-color: var(--accent) !important; }
+@media (hover: none) { .mouse { display: none; } }
+.sending li > span { flex: 1 1 220px; } .sending progress { margin: 6px 0 0; }
 
 /* Settings, notices, sign-in */
 .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }

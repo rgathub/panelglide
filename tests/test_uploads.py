@@ -1,0 +1,406 @@
+"""Comics and covers that come in through the browser."""
+import hashlib
+import io
+import os
+import threading
+import time
+import zipfile
+from functools import lru_cache
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from test_app import library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
+
+from panelglide import uploads as module
+from panelglide.libraries import MARKER, Folders
+from panelglide.scan import LibraryUnavailable, scan
+from panelglide.uploads import KEEP_FREE, Uploads, clean_name
+from panelglide.web import Scanner, create_app
+
+NEW = "a longer one"
+
+
+@lru_cache
+def comic(colour=77, pages=2):      # kept, because a ZIP file notes the time it was made. Not a colour of the library
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for i in range(pages):
+            page = io.BytesIO()
+            Image.new("RGB", (900, 1200), (colour, i, 99)).save(page, "PNG")
+            z.writestr(f"{i}.png", page.getvalue())
+    return out.getvalue()
+
+
+def image(colour=(200, 40, 40), size=(600, 900), kind="PNG", **more):
+    out = io.BytesIO()
+    Image.new("RGB", size, colour).save(out, kind, **more)
+    return out.getvalue()
+
+
+def sums(root):
+    return {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.fixture
+def folders(library, tmp_path):
+    (tmp_path / "uploads").mkdir()
+    return Folders(library, None, tmp_path / "uploads")
+
+
+def made(store, folders):
+    scanner = Scanner(store, folders)
+    scanner.start = scanner.run
+    app = create_app(store, folders, "secret", scanner=scanner)
+    scanner.run()
+    return TestClient(app)
+
+
+@pytest.fixture
+def client(store, folders, library):
+    before = sums(library)
+    c = made(store, folders)
+    sign_in(c)
+    yield c
+    assert sums(library) == before, "the comics folder changed"
+
+
+def person(client, **profile):
+    key = client.post("/api/users", json={"name": "Ann", "password": NEW, "upload": True, "tag_access": "all", **profile}).json()["id"]
+    c = TestClient(client.app)
+    assert sign_in(c, NEW, "Ann") == 200
+    c.id = key
+    return c
+
+
+def begin(c, name, size):
+    return c.post("/api/uploads", json={"name": name, "size": size})
+
+
+def send(c, name, data, step=1000):
+    key = begin(c, name, len(data)).json()["id"]
+    for at in range(0, len(data), step):
+        r = c.put(f"/api/uploads/{key}", params={"at": at}, content=data[at:at + step])
+        assert r.json() == {"received": min(len(data), at + step)}
+    return c.post(f"/api/uploads/{key}/finish")
+
+
+def titles(c, library="uploads"):
+    return [x["title"] for x in c.get("/api/comics", params={"library": library}).json()]
+
+
+def test_an_upload_becomes_a_comic(client, store, folders):
+    assert [one["name"] for one in client.get("/api/me").json()["libraries"]] == ["Comics", "Uploads"]
+    r = send(client, "Saga v03.cbz", comic()).json()
+    assert (r["name"], r["known"]) == ("Saga v03.cbz", False)
+    found = client.get(f"/api/comics/{r['id']}").json()
+    assert (found["title"], found["series"], found["series_index"], found["state"], found["library"]) == ("Saga v03", "Saga", 3, "queued", "uploads")
+    assert (folders.uploads / "Saga v03.cbz").read_bytes() == comic()
+    assert not list((folders.uploads / ".incoming").iterdir())
+    assert not any(scan(store, folders, "uploads").values())
+
+
+@pytest.mark.parametrize("given, kept", [
+    ("../../etc/One.cbz", "One.cbz"), ("C:\\x\\One.CBR", "One.cbr"), ('a:b?"<>|*.cbz', "a_b______.cbz"), ("...hidden.cbz", "hidden.cbz"),
+    (" . .cbz", "Comic.cbz"), ("con.cbz", "_con.cbz"), ("COM1.x.cbz", "_COM1.x.cbz"), ("a\nb\x00.cbz", "a_b_.cbz"), ("Zoe\u0308.cbz", "Zoë.cbz"),
+    ("\ud800x.cbz", "_x.cbz"), ("ж" * 300 + ".cbz", "ж" * 100 + ".cbz")])
+def test_names(given, kept):
+    assert clean_name(given) == kept
+
+
+def test_other_files_are_refused(client, folders):
+    for name in ("a.pdf", "cbz", "a.cbz.exe", "a."):
+        assert begin(client, name, 5).status_code == 422, name
+    assert begin(client, "a.cbz", 0).status_code == begin(client, "a.cbz", 4 * 1024 ** 3 + 1).status_code == 422
+    locked = io.BytesIO()
+    with zipfile.ZipFile(locked, "w") as z:
+        z.writestr("readme.txt", "no pictures")
+    for bad in (b"not a zip at all", b"PK" + b"x" * 50, b"Rar!" + b"x" * 50, comic()[:-100], locked.getvalue()):
+        r = send(client, "bad.cbz", bad)
+        assert r.status_code == 422 and "does not open" in r.json()["detail"] and "uploads" not in r.json()["detail"]
+    assert titles(client) == [] and {p.name for p in folders.uploads.iterdir()} == {MARKER, ".incoming"}
+    assert not list((folders.uploads / ".incoming").iterdir())
+
+
+def test_same_name_never_replaces(client, folders):
+    assert send(client, "One.cbz", comic(1)).json()["name"] == "One.cbz"
+    assert send(client, "one.cbz" if os.name == "nt" else "One.cbz", comic(2)).json()["name"].lower() == "one (2).cbz"
+    assert send(client, "One.cbz", comic(3)).json()["name"] == "One (3).cbz"
+    assert (folders.uploads / "One.cbz").read_bytes() == comic(1) and len(titles(client)) == 3
+
+
+def test_without_links_in_the_file_system(client, folders, monkeypatch):
+    def none(*_):
+        raise PermissionError("no links here")
+    monkeypatch.setattr(module.os, "link", none)
+    assert send(client, "One.cbz", comic(1)).json()["name"] == "One.cbz"
+    assert send(client, "One.cbz", comic(2)).json()["name"] == "One (2).cbz"
+    assert (folders.uploads / "One.cbz").read_bytes() == comic(1)
+
+
+def test_the_same_name_and_the_same_file_at_once(client, folders):
+    def many(datas):
+        answers, go = [], threading.Barrier(len(datas))
+
+        def one(data):
+            key = begin(client, "Same.cbz", len(data)).json()["id"]
+            client.put(f"/api/uploads/{key}", params={"at": 0}, content=data)
+            go.wait()
+            answers.append(client.post(f"/api/uploads/{key}/finish").json())
+        threads = [threading.Thread(target=one, args=(d,)) for d in datas]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        return answers
+    assert sorted(a["name"] for a in many([comic(i) for i in range(4)])) == sorted(["Same.cbz", "Same (2).cbz", "Same (3).cbz", "Same (4).cbz"])
+    answers = many([comic(50)] * 3)
+    assert len({a["id"] for a in answers}) == 1 and [a["known"] for a in answers].count(False) == 1
+    assert len(titles(client)) == 5
+
+
+def test_pieces_twice_out_of_order_and_after_a_restart(client, store, folders):
+    data = comic()
+    key = begin(client, "One.cbz", len(data)).json()["id"]
+    put = lambda c, at, part: c.put(f"/api/uploads/{key}", params={"at": at}, content=part)
+    assert put(client, 0, data[:500]).json() == put(client, 0, data[:500]).json() == {"received": 500}
+    assert put(client, 900, data[900:]).json() == {"received": 500}
+    assert client.post(f"/api/uploads/{key}/finish").status_code == 409
+    assert put(client, 500, data[500:] + b"x").status_code == 422
+    again = made(store, folders)
+    sign_in(again)
+    assert put(again, 500, data[500:]).json() == {"received": len(data)}
+    first = again.post(f"/api/uploads/{key}/finish").json()
+    assert first["name"] == "One.cbz" and again.post(f"/api/uploads/{key}/finish").json() == first      # its answer was lost
+    assert put(again, 0, b"x").status_code == 404
+    assert put(client, 0, b"x" * (8 * 1024 ** 2 + 1)).status_code == 413
+
+
+def test_uploads_of_someone_else(client):
+    ann = person(client)
+    key = begin(client, "One.cbz", 5).json()["id"]
+    assert ann.put(f"/api/uploads/{key}", params={"at": 0}, content=b"x").status_code == 404
+    assert ann.post(f"/api/uploads/{key}/finish").status_code == ann.delete(f"/api/uploads/{key}").status_code == 404
+    assert client.delete(f"/api/uploads/{key}").status_code == 204
+    assert client.put(f"/api/uploads/{key}", params={"at": 0}, content=b"x").status_code == 404
+    for odd in ("..%2F..%2Fx", "x", "0" * 31):
+        assert client.delete(f"/api/uploads/{odd}").status_code in (404, 405)
+
+
+def test_who_may_upload(client):
+    ann = person(client, upload=False)
+    assert not ann.get("/api/me").json()["upload"] and begin(ann, "a.cbz", 5).status_code == 403
+    client.put(f"/api/users/{ann.id}", json={"upload": True})
+    assert ann.get("/api/me").json()["upload"] and next(u for u in client.get("/api/users").json() if u["id"] == ann.id)["upload"]
+    data = comic()
+    key = begin(ann, "a.cbz", len(data)).json()["id"]
+    client.put(f"/api/users/{ann.id}", json={"upload": False})
+    assert ann.put(f"/api/uploads/{key}", params={"at": 0}, content=data).status_code == 403
+    client.put(f"/api/users/{ann.id}", json={"upload": True, "all_libraries": False, "libraries": ["main"]})
+    assert not ann.get("/api/me").json()["upload"] and begin(ann, "a.cbz", 5).status_code == 403
+    client.put(f"/api/users/{ann.id}", json={"libraries": ["uploads"]})
+    assert ann.put(f"/api/uploads/{key}", params={"at": 0}, content=data).status_code == 200
+
+
+def test_a_comic_that_is_there_already(client, store, library):
+    data = (library / "B/Other Vol. 3 (2)/other - B.cbz").read_bytes()
+    other = rows(store)["Other Vol. 3"]["id"]
+    assert send(client, "x.cbz", data).json() == {"name": "x.cbz", "id": other, "known": True}
+    assert titles(client) == []
+    # For someone who may not see it, nothing tells that it is there
+    tag = client.post("/api/tags", json={"name": "T"}).json()["id"]
+    client.put(f"/api/tags/{tag}/comics", json={"comics": [other], "tagged": True})
+    ann = person(client, tag_access="except", tags=[tag])
+    mine = send(ann, "x.cbz", data).json()
+    assert mine["known"] is False and mine["id"] not in (None, other) and titles(ann) == ["x"]
+
+
+def test_an_uploader_who_sees_only_tags(client):
+    ann = person(client, tag_access="only")
+    assert ann.get("/api/uploads").json() == {"paused": True, "hidden": True}
+    assert client.get("/api/uploads").json()["hidden"] is False
+    assert send(ann, "x.cbz", comic()).json() == {"name": "x.cbz", "id": None, "known": False}
+    assert titles(ann) == [] and titles(client) == ["x"]
+
+
+def test_a_full_disk(client, store, folders, monkeypatch):
+    space = {"free": KEEP_FREE + 5000}
+    up = Uploads(store, folders, lambda _: space["free"])
+    me = store.user("admin")
+    with pytest.raises(module.Problem, match="space"):
+        up.start(me, "a.cbz", 5001)
+    key = up.start(me, "a.cbz", 4000)
+    with pytest.raises(module.Problem, match="space"):      # what is on its way counts too
+        up.start(me, "b.cbz", 1001)
+    assert up.piece(me, key, 0, b"x" * 1000) == 1000
+    space["free"] = KEEP_FREE
+    with pytest.raises(module.Problem) as e:
+        up.piece(me, key, 1000, b"x")
+    assert e.value.status == 507
+    space["free"] = KEEP_FREE * 2
+    assert up.piece(me, key, 1000, b"x") == 1001
+
+
+def test_leftovers_go_after_a_day_and_there_is_a_limit(client, store, folders):
+    keys = [begin(client, f"{i}.cbz", 5).json()["id"] for i in range(5)]
+    assert begin(client, "6.cbz", 5).status_code == 429
+    assert begin(person(client), "6.cbz", 5).status_code == 200
+    pieces = folders.uploads / ".incoming"
+    os.utime(pieces / f"{keys[0]}.part", (time.time() - 700,) * 2)
+    assert begin(client, "6.cbz", 5).status_code == 200 and not (pieces / f"{keys[0]}.json").exists()
+    Uploads(store, folders).tidy(time.time() + 23 * 3600)
+    assert len(list(pieces.iterdir())) == 12
+    Uploads(store, folders).tidy(time.time() + 25 * 3600)
+    assert not list(pieces.iterdir())
+
+
+def test_an_empty_folder_and_one_that_is_not_mounted(client, store, folders):
+    send(client, "One.cbz", comic())
+    (folders.uploads / "One.cbz").unlink()
+    assert scan(store, folders, "uploads")["missing"] == 1      # it is only empty
+    send(client, "One.cbz", comic())
+    assert titles(client) == ["One"]
+    for f in (folders.uploads / "One.cbz", folders.uploads / MARKER):
+        f.unlink()
+    (folders.uploads / ".incoming").rmdir()
+    with pytest.raises(LibraryUnavailable, match="mounted"):
+        scan(store, folders, "uploads")
+    again = made(store, folders)
+    sign_in(again)
+    assert not (folders.uploads / MARKER).exists() and not again.get("/api/me").json()["upload"]
+    assert "mounted" in next(one for one in again.get("/api/libraries").json()["libraries"] if one["id"] == "uploads")["error"]
+
+
+def test_without_a_folder_there_is_no_library(store, library, tmp_path):
+    c = made(store, Folders(library, None, tmp_path / "none"))
+    sign_in(c)
+    assert not c.get("/api/me").json()["upload"] and len(c.get("/api/me").json()["libraries"]) == 1
+    assert c.get("/api/libraries").json()["uploads"] is False and begin(c, "a.cbz", 5).status_code == 403
+
+
+def test_the_library_can_be_removed_and_added_again(client):
+    key = send(client, "One.cbz", comic()).json()["id"]
+    assert client.delete("/api/libraries/uploads").status_code == 204
+    assert not client.get("/api/me").json()["upload"]
+    assert client.get("/api/libraries").json()["available"] == ["/uploads"]
+    assert client.post("/api/libraries", json={"name": "Mine", "folder": "/uploads"}).json() == {"id": "uploads"}
+    assert client.get("/api/me").json()["upload"] and client.get(f"/api/comics/{key}").status_code == 200
+
+
+def test_scans_during_uploads(client, store, folders):
+    stop, errors = threading.Event(), []
+
+    def scans():
+        while not stop.is_set():
+            try:
+                scan(store, folders, "uploads")
+            except Exception as e:
+                errors.append(e)
+    thread = threading.Thread(target=scans)
+    thread.start()
+    ids = [send(client, f"{i}.cbz", comic(i + 1), 100_000).json()["id"] for i in range(12)]
+    stop.set()
+    thread.join()
+    assert not errors and len(set(ids)) == 12
+    with store.db() as db:
+        assert db.execute("SELECT count(*), sum(missing) FROM comics WHERE library='uploads'").fetchone()[:] == (12, 0)
+
+
+def test_deleting(client, store, folders, library):
+    key = send(client, "One.cbz", comic()).json()["id"]
+    client.put(f"/api/comics/{key}/place", json={"page": 1})
+    client.post(f"/api/comics/{key}/reading", json={"seconds": 90, "pages": 2})
+    client.put(f"/api/comics/{key}/details", json={"title": "Renamed"})
+    ann = person(client, edit=True, fix=True)
+    assert ann.delete(f"/api/comics/{key}/file").status_code == 403
+    for r in rows(store).values():
+        if r["library"] == "main":
+            assert client.delete(f"/api/comics/{r['id']}/file").status_code == 409
+    assert client.delete(f"/api/comics/{key}/file").status_code == 204
+    assert not (folders.uploads / "One.cbz").exists() and titles(client) == []
+    assert client.get(f"/api/comics/{key}").status_code == client.delete(f"/api/comics/{key}/file").status_code == 404
+    assert client.get("/api/stats").json()["days"][0]["seconds"] == 90      # it was still read
+    assert client.get("/api/status").json()["missing"] == 0
+    scan(store, folders, "uploads")
+    assert titles(client) == []
+    # Another file under that name is another comic
+    other = send(client, "One.cbz", comic(5)).json()["id"]
+    assert other != key and client.get(f"/api/comics/{other}").json()["place"] is None
+    # The same file is the same comic
+    assert send(client, "Two.cbz", comic()).json()["id"] == key
+    back = client.get(f"/api/comics/{key}").json()
+    assert (back["title"], back["place"]["page"]) == ("Renamed", 1) and sorted(titles(client)) == ["One", "Renamed"]
+
+
+def test_deleting_one_that_is_being_worked_on(client, store, folders):
+    key = send(client, "One.cbz", comic()).json()["id"]
+    with store.db() as db:
+        db.execute("UPDATE comics SET state='processing' WHERE id=?", (key,))
+    client.delete(f"/api/comics/{key}/file")
+    assert not store.page_done(key, 1, 2)
+    send(client, "One.cbz", comic())
+    assert client.get(f"/api/comics/{key}").json()["state"] == "queued"
+
+
+def test_a_comic_that_is_missing_elsewhere_comes_over(client, store, folders, library):
+    path = library / "B/Other Vol. 3 (2)/other - B.cbz"
+    data, key = path.read_bytes(), rows(store)["Other Vol. 3"]["id"]
+    path.unlink()
+    try:
+        assert send(client, "back.cbz", data).json()["id"] == key
+        scan(store, folders)
+        assert not store.comic(key)["missing"] and store.comic(key)["library"] == "uploads"
+    finally:
+        path.write_bytes(data)
+
+
+# --- own covers ---
+
+def colour(c, key, **params):
+    r = c.get(f"/api/comics/{key}/cover", params=params)
+    return Image.open(io.BytesIO(r.content)).convert("RGB").getpixel((5, 5))
+
+
+def near(a, b):
+    return all(abs(x - y) < 12 for x, y in zip(a, b))
+
+
+def test_own_cover(client, store, library):
+    key = rows(store)["Good, Vol. 1"]["id"]
+    version = lambda: next(c for c in client.get("/api/comics").json() if c["id"] == key)["cover_version"]
+    put = lambda data: client.put(f"/api/comics/{key}/cover", content=data)
+    first = version()
+    assert put(image()).status_code == 204 and near(colour(client, key), (200, 40, 40)) and near(colour(client, key, found=True), (0, 0, 0))
+    second = version()
+    assert first != second and client.get(f"/api/comics/{key}/details").json()["own_cover"] is True
+    put(image((10, 200, 10), kind="WEBP"))
+    assert near(colour(client, key), (10, 200, 10)) and version() not in (first, second)
+    assert len(list(store.covers.iterdir())) == 1
+    make_comic_data = (library / "A/Good (1)/good.cbz")
+    scan(store, library)
+    os.utime(make_comic_data, (5, 5))
+    scan(store, library)
+    assert near(colour(client, key), (10, 200, 10))
+    client.put(f"/api/comics/{key}/details", json={"title": "Other name"})
+    assert near(colour(client, key), (10, 200, 10))
+    client.put(f"/api/comics/{key}/details", json={"cover_page": None})
+    assert version() == first and not list(store.covers.iterdir())
+    put(image())
+    client.put(f"/api/comics/{key}/details", json={"cover_page": 1, "version": store.comic(key)["fingerprint"]})
+    assert near(colour(client, key), (0, 1, 0))
+    put(image())                                # and the other way round
+    assert near(colour(client, key), (200, 40, 40))
+    next(store.covers.iterdir()).unlink()       # lost: the chosen page is shown
+    assert client.get(f"/api/comics/{key}/cover", params={"width": 800}).status_code == 200
+
+
+def test_pictures_that_are_refused_or_turned(client, store):
+    key = rows(store)["Good, Vol. 1"]["id"]
+    for bad in (b"", b"no picture", image(kind="GIF"), image()[:200]):
+        assert client.put(f"/api/comics/{key}/cover", content=bad).status_code == 422
+    assert client.put(f"/api/comics/{key}/cover", content=b"x" * (20 * 1024 ** 2 + 1)).status_code == 413
+    assert store.comic(key)["own_cover"] == ""
+    exif = Image.Exif()
+    exif[0x0112] = 6        # a phone held upright
+    assert client.put(f"/api/comics/{key}/cover", content=image(size=(900, 600), kind="JPEG", exif=exif)).status_code == 204
+    with Image.open(next(store.covers.iterdir())) as im:
+        assert im.size == (600, 900)
+    assert client.put("/api/comics/none/cover", content=image()).status_code == 404

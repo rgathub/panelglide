@@ -48,6 +48,9 @@ def main():
     more = Path(setting("LIBRARIES", "/libraries")).resolve()
     if data.is_relative_to(library) or data.is_relative_to(more):
         sys.exit("The data folder must not be inside the library")
+    uploads = Path(setting("UPLOADS", "/uploads")).resolve()
+    if uploads.is_dir() and any(uploads.is_relative_to(f) or f.is_relative_to(uploads) for f in (library, more, data)):
+        sys.exit("The folder for uploads must be one of its own, not inside another one or around it")
     try:
         store = Store(data)
     except Exception as e:
@@ -55,7 +58,7 @@ def main():
     if sys.argv[1:]:
         store.set_password(ADMIN, STANDARD)
         sys.exit(print(f"Sign in as {ADMIN} with the password {STANDARD}, then choose a new one."))
-    library = Folders(library, more)
+    library = Folders(library, more, uploads)
     scanner = Scanner(store, library)
     # Only for the first start or the upgrade. After that its file may be gone
     password = None if store.user(ADMIN)["password"] else setting("PASSWORD")

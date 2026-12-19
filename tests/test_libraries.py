@@ -43,7 +43,7 @@ def titles(c, library=None):
 
 def test_folders_that_can_be_added(client, folders, tmp_path):
     assert client.get("/api/libraries").json() == {
-        "libraries": [{"id": "main", "name": "Comics", "folder": "", "comics": 2, "error": None}], "available": ["empty", "manga"]}
+        "libraries": [{"id": "main", "name": "Comics", "folder": "", "comics": 2, "error": None}], "available": ["empty", "manga"], "uploads": False}
     for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path)):
         assert add(client, folder) == 409, folder
     key = add(client)

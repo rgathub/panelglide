@@ -6,13 +6,31 @@ import uuid
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
-from .archive import ArchiveError, decode, list_pages, read_page
+from .archive import MAX_PIXELS, ArchiveError, decode, list_pages, read_page
 
 WIDTHS = (400, 800, 1200, 1600, 2400, 3200)
 COVER_WIDTHS = (200, 400, 800)
 MAX_COVER_BYTES = 50_000_000
+PICTURE_WIDTH = 1600
+
+
+def picture(data):
+    """A picture someone chose as a cover, as a JPEG the right way up."""
+    try:
+        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as im:
+            if im.width * im.height > MAX_PIXELS:
+                raise ArchiveError("This picture is too large")
+            im = ImageOps.exif_transpose(im).convert("RGBA")
+    except ArchiveError:
+        raise
+    except Exception as e:
+        raise ArchiveError("This is not a JPEG, PNG or WebP picture that can be read") from e
+    im.thumbnail((PICTURE_WIDTH, 2 * PICTURE_WIDTH), Image.LANCZOS)
+    out = io.BytesIO()
+    Image.alpha_composite(Image.new("RGBA", im.size, "white"), im).convert("RGB").save(out, "JPEG", quality=90)
+    return out.getvalue()
 
 
 @lru_cache(maxsize=256)
@@ -42,8 +60,13 @@ class PageCache:
         return self._cached(f"{comic['fingerprint'][:32]}-{number}", WIDTHS, width,
                             lambda: read_page(path, names[number]))
 
-    def cover(self, path, comic, width, found=False):
-        """The page chosen as the cover. Without one, or with `found`, the cover.jpg beside the comic or its first page."""
+    def cover(self, path, comic, width, found=False, own=None):
+        """The own picture in the file `own`, or the page chosen as the cover. Without one, or with `found`, the cover.jpg beside the comic or its first page."""
+        if own and not found:
+            try:
+                return self._cached(f"{own.stem}-own", COVER_WIDTHS, width, own.read_bytes)
+            except (ArchiveError, OSError):
+                pass
         if comic["cover_page"] is not None and not found:
             try:
                 name = page_names(path, comic)[comic["cover_page"]]

@@ -58,7 +58,7 @@ export function Users() {
   );
 }
 
-const NEW: User = { id: "", name: "", disabled: false, fix: false, edit: false, all_libraries: true, libraries: [], tag_access: "only", tags: [], comics: 0 };
+const NEW: User = { id: "", name: "", disabled: false, fix: false, edit: false, upload: false, all_libraries: true, libraries: [], tag_access: "only", tags: [], comics: 0 };
 const HINTS = {
   all: "Everything in their libraries, and every comic added later.",
   only: "Comics with at least one of the tags below. Anything without one stays hidden, also new comics. Best for a child.",
@@ -96,8 +96,8 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
   const taken = problem.startsWith("There is already");
   const submit = async (e: Event) => {
     e.preventDefault();
-    const { name, disabled, fix, edit, all_libraries, tag_access } = u;
-    const body = { name, disabled, fix, edit, all_libraries, tag_access, tags: u.tags, libraries: u.libraries, ...(password && { password }) };
+    const { name, disabled, fix, edit, upload, all_libraries, tag_access } = u;
+    const body = { name, disabled, fix, edit, upload, all_libraries, tag_access, tags: u.tags, libraries: u.libraries, ...(password && { password }) };
     try {
       if (isNew) {
         const made = await api<{ id: string }>("users", { method: "POST", body });
@@ -147,6 +147,8 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
           <h2>Rights</h2>
           <label><input type="checkbox" checked={u.fix} onChange={(e) => change({ fix: e.currentTarget.checked })} />May fix panels and the reading direction, for everyone</label>
           <label><input type="checkbox" checked={u.edit} onChange={(e) => change({ edit: e.currentTarget.checked })} />May edit details, for everyone</label>
+          <label><input type="checkbox" checked={u.upload} onChange={(e) => change({ upload: e.currentTarget.checked })} />May upload comics, to the library for uploads</label>
+          {u.upload && !u.all_libraries && libraries.some((l) => l.id === "uploads") && !u.libraries.includes("uploads") && <p><small>They also need that library, under Comics above.</small></p>}
           {!isNew && <label><input type="checkbox" checked={!u.disabled} onChange={(e) => change({ disabled: !e.currentTarget.checked })} />May sign in</label>}
         </section>
         <div class="actions">
@@ -235,7 +237,7 @@ export function LibrariesPage() {
     return () => { clearTimeout(timer); timer = undefined!; };
   }, []);
   if (!data) return error ? <Notice title="The libraries did not load"><p>{error}</p></Notice> : null;
-  const place = (folder: string) => (folder ? `Folder ${folder}` : "The main folder");
+  const place = (folder: string) => (folder === "/uploads" ? "The folder for uploads" : folder ? `Folder ${folder}` : "The main folder");
   return (
     <div class="settings">
       <Back />
@@ -262,7 +264,7 @@ export function LibrariesPage() {
             {data.available.map((folder) => (
               <li key={folder}>
                 <span>{place(folder)}</span>
-                <NameForm label={`Name for ${folder || "the main folder"}`} name={folder || "Comics"} button="Add" onName={async (name) => {
+                <NameForm label={`Name for ${folder || "the main folder"}`} name={folder === "/uploads" ? "Uploads" : folder || "Comics"} button="Add" onName={async (name) => {
                   await api("libraries", { method: "POST", body: { name, folder } });
                   await update();
                 }} />
@@ -271,6 +273,12 @@ export function LibrariesPage() {
           </ul>
         ) : <p>There is no other folder to add. Give the container one under /libraries, such as /libraries/manga, read-only, and it appears here.</p>}
       </section>
+      {!data.uploads && (
+        <section>
+          <h2>Uploads</h2>
+          <p>To add comics from the browser, give the container a folder of its own at /uploads that it may write to, and start it again. Your other folders stay read-only.</p>
+        </section>
+      )}
     </div>
   );
 }

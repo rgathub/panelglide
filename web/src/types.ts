@@ -21,16 +21,16 @@ export type Values = {
 };
 export type Field = keyof Values;
 /** `found` is what the scan found for the fields that were corrected. `version` is of the file. */
-export type Details = { values: Values; found: Partial<Values>; cover_page: number | null; pages: number; version: string };
+export type Details = { values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
 
-export type Me = { id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; must_change: boolean; libraries: { id: string; name: string }[] };
+export type Me = { id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** And can, now. */ upload: boolean; must_change: boolean; libraries: { id: string; name: string }[] };
 export type User = {
-  id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; all_libraries: boolean; libraries: string[];
+  id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; all_libraries: boolean; libraries: string[];
   tag_access: "all" | "only" | "except"; tags: string[]; /** How many they can see. */ comics: number;
 };
 export type Tag = { id: string; name: string; comics: number; users: string[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; error: string | null }[]; available: string[];
+  libraries: { id: string; name: string; folder: string; comics: number; error: string | null }[]; available: string[]; /** There is a folder for them. */ uploads: boolean;
 };
 
 export type Collection = { id: string; name: string; comics: string[] };
