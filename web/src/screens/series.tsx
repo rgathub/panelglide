@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { api } from "../api";
 import { Card, Direction, Fan, Notice } from "../cards";
+import { choose } from "../edit";
 import { compare, groupSeries } from "../library";
 import { useComics, useMe } from "../me";
 import { to, useScroll } from "../route";
@@ -47,6 +48,7 @@ export function OneSeries({ series }: { series: string }) {
       <div class="bar">
         <h1>{first.series}, {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}</h1>
         {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={turn} />}
+        {me.edit && <button type="button" class="button" onClick={() => choose(volumes.map((c) => c.id))}>Edit details</button>}
         {me.admin && <TagPicker comics={volumes} onChange={reload} />}
         {next && (
           <a class="button main" href={to("read", next.id)}>

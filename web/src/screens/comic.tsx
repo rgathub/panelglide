@@ -60,6 +60,7 @@ export function ComicPage({ id }: { id: string }) {
           {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
           {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
           {c.place && !asking && <button class="button" onClick={() => setAsking(true)}>Mark as unread</button>}
+          {me.edit && <a class="button" href={to("edit", c.id)}>Edit details</a>}
         </div>
         <div class="pickers">
           <Collect comic={c.id} />

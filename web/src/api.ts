@@ -4,6 +4,8 @@ import type { Comic } from "./types";
 type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; keepalive?: boolean };
 
 let who = "", leaving = false;
+/** The page is about to load again for someone else, so nothing may hold it. */
+export const isLeaving = () => leaving;
 /** From now on requests are for this user, and the server refuses them once someone else is signed in. */
 export const actAs = (user: string) => { who = user; };
 
@@ -20,12 +22,12 @@ function askToSignIn() {
 
 /** The server's answer to something it did not do. */
 export class Refused extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, /** The one that is not right. */ readonly field?: string) { super(message); }
 }
 
 async function problem(response: Response) {
-  const detail = (await response.json().catch(() => null))?.detail;
-  return new Refused(typeof detail === "string" ? detail : `The server answered ${response.status}`, response.status);
+  const { detail, field } = (await response.json().catch(() => null)) ?? {};
+  return new Refused(typeof detail === "string" ? detail : `The server answered ${response.status}`, response.status, field);
 }
 
 const changes = new Set<Promise<unknown>>();

@@ -2,6 +2,7 @@ import { useMemo, useState } from "preact/hooks";
 import { useLoad } from "../api";
 import type { ComponentChildren } from "preact";
 import { Card, Empty, Fan, Notice } from "../cards";
+import { choose } from "../edit";
 import { compare, filterComics, type Filter, groupSeries, search, SHOWS, type Sort, sortComics, SORTS } from "../library";
 import { useComics, useMe } from "../me";
 import { to, useScroll } from "../route";
@@ -72,7 +73,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
       <div class="bar">
         <h1>{heading}</h1>
         {kind === "search" && <a class="button" href="#/library">Clear search</a>}
-        {me.admin && <button type="button" class="button" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}>Select</button>}
+        {(me.admin || me.edit) && <button type="button" class="button" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}>Select</button>}
         <button type="button" class="button" aria-pressed={group} onClick={() => change({ group: !group })}>Group series</button>
         <select aria-label="Show" value={filter ? `${filter.kind}:${filter.value}` : ""} onChange={(e) => pickFilter(e.currentTarget.value)}>
           <option value="">All comics</option>
@@ -115,7 +116,8 @@ export function Library({ kind, value }: { kind: string; value: string }) {
           <p role="status">{chosen.length} selected</p>
           <button type="button" class="button" onClick={() => pick(shown.map((c) => c.id), chosen.length < shown.length)}>
             {chosen.length < shown.length ? `Select all ${shown.length}` : "Select none"}</button>
-          <TagPicker comics={chosen} onChange={reload} />
+          {me.edit && <button type="button" class="button" disabled={!chosen.length} onClick={() => choose((group ? groupSeries(chosen).flatMap((g) => g.comics) : chosen).map((c) => c.id))}>Edit details</button>}
+          {me.admin && <TagPicker comics={chosen} onChange={reload} />}
         </div>
       )}
     </>

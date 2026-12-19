@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { isLeaving } from "./api";
 
 const parse = () => {
   try {
@@ -13,10 +14,38 @@ export const to = (...parts: string[]) => `#/${parts.map(encodeURIComponent).joi
 const scrolled = new Map<string, number>();
 let moves = 0, replacing = false, now = location.hash;
 
+/** Called instead of leaving the screen, while it has changes that are not saved. */
+let guard: (() => void) | null = null;
+
+/** While `on`, links, Back and closing the tab ask first. */
+export function useGuard(on: boolean, ask: () => void) {
+  useEffect(() => {
+    if (!on) return;
+    const closing = (e: BeforeUnloadEvent) => { if (!isLeaving()) e.preventDefault(); };
+    guard = ask;
+    addEventListener("beforeunload", closing);
+    return () => { guard = null; removeEventListener("beforeunload", closing); };
+  }, [on]);
+}
+
+/** Goes where the guard stopped the way. */
+export function leaveGuarded() {
+  guard = null;
+  history.back();
+}
+
 export function useRoute() {
   const [route, setRoute] = useState(parse);
   useEffect(() => {
-    const changed = () => { if (!replacing) moves++; replacing = false; now = location.hash; setRoute(parse()); };
+    const changed = () => {
+      if (guard && !isLeaving() && location.hash !== now) {
+        // Return to the screen that is still shown; Back from it leads to the wanted one
+        replacing = false;
+        history.pushState(null, "", now || "#/");
+        return guard();
+      }
+      if (!replacing) moves++; replacing = false; now = location.hash; setRoute(parse());
+    };
     // The browser may scroll before the new screen is drawn, so only note it for the screen still shown
     const scroll = () => { if (location.hash === now && !now.startsWith("#/read/")) scrolled.set(now, scrollY); };
     addEventListener("hashchange", changed);
@@ -35,6 +64,14 @@ export function useScroll(ready: boolean) {
 export function replace(address: string) {
   replacing = address !== location.hash;
   location.replace(address);
+}
+
+/** Back a step, and there to this address if it is another one. For a screen that is done, which Back should not show again. */
+export function goTo(address: string) {
+  guard = null;
+  if (!moves) return location.replace(address);
+  addEventListener("hashchange", () => { if (location.hash !== address) replace(address); }, { once: true });
+  history.back();
 }
 
 /** Back to the screen before, or to the given one if the app was opened here. */

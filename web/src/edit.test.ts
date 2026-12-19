@@ -1,0 +1,40 @@
+import { expect, test } from "vitest";
+import { all, changes, draftOf, NOTHING, plan, valuesOf } from "./edit";
+import type { Comic, Values } from "./types";
+
+const VALUES: Values = {
+  title: "A", authors: ["Ann"], series: "S", series_index: 1, publisher: "P", year: null, genres: ["Horror"], description: "",
+};
+const comic = (more: Partial<Comic>) => ({ series: "S", publisher: "P", year: 2000, authors: ["Ann"], genres: ["Horror"], ...more }) as Comic;
+const two = [comic({}), comic({ series: "T", genres: [] })];
+
+test("what is left in the box counts, once, and only genres are split at commas", () => {
+  expect(all("genres", { list: ["Horror"], text: " horror, Space  opera ,," })).toEqual(["Horror", "Space opera"]);
+  expect(all("authors", { list: [], text: "King, Jr." })).toEqual(["King, Jr."]);
+});
+
+test("only changed fields are sent", () => {
+  const draft = draftOf(VALUES);
+  expect(changes(VALUES, valuesOf(draft))).toEqual({});
+  expect(changes(VALUES, valuesOf({ ...draft, series_index: "1.50", year: "1999", genres: { list: [], text: "" } })))
+    .toEqual({ series_index: 1.5, year: 1999, genres: [] });
+  expect(changes(VALUES, valuesOf({ ...draft, series_index: "" }))).toEqual({ series_index: null });
+});
+
+test("nothing is planned until a field is switched on", () => {
+  expect(plan(two, NOTHING)).toEqual({ body: {}, says: [] });
+  expect(plan(two, { ...NOTHING, genres: { how: "add", list: [], text: "" } })).toEqual({ body: {}, says: [] });
+});
+
+test("says how many comics change", () => {
+  expect(plan(two, { ...NOTHING, series: " S ", genres: { how: "add", list: ["horror"], text: "" } })).toEqual({
+    body: { series: "S", genres: { how: "add", names: ["horror"] } },
+    says: ["Series becomes “S” on 1 comic", "Genres change on 1 comic"],
+  });
+  expect(plan(two, { ...NOTHING, year: "", number: "3", authors: { how: "replace", list: [], text: "" } })).toEqual({
+    body: { year: null, number_from: 3, authors: { how: "replace", names: [] } },
+    says: ["Numbers become 3 to 4, in the order below", "Year is removed on 2 comics", "Authors change on 2 comics"],
+  });
+  expect(plan(two, { ...NOTHING, publisher: "P" }).says).toEqual([]);
+  expect(plan(two, { ...NOTHING, genres: { how: "remove", list: ["HORROR"], text: "" } }).says).toEqual(["Genres change on 1 comic"]);
+});
