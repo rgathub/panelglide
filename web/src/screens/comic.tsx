@@ -1,12 +1,14 @@
 import type { ComponentChildren } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { condition, Cover, Direction, Notice } from "../cards";
 import { progress } from "../library";
+import { useMe } from "../me";
 import { dropPlace } from "../place";
 import { Collect } from "./collections";
 import { to, useScroll } from "../route";
-import type { OpenComic } from "../types";
+import type { OpenComic, Tag } from "../types";
+import { TagPicker } from "./tags";
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -16,10 +18,18 @@ const Links = ({ kind, names }: { kind: string; names: string[] }) => (
 
 const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => <><dt>{name}</dt><dd>{children}</dd></>;
 
+function Tags({ ids }: { ids: string[] }) {
+  const { data = [] } = useLoad<Tag[]>("tags");
+  return <>{data.filter((t) => ids.includes(t.id)).map((t, i) => [i > 0 && ", ", <a key={t.id} href={to("library", "tag", t.id)}>{t.name}</a>])}</>;
+}
+
 export function ComicPage({ id }: { id: string }) {
   const { data: c, error, reload } = useLoad<OpenComic>(`comics/${encodeURIComponent(id)}`);
   const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false);
+  const { me, library, pick } = useMe();
   useScroll(!!c);
+  // Its series and genres are those of its own library
+  useEffect(() => { if (c && c.library !== library && me.libraries.some((l) => l.id === c.library)) pick(c.library); }, [c?.library]);
   if (error) return <Notice title="This comic did not open"><p>{error}</p><a class="button" href="#/library">Library</a></Notice>;
   if (!c) return null;
 
@@ -47,11 +57,14 @@ export function ComicPage({ id }: { id: string }) {
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
         <div class="actions">
           {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
-          {c.state === "failed" && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
+          {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
           {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
           {c.place && !asking && <button class="button" onClick={() => setAsking(true)}>Mark as unread</button>}
         </div>
-        <Collect comic={c.id} />
+        <div class="pickers">
+          <Collect comic={c.id} />
+          {me.admin && <TagPicker comics={[c]} onChange={reload} />}
+        </div>
         {asking && (
           <p class="asking">
             <span>This forgets your place.</span>
@@ -66,10 +79,12 @@ export function ComicPage({ id }: { id: string }) {
               : c.place ? `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
           </Fact>
           {published && <Fact name="Published">{published}</Fact>}
-          {!!c.tags.length && <Fact name="Genres"><Links kind="genre" names={c.tags} /></Fact>}
+          {!!c.genres.length && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
+          {!!c.tags.length && <Fact name="Tags"><Tags ids={c.tags} /></Fact>}
           {!!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
           {c.state !== "failed" && condition(c) && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
-          <Fact name="Reads"><Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} /></Fact>
+          <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
+            : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>
         </dl>
         {c.description && <p class="about">{c.description}</p>}
       </div>

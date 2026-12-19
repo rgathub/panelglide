@@ -8,6 +8,7 @@ from pathlib import Path
 from .archive import ArchiveError, decode, list_pages, read_page
 from .detect import Detection
 from .leftover import complete
+from .libraries import Folders
 from .model import SecondOpinion, load
 from .order import order
 
@@ -49,7 +50,7 @@ def find_page(path, name, direction, detector):
 
 def process(store, library, comic, detector, stopping=lambda: False):
     """Returns the number of pages finished."""
-    path, pages = Path(library) / comic["path"], []
+    path, pages = Folders.of(library).path(comic), []
     try:
         names = list_pages(path)
         if not names:
@@ -69,12 +70,21 @@ def process(store, library, comic, detector, stopping=lambda: False):
         if (stat.st_size, int(stat.st_mtime)) != (comic["size"], comic["mtime"]):
             raise ArchiveError("the file changed while it was being read; scan the library again")
     except (ArchiveError, OSError) as e:
+        if not Folders.of(library).there(comic["folder"]):      # not the comic's fault
+            store.release(comic["id"])
+            return len(pages)
         store.fail(comic["id"], e)
         return len(pages)
     store.finish(comic, {
         "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"]},
         "detector": DETECTOR, "direction": comic["direction"], "pages": pages})
     return len(pages)
+
+
+def take(store, library):
+    """The next comic whose library is there now, or None."""
+    folders = Folders.of(library)
+    return store.claim([one["id"] for one in store.libraries() if not folders.there(one["folder"])])
 
 
 def run(store, library, models, device="auto", threads=4):
@@ -91,7 +101,7 @@ def run(store, library, models, device="auto", threads=4):
             detector = None  # gives the GPU memory back
             stop.wait(1)
             continue
-        comic = store.claim()
+        comic = take(store, library)
         if comic is None:
             if time.monotonic() - idle_since > IDLE_SECONDS:
                 detector = None

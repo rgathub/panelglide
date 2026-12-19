@@ -3,6 +3,10 @@ import type { Comic } from "./types";
 
 type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; keepalive?: boolean };
 
+let who = "", leaving = false;
+/** From now on requests are for this user, and the server refuses them once someone else is signed in. */
+export const actAs = (user: string) => { who = user; };
+
 let signedIn: (() => void) | null = null, waiting: Promise<void> | null = null;
 let showSignIn: (show: boolean) => void = () => {};
 export const onSignIn = (show: (show: boolean) => void) => { showSignIn = show; };
@@ -14,9 +18,14 @@ function askToSignIn() {
   return waiting;
 }
 
+/** The server's answer to something it did not do. */
+export class Refused extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 async function problem(response: Response) {
   const detail = (await response.json().catch(() => null))?.detail;
-  return new Error(typeof detail === "string" ? detail : `The server answered ${response.status}`);
+  return new Refused(typeof detail === "string" ? detail : `The server answered ${response.status}`, response.status);
 }
 
 const changes = new Set<Promise<unknown>>();
@@ -42,10 +51,11 @@ export function api<T = null>(path: string, options: Options = {}): Promise<T> {
 
 async function call<T>(path: string, { method = "GET", body, keepalive }: Options): Promise<T> {
   for (;;) {
+    if (leaving) return new Promise(() => {});
     const content = typeof body === "function" ? body() : body;
     const response = await fetch(`/api/${path}`, {
       method, keepalive, body: content === undefined ? undefined : JSON.stringify(content),
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
     });
     if (response.status === 401) await askToSignIn();
     else if (!response.ok) throw await problem(response);
@@ -53,11 +63,18 @@ async function call<T>(path: string, { method = "GET", body, keepalive }: Option
   }
 }
 
-export async function signIn(password: string) {
+export async function signIn(name: string, password: string) {
   const response = await fetch("/api/login", {
-    method: "POST", body: JSON.stringify({ password }), headers: { "Content-Type": "application/json" },
+    method: "POST", body: JSON.stringify({ name, password }), headers: { "Content-Type": "application/json" },
   });
   if (!response.ok) throw await problem(response);
+  const now = await response.json() as { id: string; must_change: boolean };
+  if (who && (now.id !== who || now.must_change)) {
+    // Start again, and drop what was loaded or not saved yet: it belongs to someone else
+    leaving = true;
+    location.hash = "#/";
+    return location.reload();
+  }
   showSignIn(false);
   signedIn?.();
   signedIn = waiting = null;
@@ -65,11 +82,12 @@ export async function signIn(password: string) {
 
 const known = new Map<string, unknown>();
 
-/** Loads a path, showing what it gave last time until the new answer is there. */
+/** Loads a path, if there is one, showing what it gave last time until the new answer is there. */
 export function useLoad<T>(path: string) {
   const [, redraw] = useState(0);
   const [error, setError] = useState("");
   const load = async () => {
+    if (!path) return;
     try {
       await settled();
       known.set(path, await api<T>(path));

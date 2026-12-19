@@ -1,11 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { signIn, useLoad } from "./api";
+import { api, signIn } from "./api";
 import { condition } from "./cards";
 import icon from "./icon.svg";
 import { search } from "./library";
+import { useComics, useMe } from "./me";
 import { to } from "./route";
-import type { Comic } from "./types";
+import { settings } from "./settings";
 
 const PLACES = [
   ["", "Home", "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
@@ -24,7 +25,7 @@ const Icon = ({ path }: { path: string }) => <svg viewBox="0 0 24 24" aria-hidde
 
 function Search() {
   const [text, setText] = useState(""), [open, setOpen] = useState(false), [chosen, setChosen] = useState(-1);
-  const { data = [] } = useLoad<Comic[]>("comics");
+  const { data = [] } = useComics();
   const box = useRef<HTMLDivElement>(null);
   const found = open ? search(data, text) : { comics: [], series: [], authors: [] };
   type Item = { text: string; note: string; href: string };
@@ -89,12 +90,27 @@ function Search() {
   );
 }
 
+function Switcher({ place }: { place: string }) {
+  const { me, library, pick } = useMe();
+  if (me.libraries.length < 2) return null;
+  return (
+    <select class="switcher" aria-label="Library" value={library} onChange={(e) => {
+      pick(e.currentTarget.value);
+      // One series, author or comic may not be in the other library
+      location.hash = ["library", "series", "authors", "stats"].includes(place) ? to(place) : "#/";
+    }}>
+      {me.libraries.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+    </select>
+  );
+}
+
 export function Frame({ place, children }: { place: string; children: ComponentChildren }) {
   const here = place === "comic" ? "library" : place;
   return (
     <>
       <header class="top">
         <a class="brand" href="#/" aria-label="PanelGlide, home"><img src={icon} alt="" /><b>PanelGlide</b></a>
+        <Switcher place={place} />
         <Search />
         <a class="gear" href="#/settings" aria-label="Settings" aria-current={here === "settings" ? "page" : undefined}>
           <Icon path={SLIDERS} /><b>Settings</b>
@@ -112,13 +128,13 @@ export function Frame({ place, children }: { place: string; children: ComponentC
 
 export function SignIn() {
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  const name = useRef<HTMLInputElement>(null), field = useRef<HTMLInputElement>(null);
+  useEffect(() => (settings.name ? field : name).current?.focus(), []);
   const submit = async (e: Event) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await signIn(field.current!.value);
+      await signIn(name.current!.value, field.current!.value);
     } catch (x) {
       setError((x as Error).message);
       setBusy(false);
@@ -128,6 +144,7 @@ export function SignIn() {
     <div class="sign-in" role="dialog" aria-modal="true" aria-label="Sign in">
       <form onSubmit={submit}>
         <h1><img src={icon} alt="" /> PanelGlide</h1>
+        <label>Name<input ref={name} name="username" autocomplete="username" autocapitalize="none" defaultValue={settings.name} required /></label>
         <label>Password<input ref={field} type="password" name="password" autocomplete="current-password" required /></label>
         <button class="button main" disabled={busy}>Sign in</button>
         <p role="alert">{error}</p>
@@ -135,3 +152,42 @@ export function SignIn() {
     </div>
   );
 }
+
+/** A new password, typed twice: nobody can look it up later. */
+export function PasswordForm({ name, forced, onDone }: { name: string; forced?: boolean; onDone: () => unknown }) {
+  const [problem, setProblem] = useState(""), form = useRef<HTMLFormElement>(null);
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    const given = new FormData(form.current!), password = given.get("password");
+    if (password !== given.get("again")) return setProblem("The two new passwords are not the same");
+    try {
+      await api("me/password", { method: "PUT", body: { old: given.get("old") ?? "", password } });
+      form.current?.reset();
+      setProblem("");
+      onDone();
+    } catch (x) {
+      setProblem((x as Error).message);
+    }
+  };
+  return (
+    <form ref={form} class="password" onSubmit={submit}>
+      <input name="username" autocomplete="username" value={name} readOnly hidden />
+      {!forced && <label>Current password<input class="field" type="password" name="old" autocomplete="current-password" required /></label>}
+      <label>New password<input class="field" type="password" name="password" autocomplete="new-password" minLength={8} required /></label>
+      <label>New password again<input class="field" type="password" name="again" autocomplete="new-password" required /></label>
+      <button class={forced ? "button main" : "button"}>{forced ? "Save and start" : "Change password"}</button>
+      <p class="problem" role="alert">{problem}</p>
+    </form>
+  );
+}
+
+export const FirstPassword = ({ name, onDone }: { name: string; onDone: () => unknown }) => (
+  <div class="sign-in">
+    <div>
+      <h1><img src={icon} alt="" /> PanelGlide</h1>
+      <h2>Choose a new password</h2>
+      <p>You signed in with the standard password, which everyone knows. PanelGlide opens once it is replaced.</p>
+      <PasswordForm name={name} forced onDone={onDone} />
+    </div>
+  </div>
+);

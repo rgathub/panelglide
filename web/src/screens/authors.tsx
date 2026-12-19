@@ -1,13 +1,13 @@
-import { useLoad } from "../api";
 import { Card, Fan, Notice } from "../cards";
 import { compare, groupSeries, sortComics } from "../library";
+import { useComics } from "../me";
 import { to, useScroll } from "../route";
 import type { Comic } from "../types";
 
 const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function Authors() {
-  const { data, error } = useLoad<Comic[]>("comics");
+  const { data, error } = useComics();
   useScroll(!!data);
   if (!data) return error ? <Notice title="The authors did not load"><p>{error}</p></Notice> : null;
   const found = new Map<string, Comic[]>();
@@ -25,7 +25,7 @@ export function Authors() {
 }
 
 export function OneAuthor({ name }: { name: string }) {
-  const { data, error } = useLoad<Comic[]>("comics");
+  const { data, error } = useComics();
   useScroll(!!data);
   if (!data) return error ? <Notice title="The author did not load"><p>{error}</p></Notice> : null;
   const comics = sortComics(data.filter((c) => c.authors.includes(name)), "title", false);

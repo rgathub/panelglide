@@ -10,6 +10,8 @@ from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
+from .libraries import MAIN, Folders
+
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
 EDGE = 64 * 1024
@@ -155,14 +157,30 @@ def _walk(root):
                 yield Path(folder) / name
 
 
-def scan(store, library):
-    """Returns counts of what changed."""
-    library = Path(library)
+def _elsewhere(store, folders, library, same):
+    """The comic with this size and fingerprint that was in another library, and whether its file has surely left it.
+
+    Where that library is empty or not there, nobody can tell a moved file from a copy, until the admin removes it."""
+    with store.db() as db:
+        rows = db.execute("SELECT c.*, l.folder, l.removed FROM comics c JOIN libraries l ON l.id=c.library "
+                          "WHERE c.library<>? AND c.size=? AND c.fingerprint=?", (library, *same)).fetchall()
+    rows = [r for r in rows if not folders.path(r).exists()]
+    for r in rows:
+        if r["missing"] or r["removed"] or folders.there(r["folder"]):
+            return r, True
+    return (rows[0], False) if rows else (None, False)
+
+
+def scan(store, folders, library=MAIN):
+    """Looks through one library. Returns counts of what changed."""
+    key, folders = library, Folders.of(folders)
+    with store.db() as db:
+        library = folders.root(db.execute("SELECT folder FROM libraries WHERE id=?", (key,)).fetchone()[0])
     if not library.is_dir():
         raise LibraryUnavailable("The library folder is not there")
     counts = dict.fromkeys(("added", "changed", "moved", "missing"), 0)
     with store.db() as db:
-        known = {r["path"]: r for r in db.execute("SELECT * FROM comics")}
+        known = {r["path"]: r for r in db.execute("SELECT * FROM comics WHERE library=?", (key,))}
     found, new = set(), []
     for path in _walk(library):
         relative = path.relative_to(library).as_posix()
@@ -187,29 +205,36 @@ def scan(store, library):
         with store.db() as db:
             values = {k: v for k, v in entry.items() if not isinstance(v, list)}
             db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
-                       "WHERE path=:path", values)
+                       "WHERE id=:id", {**values, "id": old["id"]})
             _save_lists(db, old["id"], entry)
             if old["fingerprint"] != mark:
                 counts["changed"] += 1
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0 "
-                           "WHERE path=?", (relative,))
+                           "WHERE id=?", (old["id"],))
     if known and not found:
         raise LibraryUnavailable("The library folder is empty, so nothing was changed. Is it mounted?")
     gone = [r for p, r in known.items() if p not in found]
+    held = []
     for entry in new:
-        before = next((r for r in gone if (r["size"], r["fingerprint"]) == (entry["size"], entry["fingerprint"])), None)
+        same = (entry["size"], entry["fingerprint"])
+        before = next((r for r in gone if (r["size"], r["fingerprint"]) == same), None)
+        if not before:
+            before, left = _elsewhere(store, folders, key, same)
+            if before and not left:
+                held.append(before["library"])
+                continue
         comic_id = before["id"] if before else uuid.uuid4().hex
-        values = {**{k: v for k, v in entry.items() if not isinstance(v, list)}, "id": comic_id}
+        values = {**{k: v for k, v in entry.items() if not isinstance(v, list)}, "id": comic_id, "library": key}
         with store.db() as db:
             _save_lists(db, comic_id, entry)
             if before:
-                gone.remove(before)
+                gone = [r for r in gone if r["id"] != comic_id]
                 counts["moved"] += 1
-                db.execute(f"UPDATE comics SET path=:path, mtime=:mtime, {DETAILS}, missing=0 WHERE id=:id", values)
+                db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, missing=0 WHERE id=:id", values)
             else:
                 counts["added"] += 1
-                db.execute("INSERT INTO comics (id, path, size, mtime, fingerprint, title, authors, series, "
-                           "series_index, direction, added, description, publisher, year, cover) VALUES (:id, :path, "
+                db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, series, "
+                           "series_index, direction, added, description, publisher, year, cover) VALUES (:id, :library, :path, "
                            ":size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
                            ":added, :description, :publisher, :year, :cover)",
                            {**values, "added": values["added"] or time.time()})
@@ -217,4 +242,9 @@ def scan(store, library):
         for r in gone:
             counts["missing"] += not r["missing"]
             db.execute("UPDATE comics SET missing=1 WHERE id=?", (r["id"],))
+        if held:
+            names = " and ".join(db.execute("SELECT name FROM libraries WHERE id=?", (k,)).fetchone()[0] for k in dict.fromkeys(held))
+    if held:
+        raise LibraryUnavailable(f"{len(held)} files were not added: they belong to {names}, whose folder is empty or not there. "
+                                 f"If you moved them here, remove {names} and they come over with all they had")
     return counts

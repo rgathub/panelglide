@@ -209,18 +209,8 @@ def client(store, library):
         yield c
 
 
-def sign_in(client, password="secret"):
-    return client.post("/api/login", json={"password": password}).status_code
-
-
-def test_everything_but_login_and_health_needs_a_session(client, store):
-    comic = next(iter(rows(store).values()))["id"]
-    assert client.get("/api/health").status_code == 200
-    for method, path in [("GET", "status"), ("GET", "comics"), ("GET", f"comics/{comic}"), ("POST", "logout"),
-                         ("GET", f"comics/{comic}/pages/0"), ("PUT", f"comics/{comic}/place"),
-                         ("POST", f"comics/{comic}/process"), ("PUT", f"comics/{comic}/direction"), ("POST", "worker"), ("POST", "scan")]:
-        assert client.request(method, "/api/" + path, json={"running": True, "page": 1}).status_code == 401, path
-    assert not store.get("running", False)
+def sign_in(client, password="secret", name="admin"):
+    return client.post("/api/login", json={"name": name, "password": password}).status_code
 
 
 def test_login_limit(client):
@@ -228,20 +218,13 @@ def test_login_limit(client):
     assert sign_in(client) == 429
 
 
-def test_logout_and_changed_password_end_the_session(client, store, library):
-    assert sign_in(client) == 204
+def test_logout_ends_the_session(client, store, library):
+    assert sign_in(client) == 200
     cookie = {"panelglide": client.cookies["panelglide"]}
-    changed = TestClient(create_app(store, library, "changed"), cookies=cookie)
-    assert changed.get("/api/status").status_code == 401
-    assert client.get("/api/status").status_code == 200
+    again = TestClient(create_app(store, library), cookies=cookie)
+    assert again.get("/api/status").status_code == 200
     client.post("/api/logout")
-    stolen = TestClient(create_app(store, library, "secret"), cookies=cookie)
-    assert stolen.get("/api/status").status_code == 401
-
-
-def test_password_is_required(store, library):
-    with pytest.raises(ValueError):
-        create_app(store, library, "")
+    assert again.get("/api/status").status_code == 401
 
 
 def test_reading(client, store, library):

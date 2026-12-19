@@ -1,12 +1,14 @@
 import { useState } from "preact/hooks";
-import { api, useLoad } from "../api";
+import { api } from "../api";
 import { Card, Direction, Fan, Notice } from "../cards";
 import { compare, groupSeries } from "../library";
+import { useComics, useMe } from "../me";
 import { to, useScroll } from "../route";
 import type { Comic } from "../types";
+import { TagPicker } from "./tags";
 
 export function Series() {
-  const { data, error } = useLoad<Comic[]>("comics");
+  const { data, error } = useComics();
   useScroll(!!data);
   if (!data) return error ? <Notice title="The series did not load"><p>{error}</p></Notice> : null;
   const groups = groupSeries(data.filter((c) => c.series_key)).sort((a, b) => compare(a.name, b.name));
@@ -22,7 +24,7 @@ export function Series() {
 }
 
 export function OneSeries({ series }: { series: string }) {
-  const { data, error, reload } = useLoad<Comic[]>("comics");
+  const { data, error, reload } = useComics(), { me, library } = useMe();
   const [problem, setProblem] = useState("");
   useScroll(!!data);
   if (!data) return error ? <Notice title="The series did not load"><p>{error}</p></Notice> : null;
@@ -33,7 +35,7 @@ export function OneSeries({ series }: { series: string }) {
   const next = here.find((c) => c.place && !c.finished) ?? here.find((c) => !c.finished);
   const turn = async (direction: Comic["direction"]) => {
     try {
-      await api("series/direction", { method: "PUT", body: { key: series, direction } });
+      await api("series/direction", { method: "PUT", body: { library, key: series, direction } });
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);
@@ -44,7 +46,8 @@ export function OneSeries({ series }: { series: string }) {
     <>
       <div class="bar">
         <h1>{first.series}, {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}</h1>
-        <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={turn} />
+        {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={turn} />}
+        {me.admin && <TagPicker comics={volumes} onChange={reload} />}
         {next && (
           <a class="button main" href={to("read", next.id)}>
             {next.place ? "Continue" : "Read"} {next.series_index === null ? next.title : `#${next.series_index}`}

@@ -6,7 +6,7 @@ export type Comic = {
   id: string; title: string; authors: string[]; series: string; series_key: string; series_index: number | null;
   position: number; direction: Direction; state: "queued" | "processing" | "done" | "failed"; missing: boolean;
   error: string; page_count: number; pages_done: number; unsure_pages: number; publisher: string; year: number | null;
-  tags: string[]; added: number; cover_version: string; place: Spot | null; started: number | null;
+  library: string; genres: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; cover_version: string; place: Spot | null; started: number | null;
   finished: number | null; updated: number | null;
 };
 
@@ -15,6 +15,16 @@ export type Shelf = { name: string; comics: (Comic & { stop?: Stop })[] };
 /** A page of a comic that is not processed yet has only a name. */
 export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[]; corrected?: boolean };
 export type OpenComic = Comic & { /** Of the file. */ version: string; description: string; pages: Page[]; next: string | null };
+
+export type Me = { id: string; name: string; admin: boolean; fix: boolean; must_change: boolean; libraries: { id: string; name: string }[] };
+export type User = {
+  id: string; name: string; disabled: boolean; fix: boolean; all_libraries: boolean; libraries: string[];
+  tag_access: "all" | "only" | "except"; tags: string[]; /** How many they can see. */ comics: number;
+};
+export type Tag = { id: string; name: string; comics: number; users: string[] };
+export type Libraries = {
+  libraries: { id: string; name: string; folder: string; comics: number; error: string | null }[]; available: string[];
+};
 
 export type Collection = { id: string; name: string; comics: string[] };
 export type Day = { day: string; seconds: number; pages: number };

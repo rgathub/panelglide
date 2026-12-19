@@ -1,0 +1,278 @@
+"""Several people, tags and libraries, in a real browser."""
+import pytest
+from test_reader import add_comic, browser, middle, page, read, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+pytestmark = pytest.mark.browser
+NEW = "a longer one"
+
+
+def make_kid(server, *titles, **more):
+    tag = server.store.save_tag("Kid")
+    server.store.tag(tag, [row(server, t)["id"] for t in titles], True)
+    return server.store.save_user(name="Kid", password=NEW, tags=[tag], **more)
+
+
+def sign_out(page, server):
+    page.goto(server.url + "/#/settings")
+    page.get_by_role("button", name="Sign out").click()
+    expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
+
+
+def cards(page):
+    expect(page.locator("main .card").first).to_be_visible()
+    return page.locator("main .card > small:first-of-type").all_text_contents()
+
+
+def test_tag_a_series_and_make_a_child_profile(page, server):
+    page.goto(server.url + "/#/series/west")
+    page.get_by_role("button", name="Tags").click()
+    page.get_by_label("New tag").fill("Kid")
+    page.get_by_role("button", name="Create and add").click()
+    expect(page.get_by_role("button", name="Tags (1)")).to_be_visible()
+    page.goto(server.url + "/#/settings")
+    page.get_by_role("link", name="Users").click()
+    page.get_by_role("link", name="Add a user").click()
+    page.get_by_label("Name").fill("admin")
+    page.get_by_label("Password").fill(NEW)
+    expect(page.get_by_text("they see nothing yet")).to_be_visible()
+    page.get_by_role("group", name="Tags").get_by_label("Kid").check()
+    page.get_by_role("button", name="Add user").click()
+    expect(page.get_by_text("There is already a user with that name")).to_be_visible()
+    page.get_by_label("Name").fill("Kid")
+    page.get_by_role("button", name="Add user").click()
+    expect(page.get_by_role("heading", name="Kid")).to_be_visible()
+    page.get_by_text("Kid can see 2 comics").click()
+    expect(page.get_by_role("link", name="West 2")).to_be_visible()
+    page.problems.clear()       # the browser logs the refused name
+
+    sign_out(page, server)
+    sign_in(page, NEW, "kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    assert "East" not in page.content() and "Plain" not in page.content()
+    page.get_by_role("link", name="Library").click()
+    assert cards(page) == ["West 1", "West 2"]
+    expect(page.get_by_role("button", name="Select")).to_have_count(0)
+    assert "Tag" not in page.get_by_label("Show", exact=True).inner_text()
+    page.get_by_role("combobox", name="Search").fill("e")
+    expect(page.locator("#found a").first).to_be_visible()
+    assert "East" not in page.locator("#found").inner_text()
+    page.keyboard.press("Escape")
+    page.goto(server.url + "/#/stats")
+    expect(page.locator(".figures").nth(1)).to_contain_text("Comics")
+    assert page.locator(".figures").nth(1).locator("dd").first.inner_text() == "2"
+    page.goto(server.url + "/#/settings")
+    expect(page.get_by_text("You are signed in as Kid")).to_be_visible()
+    expect(page.get_by_role("heading", name="Panel finder")).to_have_count(0)
+    page.goto(server.url + "/#/settings/users")
+    expect(page.get_by_text("You are signed in as Kid")).to_be_visible()
+
+
+def test_a_child_reads_without_the_buttons_of_the_admin(page, server):
+    make_kid(server, "West 1")
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
+    expect(page.get_by_text("Left to right")).to_be_visible()
+    expect(page.get_by_role("button", name="Left to right")).to_have_count(0)
+    expect(page.get_by_role("button", name="Tags")).to_have_count(0)
+    read(page, server, "West 1")
+    assert page.locator(".controls").get_by_text("Next", exact=True).count() == 1
+    assert page.locator(".controls").get_by_text("Fix panels").count() == page.locator(".controls").get_by_text("Left to right").count() == 0
+    for _ in range(12):         # 3 pages of 4 panels
+        page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("dialog", name="Finished")).to_be_visible()
+    expect(page.get_by_role("link", name="Read next")).to_have_count(0)     # West 2 is hidden
+
+
+def test_a_comic_hidden_while_it_is_open(page, server):
+    key = make_kid(server, "West 1")
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    read(page, server, "West 1")
+    server.store.save_user(key, tags=[])
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("heading", name="This comic is no longer available")).to_be_visible()
+    page.get_by_role("link", name="Home").click()
+    expect(page.get_by_role("heading", name="No comics for you yet")).to_be_visible()
+    page.problems.clear()
+
+
+def test_someone_else_signs_in_over_an_open_comic(page, server):
+    make_kid(server, "East 1")
+    read(page, server, "West 1")
+    with server.store.db() as db:
+        db.execute("DELETE FROM sessions")
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
+    sign_in(page, NEW, "Kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    assert "West" not in page.content()
+    page.wait_for_timeout(1500)
+    with server.store.db() as db:
+        assert not db.execute("SELECT 1 FROM progress").fetchone() and not db.execute("SELECT 1 FROM reading").fetchone()
+
+
+def test_another_tab_left_open_by_someone_else_saves_nothing(page, server):
+    make_kid(server, "West 1")
+    read(page, server, "West 1")
+    other = page.context.new_page()
+    other.goto(server.url)
+    expect(other.get_by_role("heading", name="Recently added")).to_be_visible()
+    sign_out(other, server)
+    sign_in(other, NEW, "Kid")
+    expect(other.get_by_role("heading", name="Recently added")).to_be_visible()
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
+    assert row(server, "West 1")["page"] is None
+    sign_in(page)                                   # the same person again: what was waiting is saved
+    wait_until(lambda: row(server, "West 1")["panel"] == 1)
+    assert row(server, "West 1")["user_id"] == "admin"
+
+
+def test_the_standard_password_must_be_replaced(page, server):
+    server.store.set_password("admin", "panelglide")
+    page.reload()
+    sign_in(page, "panelglide")
+    expect(page.get_by_role("heading", name="Choose a new password")).to_be_visible()
+    page.goto(server.url + "/#/library")
+    expect(page.get_by_role("heading", name="Choose a new password")).to_be_visible()
+    page.get_by_label("New password", exact=True).fill(NEW)
+    page.get_by_label("New password again").fill("something else")
+    page.get_by_role("button", name="Save and start").click()
+    expect(page.get_by_text("are not the same")).to_be_visible()
+    page.get_by_label("New password again").fill(NEW)
+    page.get_by_role("button", name="Save and start").click()
+    expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
+
+
+def test_change_the_password_in_settings(page, server):
+    page.goto(server.url + "/#/settings")
+    page.get_by_text("Change password").first.click()
+    page.get_by_label("Current password").fill("secret")
+    page.get_by_label("New password", exact=True).fill(NEW)
+    page.get_by_label("New password again").fill(NEW)
+    page.get_by_role("button", name="Change password").click()
+    expect(page.get_by_text("Your password is changed")).to_be_visible()
+    sign_out(page, server)
+    sign_in(page, NEW)
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+
+
+def test_select_comics_in_the_library_and_tag_them(page, server):
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name="Select").click()
+    page.get_by_role("checkbox", name="Plain").check()
+    page.get_by_role("checkbox", name="East 1").check()
+    expect(page.get_by_text("2 selected")).to_be_visible()
+    page.get_by_role("button", name="Tags").click()
+    page.get_by_label("New tag").fill("Kid")
+    page.get_by_role("button", name="Create and add").click()
+    expect(page.get_by_role("group", name="Tags").get_by_label("Kid")).to_be_checked()
+    page.get_by_role("checkbox", name="West 1").check()
+    assert page.get_by_role("group", name="Tags").get_by_label("Kid").evaluate("e => e.indeterminate")
+    page.set_viewport_size({"width": 375, "height": 500})       # the bar stays in reach
+    page.evaluate("scrollTo(0, 0)")
+    expect(page.get_by_text("3 selected")).to_be_in_viewport()
+    page.set_viewport_size({"width": 1440, "height": 860})
+    page.get_by_label("Show", exact=True).select_option("tag:")
+    expect(page.get_by_role("heading", name="3 of 5 comics")).to_be_visible()
+    page.get_by_role("button", name="Group series").click()
+    page.get_by_role("checkbox", name="West", exact=True).check()
+    expect(page.get_by_text("2 selected")).to_be_visible()
+    page.get_by_label("Show", exact=True).select_option(label="Kid")
+    expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_visible()
+    page.get_by_role("button", name="Select", exact=True).click()
+    page.get_by_role("link", name="Plain").click()
+    expect(page.get_by_role("heading", name="Plain")).to_be_visible()
+
+
+def test_rename_and_delete_a_tag(page, server):
+    make_kid(server, "Plain")
+    page.goto(server.url + "/#/settings/tags")
+    expect(page.get_by_text("1 comic, decides what Kid can see")).to_be_visible()
+    page.get_by_role("button", name="Rename Kid").click()
+    page.get_by_label("Name").fill("Child")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("link", name="Child")).to_be_visible()
+    page.get_by_role("button", name="Delete").click()
+    expect(page.get_by_text("This changes what Kid can see")).to_be_visible()
+    page.get_by_role("button", name="Delete Child").click()
+    expect(page.get_by_role("link", name="Child")).to_have_count(0)
+
+
+def test_change_and_delete_a_user(page, server):
+    key = make_kid(server, "Plain")
+    page.goto(f"{server.url}/#/settings/users/{key}")
+    page.get_by_role("button", name="All comics").click()
+    page.get_by_label("May fix panels").check()
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Saved")).to_be_visible()
+    expect(page.get_by_text("Kid can see 5 comics")).to_be_visible()
+    kid = server.store.user(key)
+    assert (kid["tag_access"], kid["fix"]) == ("all", 1)
+    page.get_by_role("button", name="Delete user").click()
+    page.get_by_role("button", name="Delete Kid").click()
+    expect(page.get_by_role("link", name="Add a user")).to_be_visible()
+    expect(page.get_by_role("link", name="Kid")).to_have_count(0)
+
+
+def test_add_switch_and_remove_a_library(page, server):
+    expect(page.get_by_label("Library", exact=True)).to_have_count(0)
+    page.goto(server.url + "/#/settings/libraries")
+    page.get_by_label("Name for manga").fill("Manga")
+    page.get_by_role("button", name="Add").click()
+    expect(page.get_by_text("Folder manga, 1 comic")).to_be_visible(timeout=12_000)
+    switch = page.get_by_role("combobox", name="Library")
+    page.get_by_role("link", name="Library", exact=True).click()
+    expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
+    switch.select_option("Manga")
+    expect(page.get_by_role("heading", name="1 comics")).to_be_visible()
+    page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")        # opening a comic goes to its library
+    expect(switch.locator("option:checked")).to_have_text("Comics")
+    page.reload()
+    expect(switch.locator("option:checked")).to_have_text("Comics")
+    page.goto(server.url + "/#/settings/libraries")
+    page.get_by_role("button", name="Remove").nth(1).click()
+    page.get_by_role("button", name="Remove Manga").click()
+    expect(switch).to_have_count(0)
+    expect(page.get_by_label("Name for manga")).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [375, 1440])
+def test_nothing_sticks_out(page, server, width, tmp_path):
+    make_kid(server, "West 1", "West 2", all_libraries=False)
+    server.store.name_library("A library with quite a long name", folder="manga")
+    page.set_viewport_size({"width": width, "height": 812})
+    page.reload()
+    kid = server.store.user_named("Kid")["id"]
+    for name in ("library", "series/west", "settings", "settings/users", f"settings/users/{kid}", "settings/users/new", "settings/tags", "settings/libraries"):
+        page.goto(f"{server.url}/#/{name}")
+        expect(page.locator("main h1")).to_be_visible()
+        if name == "library":
+            page.get_by_role("button", name="Select").click()
+        page.wait_for_timeout(300)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width, name
+        page.screenshot(path=tmp_path / f"{name.replace('/', '-').replace(kid, 'kid')}-{width}.png")
+
+
+def test_the_tag_boxes_are_not_covered_by_the_comics_behind(page, server):
+    for n in range(6):
+        server.store.save_tag(f"Tag {n}")
+    page.set_viewport_size({"width": 375, "height": 667})
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name="Select").click()
+    page.get_by_role("checkbox", name="East 1").check()
+    page.get_by_role("button", name="Tags").click()
+    expect(page.get_by_role("group", name="Tags")).to_be_visible()
+    covering = page.evaluate("""() => {
+        const bar = document.querySelector(".selecting"), b = bar.getBoundingClientRect();
+        let n = 0;
+        for (let x = b.left + 2; x < b.right; x += 6) for (let y = b.top + 2; y < b.bottom; y += 6)
+            if (!bar.contains(document.elementFromPoint(x, y))) n++;
+        return n;
+    }""")
+    assert covering == 0

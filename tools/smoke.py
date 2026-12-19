@@ -21,8 +21,8 @@ def wait(what, check, seconds):
 
 
 assert c.get("status").status_code == 401, "status must need a login"
-assert c.post("login", json={"password": "wrong"}).status_code == 401
-c.post("login", json={"password": password}).raise_for_status()
+assert c.post("login", json={"name": "admin", "password": "wrong"}).status_code == 401
+c.post("login", json={"name": "admin", "password": password}).raise_for_status()
 s = wait("the scan", lambda: (s := c.get("status").json())["scan"] and not s["scan"]["active"] and s, 600)
 print("scan:", s["scan"], s["counts"])
 comics = c.get("comics").json()

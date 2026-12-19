@@ -1,0 +1,275 @@
+/** Users, tags and libraries: for the admin only. */
+import type { ComponentChildren } from "preact";
+import { useEffect, useState } from "preact/hooks";
+import { api, useLoad } from "../api";
+import { Choose, NameForm, Notice } from "../cards";
+import { useMe } from "../me";
+import { replace, to, useScroll } from "../route";
+import type { Libraries, Tag, User } from "../types";
+import { createTag } from "./tags";
+
+const some = (n: number, one = "comic") => `${n} ${one}${n === 1 ? "" : "s"}`;
+const Back = ({ href = "#/settings", children = "Settings" }: { href?: string; children?: string }) => <a class="back" href={href}>{children}</a>;
+
+/** A button that first asks. */
+function Asking({ button, sure, children, onYes }: { button: string; sure: string; children: ComponentChildren; onYes: () => Promise<unknown> }) {
+  const [asking, setAsking] = useState(false), [problem, setProblem] = useState("");
+  if (!asking) return <button type="button" class="button" onClick={() => setAsking(true)}>{button}</button>;
+  return (
+    <div class="asking">
+      <span>{children}</span>
+      <button type="button" class="button" onClick={() => onYes().catch((e: Error) => setProblem(e.message))}>{sure}</button>
+      <button type="button" class="button" onClick={() => setAsking(false)}>Cancel</button>
+      {problem && <p class="problem" role="alert">{problem}</p>}
+    </div>
+  );
+}
+
+const access = (u: User, tags: Tag[]) => {
+  const names = tags.filter((t) => u.tags.includes(t.id)).map((t) => t.name).join(", ");
+  if (u.tag_access === "all") return "all comics";
+  return u.tag_access === "only" ? `only ${names || "chosen tags, none chosen yet"}` : `all except ${names || "chosen tags, none chosen yet"}`;
+};
+
+export function Users() {
+  const { data, error } = useLoad<User[]>("users"), { data: tags = [] } = useLoad<Tag[]>("tags");
+  useScroll(!!data);
+  if (!data) return error ? <Notice title="The users did not load"><p>{error}</p></Notice> : null;
+  const others = data.filter((u) => u.id !== "admin");
+  return (
+    <div class="settings">
+      <Back />
+      <h1>Users</h1>
+      <section>
+        <p>Everyone signs in with their own name, and has their own places, collections and reading time.</p>
+        <ul class="rows">
+          <li><span>admin<small>Sees everything</small></span></li>
+          {others.map((u) => (
+            <li key={u.id}>
+              <span><a href={to("settings", "users", u.id)}>{u.name}</a>
+                <small>{u.disabled ? "Cannot sign in" : `Sees ${access(u, tags)}: ${some(u.comics)}`}</small></span>
+              <a class="button" href={to("settings", "users", u.id)} aria-label={`Change ${u.name}`}>Change</a>
+            </li>
+          ))}
+        </ul>
+        <div class="actions"><a class="button main" href={to("settings", "users", "new")}>Add a user</a></div>
+      </section>
+    </div>
+  );
+}
+
+const NEW: User = { id: "", name: "", disabled: false, fix: false, all_libraries: true, libraries: [], tag_access: "only", tags: [], comics: 0 };
+const HINTS = {
+  all: "Everything in their libraries, and every comic added later.",
+  only: "Comics with at least one of the tags below. Anything without one stays hidden, also new comics. Best for a child.",
+  except: "Everything but comics with one of the tags below. A new comic is shown until you tag it.",
+};
+
+export function OneUser({ id }: { id: string }) {
+  const isNew = id === "new";
+  const { data: users, error, reload } = useLoad<User[]>("users");
+  const { data: tags } = useLoad<Tag[]>("tags"), { data: folders } = useLoad<Libraries>("libraries");
+  const saved = isNew ? NEW : users?.find((u) => u.id === id);
+  if (!users || !tags || !folders) return error ? <Notice title="The user did not load"><p>{error}</p></Notice> : null;
+  if (!saved || id === "admin") return <Notice title="There is no such user"><a class="button" href="#/settings/users">All users</a></Notice>;
+  return <UserForm key={id} saved={saved} isNew={isNew} tags={tags} libraries={folders.libraries} reload={reload} />;
+}
+
+type Listed = { id: string; name: string };
+const Boxes = ({ label, list, chosen, onChoose }: { label: string; list: Listed[]; chosen: string[]; onChoose: (ids: string[]) => void }) => (
+  <fieldset class="boxes" aria-label={label}>
+    {list.map((one) => (
+      <label key={one.id}>
+        <input type="checkbox" checked={chosen.includes(one.id)}
+          onChange={(e) => onChoose(e.currentTarget.checked ? [...chosen, one.id] : chosen.filter((c) => c !== one.id))} />
+        {one.name}
+      </label>
+    ))}
+  </fieldset>
+);
+
+function UserForm({ saved, isNew, tags, libraries, reload }:
+  { saved: User; isNew: boolean; tags: Tag[]; libraries: Libraries["libraries"]; reload: () => Promise<void> }) {
+  const [u, setUser] = useState(saved), [password, setPassword] = useState("");
+  const [problem, setProblem] = useState(""), [note, setNote] = useState("");
+  const change = (next: Partial<User>) => { setUser({ ...u, ...next }); setNote(""); };
+  const taken = problem.startsWith("There is already");
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    const { name, disabled, fix, all_libraries, tag_access } = u;
+    const body = { name, disabled, fix, all_libraries, tag_access, tags: u.tags, libraries: u.libraries, ...(password && { password }) };
+    try {
+      if (isNew) {
+        const made = await api<{ id: string }>("users", { method: "POST", body });
+        await reload();
+        return replace(to("settings", "users", made.id));
+      }
+      await api(`users/${saved.id}`, { method: "PUT", body });
+      await reload();
+      setPassword("");
+      setProblem("");
+      setNote("Saved");
+    } catch (x) {
+      setProblem((x as Error).message);
+    }
+  };
+  return (
+    <div class="settings">
+      <Back href="#/settings/users">Users</Back>
+      <h1>{isNew ? "Add a user" : saved.name}</h1>
+      <form class="profile" onSubmit={submit}>
+        <section>
+          <label>Name<input class="field" value={u.name} maxLength={100} required autocomplete="off" onInput={(e) => change({ name: e.currentTarget.value })} /></label>
+          {taken && <p class="problem" role="alert">{problem}</p>}
+          <label>{isNew ? "Password" : "New password"}
+            <input class="field" type="password" value={password} minLength={8} required={isNew} autocomplete="new-password"
+              onInput={(e) => { setPassword(e.currentTarget.value); setNote(""); }} /></label>
+          <p><small>{isNew ? "At least 8 characters. They can change it in their settings." : "Leave this empty to keep the password they have. A new one signs them out everywhere."}</small></p>
+        </section>
+        <section>
+          <h2>Comics</h2>
+          <Choose label="Comics they see" value={u.tag_access} onChange={(tag_access) => change({ tag_access })}
+            choices={{ only: "Only these tags", except: "All except these tags", all: "All comics" }} />
+          <p>{HINTS[u.tag_access]}</p>
+          {u.tag_access !== "all" && (tags.length ? <Boxes label="Tags" list={tags} chosen={u.tags} onChoose={(next) => change({ tags: next })} />
+            : <p>There are no tags yet. Make them under <a href="#/settings/tags">Tags</a>, or with Select in the library.</p>)}
+          {u.tag_access === "only" && !u.tags.length && <p class="problem">No tag is chosen, so they see nothing yet.</p>}
+        </section>
+        {(libraries.length > 1 || !u.all_libraries) && (
+          <section>
+            <h2>Libraries</h2>
+            <Choose label="Libraries they see" value={u.all_libraries ? "all" : "some"} choices={{ all: "All libraries", some: "Only these" }}
+              onChange={(which) => change({ all_libraries: which === "all" })} />
+            {!u.all_libraries && <Boxes label="Libraries" list={libraries} chosen={u.libraries} onChoose={(next) => change({ libraries: next })} />}
+          </section>
+        )}
+        <section class="boxes">
+          <h2>Rights</h2>
+          <label><input type="checkbox" checked={u.fix} onChange={(e) => change({ fix: e.currentTarget.checked })} />May fix panels and the reading direction, for everyone</label>
+          {!isNew && <label><input type="checkbox" checked={!u.disabled} onChange={(e) => change({ disabled: !e.currentTarget.checked })} />May sign in</label>}
+        </section>
+        <div class="actions">
+          <button class="button main">{isNew ? "Add user" : "Save"}</button>
+          <p role="status">{note}</p>
+        </div>
+        {problem && !taken && <p class="problem" role="alert">{problem}</p>}
+      </form>
+      {!isNew && <Seen key={JSON.stringify(saved)} user={saved} />}
+      {!isNew && (
+        <section>
+          <Asking button="Delete user" sure={`Delete ${saved.name}`} onYes={async () => {
+            await api(`users/${saved.id}`, { method: "DELETE" });
+            replace("#/settings/users");
+          }}>This also deletes their places, reading time and collections. It cannot be undone.</Asking>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Seen({ user }: { user: User }) {
+  const { data } = useLoad<{ id: string; title: string }[]>(`users/${user.id}/comics`);
+  if (!data) return null;
+  return (
+    <section>
+      <details class="seen">
+        <summary>{user.name} can see {some(data.length)}</summary>
+        <ul>{data.map((c) => <li key={c.id}><a href={to("comic", c.id)}>{c.title}</a></li>)}</ul>
+      </details>
+    </section>
+  );
+}
+
+/** A name with its own form to change it. */
+function Renamed({ name, onName }: { name: string; onName: (name: string) => Promise<unknown> }) {
+  const [open, setOpen] = useState(false);
+  if (!open) return <button class="button" aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>Rename</button>;
+  return (
+    <>
+      <NameForm label="Name" name={name} button="Save" onName={async (next) => { await onName(next); setOpen(false); }} />
+      <button class="button" onClick={() => setOpen(false)}>Cancel</button>
+    </>
+  );
+}
+
+export function Tags() {
+  const { data, error, reload } = useLoad<Tag[]>("tags");
+  useScroll(!!data);
+  if (!data) return error ? <Notice title="The tags did not load"><p>{error}</p></Notice> : null;
+  return (
+    <div class="settings">
+      <Back />
+      <h1>Tags</h1>
+      <section>
+        <p>Tags decide which comics a user sees. Only you see them. Put them on comics from a comic's or series' page, or with Select in the library.</p>
+        <NameForm label="New tag" button="Create" onName={async (name) => { await createTag(name); await reload(); }} />
+        <ul class="rows">
+          {data.map((t) => (
+            <li key={t.id}>
+              <span><a href={to("library", "tag", t.id)}>{t.name}</a>
+                <small>{some(t.comics)}{!!t.users.length && `, decides what ${t.users.join(", ")} can see`}</small></span>
+              <div>
+                <Renamed name={t.name} onName={async (name) => { await api(`tags/${t.id}`, { method: "PUT", body: { name } }); await reload(); }} />
+                <Asking button="Delete" sure={`Delete ${t.name}`} onYes={async () => { await api(`tags/${t.id}`, { method: "DELETE" }); await reload(); }}>
+                  {t.users.length ? `This changes what ${t.users.join(", ")} can see. ` : ""}It is taken off {some(t.comics)}.
+                </Asking>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+export function LibrariesPage() {
+  const { data, error, reload } = useLoad<Libraries>("libraries"), { refresh } = useMe();
+  const update = () => Promise.all([reload(), refresh()]);
+  useScroll(!!data);
+  // A library just added fills up while it is scanned
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const again = () => { timer = setTimeout(async () => { if (!document.hidden) await reload(); if (timer) again(); }, 5000); };
+    again();
+    return () => { clearTimeout(timer); timer = undefined!; };
+  }, []);
+  if (!data) return error ? <Notice title="The libraries did not load"><p>{error}</p></Notice> : null;
+  const place = (folder: string) => (folder ? `Folder ${folder}` : "The main folder");
+  return (
+    <div class="settings">
+      <Back />
+      <h1>Libraries</h1>
+      <section>
+        <ul class="rows">
+          {data.libraries.map((l) => (
+            <li key={l.id}>
+              <span>{l.name}<small>{place(l.folder)}, {some(l.comics)}</small>{l.error && <small class="problem">{l.error}</small>}</span>
+              <div>
+                <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
+                <Asking button="Remove" sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
+                  This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.
+                </Asking>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h2>Add a library</h2>
+        {data.available.length ? (
+          <ul class="rows">
+            {data.available.map((folder) => (
+              <li key={folder}>
+                <span>{place(folder)}</span>
+                <NameForm label={`Name for ${folder || "the main folder"}`} name={folder || "Comics"} button="Add" onName={async (name) => {
+                  await api("libraries", { method: "POST", body: { name, folder } });
+                  await update();
+                }} />
+              </li>
+            ))}
+          </ul>
+        ) : <p>There is no other folder to add. Give the container one under /libraries, such as /libraries/manga, read-only, and it appears here.</p>}
+      </section>
+    </div>
+  );
+}

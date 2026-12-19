@@ -1,0 +1,221 @@
+"""Hidden means hidden: what each kind of user gets from every address."""
+import pytest
+from fastapi.testclient import TestClient
+from test_app import client, library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
+
+from panelglide.scan import scan
+from panelglide.web import create_app
+
+NEW = "a longer one"
+OPEN, EVERYONE, FIXER, ADMIN = "no sign-in", "everyone", "whoever may fix", "the admin"
+# Who may use each address of the server
+WHO = {
+    "GET /": OPEN, "GET /assets/{name}": OPEN, "GET /api/health": OPEN, "POST /api/login": OPEN,
+    "POST /api/logout": EVERYONE, "GET /api/me": EVERYONE, "PUT /api/me/password": EVERYONE,
+    "GET /api/comics": EVERYONE, "GET /api/home": EVERYONE, "GET /api/stats": EVERYONE,
+    "GET /api/comics/{comic_id}": EVERYONE, "GET /api/comics/{comic_id}/cover": EVERYONE,
+    "GET /api/comics/{comic_id}/pages/{number}": EVERYONE, "PUT /api/comics/{comic_id}/place": EVERYONE,
+    "PUT /api/comics/{comic_id}/finished": EVERYONE, "POST /api/comics/{comic_id}/reading": EVERYONE,
+    "GET /api/collections": EVERYONE, "POST /api/collections": EVERYONE,
+    "PUT /api/collections/{collection_id}": EVERYONE,
+    "PUT /api/collections/{collection_id}/comics/{comic_id}": EVERYONE,
+    "DELETE /api/collections/{collection_id}/comics/{comic_id}": EVERYONE, "DELETE /api/collections/{collection_id}": EVERYONE,
+    "PUT /api/comics/{comic_id}/direction": FIXER, "PUT /api/series/direction": FIXER,
+    "PUT /api/comics/{comic_id}/pages/{number}/panels": FIXER, "DELETE /api/comics/{comic_id}/pages/{number}/panels": FIXER,
+    "GET /api/status": ADMIN, "POST /api/worker": ADMIN, "POST /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": ADMIN,
+    "GET /api/users": ADMIN, "POST /api/users": ADMIN, "PUT /api/users/{user_id}": ADMIN, "DELETE /api/users/{user_id}": ADMIN,
+    "GET /api/users/{user_id}/comics": ADMIN,
+    "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,
+    "PUT /api/tags/{tag_id}/comics": ADMIN,
+    "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
+    "DELETE /api/libraries/{library_id}": ADMIN,
+}
+# A body that each address accepts, so that a refusal is about who asks
+BODY = {
+    "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/comics/{comic_id}/place": {"page": 0},
+    "PUT /api/comics/{comic_id}/finished": {"finished": True}, "POST /api/comics/{comic_id}/reading": {"seconds": 1, "pages": 1},
+    "POST /api/collections": {"name": "Another"}, "PUT /api/collections/{collection_id}": {"name": "Mine"},
+    "PUT /api/comics/{comic_id}/direction": {"direction": "rtl"},
+    "PUT /api/series/direction": {"library": "main", "key": "good", "direction": "rtl"},
+    "PUT /api/comics/{comic_id}/pages/{number}/panels": {"mode": "full"}, "POST /api/worker": {"running": False},
+}
+
+
+@pytest.fixture
+def kid(client):
+    """Sees only comics with the tag, which is on none yet."""
+    sign_in(client)
+    tag = client.post("/api/tags", json={"name": "Kid"}).json()["id"]
+    key = client.post("/api/users", json={"name": "Kid", "password": NEW, "tags": [tag]}).json()["id"]
+    c = TestClient(client.app)
+    assert sign_in(c, NEW, "Kid") == 200
+    c.id, c.tag = key, tag
+    return c
+
+
+def give(client, kid, *comics, tagged=True):
+    assert client.put(f"/api/tags/{kid.tag}/comics", json={"comics": comics, "tagged": tagged}).status_code == 204
+
+
+def titles(c, library=None):
+    return [x["title"] for x in c.get("/api/comics", params={"library": library} if library else {}).json()]
+
+
+def ask(c, name, comic, collection="none"):
+    method, path = name.split()
+    url = path.format(comic_id=comic, number=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js")
+    return c.request(method, url, params={"version": "x"}, json=BODY.get(name))
+
+
+def test_the_list_of_addresses_is_complete(client):
+    assert {f"{m} {r.path}" for r in client.app.routes for m in r.methods - {"HEAD"}} == set(WHO)
+
+
+def test_every_address_signed_out(client, store):
+    comic = next(iter(rows(store).values()))["id"]
+    for name, who in WHO.items():
+        assert (ask(client, name, comic).status_code == 401) == (who != OPEN) or name == "POST /api/login", name
+
+
+def test_every_address_for_someone_who_may_not_see_the_comic(client, store, library, kid):
+    work(store, library)
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    mine = kid.post("/api/collections", json={"name": "Mine"}).json()["id"]
+    for name, who in WHO.items():
+        if who == OPEN or name == "POST /api/logout":
+            continue
+        answer = ask(kid, name, comic, mine)
+        if who != EVERYONE:
+            assert answer.status_code == 403, name
+        elif "{comic_id}" in name:
+            unknown = ask(kid, name, "none", mine)
+            assert (answer.status_code, answer.text) == (unknown.status_code, unknown.text) == (404, '{"detail":"No such comic"}'), name
+        else:
+            assert answer.status_code < 300, name
+        assert "Good" not in answer.text and comic not in answer.text, name
+    for table in ("progress", "finishes", "reading"):
+        with store.db() as db:
+            assert not db.execute(f"SELECT 1 FROM {table}").fetchone(), table
+
+
+def test_fixing_only_what_one_can_see(client, store, library, kid):
+    work(store, library)
+    hidden, seen = rows(store)["Good, Vol. 1"], rows(store)["Other Vol. 3"]
+    client.put(f"/api/users/{kid.id}", json={"fix": True})
+    give(client, kid, seen["id"])
+    assert kid.get("/api/me").json()["fix"]
+    assert kid.put(f"/api/comics/{seen['id']}/direction", json={"direction": "rtl"}).status_code == 204
+    for name in ("PUT /api/comics/{comic_id}/direction", "PUT /api/comics/{comic_id}/pages/{number}/panels",
+                 "DELETE /api/comics/{comic_id}/pages/{number}/panels", "PUT /api/series/direction"):
+        assert ask(kid, name, hidden["id"]).status_code == 404, name
+    assert rows(store)["Good, Vol. 1"]["direction"] == hidden["direction"]
+
+
+def test_only_these_tags(client, store, kid):
+    assert titles(kid) == [] and kid.get("/api/home").json() == []
+    good, other = (rows(store)[t]["id"] for t in ("Good, Vol. 1", "Other Vol. 3"))
+    give(client, kid, good, good, "unknown")
+    assert titles(kid) == ["Good, Vol. 1"]
+    second = client.post("/api/tags", json={"name": "Teen"}).json()["id"]
+    client.put(f"/api/tags/{second}/comics", json={"comics": [good, other], "tagged": True})
+    assert titles(kid) == ["Good, Vol. 1"]
+    client.put(f"/api/users/{kid.id}", json={"tags": [kid.tag, second]})
+    assert titles(kid) == ["Good, Vol. 1", "Other Vol. 3"]
+    client.put(f"/api/users/{kid.id}", json={"tags": []})
+    assert titles(kid) == []
+
+
+def test_all_except_these_tags(client, store, kid):
+    client.put(f"/api/users/{kid.id}", json={"tag_access": "except"})
+    assert len(titles(kid)) == 2
+    good = rows(store)["Good, Vol. 1"]["id"]
+    give(client, kid, good)
+    assert titles(kid) == ["Other Vol. 3"]
+    second = client.post("/api/tags", json={"name": "Fine"}).json()["id"]
+    client.put(f"/api/tags/{second}/comics", json={"comics": [good], "tagged": True})
+    assert titles(kid) == ["Other Vol. 3"]          # another tag does not bring it back
+    client.put(f"/api/users/{kid.id}", json={"tag_access": "all"})
+    assert len(titles(kid)) == 2
+
+
+def test_a_deleted_tag_never_shows_more_to_a_child(client, store, kid):
+    give(client, kid, *[r["id"] for r in rows(store).values()])
+    assert len(titles(kid)) == 2
+    assert client.get("/api/tags").json() == [{"id": kid.tag, "name": "Kid", "comics": 2, "users": ["Kid"]}]
+    assert client.put(f"/api/tags/{kid.tag}", json={"name": "Child"}).status_code == 204 and len(titles(kid)) == 2
+    assert client.delete(f"/api/tags/{kid.tag}").status_code == 204
+    assert titles(kid) == [] and client.get("/api/tags").json() == []
+    assert client.get(f"/api/users/{kid.id}/comics").json() == []
+
+
+def test_tag_names(client, kid):
+    assert client.post("/api/tags", json={"name": " kid "}).status_code == 409
+    assert client.put(f"/api/tags/{kid.tag}", json={"name": "KID"}).status_code == 204
+    assert client.put("/api/tags/none", json={"name": "a"}).status_code == client.delete("/api/tags/none").status_code == 404
+    assert client.put("/api/tags/none/comics", json={"comics": [], "tagged": True}).status_code == 404
+
+
+def test_tags_are_for_the_admin_and_survive_a_scan(client, store, library, kid):
+    good = rows(store)["Good, Vol. 1"]["id"]
+    give(client, kid, good)
+    scan(store, library)
+    assert {c["title"]: c["tags"] for c in client.get("/api/comics").json()} == {"Good, Vol. 1": [kid.tag], "Other Vol. 3": []}
+    assert kid.get("/api/comics").json()[0]["tags"] == [] and kid.get(f"/api/comics/{good}").json()["tags"] == []
+    assert kid.get("/api/comics").json()[0]["genres"] == ["Manga"]
+
+
+def test_the_profile_lists_what_the_user_sees(client, store, kid):
+    good = rows(store)["Good, Vol. 1"]["id"]
+    give(client, kid, good)
+    assert next(u for u in client.get("/api/users").json() if u["id"] == kid.id)["comics"] == 1
+    assert client.get(f"/api/users/{kid.id}/comics").json() == [{"id": good, "title": "Good, Vol. 1"}]
+
+
+def test_series_next_stats_and_home_leave_hidden_volumes_out(client, store, library, kid):
+    for n in (1, 2, 3):
+        make_comic(library / f"S/Saga Vol. {n} (9)/{n}.cbz", colour=20 + n)
+    scan(store, library)
+    ids = {r["title"]: r["id"] for r in rows(store).values()}
+    one, two, three = (ids[f"Saga Vol. {n}"] for n in (1, 2, 3))
+    give(client, kid, one, three)
+    assert client.get(f"/api/comics/{one}").json()["next"] == two
+    shown = kid.get(f"/api/comics/{one}").json()
+    assert shown["next"] == three
+    assert [(c["position"], c["series_index"]) for c in kid.get("/api/comics").json()] == [(0, 1), (1, 3)]
+    kid.put(f"/api/comics/{one}/finished", json={"finished": True})
+    shelves = {s["name"]: [c["id"] for c in s["comics"]] for s in kid.get("/api/home").json()}
+    assert shelves["Continue series"] == [three] and two not in str(shelves)
+    s = kid.get("/api/stats").json()
+    assert (s["comics"], s["series"], s["authors"], s["top_genres"]) == (2, 1, 1, [])
+
+
+def test_what_was_read_comes_back_with_the_comic(client, store, kid):
+    good = rows(store)["Good, Vol. 1"]["id"]
+    give(client, kid, good)
+    kid.put(f"/api/comics/{good}/place", json={"page": 1})
+    kid.post(f"/api/comics/{good}/reading", json={"seconds": 9, "pages": 1})
+    key = kid.post("/api/collections", json={"name": "Mine"}).json()["id"]
+    kid.put(f"/api/collections/{key}/comics/{good}")
+    give(client, kid, good, tagged=False)
+    assert kid.get("/api/collections").json()[0]["comics"] == [] and kid.get("/api/stats").json()["days"] == []
+    assert kid.put(f"/api/comics/{good}/place", json={"page": 0}).status_code == 404
+    kid.put(f"/api/collections/{key}", json={"comics": []})
+    give(client, kid, good)
+    assert kid.get("/api/collections").json()[0]["comics"] == [good]
+    assert kid.get(f"/api/comics/{good}").json()["place"]["page"] == 1 and len(kid.get("/api/stats").json()["days"]) == 1
+
+
+def test_direction_goes_back_to_the_start_of_the_page_for_everyone(client, store, library, kid):
+    comic = work(store, library)["id"]
+    give(client, kid, comic)
+    for c in (client, kid):
+        c.put(f"/api/comics/{comic}/place", json={"page": 1, "panel": 1})
+    before = client.get(f"/api/comics/{comic}").json()["direction"]
+    client.put(f"/api/comics/{comic}/direction", json={"direction": "ltr" if before == "rtl" else "rtl"})
+    assert [c.get(f"/api/comics/{comic}").json()["place"]["panel"] for c in (client, kid)] == [0, 0]
+
+
+def test_a_new_start_of_the_app_keeps_the_access(client, store, library, kid):
+    again = TestClient(create_app(store, library))
+    sign_in(again, NEW, "Kid")
+    assert again.get("/api/comics").json() == []

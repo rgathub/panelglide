@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useLoad } from "../api";
+import { useMe, within } from "../me";
 import { Notice } from "../cards";
 import { to, useScroll } from "../route";
 import { daysBack, duration, level, size } from "../time";
@@ -10,7 +11,7 @@ const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone:
 const NUMBER = new Intl.NumberFormat();
 
 export function StatsPage() {
-  const { data: s, error } = useLoad<Stats>("stats");
+  const { data: s, error } = useLoad<Stats>(within("stats", useMe().library));
   const [shown, setShown] = useState("");
   const year = useRef<HTMLDivElement>(null);
   useScroll(!!s);

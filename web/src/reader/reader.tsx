@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { api, pageUrl } from "../api";
+import { api, pageUrl, Refused } from "../api";
 import { Choose, Cover, Direction, Notice } from "../cards";
+import { useMe } from "../me";
 import { Keeper, unsaved } from "../place";
 import { leave, replace, to } from "../route";
 import { settings } from "../settings";
@@ -13,12 +14,12 @@ const AHEAD = 2;
 
 export function Reader({ id }: { id: string }) {
   const [comic, setComic] = useState<OpenComic | null>(null);
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState(""), [gone, setGone] = useState(false);
   const path = `comics/${encodeURIComponent(id)}`;
   const load = () => api<OpenComic>(path).then((c) => {
     if (!c.pages.length) throw new Error(c.error || "This comic has no pages");
     setComic(c);
-  });
+  }).catch((e) => { if (e instanceof Refused && e.status === 404) setGone(true); throw e; });
   const start = () => { setProblem(""); load().catch((e) => setProblem(e.message)); };
   useEffect(start, [id]);
   // Panels appear once the comic is processed
@@ -28,6 +29,13 @@ export function Reader({ id }: { id: string }) {
     const timer = setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 10_000);
     return () => clearInterval(timer);
   }, [waiting]);
+  if (gone) {
+    return (
+      <div class="reader"><Notice title="This comic is no longer available">
+        <a class="button main" href="#/" onClick={(e) => { e.preventDefault(); replace("#/"); }}>Home</a>
+      </Notice></div>
+    );
+  }
   if (problem) {
     return (
       <div class="reader"><Notice title="This comic did not open">
@@ -36,10 +44,11 @@ export function Reader({ id }: { id: string }) {
       </Notice></div>
     );
   }
-  return comic ? <Reading comic={comic} reload={load} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
+  return comic ? <Reading comic={comic} reload={load} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
 }
 
-function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<void> }) {
+function Reading({ comic, reload, onGone }: { comic: OpenComic; reload: () => Promise<void>; onGone: () => void }) {
+  const { me } = useMe();
   const { pages } = comic;
   const [at, setAt] = useState<Spot>(() => {
     const newer = unsaved(comic.id);
@@ -60,7 +69,13 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
   const spot = { page: at.page, panel };
 
   useEffect(() => {
-    const send = (path: string, method: "PUT" | "POST", body: unknown) => api(`comics/${comic.id}/${path}`, { method, body, keepalive: true });
+    const send = (path: string, method: "PUT" | "POST", body: unknown) => api(`comics/${comic.id}/${path}`, { method, body, keepalive: true })
+      .catch((e) => {
+        // Hidden from this user meanwhile: there is no use in trying again
+        if (!(e instanceof Refused) || e.status !== 404) throw e;
+        k.stop();
+        onGone();
+      });
     const k = keeper.current = new Keeper(comic.id, {
       place: (place, at) => send("place", "PUT", () => ({ ...place, age: Math.max(0, Date.now() - at) / 1000 })),
       finished: () => send("finished", "PUT", { finished: true }),
@@ -202,8 +217,8 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
           onPointerUp={() => root.current?.focus()} />
         <span class="where" dir="ltr">{position}</span>
         <span dir="ltr"><Choose label="View" value={view} choices={{ panels: "Panels", full: "Full page" }} onChange={setView} /></span>
-        <span dir="ltr"><Direction value={comic.direction} onChange={turn} /></span>
-        {comic.state === "done" && !ended && !!page?.width && !!page.height && <button class="button" dir="ltr" onClick={() => setEditing(true)}>Fix panels</button>}
+        {me.fix && <span dir="ltr"><Direction value={comic.direction} onChange={turn} /></span>}
+        {me.fix && comic.state === "done" && !ended && !!page?.width && !!page.height && <button class="button" dir="ltr" onClick={() => setEditing(true)}>Fix panels</button>}
       </div>
       </div>
       {editing && <Editor comic={comic} number={at.page} onDone={async (changed) => {

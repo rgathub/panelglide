@@ -4,8 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from panelglide.store import Store
+from panelglide.store import AFTER_VERSION_4, Store
 
+ADMIN = {"id": "admin"}
 # The schema as it was before the reader
 OLD = """
 CREATE TABLE comics (
@@ -23,7 +24,7 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-COPY = "panelglide-before-v3.db"
+COPY = "panelglide-before-v4.db"
 
 
 @pytest.fixture
@@ -41,7 +42,7 @@ def check(store):
     assert store.comic("a")["state"] == "done" and store.comic("a")["description"] == ""
     with store.db() as db:
         row = db.execute("SELECT * FROM progress").fetchone()
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
     assert (row["page"], row["panel"], row["finished"]) == (7, 0, None)
     assert row["started"] == row["updated"] == 123.5
     assert store.read_panels("a") is not None
@@ -70,25 +71,79 @@ def test_new_database_makes_no_copy(tmp_path):
     assert not (tmp_path / COPY).exists()
 
 
-def test_upgrade_from_the_first_reader(tmp_path):
-    store = Store(tmp_path)
-    with store.db() as db:
-        db.execute("INSERT INTO progress (comic_id, page, panel, updated, started) VALUES ('a', 3, 2, 9, 8)")
-        db.execute("DROP TABLE collections")
-        db.execute("DROP TABLE collection_comics")
-        db.execute("PRAGMA user_version=1")
-    store = Store(tmp_path)
-    assert store.collections() == [] and (tmp_path / COPY).is_file()
-    with store.db() as db:
-        assert tuple(db.execute("SELECT page, panel, started FROM progress").fetchone()) == (3, 2, 8)
+# The tables of version 3 that differ now
+THREE = """
+CREATE TABLE comics (
+  id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL,
+  fingerprint TEXT NOT NULL, title TEXT NOT NULL, authors TEXT NOT NULL DEFAULT '',
+  series TEXT NOT NULL DEFAULT '', series_index REAL, direction TEXT NOT NULL DEFAULT 'ltr',
+  state TEXT NOT NULL DEFAULT 'queued', missing INTEGER NOT NULL DEFAULT 0,
+  priority REAL NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
+  page_count INTEGER NOT NULL DEFAULT 0, pages_done INTEGER NOT NULL DEFAULT 0,
+  unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
+  description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER, cover INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX queue ON comics (state, missing, priority);
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE progress (comic_id TEXT PRIMARY KEY, page INTEGER NOT NULL, updated REAL NOT NULL,
+  panel INTEGER NOT NULL DEFAULT 0, started REAL, finished REAL);
+CREATE TABLE comic_tags (comic_id TEXT, position INTEGER, tag TEXT NOT NULL, PRIMARY KEY (comic_id, position));
+CREATE TABLE comic_authors (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
+CREATE TABLE reading (comic_id TEXT, day TEXT, seconds REAL NOT NULL, pages INTEGER NOT NULL, PRIMARY KEY (comic_id, day));
+CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
+INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added, year, series_index)
+  VALUES ('a', 'a.cbz', 1, 2, 'f', 'A', 'done', 5, 1990, 1.5), ('b', 'b.cbz', 1, 2, 'g', 'B', 'queued', 6, NULL, NULL);
+INSERT INTO progress VALUES ('a', 3, 9, 2, 8, NULL), ('b', 1, 9, 0, 8, 1000);
+INSERT INTO reading VALUES ('a', '2026-12-01', 60, 4);
+INSERT INTO sessions VALUES ('t', 9e12);
+"""
+COLLECTIONS = """
+CREATE TABLE collections (id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE collection_comics (collection_id TEXT, comic_id TEXT, position INTEGER NOT NULL, PRIMARY KEY (collection_id, comic_id));
+INSERT INTO collections VALUES ('k', 'Best', 1);
+INSERT INTO collection_comics VALUES ('k', 'b', 0), ('k', 'a', 1);
+"""
+FINISHES = """
+CREATE TABLE finishes (comic_id TEXT, finished REAL NOT NULL, PRIMARY KEY (comic_id, finished));
+INSERT INTO finishes VALUES ('b', 500), ('b', 1000);
+"""
 
 
-def test_upgrade_keeps_what_was_finished(tmp_path):
-    store = Store(tmp_path)
-    with store.db() as db:
-        db.execute("INSERT INTO progress (comic_id, page, updated, finished) VALUES ('a', 3, 9, 1000), ('b', 1, 9, NULL)")
-        db.execute("DROP TABLE IF EXISTS finishes")
-        db.execute("PRAGMA user_version=2")
+def made(folder, version):
+    db = sqlite3.connect(folder / "panelglide.db")
+    db.execute("PRAGMA journal_mode=WAL")
+    db.executescript(THREE + (COLLECTIONS if version > 1 else "") + (FINISHES if version > 2 else "") + f"PRAGMA user_version={version};")
+    db.close()
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_upgrade_gives_everything_to_the_admin(tmp_path, version):
+    made(tmp_path, version)
     for _ in range(2):
-        with Store(tmp_path).db() as db:
-            assert [tuple(r) for r in db.execute("SELECT * FROM finishes")] == [("a", 1000)]
+        store = Store(tmp_path)
+        with store.db() as db:
+            every = lambda table: [tuple(r) for r in db.execute(f"SELECT * FROM {table} ORDER BY 1, 2, 3")]
+            assert [(p["user_id"], p["comic_id"], p["page"], p["panel"], p["started"], p["finished"]) for p in
+                    db.execute("SELECT * FROM progress ORDER BY comic_id")] == [("admin", "a", 3, 2, 8, None), ("admin", "b", 1, 0, 8, 1000)]
+            assert every("reading") == [("admin", "a", "2026-12-01", 60, 4)]
+            assert every("finishes") == [("admin", "b", t) for t in ((500, 1000) if version > 2 else (1000,))]
+            assert not db.execute("SELECT 1 FROM sessions").fetchone()
+            assert not db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'old_%'").fetchall()
+        a = store.comic("a")
+        assert (a["library"], a["path"], a["state"], a["year"], a["series_index"], a["added"]) == ("main", "a.cbz", "done", 1990, 1.5, 5)
+        assert store.collections({"id": "admin"}) == ([{"id": "k", "name": "Best", "comics": ["b", "a"]}] if version > 1 else [])
+        assert [(one["id"], one["name"], one["folder"]) for one in store.libraries()] == [("main", "Comics", "")]
+    assert (tmp_path / COPY).is_file()
+
+
+def test_a_failed_upgrade_changes_nothing(tmp_path, monkeypatch):
+    made(tmp_path, 3)
+    monkeypatch.setattr("panelglide.store.AFTER_VERSION_4", AFTER_VERSION_4 + "INSERT INTO nothing VALUES (1);")
+    with pytest.raises(sqlite3.Error):
+        Store(tmp_path)
+    db = sqlite3.connect(tmp_path / "panelglide.db")
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert db.execute("SELECT page FROM progress WHERE comic_id='a'").fetchone()[0] == 3
+    assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='users'").fetchone()
+    db.close()
+    monkeypatch.undo()
+    assert Store(tmp_path).comic("a")["title"] == "A"

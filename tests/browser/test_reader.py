@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, str(Path(__file__).parents[1]))
 from panelglide import worker
 from panelglide.detect import Detection
+from panelglide.libraries import Folders
 from panelglide.order import Box
 from panelglide.scan import scan
 from panelglide.store import Store
@@ -35,6 +36,7 @@ OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http:
 <dc:title>{title}</dc:title><dc:creator>Zoë Kravić</dc:creator><dc:subject>{tag}</dc:subject><dc:publisher>Press</dc:publisher>
 <dc:description>&lt;p&gt;A &lt;img src=x onerror=alert(1)&gt; story.&lt;/p&gt;</dc:description>
 <meta name="calibre:series" content="{series}"/><meta name="calibre:series_index" content="{number}"/></metadata></package>"""
+ADMIN = {"id": "admin"}
 
 
 def add_comic(root, title, pages=3, series=None, number=1, tag="Comics"):
@@ -76,7 +78,9 @@ def server(tmp_path):
     add_comic(library, "East 1", series="East", number=1, tag="Manga")
     add_comic(library, "Plain")
     add_comic(library, "Waiting")
-    before = sums(library)
+    more = tmp_path / "libraries"
+    add_comic(more / "manga", "Far 1", series="Far", number=1, tag="Manga")
+    before = sums(library), sums(more)
     store = Store(tmp_path / "data")
     scan(store, library)
     store.set("running", True)
@@ -89,7 +93,7 @@ def server(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(create_app(store, library, "secret"), port=port, log_level="warning"))
+    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(library, more), "secret"), port=port, log_level="warning"))
     thread = threading.Thread(target=running.run)
     thread.start()
     while not running.started:
@@ -99,7 +103,7 @@ def server(tmp_path):
     yield running
     running.should_exit = True
     thread.join(10)
-    assert sums(library) == before, "the library changed"
+    assert (sums(library), sums(more)) == before, "the library changed"
 
 
 @pytest.fixture(scope="module")
@@ -119,12 +123,18 @@ def page(browser, server):
     page.on("pageerror", lambda e: page.problems.append(str(e)))
     page.on("request", lambda r: r.url.startswith(server.url) or page.problems.append(r.url))
     page.goto(server.url)
-    page.get_by_label("Password").fill("secret")
-    page.get_by_role("button", name="Sign in").click()
+    sign_in(page, "secret")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     yield page
     context.close()
     assert not page.problems
+
+
+def sign_in(page, password="secret", name="admin"):
+    form = page.get_by_role("dialog", name="Sign in")
+    form.get_by_label("Name").fill(name)
+    form.get_by_label("Password").fill(password)
+    form.get_by_role("button", name="Sign in").click()
 
 
 def row(server, title):
@@ -266,11 +276,9 @@ def test_signed_out_while_reading_returns_to_the_panel(page, server):
         db.execute("DELETE FROM sessions")
     page.keyboard.press("ArrowRight")
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
-    page.get_by_label("Password").fill("wrong")
-    page.get_by_role("button", name="Sign in").click()
-    expect(page.get_by_text("Wrong password")).to_be_visible()
-    page.get_by_label("Password").fill("secret")
-    page.get_by_role("button", name="Sign in").click()
+    sign_in(page, "wrong")
+    expect(page.get_by_text("Wrong name or password")).to_be_visible()
+    sign_in(page, "secret")
     expect(page.get_by_role("dialog", name="Sign in")).to_have_count(0)
     assert middle(page) == BLUE
     wait_until(lambda: row(server, "West 1")["panel"] == 2)
@@ -376,10 +384,10 @@ def test_collections(page, server):
     page.get_by_role("group", name="Plain").get_by_role("button", name="Earlier").click()
     page.get_by_role("group", name="Plain").get_by_role("button", name="Earlier").click()
     ids = [row(server, t)["id"] for t in ("Plain", "West 1", "West 2")]
-    wait_until(lambda: server.store.collections()[0]["comics"] == ids)
+    wait_until(lambda: server.store.collections(ADMIN)[0]["comics"] == ids)
     cards = page.locator(".movable")
     cards.nth(2).drag_to(cards.nth(0))
-    wait_until(lambda: server.store.collections()[0]["comics"] == [ids[2], ids[0], ids[1]])
+    wait_until(lambda: server.store.collections(ADMIN)[0]["comics"] == [ids[2], ids[0], ids[1]])
     page.get_by_role("group", name="Plain").get_by_role("button", name="Remove").click()
     expect(page.get_by_role("heading", name="Best, 2 comics")).to_be_visible()
     page.get_by_role("button", name="Rename").click()
@@ -389,11 +397,11 @@ def test_collections(page, server):
     page.get_by_role("button", name="Delete", exact=True).click()
     page.get_by_role("button", name="Delete collection").click()
     expect(page.get_by_text("No collections yet")).to_be_visible()
-    assert server.store.collections() == []
+    assert server.store.collections(ADMIN) == []
 
 
 def test_a_taken_collection_name_is_explained(page, server):
-    server.store.name_collection("Best")
+    server.store.name_collection("admin", "Best")
     page.goto(server.url + "/#/collections")
     page.get_by_label("New collection").fill("best")
     page.get_by_role("button", name="Create").click()
@@ -402,7 +410,7 @@ def test_a_taken_collection_name_is_explained(page, server):
 
 
 def test_a_long_collection_name_fits_a_phone(page, server):
-    key = server.store.name_collection("W" * 100)
+    key = server.store.name_collection("admin", "W" * 100)
     comic = row(server, "West 1")["id"]
     server.store.collect(key, comic, True)
     page.set_viewport_size({"width": 375, "height": 812})
@@ -440,7 +448,7 @@ def test_no_panel_editor_for_an_unreadable_page(page, server):
 
 
 def test_authors_and_stats(page, server):
-    server.store.add_reading(row(server, "West 1")["id"], 1500, 12)
+    server.store.add_reading("admin", row(server, "West 1")["id"], 1500, 12)
     page.get_by_role("link", name="Authors").click()
     page.get_by_role("link", name="Zoë Kravić").click()
     expect(page.get_by_role("region", name="Series").get_by_role("link")).to_have_count(2)
@@ -597,7 +605,7 @@ def test_pressing_cancel_twice_loses_nothing(page, server):
 
 def test_the_slider_leaves_a_finished_comic_finished(page, server):
     comic = row(server, "West 1")["id"]
-    server.store.set_finished(comic, True)
+    server.store.set_finished("admin", comic, True)
     read(page, server, "West 1")
     page.get_by_label("Page", exact=True).focus()
     page.keyboard.press("ArrowRight")
@@ -681,7 +689,7 @@ def test_a_small_panel_moves_on_a_phone(page, server):
 
 
 def test_a_tapped_day_stays(page, server):
-    server.store.add_reading(row(server, "West 1")["id"], 1500, 12)
+    server.store.add_reading("admin", row(server, "West 1")["id"], 1500, 12)
     page.goto(server.url + "/#/stats")
     day = page.locator(".year i.l2[data-day]")
     day.evaluate("""el => { for (const kind of ["pointerover", "pointerout", "pointerleave"])
@@ -775,8 +783,7 @@ def test_controls_stay_while_in_use_from_the_start(page, server):
 def test_search_works_after_signing_in_again(page, server):
     page.goto(server.url + "/#/settings")
     page.get_by_role("button", name="Sign out").click()
-    page.get_by_label("Password").fill("secret")
-    page.get_by_role("button", name="Sign in").click()
+    sign_in(page, "secret")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     page.get_by_role("combobox", name="Search").fill("west")
     expect(page.get_by_role("option", name="West 1")).to_be_visible()

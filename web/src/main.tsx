@@ -3,11 +3,13 @@ import "@fontsource/barlow/600.css";
 import "./style.css";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { onSignIn } from "./api";
+import { actAs, api, onSignIn } from "./api";
 import { Notice } from "./cards";
-import { Frame, SignIn } from "./frame";
+import { FirstPassword, Frame, SignIn } from "./frame";
+import { current, Session, useMe } from "./me";
 import { Reader } from "./reader/reader";
 import { useRoute } from "./route";
+import { LibrariesPage, OneUser, Tags, Users } from "./screens/admin";
 import { Authors, OneAuthor } from "./screens/authors";
 import { Collections, OneCollection } from "./screens/collections";
 import { ComicPage } from "./screens/comic";
@@ -16,12 +18,21 @@ import { Library } from "./screens/library";
 import { OneSeries, Series } from "./screens/series";
 import { SettingsPage } from "./screens/settings";
 import { More, StatsPage } from "./screens/stats";
-import { settings } from "./settings";
+import { remember, settings } from "./settings";
+import type { Me } from "./types";
 
 function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] }) {
+  const { me, library } = useMe();
+  if (place === "settings" && id && me.admin) {
+    switch (id) {
+      case "users": return value ? <OneUser key={value} id={value} /> : <Users />;
+      case "tags": return <Tags />;
+      case "libraries": return <LibrariesPage />;
+    }
+  }
   switch (place) {
     case "": return <Home />;
-    case "library": return <Library key={`${id}/${value}`} kind={id} value={value} />;
+    case "library": return <Library key={`${library}/${id}/${value}`} kind={id} value={value} />;
     case "series": return id ? <OneSeries key={id} series={id} /> : <Series />;
     case "collections": return id ? <OneCollection key={id} id={id} /> : <Collections />;
     case "authors": return id ? <OneAuthor key={id} name={id} /> : <Authors />;
@@ -33,16 +44,45 @@ function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] 
   }
 }
 
+/** Keeps the choices of one person from the next one on this device. */
+function arrived(me: Me) {
+  actAs(me.id);
+  if (settings.user !== me.id) remember({ user: me.id, filter: null, library: "" });
+  remember({ name: me.name });
+}
+
 function App() {
   const route = useRoute();
-  const [signedOut, setSignedOut] = useState(false);
+  const [signedOut, setSignedOut] = useState(false), [problem, setProblem] = useState("");
+  const [me, setMe] = useState<Me | null>(null), [library, setLibrary] = useState(settings.library);
   onSignIn(setSignedOut);
+  const refresh = async () => {
+    try {
+      const now = await api<Me>("me");
+      arrived(now);
+      setLibrary(settings.library);
+      setMe(now);
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
   useEffect(() => { document.body.dataset.shelves = settings.shelves; }, []);
+  // What they may do can change while the app is open
+  useEffect(() => { refresh(); }, [route[0]]);
+  const pick = (id: string) => { remember({ library: id, filter: null }); setLibrary(id); };
+  const shown = me && current(me, library);
   return (
     <>
       <div inert={signedOut}>
-        {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} />
-          : <Frame place={route[0] ?? ""}><Screen route={route} /></Frame>}
+        {!me ? problem && !signedOut && <Notice title="PanelGlide did not load"><p>{problem}</p><button class="button" onClick={refresh}>Try again</button></Notice>
+          : me.must_change ? <FirstPassword name={me.name} onDone={refresh} />
+          : (
+            <Session.Provider value={{ me, library: shown!, pick, refresh }}>
+              {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} />
+                : <Frame place={route[0] ?? ""}><Screen route={route} /></Frame>}
+            </Session.Provider>
+          )}
       </div>
       {signedOut && <SignIn />}
     </>
