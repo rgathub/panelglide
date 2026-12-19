@@ -3,11 +3,13 @@
 A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ or CBR and saves them as JSON. The comics themselves are never changed.
 
 - Home with shelves: continue reading at the panel where you stopped, the next volume of a series, recently added
-- Library with search, filters, sorting and series
+- Library with search, filters, sorting, series and authors
+- Your own collections, in your own order
+- Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
 - Titles, series, authors and covers from Calibre's `metadata.opf` and `cover.jpg`, when they are there
 
-Panel finding is not perfect. Pages where the panels are unsure are shown whole.
+Panel finding is not perfect. Pages where the panels are unsure are shown whole, and you can correct any page in the reader.
 
 ## Reading
 
@@ -17,6 +19,18 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole.
 | Show or hide the controls | Tap the middle, or press M |
 | Zoom | Pinch or mouse wheel, then drag; the next step ends it |
 | Close | Escape |
+
+## Fixing panels
+
+Open the page in the reader, show the controls and press Fix panels. The comic must be processed first.
+
+- Drag on the page to draw a panel. Drag a panel to move it, or its handles to resize it.
+- Renumber: tap the panels in reading order.
+- Show page whole: removes all panels of this page.
+- Use the panels found: drops your correction.
+- With a keyboard: Tab to a panel, arrow keys to move it, Shift and arrow keys to resize it, Delete to remove it, Ctrl+Z to undo.
+
+Corrections are kept apart from the panels found, in `/data/corrections`, so finding the panels again does not lose them. If the page itself changes in the file, its correction is no longer used.
 
 ## Build
 

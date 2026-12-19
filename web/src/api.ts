@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Comic } from "./types";
 
-type Options = { method?: "GET" | "POST" | "PUT"; /** A function is called for each try. */ body?: unknown; keepalive?: boolean };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; keepalive?: boolean };
 
 let signedIn: (() => void) | null = null, waiting: Promise<void> | null = null;
 let showSignIn: (show: boolean) => void = () => {};

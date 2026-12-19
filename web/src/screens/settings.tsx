@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Choose } from "../cards";
 import { to } from "../route";
@@ -9,8 +9,11 @@ export function SettingsPage() {
   const { data: s, error, reload } = useLoad<Status>("status");
   const { data: comics = [], reload: reloadComics } = useLoad<Comic[]>("comics");
   const [, redraw] = useState(settings), [problem, setProblem] = useState("");
+  // One at a time: while signed out, each one waits for the sign-in
+  const busy = useRef(false);
+  const poll = async () => { busy.current = true; await reload(); busy.current = false; };
   useEffect(() => {
-    const timer = setInterval(() => { if (!document.hidden) reload(); }, 3000);
+    const timer = setInterval(() => { if (!document.hidden && !busy.current) poll(); }, 3000);
     return () => clearInterval(timer);
   }, []);
   const change = (next: Partial<Settings>) => {
@@ -38,7 +41,7 @@ export function SettingsPage() {
   };
   const total = Object.values(s?.counts ?? {}).reduce((a, b) => a + b, 0), done = s?.counts.done ?? 0;
   const failed = comics.filter((c) => c.state === "failed" && !c.missing);
-  const busy = !s ? "" : s.current ? `${s.current.title}: page ${s.current.pages_done} of ${s.current.page_count || "?"}`
+  const doing = !s ? "" : s.current ? `${s.current.title}: page ${s.current.pages_done} of ${s.current.page_count || "?"}`
     : total === done + (s.counts.failed ?? 0) ? "Nothing left to do" : s.running ? "Getting ready" : "Paused";
   const facts = s && [s.worker?.device && `Runs on ${s.worker.device}`,
     s.current && s.pages_per_minute && `${Math.round(s.pages_per_minute)} pages a minute`,
@@ -50,7 +53,7 @@ export function SettingsPage() {
         <h2>Panel finder</h2>
         {s && (
           <>
-            <p aria-live="polite">{done} of {total} comics done. {busy}</p>
+            <p aria-live="polite">{done} of {total} comics done. {doing}</p>
             <progress max={total || 1} value={done} aria-label="Comics done" />
             {facts && <p>{facts}</p>}
             {(s.worker?.warning || s.scan?.error) && <p class="problem">{[s.worker?.warning, s.scan?.error].filter(Boolean).join(" ")}</p>}

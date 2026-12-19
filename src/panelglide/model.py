@@ -130,6 +130,7 @@ def load(path, kind, device="auto", threads=0, warn=lambda text: print("WARNING:
     import onnxruntime
     if device not in ("auto", "nvidia", "intel", "cpu"):
         raise ValueError(f"unknown device: {device}")
+    onnxruntime.disable_telemetry_events()     # nothing here reports to anyone
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = threads
     options.log_severity_level = 3  # errors only

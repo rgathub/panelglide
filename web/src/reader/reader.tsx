@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, pageUrl } from "../api";
 import { Choose, Cover, Direction, Notice } from "../cards";
 import { Keeper, unsaved } from "../place";
-import { leave, to } from "../route";
+import { leave, replace, to } from "../route";
 import { settings } from "../settings";
 import { back, count, next, open, stops, type View } from "../steps";
 import type { Direction as Reads, OpenComic, Spot } from "../types";
+import { Editor } from "./editor";
 import { Stage, widthFor } from "./stage";
 
 const AHEAD = 2;
@@ -47,6 +48,7 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
   const [view, setView] = useState<View>(settings.view);
   const [menu, setMenu] = useState(true);
   const [ended, setEnded] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(true);
   const [problem, setProblem] = useState("");
   const root = useRef<HTMLDivElement>(null), closer = useRef<HTMLButtonElement>(null), keeper = useRef<Keeper>(undefined);
@@ -111,11 +113,11 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
 
   // Looking back at the last page does not make a finished comic unfinished
   const done = useRef(false);
-  const move = (to: Spot) => {
+  const move = (to: Spot, read = true) => {
     setAt(to);
     if (done.current && to.page === pages.length - 1) return;
     done.current = false;
-    keeper.current?.moved(to);
+    keeper.current?.moved(to, read);
   };
   const end = () => { setEnded(true); done.current = true; keeper.current?.finish(); };
   const step = (forward: boolean) => {
@@ -138,7 +140,8 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
     try {
       await api(`comics/${comic.id}/direction`, { method: "PUT", body: { direction } });
       await reload();
-      move({ page: at.page, panel: 0 });
+      setEnded(false);
+      latest.current.move({ page: latest.current.page, panel: 0 });   // the reader may have gone on meanwhile
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);
@@ -146,8 +149,8 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
   };
 
   // The listeners below stay in place, and always find the newest step
-  const latest = useRef({ step, rtl, close, ended });
-  latest.current = { step, rtl, close, ended };
+  const latest = useRef({ step, rtl, close, move, page: at.page, editing });
+  latest.current = { step, rtl, close, move, page: at.page, editing };
   const tap = useCallback((x: number) => {
     const { step, rtl } = latest.current;
     if (x > 0.32 && x < 0.68) return setMenu((shown) => !shown);
@@ -156,7 +159,7 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
   const active = useCallback(() => keeper.current?.active(), []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey || root.current?.closest("[inert]")) return;
+      if (e.ctrlKey || e.altKey || e.metaKey || root.current?.closest("[inert]") || latest.current.editing) return;
       const { step, rtl, close } = latest.current;
       const target = e.target as HTMLElement;
       const forward = { ArrowRight: !rtl, ArrowLeft: rtl, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
@@ -175,6 +178,7 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
   const whole = view === "full" || !panels.length;
   return (
     <div class={menu ? "reader" : "reader hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}>
+      <div inert={editing}>
       {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>Show controls</button>}
       <p class="unseen" role="status">{position}</p>
       <Stage key={at.page} comic={comic} page={page} number={at.page} box={whole ? null : panels[panel]!} full={view === "full"}
@@ -190,12 +194,19 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
         <button class="button" onClick={() => { step(false); setMenu(true); }} disabled={!at.page && !panel}>Back</button>
         <button class="button" onClick={() => { step(true); setMenu(true); }}>Next</button>
         <input type="range" min={0} max={pages.length - 1} value={at.page} aria-label="Page" aria-valuetext={`Page ${at.page + 1}`}
-          onInput={(e) => { setEnded(false); move({ page: Number(e.currentTarget.value), panel: 0 }); }}
+          onInput={(e) => { setEnded(false); move({ page: Number(e.currentTarget.value), panel: 0 }, false); }}
           onPointerUp={() => root.current?.focus()} />
         <span class="where" dir="ltr">{position}</span>
         <span dir="ltr"><Choose label="View" value={view} choices={{ panels: "Panels", full: "Full page" }} onChange={setView} /></span>
         <span dir="ltr"><Direction value={comic.direction} onChange={turn} /></span>
+        {comic.state === "done" && !ended && <button class="button" dir="ltr" onClick={() => setEditing(true)}>Fix panels</button>}
       </div>
+      </div>
+      {editing && <Editor comic={comic} number={at.page} onDone={async (changed) => {
+        if (changed) await reload();
+        setEditing(false);
+        setTimeout(() => root.current?.focus());
+      }} />}
     </div>
   );
 }
@@ -216,7 +227,7 @@ function End({ comic, onBack, onClose }: { comic: OpenComic; onBack: () => void;
         {/* Replaces this comic in the history, so that Close still leaves the reader */}
         {following && (
           <a ref={button} class="button main" href={to("read", following.id)}
-            onClick={(e) => { e.preventDefault(); location.replace(to("read", following.id)); }}>Read next</a>
+            onClick={(e) => { e.preventDefault(); replace(to("read", following.id)); }}>Read next</a>
         )}
         <button class="button" onClick={onBack}>Back</button>
         <button class="button" onClick={onClose}>Close</button>

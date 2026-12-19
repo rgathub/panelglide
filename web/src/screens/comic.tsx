@@ -4,13 +4,14 @@ import { api, useLoad } from "../api";
 import { condition, Cover, Direction, Notice } from "../cards";
 import { progress } from "../library";
 import { dropPlace } from "../place";
+import { Collect } from "./collections";
 import { to, useScroll } from "../route";
 import type { OpenComic } from "../types";
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 const Links = ({ kind, names }: { kind: string; names: string[] }) => (
-  <>{names.map((name, i) => [i > 0 && ", ", <a key={name} href={to("library", kind, name)}>{name}</a>])}</>
+  <>{names.map((name, i) => [i > 0 && ", ", <a key={name} href={kind === "author" ? to("authors", name) : to("library", kind, name)}>{name}</a>])}</>
 );
 
 const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => <><dt>{name}</dt><dd>{children}</dd></>;
@@ -50,6 +51,7 @@ export function ComicPage({ id }: { id: string }) {
           {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
           {c.place && !asking && <button class="button" onClick={() => setAsking(true)}>Mark as unread</button>}
         </div>
+        <Collect comic={c.id} />
         {asking && (
           <p class="asking">
             <span>This forgets your place.</span>

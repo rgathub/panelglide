@@ -11,7 +11,13 @@ const PLACES = [
   ["", "Home", "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
   ["library", "Library", "M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4z"],
   ["series", "Series", "M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"],
+  ["collections", "Collections", "M4 8h16v11H4zM6 5h12M8 2h8"],
+  ["authors", "Authors", "M12 4a4 4 0 100 8 4 4 0 000-8zM4 20c0-4 3-6 8-6s8 2 8 6"],
+  ["stats", "Stats", "M4 20h16M6 20v-7h3v7M11 20V5h3v15M16 20v-10h3v10"],
+  ["more", "More", "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z"],
 ] as const;
+/** On a phone these are on the More screen. */
+export const UNDER_MORE = ["authors", "stats", "settings"];
 const SLIDERS = "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4";
 
 const Icon = ({ path }: { path: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
@@ -25,7 +31,7 @@ function Search() {
   const groups: [string, Item[]][] = [
     ["Comics", found.comics.slice(0, 5).map((c) => ({ text: c.title, note: condition(c) || c.authors.join(", "), href: to("comic", c.id) }))],
     ["Series", found.series.slice(0, 5).map((s) => ({ text: s.name, note: "", href: to("series", s.key) }))],
-    ["Authors", found.authors.slice(0, 5).map((a) => ({ text: a, note: "", href: to("library", "author", a) }))],
+    ["Authors", found.authors.slice(0, 5).map((a) => ({ text: a, note: "", href: to("authors", a) }))],
   ];
   const all = groups.flatMap(([, items]) => items);
   const go = (href: string) => {
@@ -96,7 +102,7 @@ export function Frame({ place, children }: { place: string; children: ComponentC
       </header>
       <nav class="rail" aria-label="Main">
         {PLACES.map(([key, name, path]) => (
-          <a key={key} href={to(key)} aria-current={here === key ? "page" : undefined}><Icon path={path} />{name}</a>
+          <a key={key} class={key} href={to(key)} aria-current={here === key || (key === "more" && UNDER_MORE.includes(here)) ? "page" : undefined}><Icon path={path} />{name}</a>
         ))}
       </nav>
       <main>{children}</main>

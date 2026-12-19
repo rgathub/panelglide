@@ -315,7 +315,8 @@ def page_library(server):
 def test_search_filter_sort_and_group(page, server):
     page.get_by_role("combobox", name="Search").fill("kravic")
     page.get_by_role("option", name="Zoë Kravić", exact=True).click()
-    expect(page.get_by_role("heading", name="3 of 5 comics")).to_be_visible()
+    expect(page.get_by_role("heading", name="Zoë Kravić, 3 comics")).to_be_visible()
+    page.goto(server.url + "/#/library")
     page.get_by_label("Show", exact=True).select_option("genre:Manga")
     expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()
     page.get_by_label("Show", exact=True).select_option("")
@@ -344,7 +345,8 @@ def test_series_direction_finished_and_unread(page, server):
     assert row(server, "West 1")["page"] is None
 
 
-@pytest.mark.parametrize("place", ["", "library", "series", "series/west", "comic/{}", "settings", "read/{}"])
+@pytest.mark.parametrize("place", ["", "library", "series", "series/west", "comic/{}", "settings", "read/{}",
+                                   "collections", "collections/none", "authors", "authors/Zoë Kravić", "stats", "more"])
 def test_phone_size_has_no_sideways_scroll(page, server, place):
     page.set_viewport_size({"width": 375, "height": 812})
     page.goto(f"{server.url}/#/{place.format(row(server, 'West 1')['id'])}")
@@ -353,6 +355,183 @@ def test_phone_size_has_no_sideways_scroll(page, server, place):
     small = page.evaluate("""[...document.querySelectorAll('button, select, input, .button, .rail a')].filter((e) => {
         const r = e.getBoundingClientRect(); return r.width && (r.height < 42 || r.width < 40); }).map((e) => e.outerHTML.slice(0, 80))""")
     assert not small
+
+
+def test_collections(page, server):
+    page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
+    page.get_by_role("button", name="Collections").click()
+    page.get_by_label("New collection").fill("Best")
+    page.get_by_role("button", name="Create and add").click()
+    expect(page.get_by_role("checkbox", name="Best")).to_be_checked()
+    for title in ("West 2", "Plain"):
+        page.goto(f"{server.url}/#/comic/{row(server, title)['id']}")
+        expect(page.get_by_role("heading", name=title)).to_be_visible()
+        page.get_by_role("button", name="Collections").click()
+        page.get_by_role("checkbox", name="Best").click()
+        expect(page.get_by_role("button", name="Collections (1)")).to_be_visible()
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Collections").click()
+    page.get_by_role("link", name="Best").click()
+    expect(page.get_by_role("heading", name="Best, 3 comics")).to_be_visible()
+    page.get_by_role("button", name="Arrange").click()
+    page.get_by_role("group", name="Plain").get_by_role("button", name="Earlier").click()
+    page.get_by_role("group", name="Plain").get_by_role("button", name="Earlier").click()
+    ids = [row(server, t)["id"] for t in ("Plain", "West 1", "West 2")]
+    wait_until(lambda: server.store.collections()[0]["comics"] == ids)
+    cards = page.locator(".movable")
+    cards.nth(2).drag_to(cards.nth(0))
+    wait_until(lambda: server.store.collections()[0]["comics"] == [ids[2], ids[0], ids[1]])
+    page.get_by_role("group", name="Plain").get_by_role("button", name="Remove").click()
+    expect(page.get_by_role("heading", name="Best, 2 comics")).to_be_visible()
+    page.get_by_role("button", name="Rename").click()
+    page.get_by_label("Name", exact=True).fill("Better")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("heading", name="Better, 2 comics")).to_be_visible()
+    page.get_by_role("button", name="Delete", exact=True).click()
+    page.get_by_role("button", name="Delete collection").click()
+    expect(page.get_by_text("No collections yet")).to_be_visible()
+    assert server.store.collections() == []
+
+
+def test_a_taken_collection_name_is_explained(page, server):
+    server.store.name_collection("Best")
+    page.goto(server.url + "/#/collections")
+    page.get_by_label("New collection").fill("best")
+    page.get_by_role("button", name="Create").click()
+    expect(page.get_by_role("alert")).to_contain_text("already")
+    page.problems.clear()       # the browser logs the refusal
+
+
+def test_authors_and_stats(page, server):
+    server.store.add_reading(row(server, "West 1")["id"], 1500, 12)
+    page.get_by_role("link", name="Authors").click()
+    page.get_by_role("link", name="Zoë Kravić").click()
+    expect(page.get_by_role("region", name="Series").get_by_role("link")).to_have_count(2)
+    page.get_by_role("link", name="Stats").click()
+    expect(page.locator(".figures").first).to_contain_text("25 min")
+    assert page.locator(".year i.l2[data-day]").count() == 1 and page.locator(".year i[data-day]").count() == 365
+    page.locator(".year i.l2[data-day]").hover()
+    expect(page.locator(".readout")).to_contain_text("25 min")
+    page.get_by_role("link", name="Manga").click()
+    expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()
+
+
+def test_more_on_a_phone(page, server):
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.get_by_role("link", name="More").click()
+    page.get_by_role("navigation", name="More").get_by_role("link", name="Stats").click()
+    expect(page.get_by_role("heading", name="Stats")).to_be_visible()
+    expect(page.get_by_role("link", name="More")).to_have_attribute("aria-current", "page")
+
+
+def edit(page, server, title="West 1"):
+    read(page, server, title)
+    page.get_by_role("button", name="Fix panels").click()
+    expect(page.get_by_role("dialog", name="Fix panels, page 1")).to_be_visible()
+    expect(page.locator(".sheet img")).to_be_visible()
+    return page.locator(".sheet").bounding_box()
+
+
+def drag(page, sheet, start, end):
+    page.mouse.move(sheet["x"] + start[0] * sheet["width"], sheet["y"] + start[1] * sheet["height"])
+    page.mouse.down()
+    page.mouse.move(sheet["x"] + end[0] * sheet["width"], sheet["y"] + end[1] * sheet["height"], steps=5)
+    page.mouse.up()
+
+
+def saved(server, title="West 1", number=0):
+    p = server.store.pages(row(server, title)["id"])[number]
+    return [[round(b[k], 2) for k in "xywh"] for b in p["panels"]] if p.get("corrected") else None
+
+
+def test_edit_panels(page, server):
+    sheet = edit(page, server)
+    boxes = page.locator("[data-box]")
+    expect(boxes).to_have_count(4)
+    drag(page, sheet, (.25, .25), (.3, .3))                  # move the first
+    drag(page, sheet, (.55, .55), (.45, .5))                 # its corner
+    page.get_by_role("button", name="Panel 4").click()
+    page.get_by_role("button", name="Delete panel").click()
+    expect(boxes).to_have_count(3)
+    drag(page, sheet, (.6, .65), (2, 2))                     # draw, past the edge of the page
+    expect(boxes).to_have_count(4)
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".editor")).to_have_count(0)
+    assert saved(server) == [[.05, .05, .4, .45], [.5, 0, .5, .5], [0, .5, .5, .5], [.6, .65, .4, .35]]
+    assert saved(server, number=1) is None
+
+
+def test_renumber_undo_and_reset(page, server):
+    edit(page, server)
+    page.get_by_role("button", name="Renumber").click()
+    for n in (4, 3, 2, 1):
+        page.get_by_role("button", name=f"Panel {n}").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".editor")).to_have_count(0)
+    assert saved(server) == [[.5, .5, .5, .5], [0, .5, .5, .5], [.5, 0, .5, .5], [0, 0, .5, .5]]
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    assert middle(page) == YELLOW
+    page.get_by_role("button", name="Fix panels").click()
+    page.get_by_role("button", name="Show page whole").click()
+    expect(page.locator("[data-box]")).to_have_count(0)
+    page.get_by_role("button", name="Undo").click()
+    expect(page.locator("[data-box]")).to_have_count(4)
+    page.get_by_role("button", name="Show page whole").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3")
+    page.get_by_role("button", name="Fix panels").click()
+    page.get_by_role("button", name="Use the panels found").click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    assert saved(server) is None and middle(page) == RED
+
+
+def test_edit_by_keyboard_and_cancel(page, server):
+    edit(page, server)
+    page.get_by_role("button", name="Panel 1").focus()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Shift+ArrowDown")
+    page.keyboard.press("Escape")        # lets go of the panel
+    page.keyboard.press("Escape")        # asks, because something changed
+    expect(page.get_by_text("Lose your changes?")).to_be_visible()
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".editor")).to_have_count(0)
+    assert server.store.pages(row(server, "West 1")["id"])[0]["panels"][0] == {"x": .005, "y": 0, "w": .5, "h": .505}
+    page.get_by_role("button", name="Fix panels").click()
+    page.get_by_role("button", name="Panel 1").focus()
+    page.keyboard.press("Delete")
+    expect(page.locator("[data-box]")).to_have_count(3)
+    page.get_by_role("button", name="Cancel").click()
+    page.get_by_role("button", name="Lose them").click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+
+
+def test_fewer_panels_than_the_place(page, server):
+    """The open panel is gone after the edit, and the reader goes on from the first one."""
+    read(page, server, "West 1")
+    for _ in range(3):
+        page.keyboard.press("ArrowRight")
+    page.keyboard.press("m")
+    page.get_by_role("button", name="Fix panels").click()
+    for _ in range(3):
+        page.get_by_role("button", name="Panel 2").focus()
+        page.keyboard.press("Delete")
+    expect(page.locator("[data-box]")).to_have_count(1)
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".editor")).to_have_count(0)
+    assert middle(page) == RED
+    page.keyboard.press("ArrowRight")
+    assert where(page) == "Page 2 of 3, panel 1 of 4"
+
+
+def test_close_after_the_next_volume_in_a_fresh_tab(page, server):
+    fresh = page.context.new_page()
+    fresh.goto(f"{server.url}/#/read/{row(server, 'West 1')['id']}")
+    expect(fresh.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    expect(fresh.locator(".reader")).to_be_focused()         # from here on it listens to the keys
+    finish_reading(fresh)
+    fresh.get_by_role("link", name="Read next").click()
+    expect(fresh.locator(".reader")).to_have_attribute("aria-label", "West 2")
+    fresh.keyboard.press("Escape")
+    expect(fresh.get_by_role("heading", name="West 2")).to_be_visible()
 
 
 def test_sign_out(page, server):

@@ -1,0 +1,24 @@
+/** Days, durations and sizes in words. */
+const DAY = 86_400_000;
+
+/** The last `n` days up to `today`, oldest first, as 2026-12-19. */
+export const daysBack = (today: string, n: number) =>
+  Array.from({ length: n }, (_, i) => new Date(Date.parse(today) - (n - 1 - i) * DAY).toISOString().slice(0, 10));
+
+export function duration(seconds: number) {
+  const minutes = Math.round(seconds / 60);
+  if (!minutes) return seconds > 0 ? "<1 min" : "0 min";
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) return `${Math.round(minutes / 60)} h`;
+  return !hours ? `${minutes} min` : minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+}
+
+/** How dark a day is in the year: none, up to 10, 30 and 60 minutes, more. */
+export const level = (seconds: number) => (seconds <= 0 ? 0 : seconds < 600 ? 1 : seconds < 1800 ? 2 : seconds < 3600 ? 3 : 4);
+
+export function size(bytes: number) {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let n = 0;
+  while (bytes >= 1000 && n < units.length - 1) { bytes /= 1000; n++; }
+  return `${bytes >= 100 || !n ? Math.round(bytes) : bytes.toFixed(1)} ${units[n]}`;
+}

@@ -118,3 +118,9 @@ test("a dropped place is not sent again", async () => {
   await wait(60_000);
   expect(of("place").length).toBe(before);
 });
+test("pages passed with the slider are not counted as read", async () => {
+  for (let page = 1; page < 50; page++) keeper.moved(at(page), false);
+  keeper.moved(at(50)); await wait(60_000);
+  expect(of("reading")).toEqual([[60, 1]]);
+  expect(of("place").at(-1)).toEqual([at(50)]);
+});

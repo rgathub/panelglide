@@ -13,8 +13,16 @@ export type Comic = {
 export type Stop = { page: number; width: number | null; height: number | null; box: Box | null };
 export type Shelf = { name: string; comics: (Comic & { stop?: Stop })[] };
 /** A page of a comic that is not processed yet has only a name. */
-export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[] };
+export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[]; corrected?: boolean };
 export type OpenComic = Comic & { description: string; pages: Page[]; next: string | null };
+
+export type Collection = { id: string; name: string; comics: string[] };
+export type Day = { day: string; seconds: number; pages: number };
+export type Stats = {
+  comics: number; pages: number; bytes: number; series: number; authors: number; today: string; days: Day[];
+  top_genres: [string, number][]; top_authors: [string, number][];
+  finished: { all: number; year: number }; run: { now: number; longest: number };
+};
 
 export type Status = {
   running: boolean; counts: Partial<Record<Comic["state"], number>>; missing: number;

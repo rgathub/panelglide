@@ -16,7 +16,7 @@ export function Series() {
   return (
     <>
       <div class="bar"><h1>{groups.length} series</h1></div>
-      <div class="grid wide">{groups.map((g) => <Fan key={g.key} name={g.name} series={g.key} comics={g.comics} />)}</div>
+      <div class="grid wide">{groups.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} />)}</div>
     </>
   );
 }

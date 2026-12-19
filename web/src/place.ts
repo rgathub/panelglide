@@ -46,9 +46,10 @@ export class Keeper {
     this.later(0);
   }
 
-  moved(spot: Spot) {
+  /** A page passed while dragging the slider was not read. */
+  moved(spot: Spot, read = true) {
     this.active();
-    if (spot.page !== this.page) this.pages++;
+    if (read && spot.page !== this.page) this.pages++;
     this.page = spot.page;
     this.waiting = { spot, at: Date.now() };
     this.later(SETTLE);

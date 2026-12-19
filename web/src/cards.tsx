@@ -82,12 +82,12 @@ export function ShelfRow({ shelf }: { shelf: Shelf }) {
   );
 }
 
-/** A series: its covers fanned out, and the number of volumes. */
-export function Fan({ name, series, comics }: { name: string; series: string; comics: Comic[] }) {
+/** Several comics together, such as a series: their covers fanned out, and how many there are. */
+export function Fan({ name, note, href, comics }: { name: string; note?: string; href: string; comics: Comic[] }) {
   return (
-    <a class="fan-card" href={to("series", series)}>
+    <a class="fan-card" href={href}>
       <span class="fan">
-        {comics.length < 5 && <img class="backdrop" src={coverUrl(comics[0]!, 200)} alt="" loading="lazy" />}
+        {comics[0] && comics.length < 5 && <img class="backdrop" src={coverUrl(comics[0], 200)} alt="" loading="lazy" />}
         {comics.slice(0, 6).map((c, i) => (
           <span key={c.id} class="slice" style={{ left: `${i * 44}px`, zIndex: 6 - i }}>
             <Cover comic={{ ...c, place: null, finished: null }} />
@@ -96,7 +96,7 @@ export function Fan({ name, series, comics }: { name: string; series: string; co
         <span class="number count">{comics.length}</span>
       </span>
       <span class="name">{name}</span>
-      <small>{[...new Set(comics.flatMap((c) => c.authors))].slice(0, 3).join(", ")}</small>
+      <small>{note ?? [...new Set(comics.flatMap((c) => c.authors))].slice(0, 3).join(", ")}</small>
     </a>
   );
 }

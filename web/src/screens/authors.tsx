@@ -1,0 +1,51 @@
+import { useLoad } from "../api";
+import { Card, Fan, Notice } from "../cards";
+import { compare, groupSeries, sortComics } from "../library";
+import { to, useScroll } from "../route";
+import type { Comic } from "../types";
+
+const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function Authors() {
+  const { data, error } = useLoad<Comic[]>("comics");
+  useScroll(!!data);
+  if (!data) return error ? <Notice title="The authors did not load"><p>{error}</p></Notice> : null;
+  const found = new Map<string, Comic[]>();
+  for (const c of sortComics(data, "title", false)) for (const a of c.authors) found.set(a, [...(found.get(a) ?? []), c]);
+  const names = [...found].sort(([a], [b]) => compare(a, b));
+  if (!names.length) return <Notice title="No authors yet"><p>Authors come from Calibre's details or the folder names.</p></Notice>;
+  return (
+    <>
+      <div class="bar"><h1>{some(names.length, "author", "authors")}</h1></div>
+      <div class="grid wide">
+        {names.map(([name, comics]) => <Fan key={name} name={name} href={to("authors", name)} comics={comics} note={some(comics.length, "comic", "comics")} />)}
+      </div>
+    </>
+  );
+}
+
+export function OneAuthor({ name }: { name: string }) {
+  const { data, error } = useLoad<Comic[]>("comics");
+  useScroll(!!data);
+  if (!data) return error ? <Notice title="The author did not load"><p>{error}</p></Notice> : null;
+  const comics = sortComics(data.filter((c) => c.authors.includes(name)), "title", false);
+  if (!comics.length) return <Notice title="There is no such author"><a class="button" href="#/authors">All authors</a></Notice>;
+  const series = groupSeries(comics.filter((c) => c.series_key)), single = comics.filter((c) => !c.series_key);
+  return (
+    <>
+      <div class="bar"><h1>{name}, {some(comics.length, "comic", "comics")}</h1></div>
+      {!!series.length && (
+        <section aria-label="Series">
+          <p class="note">Series</p>
+          <div class="grid wide">{series.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} />)}</div>
+        </section>
+      )}
+      {!!single.length && (
+        <section aria-label="Comics">
+          {!!series.length && <p class="note">Other comics</p>}
+          <div class="grid">{single.map((c) => <Card key={c.id} comic={c} text />)}</div>
+        </section>
+      )}
+    </>
+  );
+}

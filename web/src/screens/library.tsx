@@ -2,7 +2,7 @@ import { useMemo, useState } from "preact/hooks";
 import { useLoad } from "../api";
 import { Card, Fan, Notice } from "../cards";
 import { compare, filterComics, type Filter, groupSeries, search, SHOWS, type Sort, sortComics, SORTS } from "../library";
-import { useScroll } from "../route";
+import { to, useScroll } from "../route";
 import { remember, settings } from "../settings";
 import type { Comic } from "../types";
 
@@ -13,7 +13,7 @@ const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 export function Library({ kind, value }: { kind: string; value: string }) {
   const { data, error } = useLoad<Comic[]>("comics");
   const [{ sort, descending, group, filter: kept }, redraw] = useState(settings);
-  const filter = useMemo(() => !kind ? kept : kind === "author" || kind === "genre" ? { kind, value } as Filter : null, [kind, value, kept]);
+  const filter = useMemo(() => !kind ? kept : kind === "author" || kind === "genre" || kind === "publisher" ? { kind, value } as Filter : null, [kind, value, kept]);
   const change = (next: Partial<typeof settings>) => { remember(next); redraw(settings); };
   useScroll(!!data);
 
@@ -67,7 +67,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
       {!shown.length ? <Notice title="Nothing matches"><button class="button" onClick={() => pickFilter("")}>Show all comics</button></Notice> : (
         <div class={group ? "grid grouped" : "grid"}>
           {group ? groupSeries(shown).map((g) => g.key
-            ? <Fan key={g.key} name={g.name} series={g.key} comics={g.comics} />
+            ? <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} />
             : <Card key={g.comics[0]!.id} comic={g.comics[0]!} text />)
             : shown.map((c) => <Card key={c.id} comic={c} text />)}
         </div>

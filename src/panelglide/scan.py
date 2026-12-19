@@ -51,8 +51,11 @@ class _Text(HTMLParser):
 
 def plain(html):
     parser = _Text()
-    parser.feed(html)
-    parser.close()
+    try:
+        parser.feed(html)
+        parser.close()
+    except AssertionError:  # Python before 3.13 stops at some malformed declarations
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", " ", html)).strip()
     blocks = (re.sub(r"\s+", " ", b).strip() for b in "".join(parser.parts).split("\0"))
     return "\n\n".join(filter(None, blocks))
 
