@@ -1,0 +1,74 @@
+"""The details of a comic, and the corrections to them.
+
+The details in use are with the comic, so everything shows them. For a corrected field, `corrected` holds what the
+scan found, to go back to."""
+import json
+
+from .shelves import series_name
+
+COLUMNS = ("title", "series", "series_index", "publisher", "year", "description")
+LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag")}
+FIELDS = (*COLUMNS, *LISTS)
+SCANNED = {"authors": "creators", "genres": "tags"}     # what the scan calls them
+
+
+def read(db, comic_id):
+    """The details in use, as they are stored."""
+    row = db.execute(f"SELECT {', '.join(COLUMNS)}, authors FROM comics WHERE id=?", (comic_id,)).fetchone()
+    values = {name: row[name] for name in COLUMNS}
+    for name, (table, column) in LISTS.items():
+        values[name] = [r[0] for r in db.execute(f"SELECT {column} FROM {table} WHERE comic_id=? ORDER BY position", (comic_id,))]
+    if not values["authors"] and row["authors"]:    # not scanned since an old version
+        values["authors"] = [row["authors"]]
+    return values
+
+
+def found(db, comic_id):
+    """What the scan found, for the corrected fields only."""
+    return {r[0]: json.loads(r[1]) for r in db.execute("SELECT field, found FROM corrected WHERE comic_id=?", (comic_id,))}
+
+
+def write(db, comic_id, field, value):
+    if field not in LISTS:
+        db.execute(f"UPDATE comics SET {field}=? WHERE id=?", (value, comic_id))
+        return
+    table, _ = LISTS[field]
+    db.execute(f"DELETE FROM {table} WHERE comic_id=?", (comic_id,))
+    db.executemany(f"INSERT INTO {table} VALUES (?,?,?)", [(comic_id, i, v) for i, v in enumerate(value)])
+    if field == "authors":
+        db.execute("UPDATE comics SET authors=? WHERE id=?", (", ".join(value), comic_id))
+
+
+def _same(field, a, b):
+    return series_name(a) == series_name(b) if field == "series" else a == b
+
+
+def change(db, comic_id, values, back=()):
+    """Correct these fields, and use the found value again for the ones in `back`. Needs a transaction."""
+    now, scanned = read(db, comic_id), found(db, comic_id)
+    for field, value in values.items():
+        if field == "cover_page":
+            write(db, comic_id, field, value)
+        elif field in scanned and _same(field, value, scanned[field]):
+            back = (*back, field)
+        elif not _same(field, value, now[field]):
+            write(db, comic_id, field, value)
+            db.execute("INSERT OR IGNORE INTO corrected VALUES (?,?,?)", (comic_id, field, json.dumps(now[field])))
+    for field in back:
+        if field in scanned:
+            write(db, comic_id, field, scanned[field])
+            db.execute("DELETE FROM corrected WHERE comic_id=? AND field=?", (comic_id, field))
+
+
+def keep(db, comic_id, entry):
+    """What a scan should save: the entry it made, but with the corrections. Notes what it found beneath them."""
+    corrected = found(db, comic_id)
+    if not corrected:
+        return entry
+    now, entry = read(db, comic_id), dict(entry)
+    for field in corrected:
+        name = SCANNED.get(field, field)
+        db.execute("UPDATE corrected SET found=? WHERE comic_id=? AND field=?", (json.dumps(entry[name]), comic_id, field))
+        entry[name] = now[field]
+    entry["authors"] = ", ".join(entry["creators"])
+    return entry

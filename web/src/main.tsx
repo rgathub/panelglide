@@ -13,6 +13,7 @@ import { LibrariesPage, OneUser, Tags, Users } from "./screens/admin";
 import { Authors, OneAuthor } from "./screens/authors";
 import { Collections, OneCollection } from "./screens/collections";
 import { ComicPage } from "./screens/comic";
+import { EditComic, EditSeveral } from "./screens/edit";
 import { Home } from "./screens/home";
 import { Library } from "./screens/library";
 import { OneSeries, Series } from "./screens/series";
@@ -39,6 +40,7 @@ function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] 
     case "stats": return <StatsPage />;
     case "more": return <More />;
     case "comic": return <ComicPage key={id} id={id} />;
+    case "edit": return id ? <EditComic key={id} id={id} /> : <EditSeveral />;
     case "settings": return <SettingsPage />;
     default: return <Notice title="There is nothing here"><a class="button" href="#/">Home</a></Notice>;
   }

@@ -16,10 +16,11 @@ from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
+from .details import FIELDS
 from .libraries import Folders
 from .pages import PageCache, page_names
 from .scan import scan
-from .shelves import entries, following, home, series_key
+from .shelves import entries, following, home, series_key, series_name
 from .stats import stats
 
 COOKIE = "panelglide"
@@ -31,6 +32,49 @@ WRONG = "Wrong name or password"
 ASSET = re.compile(r"[\w-][\w.-]*")
 PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "state", "missing", "error",
           "page_count", "pages_done", "unsure_pages")
+
+
+def _whole(text):
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        raise ValueError("The text has a broken character") from None
+    return text
+
+
+def _line(what, longest, needed=False):
+    """One line of text, without needless spaces."""
+    def check(text):
+        text = " ".join(_whole(text).split())
+        if needed and not text:
+            raise ValueError(f"The {what} cannot be empty")
+        if len(text) > longest:
+            raise ValueError(f"The {what} can have at most {longest} characters")
+        return text
+    return AfterValidator(check)
+
+
+def _names(names):
+    """Each name once, whatever its capitals."""
+    names = list({n.casefold(): n for n in reversed([n for n in names if n])}.values())[::-1]
+    if len(names) > 100:
+        raise ValueError("There can be at most 100")
+    return names
+
+
+def _between(low, high, message):
+    def check(number):
+        if number is not None and not low <= number <= high:
+            raise ValueError(message)
+        return number
+    return AfterValidator(check)
+
+
+def _text(text):
+    text = _whole(text).replace("\r\n", "\n").strip()
+    if len(text) > 20_000:
+        raise ValueError("The description can have at most 20000 characters")
+    return text
 
 
 def _strong(password):
@@ -103,6 +147,7 @@ class ChangedUser(BaseModel):
     password: Password | None = None
     disabled: bool | None = None
     fix: bool | None = None
+    edit: bool | None = None
     all_libraries: bool | None = None
     libraries: list[str] | None = Field(None, max_length=10_000)
     tag_access: Literal["all", "only", "except"] | None = None
@@ -142,6 +187,49 @@ class Panels(BaseModel):
 class SeriesDirection(Direction):
     library: str = Field(max_length=100)
     key: str = Field(max_length=1000)
+
+
+Names = Annotated[list[Annotated[str, _line("name", 200)]], Field(max_length=10_000), AfterValidator(_names)]
+Number = _between(0, 100_000, "The number must be between 0 and 100000")
+
+
+class Shared(BaseModel):
+    """Details that can be the same for several comics. Only the fields that were sent count."""
+    series: Annotated[str, _line("series", 500)] = ""
+    publisher: Annotated[str, _line("publisher", 500)] = ""
+    year: Annotated[int | None, _between(1000, 9999, "The year must be between 1000 and 9999")] = None
+
+
+class Details(Shared):
+    title: Annotated[str, _line("title", 500, needed=True)] = ""
+    authors: Names = []
+    series_index: Annotated[float | None, Number] = None
+    genres: Names = []
+    description: Annotated[str, AfterValidator(_text)] = ""
+    cover_page: int | None = None
+    version: str = ""       # of the file the cover page was chosen from
+    back: list[Literal[FIELDS]] = []        # to what was found
+
+
+class NamesChange(BaseModel):
+    how: Literal["add", "remove", "replace"]
+    names: Names
+
+    def on(self, now):
+        given = {n.casefold() for n in self.names}
+        if self.how == "replace":
+            return self.names
+        if self.how == "remove":
+            return [n for n in now if n.casefold() not in given]
+        there = {n.casefold() for n in now}
+        return now + [n for n in self.names if n.casefold() not in there]
+
+
+class SeveralDetails(Shared):
+    comics: list[str] = Field(min_length=1, max_length=100_000)
+    authors: NamesChange | None = None
+    genres: NamesChange | None = None
+    number_from: Annotated[float | None, Number] = None     # in the order of the comics
 
 
 class Scanner:
@@ -223,6 +311,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             raise HTTPException(403, "Only the admin can do this")
         return found
 
+    def editor(found=Depends(user)):
+        if found["id"] != ADMIN and not found["edit"]:
+            raise HTTPException(403, "Only the admin can do this")
+        return found
+
     def start_session(user_id, request, response):
         token, now = secrets.token_urlsafe(32), time.time()
         with store.db() as db:
@@ -260,7 +353,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             raise HTTPException(404, "The comic's file is missing from the library")
         return comic
 
-    private, admins, fixers = [Depends(user)], [Depends(admin)], [Depends(fixer)]
+    private, admins, fixers, editors = [Depends(user)], [Depends(admin)], [Depends(fixer)], [Depends(editor)]
 
     @app.middleware("http")
     async def headers(request, call_next):
@@ -274,7 +367,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     async def invalid(_, error):
         # One sentence for the screen. Leaves out the input, which can hold numbers that JSON does not know
         first = error.errors()[0]
-        return JSONResponse({"detail": first["msg"].removeprefix("Value error, ")}, 422)
+        field = next((part for part in reversed(first["loc"]) if isinstance(part, str)), None)
+        return JSONResponse({"detail": first["msg"].removeprefix("Value error, "), "field": field}, 422)
 
     @app.get("/api/health")
     def health():
@@ -298,6 +392,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def about_me(me=Depends(signed_in)):
         mine = [] if me["must_change"] else store.libraries(me)
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
+                "edit": me["id"] == ADMIN or bool(me["edit"]),
                 "must_change": bool(me["must_change"]), "libraries": [{"id": one["id"], "name": one["name"]} for one in mine]}
 
     @app.put("/api/me/password", status_code=204)
@@ -321,7 +416,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/users", dependencies=admins)
     def users():
-        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "all_libraries")}} for u in store.users()]
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "all_libraries")}} for u in store.users()]
 
     @app.post("/api/users", dependencies=admins)
     def add_user(body: NewUser):
@@ -464,13 +559,51 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     @app.get("/api/comics/{comic_id}/cover", dependencies=private)
-    def cover(width: int = 400, comic=Depends(readable)):
+    def cover(width: int = 400, found: bool = False, comic=Depends(readable)):
         try:
-            data = cache.cover(folders.path(comic), comic, width)
+            data = cache.cover(folders.path(comic), comic, width, found)
         except (ArchiveError, OSError) as e:
             raise HTTPException(422, f"Cannot read this cover: {e}") from e
         # The address includes the cover's version, so a replaced cover has a new address
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=2592000"})
+
+    def pages_of(comic):
+        try:
+            return len(page_names(folders.path(comic), comic))
+        except (ArchiveError, OSError):
+            return 0
+
+    def named(values):
+        return {**values, "series": series_name(values["series"])} if "series" in values else values
+
+    @app.get("/api/comics/{comic_id}/details", dependencies=editors)
+    def details(comic=Depends(wanted)):
+        values, found = store.details(comic["id"])
+        return {"values": named(values), "found": named(found), "cover_page": comic["cover_page"],
+                "pages": pages_of(comic), "version": comic["fingerprint"]}
+
+    @app.put("/api/comics/{comic_id}/details", status_code=204, dependencies=editors)
+    def edit(body: Details, comic=Depends(wanted), me=Depends(user)):
+        changes = body.model_dump(exclude_unset=True, exclude={"version", "back"})
+        if body.cover_page is not None:
+            if body.version != comic["fingerprint"]:
+                raise HTTPException(409, "The file of this comic has changed. Open this page again to choose a cover")
+            if not 0 <= body.cover_page < pages_of(comic):
+                raise HTTPException(422, "There is no such page")
+        if not store.edit(me, [comic["id"]], lambda i, now: changes, body.back):
+            raise HTTPException(404, "No such comic")
+
+    @app.put("/api/details", status_code=204)
+    def edit_several(body: SeveralDetails, me=Depends(editor)):
+        if body.number_from is not None and body.number_from + len(body.comics) - 1 > 100_000:
+            raise HTTPException(422, "The last number would be over 100000")
+        same = body.model_dump(include={"series", "publisher", "year"}, exclude_unset=True)
+
+        def changes(i, now):
+            lists = {name: change.on(now[name]) for name in ("authors", "genres") if (change := getattr(body, name))}
+            return {**same, **lists, **({} if body.number_from is None else {"series_index": body.number_from + i})}
+        if not store.edit(me, body.comics, changes):
+            raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
 
     @app.put("/api/comics/{comic_id}/place", status_code=204)
     def place(body: Place, comic=Depends(wanted), me=Depends(user)):

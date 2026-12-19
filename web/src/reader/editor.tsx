@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { api, pageUrl } from "../api";
+import { api, isLeaving, pageUrl } from "../api";
 import { imageWidth } from "../steps";
 import type { Box, OpenComic } from "../types";
 import { draw, type Handle, HANDLES, inward, move, type Point, renumber, resize, widen } from "./edit";
@@ -71,7 +71,7 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
       if (busy || changed) open();
       if (!busy) cancel();
     };
-    const leaving = (e: BeforeUnloadEvent) => { if (latest.current.changed) e.preventDefault(); };
+    const leaving = (e: BeforeUnloadEvent) => { if (latest.current.changed && !isLeaving()) e.preventDefault(); };
     open();
     addEventListener("popstate", back);
     addEventListener("beforeunload", leaving);

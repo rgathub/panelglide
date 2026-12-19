@@ -1,0 +1,108 @@
+/** What the forms for details hold, and what they send. */
+import type { Comic, Field, Values } from "./types";
+
+/** Names chosen so far, and what is still in the box. */
+export type Names = { list: string[]; text: string };
+/** Numbers stay as typed, so that "1.0" can become "1.05". */
+export type Draft = {
+  title: string; authors: Names; series: string; series_index: string; publisher: string; year: string; genres: Names; description: string;
+};
+export const FIELDS: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description"];
+
+const fold = (name: string) => name.toLowerCase();
+/** Genres are told apart by commas. A name can have one in it. */
+const COMMAS: Partial<Record<Field, boolean>> = { genres: true };
+
+/** The names with what is in the box added, each once. */
+export function all(field: Field, { list, text }: Names): string[] {
+  const found = [...list];
+  for (const part of COMMAS[field] ? text.split(",") : [text]) {
+    const name = part.trim().replace(/\s+/g, " ");
+    if (name && !found.some((n) => fold(n) === fold(name))) found.push(name);
+  }
+  return found;
+}
+
+const typed = (n: number | null) => (n === null ? "" : String(n));
+const number = (text: string) => (text.trim() ? Number(text) : null);
+
+export const draftOf = (v: Values): Draft => ({
+  ...v, authors: { list: v.authors, text: "" }, genres: { list: v.genres, text: "" }, series_index: typed(v.series_index), year: typed(v.year),
+});
+export const valuesOf = (d: Draft): Values => ({
+  ...d, authors: all("authors", d.authors), genres: all("genres", d.genres), series_index: number(d.series_index), year: number(d.year),
+});
+
+/** Only the fields that differ, so that nobody else's change to another field is undone. */
+export function changes(before: Values, now: Values): Partial<Values> {
+  return Object.fromEntries(FIELDS.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(now[f])).map((f) => [f, now[f]]));
+}
+
+/** For several comics: null and "" leave a field as it is. */
+export type How = "" | "add" | "remove" | "replace";
+export type Several = {
+  series: string | null; publisher: string | null; year: string | null; number: string | null;
+  authors: Names & { how: How }; genres: Names & { how: How };
+};
+export const NOTHING: Several = {
+  series: null, publisher: null, year: null, number: null, authors: { how: "", list: [], text: "" }, genres: { how: "", list: [], text: "" },
+};
+
+function applied(how: How, names: string[], now: string[]) {
+  const has = (list: string[], name: string) => list.some((n) => fold(n) === fold(name));
+  if (how === "replace") return names;
+  return how === "remove" ? now.filter((n) => !has(names, n)) : [...now, ...names.filter((n) => !has(now, n))];
+}
+
+const some = (n: number) => `${n} ${n === 1 ? "comic" : "comics"}`;
+
+/** What to send, and what it does in words. Says nothing when nothing changes. */
+export function plan(comics: Comic[], d: Several) {
+  const body: Record<string, unknown> = {}, says: string[] = [];
+  const note = (what: string, changed: (c: Comic) => boolean) => {
+    const n = comics.filter(changed).length;
+    if (n) says.push(`${what} on ${some(n)}`);
+  };
+  const clean = (text: string) => text.trim().replace(/\s+/g, " ");
+  if (d.series !== null) {
+    const name = body.series = clean(d.series);
+    note(name ? `Series becomes “${name}”` : "Series is removed", (c) => c.series !== name);
+  }
+  if (d.number !== null) {
+    const first = number(d.number);
+    if (first !== null) {
+      body.number_from = first;
+      says.push(comics.length === 1 ? `Number becomes ${first}` : `Numbers become ${first} to ${first + comics.length - 1}, in the order below`);
+    }
+  }
+  if (d.publisher !== null) {
+    const name = body.publisher = clean(d.publisher);
+    note(name ? `Publisher becomes “${name}”` : "Publisher is removed", (c) => c.publisher !== name);
+  }
+  if (d.year !== null) {
+    const year = body.year = number(d.year);
+    note(year === null ? "Year is removed" : `Year becomes ${year}`, (c) => c.year !== year);
+  }
+  for (const field of ["authors", "genres"] as const) {
+    const { how } = d[field], names = all(field, d[field]);
+    if (!how || (how !== "replace" && !names.length)) continue;
+    body[field] = { how, names };
+    const named = `“${names.join(", ")}”`, what = field === "authors" ? "Authors" : "Genres";
+    note(how !== "replace" ? `${what}: ${named} ${how === "add" ? "added" : "removed"}` : names.length ? `${what} become ${named}` : `All ${field} are removed`, (c) => JSON.stringify(applied(how, names, c[field])) !== JSON.stringify(c[field]));
+  }
+  return { body, says };
+}
+
+/** The comics to edit together. Kept for this tab, so that loading the page again does not lose them. */
+export type Chosen = { ids: string[]; /** Where they were chosen. */ from: string };
+const KEY = "panelglide-edit";
+let chosen: Chosen | null = null;
+export function choose(ids: string[]) {
+  chosen = { ids, from: location.hash };
+  try { sessionStorage.setItem(KEY, JSON.stringify(chosen)); } catch { /* kept until the page is closed */ }
+  location.hash = "#/edit";
+}
+export function chosenComics(): Chosen | null {
+  try { chosen ??= JSON.parse(sessionStorage.getItem(KEY) ?? "null"); } catch { /* none */ }
+  return chosen;
+}

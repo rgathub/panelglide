@@ -28,11 +28,13 @@ def entries(rows):
                                    "pages_done", "unsure_pages", "publisher", "year", "library", "genres", "tags", "added", "started",
                                    "finished", "updated")}
         entry.update(series="", series_key=key, position=0, missing=bool(r["missing"]),
-                     cover_version=f"{r['cover']}-{r['fingerprint'][:8]}",
+                     cover_version=f"{r['cover']}-{r['fingerprint'][:8]}" + ("" if r["cover_page"] is None else f"-{r['cover_page']}"),
                      place=None if r["page"] is None else {"page": r["page"], "panel": r["panel"]})
         found.append(entry)
         if key:
             groups.setdefault((r["library"], key), []).append((series_name(r["series"]), entry))
+        else:
+            entry["series_index"] = None
     for group in groups.values():
         spellings = Counter(name for name, _ in group)
         numbers = Counter(e["series_index"] for _, e in group)

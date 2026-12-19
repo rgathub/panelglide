@@ -92,7 +92,7 @@ function Search() {
 
 function Switcher({ place }: { place: string }) {
   const { me, library, pick } = useMe();
-  if (me.libraries.length < 2) return null;
+  if (me.libraries.length < 2 || place === "edit") return null;     // what is edited belongs to one library
   return (
     <select class="switcher" aria-label="Library" value={library} onChange={(e) => {
       pick(e.currentTarget.value);
@@ -105,7 +105,7 @@ function Switcher({ place }: { place: string }) {
 }
 
 export function Frame({ place, children }: { place: string; children: ComponentChildren }) {
-  const here = place === "comic" ? "library" : place;
+  const here = place === "comic" || place === "edit" ? "library" : place;
   return (
     <>
       <header class="top">

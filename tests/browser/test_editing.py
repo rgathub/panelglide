@@ -1,0 +1,257 @@
+"""Editing details, in a real browser. The server fixture also checks that the comics folder did not change."""
+import pytest
+from test_reader import add_comic, browser, page, row, server, sign_in  # noqa: F401 (fixtures)
+from test_users import NEW, make_kid, sign_out
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+pytestmark = pytest.mark.browser
+
+
+def details(server, title):
+    return server.store.details(row(server, title)["id"])[0]
+
+
+def box(page, name):
+    return page.locator(f'input[aria-label="{name}"]')
+
+
+def open_form(page, server, title):
+    key = row(server, title)["id"]
+    page.goto(f"{server.url}/#/comic/{key}")
+    page.get_by_role("link", name="Edit details").click()
+    expect(page.get_by_role("heading", name="Edit details")).to_be_visible()
+    return key
+
+
+def test_one_comic(page, server):
+    key = open_form(page, server, "West 1")
+    box(page, "Title").fill("Wild West")
+    box(page, "Number in the series").fill("1.05")
+    genres = page.get_by_role("group", name="Genres")
+    genres.get_by_role("button", name="Remove Comics").click()
+    genres.get_by_label("Add a genre").fill("Western, Dust")
+    genres.get_by_label("Add a genre").press("Enter")
+    expect(genres.locator("li")).to_have_count(2)
+    genres.get_by_label("Add a genre").fill("Left in the box")
+    box(page, "Year").fill("99999")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("heading", name="Edit details")).to_be_visible()    # the browser says why beside the field
+    box(page, "Year").fill("1950")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("heading", name="Wild West")).to_be_visible()
+    expect(page.get_by_text("Press, 1950")).to_be_visible()
+    values, found = server.store.details(key)
+    assert values["genres"] == ["Western", "Dust", "Left in the box"] and values["series_index"] == 1.05
+    assert values["authors"] == ["Zoë Kravić"] and set(found) == {"title", "genres", "year", "series_index"}
+
+    page.get_by_role("link", name="Edit details").click()
+    title = page.get_by_role("group", name="Title")
+    expect(title.get_by_text("Corrected. Found: West 1")).to_be_visible()
+    title.get_by_role("button", name="Use the found title").click()
+    expect(box(page, "Title")).to_have_value("West 1")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("heading", name="West 1")).to_be_visible()
+    page.get_by_role("link", name="Edit details").click()
+    page.get_by_role("button", name="Use all found details").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("link", name="Edit details")).to_be_visible()     # the form is gone, so it is saved
+    expect(page.get_by_text("1950")).to_have_count(0)
+    assert server.store.details(key)[1] == {}
+
+
+def test_unsaved_changes_ask_before_they_are_lost(page, server):
+    key = open_form(page, server, "West 1")
+    here = page.url
+    box(page, "Title").fill("Half")
+    page.get_by_role("link", name="Series", exact=True).click()
+    ask = page.get_by_role("alertdialog")
+    ask.get_by_role("button", name="Keep editing").click()
+    assert page.url == here
+    expect(box(page, "Title")).to_have_value("Half")
+    page.go_back()
+    expect(ask).to_be_visible()
+    ask.get_by_role("button", name="Keep editing").click()
+    expect(box(page, "Title")).to_have_value("Half")
+    page.get_by_role("link", name="Series", exact=True).click()
+    ask.get_by_role("button", name="Leave without saving").click()
+    expect(page.get_by_role("heading", name="2 series")).to_be_visible()
+    assert details(server, "West 1")["title"] == "West 1"
+    page.goto(f"{server.url}/#/comic/{key}")
+    page.get_by_role("link", name="Edit details").click()
+    expect(box(page, "Title")).to_have_value("West 1")
+    page.get_by_role("link", name="Cancel").click()       # nothing to ask
+    expect(page.get_by_role("link", name="Edit details")).to_be_visible()
+
+
+def test_a_failed_save_keeps_the_form(page, server):
+    key = open_form(page, server, "West 1")
+    box(page, "Publisher").fill("Mine")
+    page.route("**/details", lambda r: r.abort() if r.request.method == "PUT" else r.continue_())
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("alert")).to_be_visible()
+    page.unroute("**/details")
+    page.get_by_role("button", name="Try again").click()
+    expect(page.get_by_text("Mine")).to_be_visible()
+    assert server.store.details(key)[0]["publisher"] == "Mine"
+    page.problems.clear()       # the browser logs the lost request
+
+
+def test_a_page_as_the_cover(page, server):
+    key = open_form(page, server, "West 1")
+    page.get_by_role("button", name="Choose a page").click()
+    page.get_by_label("Page 2").check()
+    expect(page.get_by_role("group", name="Cover").get_by_text("Page 2.")).to_be_visible()
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("link", name="Edit details")).to_be_visible()
+    expect(page.locator(".item .cover .front")).to_have_attribute("src", f"/api/comics/{key}/cover?width=800&v=" + page.evaluate(
+        f"fetch('/api/comics/{key}').then(r => r.json()).then(c => c.cover_version)"))
+    assert server.store.comic(key)["cover_page"] == 1
+
+
+def test_rename_and_number_a_series(page, server):
+    page.goto(server.url + "/#/series")
+    page.get_by_role("link", name="West").click()
+    page.get_by_role("button", name="Edit details").click()
+    expect(page.get_by_role("heading", name="Edit details of 2 comics")).to_be_visible()
+    expect(page.get_by_text("Nothing changes yet")).to_be_visible()
+    page.get_by_label("Set the series").check()
+    box(page, "Series").fill("Out West")
+    page.get_by_label("Number them in this order").check()
+    box(page, "Number in the series").fill("5")
+    expect(page.get_by_text("Series becomes “Out West” on 2 comics")).to_be_visible()
+    expect(page.get_by_text("Numbers become 5 to 6")).to_be_visible()
+    page.reload()               # the choice survives, the form does not
+    page.get_by_label("Set the series").check()
+    box(page, "Series").fill("Out West")
+    page.get_by_role("button", name="Save 2 comics").click()
+    expect(page.get_by_role("heading", name="Out West, 2 volumes")).to_be_visible()
+    assert page.url.endswith("/#/series/out%20west")
+    assert [details(server, t)["series_index"] for t in ("West 1", "West 2")] == [1, 2]
+
+
+def test_a_selection_at_phone_width(page, server):
+    page.set_viewport_size({"width": 375, "height": 667})
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name="Select").click()
+    page.get_by_role("checkbox", name="East 1").check()
+    page.get_by_role("checkbox", name="West 2").check()
+    page.get_by_role("button", name="Edit details").click()
+    genres = page.get_by_role("group", name="Genres", exact=True)
+    genres.get_by_role("button", name="Add", exact=True).first.click()
+    genres.get_by_label("Add a genre").fill("Shared")
+    expect(page.get_by_text("Genres: “Shared” added on 2 comics")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("button", name="Save 2 comics").click()
+    expect(page.get_by_role("button", name="Select")).to_be_visible()
+    assert details(server, "East 1")["genres"] == ["Manga", "Shared"] and details(server, "West 2")["genres"] == ["Comics", "Shared"]
+    assert details(server, "West 1")["genres"] == ["Comics"]
+
+
+def test_an_editor_with_limited_access(page, server):
+    make_kid(server, "West 1", edit=True)
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    page.goto(server.url + "/#/series/west")
+    page.get_by_role("button", name="Edit details").click()
+    expect(page.get_by_role("heading", name="Edit details of 1 comic")).to_be_visible()
+    assert "West 2" not in page.content() and "East" not in page.content()
+    page.get_by_label("Set the publisher").check()
+    box(page, "Publisher").fill("Kid press")
+    page.get_by_role("button", name="Save 1 comic").click()
+    expect(page.get_by_role("heading", name="West, 1 volume")).to_be_visible()
+    assert [details(server, t)["publisher"] for t in ("West 1", "West 2")] == ["Kid press", "Press"]
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name="Select").click()
+    expect(page.locator(".selecting")).to_be_visible()
+    expect(page.get_by_role("button", name="Tags")).to_have_count(0)
+
+
+def test_someone_else_signing_in_over_unsaved_changes(page, server):
+    make_kid(server, "West 1")
+    open_form(page, server, "West 1")
+    box(page, "Title").fill("Half")
+    with server.store.db() as db:
+        db.execute("DELETE FROM sessions")
+    page.get_by_role("button", name="Save").click()
+    sign_in(page, NEW, "Kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    assert details(server, "West 1")["title"] == "West 1"
+
+
+def test_saving_in_a_tab_that_started_with_the_form(page, server):
+    key = row(server, "West 1")["id"]
+    tab = page.context.new_page()
+    tab.goto(f"{server.url}/#/edit/{key}")
+    tab.get_by_role("link", name="Series", exact=True).click()
+    expect(tab.get_by_role("heading", name="2 series")).to_be_visible()
+    tab.go_back()
+    box(tab, "Title").fill("New name")
+    tab.get_by_role("button", name="Save").click()
+    expect(tab.get_by_role("heading", name="New name")).to_be_visible()
+    tab.get_by_role("link", name="Series", exact=True).click()
+    expect(tab.get_by_role("heading", name="2 series")).to_be_visible()
+
+
+def test_back_after_saving_does_not_show_the_form(page, server):
+    page.goto(server.url + "/#/library")
+    key = open_form(page, server, "West 1")
+    box(page, "Title").fill("New name")
+    page.get_by_role("link", name="Series", exact=True).click()
+    page.get_by_role("alertdialog").get_by_role("button", name="Keep editing").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("heading", name="New name")).to_be_visible()
+    page.get_by_role("link", name="Edit details").click()
+    page.get_by_role("link", name="Cancel").click()
+    expect(page.get_by_role("heading", name="New name")).to_be_visible()
+    assert page.url.endswith(key)
+
+
+def test_leaving_while_it_is_being_saved(page, server):
+    open_form(page, server, "West 1")
+    box(page, "Title").fill("Slow")
+    page.evaluate("""() => { const real = window.fetch; window.fetch = async (url, o) => {
+        if (o?.method === "PUT") await new Promise((r) => setTimeout(r, 1500));
+        return real(url, o); }; }""")
+    page.get_by_role("button", name="Save").click()
+    page.get_by_role("link", name="Series", exact=True).click()
+    page.get_by_role("alertdialog").get_by_role("button", name="Leave").click()
+    expect(page.get_by_role("heading", name="2 series")).to_be_visible()
+    page.wait_for_timeout(2000)
+    assert page.url.endswith("/#/series") and details(server, "Slow")["title"] == "Slow"
+
+
+def test_typing_on_while_it_asks(page, server):
+    open_form(page, server, "West 1")
+    box(page, "Title").fill("Half")
+    page.get_by_role("link", name="Series", exact=True).click()
+    ask = page.get_by_role("alertdialog")
+    expect(ask.get_by_role("button", name="Keep editing")).to_be_focused()
+    box(page, "Publisher").click()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("abc def")
+    expect(box(page, "Publisher")).to_have_value("abc def")
+    expect(ask).to_be_visible()
+
+
+def test_an_odd_number_that_was_found_does_not_block_the_rest(page, server):
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET series_index=20240131 WHERE title='West 1'")
+    key = open_form(page, server, "West 1")
+    box(page, "Publisher").fill("Mine")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Mine")).to_be_visible()
+    assert server.store.details(key)[0]["series_index"] == 20240131
+
+
+def test_enter_in_an_empty_box_saves_nothing(page, server):
+    page.goto(server.url + "/#/series/west")
+    page.get_by_role("button", name="Edit details").click()
+    genres = page.get_by_role("group", name="Genres", exact=True)
+    genres.get_by_role("button", name="Replace all").click()
+    expect(page.get_by_text("All genres are removed on 2 comics")).to_be_visible()
+    genres.get_by_label("Add a genre").press("Enter")
+    page.wait_for_timeout(300)
+    assert details(server, "West 1")["genres"] == ["Comics"]
+    expect(page.get_by_role("button", name="Save 2 comics")).to_be_visible()
