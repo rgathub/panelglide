@@ -1,23 +1,28 @@
-"""The HTTP API and the status page."""
+"""The HTTP API, and the files of the web app."""
 import hashlib
 import hmac
+import re
 import secrets
 import threading
 import time
+from datetime import date
 from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .archive import ArchiveError
 from .pages import PageCache, page_names
 from .scan import scan
+from .shelves import entries, following, home, series_key
 
 COOKIE = "panelglide"
 SESSION_SECONDS = 90 * 24 * 3600
 ATTEMPTS, WINDOW = 5, 60
+STATIC = Path(__file__).with_name("static")
+ASSET = re.compile(r"[\w-][\w.-]*")
 PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "state", "missing", "error",
           "page_count", "pages_done", "unsure_pages")
 
@@ -36,6 +41,20 @@ class Direction(BaseModel):
 
 class Place(BaseModel):
     page: int = Field(ge=0, le=100_000)
+    panel: int = Field(0, ge=0, le=10_000)
+
+
+class Finished(BaseModel):
+    finished: bool
+
+
+class Reading(BaseModel):
+    seconds: float = Field(ge=0, le=600)
+    pages: int = Field(ge=0, le=1000)
+
+
+class SeriesDirection(Direction):
+    key: str = Field(max_length=1000)
 
 
 class Scanner:
@@ -69,13 +88,14 @@ class Scanner:
         threading.Thread(target=loop, daemon=True).start()
 
 
-def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None):
+def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC):
     if not password:
         raise ValueError("a password is required")
     library = Path(library)
     cache = PageCache(store.data / "cache", cache_bytes)
     scanner = scanner or Scanner(store, library)
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.library = library
     failures, failures_lock = {}, threading.Lock()
 
     def session_key(token):
@@ -164,11 +184,25 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
 
     @app.get("/api/comics", dependencies=private)
     def comics():
-        with store.db() as db:
-            rows = db.execute("SELECT c.*, p.page FROM comics c LEFT JOIN progress p ON p.comic_id=c.id "
-                              "ORDER BY coalesce(nullif(series, ''), title) COLLATE NOCASE, series_index, "
-                              "title COLLATE NOCASE").fetchall()
-        return [{**{k: r[k] for k in PUBLIC}, "place": r["page"]} for r in rows]
+        return entries(store.library())
+
+    @app.get("/api/home", dependencies=private)
+    def home_shelves():
+        shelves = home(entries(store.library()), date.today())
+        return [{"name": name, "comics": [{**c, "stop": stop(c)} for c in found] if name == "Continue reading" else found}
+                for name, found in shelves]
+
+    def stop(entry):
+        """The page and panel where reading stopped, to show on Home."""
+        page, panel = entry["place"]["page"], entry["place"]["panel"]
+        found = {"page": page, "width": None, "height": None, "box": None}
+        result = store.read_panels(entry["id"]) if entry["state"] == "done" else None
+        if result and page < len(result["pages"]):
+            saved = result["pages"][page]
+            found.update(width=saved["width"], height=saved["height"])
+            if saved["mode"] == "panels" and panel < len(saved["panels"]):
+                found["box"] = {k: saved["panels"][panel][k] for k in "xywh"}
+        return found
 
     @app.get("/api/comics/{comic_id}", dependencies=private)
     def open_comic(comic=Depends(readable)):
@@ -178,10 +212,12 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
         try:
             pages = result["pages"] if result else [{"name": n} for n in page_names(library / comic["path"], comic)]
         except (ArchiveError, OSError) as e:
-            raise HTTPException(422, f"Cannot read this comic: {e}") from e
-        with store.db() as db:
-            place = db.execute("SELECT page FROM progress WHERE comic_id=?", (comic["id"],)).fetchone()
-        return {**{k: comic[k] for k in PUBLIC}, "place": place[0] if place else None, "pages": pages}
+            if comic["state"] != "failed":
+                raise HTTPException(422, f"Cannot read this comic: {e}") from e
+            pages = []  # its own page still shows why it failed
+        everything = entries(store.library())
+        entry = next(e for e in everything if e["id"] == comic["id"])
+        return {**entry, "description": comic["description"], "pages": pages, "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
     def page(number: int, width: int = 1600, comic=Depends(readable)):
@@ -193,11 +229,36 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
             raise HTTPException(422, f"Cannot read this page: {e}") from e
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
+    @app.get("/api/comics/{comic_id}/cover", dependencies=private)
+    def cover(width: int = 400, comic=Depends(readable)):
+        try:
+            data = cache.cover(library / comic["path"], comic, width)
+        except (ArchiveError, OSError) as e:
+            raise HTTPException(422, f"Cannot read this cover: {e}") from e
+        # The address includes the cover's version, so a replaced cover has a new address
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=2592000"})
+
     @app.put("/api/comics/{comic_id}/place", status_code=204, dependencies=private)
     def place(body: Place, comic=Depends(wanted)):
+        store.save_place(comic["id"], body.page, body.panel)
+
+    @app.put("/api/comics/{comic_id}/finished", status_code=204, dependencies=private)
+    def finished(body: Finished, comic=Depends(wanted)):
+        store.set_finished(comic["id"], body.finished)
+
+    @app.post("/api/comics/{comic_id}/reading", status_code=204, dependencies=private)
+    def reading(body: Reading, comic=Depends(wanted)):
+        store.add_reading(comic["id"], body.seconds, body.pages)
+
+    @app.put("/api/series/direction", status_code=204, dependencies=private)
+    def series_direction(body: SeriesDirection):
         with store.db() as db:
-            db.execute("INSERT INTO progress VALUES (?,?,?) ON CONFLICT(comic_id) DO UPDATE SET "
-                       "page=excluded.page, updated=excluded.updated", (comic["id"], body.page, time.time()))
+            rows = db.execute("SELECT id, series FROM comics").fetchall()
+        ids = [r["id"] for r in rows if body.key and series_key(r["series"]) == body.key]
+        if not ids:
+            raise HTTPException(404, "No such series")
+        for comic_id in ids:
+            store.set_direction(comic_id, body.direction)
 
     @app.put("/api/comics/{comic_id}/direction", status_code=204, dependencies=private)
     def direction(body: Direction, comic=Depends(wanted)):
@@ -208,18 +269,19 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
         store.retry(comic["id"])
         store.bump(comic["id"])
 
-    static = Path(__file__).with_name("static")
-
     @app.get("/")
     def index():
-        return FileResponse(static / "index.html")
+        page = static / "index.html"
+        if not page.is_file():
+            return PlainTextResponse("The web app is not built. Run npm ci and npm run build in the web folder.", 503)
+        return FileResponse(page, headers={"Cache-Control": "no-cache"})
 
-    @app.get("/app.js")
-    def script():
-        return FileResponse(static / "app.js")
-
-    @app.get("/app.css")
-    def style():
-        return FileResponse(static / "app.css")
+    @app.get("/assets/{name}")
+    def asset(name: str):
+        # Built files have a hash in their name, so a name never gets new contents
+        file = static / "assets" / name
+        if not ASSET.fullmatch(name) or not file.is_file():
+            raise HTTPException(404, "No such file")
+        return FileResponse(file, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     return app

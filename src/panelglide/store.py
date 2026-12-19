@@ -3,7 +3,7 @@ import json
 import os
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from .order import order
@@ -16,11 +16,31 @@ CREATE TABLE IF NOT EXISTS comics (
   state TEXT NOT NULL DEFAULT 'queued', missing INTEGER NOT NULL DEFAULT 0,
   priority REAL NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
   page_count INTEGER NOT NULL DEFAULT 0, pages_done INTEGER NOT NULL DEFAULT 0,
-  unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL);
+  unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
+  description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER,
+  cover INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS progress (comic_id TEXT PRIMARY KEY, page INTEGER NOT NULL, updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS progress (comic_id TEXT PRIMARY KEY, page INTEGER NOT NULL, updated REAL NOT NULL,
+  panel INTEGER NOT NULL DEFAULT 0, started REAL, finished REAL);
+CREATE TABLE IF NOT EXISTS comic_tags (comic_id TEXT, position INTEGER, tag TEXT NOT NULL,
+  PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS comic_authors (comic_id TEXT, position INTEGER, name TEXT NOT NULL,
+  PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS reading (comic_id TEXT, day TEXT, seconds REAL NOT NULL, pages INTEGER NOT NULL,
+  PRIMARY KEY (comic_id, day));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
+"""
+VERSION = 1
+TO_VERSION_1 = """
+ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
+ALTER TABLE comics ADD COLUMN year INTEGER;
+ALTER TABLE comics ADD COLUMN cover INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE progress ADD COLUMN panel INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE progress ADD COLUMN started REAL;
+ALTER TABLE progress ADD COLUMN finished REAL;
+UPDATE progress SET started=updated;
 """
 MAX_ATTEMPTS = 3
 
@@ -33,8 +53,32 @@ class Store:
         self.panels = self.data / "panels"
         self.panels.mkdir(parents=True, exist_ok=True)
         self.file = self.data / "panelglide.db"
+        self._prepare()
+
+    def _prepare(self):
+        """Create or upgrade the database. Safe when several processes start at once."""
         with self.db() as db:
-            db.executescript(SCHEMA)
+            if db.execute("PRAGMA user_version").fetchone()[0] >= VERSION:
+                return
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("PRAGMA user_version").fetchone()[0] >= VERSION:
+                return
+            script = SCHEMA
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
+                self._copy()
+                script = TO_VERSION_1 + SCHEMA
+            # executescript would end the transaction, so run the statements one by one
+            for statement in filter(str.strip, script.split(";")):
+                db.execute(statement)
+            db.execute(f"PRAGMA user_version={VERSION}")
+
+    def _copy(self):
+        """Keep the database as it was. Reads through its own connection, which sees nothing of the upgrade."""
+        temporary = self.data / "panelglide-before.tmp"
+        temporary.unlink(missing_ok=True)
+        with closing(sqlite3.connect(self.file, timeout=30)) as db, closing(sqlite3.connect(temporary)) as copy:
+            db.backup(copy)
+        os.replace(temporary, self.data / f"panelglide-before-v{VERSION}.db")
 
     @contextmanager
     def db(self):
@@ -126,6 +170,50 @@ class Store:
                               page["width"] > page["height"])
                 page["panels"] = [b._asdict() for b in boxes]
             self.write_json(self.panels / f"{comic_id}.json", {**result, "direction": direction})
+
+    # --- reading ---
+
+    def library(self):
+        """Every comic with its place, tags and authors."""
+        with self.db() as db:
+            rows = [dict(r) for r in db.execute(
+                "SELECT c.*, p.page, p.panel, p.updated, p.started, p.finished FROM comics c "
+                "LEFT JOIN progress p ON p.comic_id=c.id ORDER BY c.title COLLATE NOCASE, c.id")]
+            lists = {"tags": {}, "authors": {}}
+            for name, table, column in (("tags", "comic_tags", "tag"), ("authors", "comic_authors", "name")):
+                for r in db.execute(f"SELECT comic_id, {column} FROM {table} ORDER BY comic_id, position"):
+                    lists[name].setdefault(r[0], []).append(r[1])
+        for r in rows:
+            # Comics from before the upgrade have no author rows until the next scan
+            r["authors"] = lists["authors"].get(r["id"]) or ([r["authors"]] if r["authors"] else [])
+            r["tags"] = lists["tags"].get(r["id"], [])
+        return rows
+
+    def save_place(self, comic_id, page, panel):
+        """A finished comic stays finished until it is read past its first page again."""
+        now = time.time()
+        with self.db() as db:
+            db.execute("INSERT INTO progress (comic_id, page, panel, updated, started) VALUES (?,?,?,?,?) "
+                       "ON CONFLICT(comic_id) DO UPDATE SET page=excluded.page, panel=excluded.panel, "
+                       "updated=excluded.updated, finished=NULL, "
+                       "started=CASE WHEN finished IS NULL THEN started ELSE excluded.started END "
+                       "WHERE finished IS NULL OR excluded.page>0", (comic_id, page, panel, now, now))
+
+    def set_finished(self, comic_id, finished):
+        now = time.time()
+        with self.db() as db:
+            if finished:
+                db.execute("INSERT INTO progress (comic_id, page, updated, started, finished) VALUES (?,0,?,?,?) "
+                           "ON CONFLICT(comic_id) DO UPDATE SET updated=excluded.updated, finished=excluded.finished",
+                           (comic_id, now, now, now))
+            else:
+                db.execute("DELETE FROM progress WHERE comic_id=?", (comic_id,))
+
+    def add_reading(self, comic_id, seconds, pages):
+        with self.db() as db:
+            db.execute("INSERT INTO reading VALUES (?,?,?,?) ON CONFLICT(comic_id, day) DO UPDATE SET "
+                       "seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
+                       (comic_id, time.strftime("%Y-%m-%d"), seconds, pages))
 
     # --- panel files ---
 

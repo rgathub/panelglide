@@ -8,9 +8,11 @@ from pathlib import Path
 
 from PIL import Image
 
-from .archive import decode, list_pages, read_page
+from .archive import ArchiveError, decode, list_pages, read_page
 
 WIDTHS = (400, 800, 1200, 1600, 2400, 3200)
+COVER_WIDTHS = (200, 400, 800)
+MAX_COVER_BYTES = 50_000_000
 
 
 @lru_cache(maxsize=256)
@@ -37,8 +39,28 @@ class PageCache:
         names = page_names(path, comic)
         if not 0 <= number < len(names):
             raise IndexError(number)
-        width = next((w for w in WIDTHS if w >= width), WIDTHS[-1])
-        file = self.folder / f"{comic['fingerprint'][:32]}-{number}-{width}.jpg"
+        return self._cached(f"{comic['fingerprint'][:32]}-{number}", WIDTHS, width,
+                            lambda: read_page(path, names[number]))
+
+    def cover(self, path, comic, width):
+        """The cover.jpg beside the comic, or its first page."""
+        file = Path(path).with_name("cover.jpg")
+        try:
+            stat = file.stat()
+            if stat.st_size <= MAX_COVER_BYTES:
+                return self._cached(f"{comic['id']}-cover-{stat.st_mtime_ns}-{stat.st_size}", COVER_WIDTHS, width,
+                                    file.read_bytes)
+        except (ArchiveError, OSError):
+            pass
+        names = page_names(path, comic)
+        if not names:
+            raise ArchiveError("no pages")
+        return self._cached(f"{comic['fingerprint'][:32]}-cover", COVER_WIDTHS, width,
+                            lambda: read_page(path, names[0]))
+
+    def _cached(self, name, widths, width, read):
+        width = next((w for w in widths if w >= width), widths[-1])
+        file = self.folder / f"{name}-{width}.jpg"
         try:
             data = file.read_bytes()
             os.utime(file)
@@ -46,7 +68,7 @@ class PageCache:
         except OSError:
             pass
         with self.slots:
-            im = Image.fromarray(decode(read_page(path, names[number])))
+            im = Image.fromarray(decode(read()))
             if im.width > width:
                 im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
             out = io.BytesIO()

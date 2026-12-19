@@ -5,6 +5,8 @@ import re
 import time
 import uuid
 import xml.etree.ElementTree as ET
+from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 
 DC = "{http://purl.org/dc/elements/1.1/}"
@@ -19,6 +21,47 @@ def fingerprint(path, size):
         f.seek(max(0, size - EDGE))
         digest.update(f.read(EDGE))
     return digest.hexdigest()
+
+
+class _Text(HTMLParser):
+    """Plain text of an HTML description, with blank lines between paragraphs."""
+    BREAKS = {"p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "tr"}
+    SKIP = {"script", "style"}
+
+    def __init__(self):
+        super().__init__()
+        self.parts, self.skipping = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        self.skipping += tag in self.SKIP
+        if tag in self.BREAKS:
+            self.parts.append("\0")
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP:
+            self.skipping = max(0, self.skipping - 1)
+        if tag in self.BREAKS:
+            self.parts.append("\0")
+
+    def handle_data(self, data):
+        if not self.skipping:
+            self.parts.append(data.replace("\0", ""))
+
+
+def plain(html):
+    parser = _Text()
+    parser.feed(html)
+    parser.close()
+    blocks = (re.sub(r"\s+", " ", b).strip() for b in "".join(parser.parts).split("\0"))
+    return "\n\n".join(filter(None, blocks))
+
+
+def _timestamp(text):
+    try:
+        moment = datetime.fromisoformat(text)
+        return moment.timestamp() if moment.year > 1970 else None
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
 
 
 def from_names(relative):
@@ -38,7 +81,14 @@ def from_names(relative):
 
 
 def metadata(path, relative):
+    """What is known about a comic from its name and the files Calibre wrote beside it."""
     found = from_names(relative)
+    found.update(creators=[found["authors"]] if found["authors"] else [], tags=[], description="", publisher="",
+                 year=None, added=None, cover=0)
+    try:
+        found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
+    except OSError:
+        pass
     opf = path.with_name("metadata.opf")
     try:
         if opf.stat().st_size > 5_000_000:
@@ -54,7 +104,15 @@ def metadata(path, relative):
     if titles := texts("title"):
         found["title"] = titles[0]
     if creators := texts("creator"):
-        found["authors"] = ", ".join(creators)
+        creators = [c for c in creators if c != "Unknown"]  # what Calibre writes when there is none
+        found["authors"], found["creators"] = ", ".join(creators), creators
+    found["tags"] = list(dict.fromkeys(texts("subject")))
+    found["description"] = "\n\n".join(filter(None, map(plain, texts("description")[:1])))
+    found["publisher"] = next(iter(texts("publisher")), "")
+    # Calibre writes the year 101 for an unknown date
+    if (year := re.match(r"\d{4}", next(iter(texts("date")), ""))) and int(year[0]) >= 1000:
+        found["year"] = int(year[0])
+    found["added"] = _timestamp(metas.get("calibre:timestamp"))
     if series := metas.get("calibre:series"):
         found["series"] = series
         try:
@@ -64,6 +122,16 @@ def metadata(path, relative):
     if any("manga" in s.lower() for s in texts("subject")):
         found["direction"] = "rtl"
     return found
+
+
+DETAILS = "title=:title, authors=:authors, series=:series, series_index=:series_index, " \
+          "description=:description, publisher=:publisher, year=:year, cover=:cover, added=coalesce(:added, added)"
+
+
+def _save_lists(db, comic_id, entry):
+    for table, values in (("comic_tags", entry["tags"]), ("comic_authors", entry["creators"])):
+        db.execute(f"DELETE FROM {table} WHERE comic_id=?", (comic_id,))
+        db.executemany(f"INSERT INTO {table} VALUES (?,?,?)", [(comic_id, i, v) for i, v in enumerate(values)])
 
 
 class LibraryUnavailable(Exception):
@@ -112,9 +180,10 @@ def scan(store, library):
             new.append(entry)
             continue
         with store.db() as db:
-            db.execute("UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, title=:title, "
-                       "authors=:authors, series=:series, series_index=:series_index, missing=0 "
-                       "WHERE path=:path", entry)
+            values = {k: v for k, v in entry.items() if not isinstance(v, list)}
+            db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
+                       "WHERE path=:path", values)
+            _save_lists(db, old["id"], entry)
             if old["fingerprint"] != mark:
                 counts["changed"] += 1
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0 "
@@ -124,19 +193,21 @@ def scan(store, library):
     gone = [r for p, r in known.items() if p not in found]
     for entry in new:
         before = next((r for r in gone if (r["size"], r["fingerprint"]) == (entry["size"], entry["fingerprint"])), None)
+        comic_id = before["id"] if before else uuid.uuid4().hex
+        values = {**{k: v for k, v in entry.items() if not isinstance(v, list)}, "id": comic_id}
         with store.db() as db:
+            _save_lists(db, comic_id, entry)
             if before:
                 gone.remove(before)
                 counts["moved"] += 1
-                db.execute("UPDATE comics SET path=:path, mtime=:mtime, title=:title, authors=:authors, "
-                           "series=:series, series_index=:series_index, missing=0 WHERE id=:id",
-                           {**entry, "id": before["id"]})
+                db.execute(f"UPDATE comics SET path=:path, mtime=:mtime, {DETAILS}, missing=0 WHERE id=:id", values)
             else:
                 counts["added"] += 1
                 db.execute("INSERT INTO comics (id, path, size, mtime, fingerprint, title, authors, series, "
-                           "series_index, direction, added) VALUES (:id, :path, :size, :mtime, :fingerprint, :title, "
-                           ":authors, :series, :series_index, :direction, :added)",
-                           {**entry, "id": uuid.uuid4().hex, "added": time.time()})
+                           "series_index, direction, added, description, publisher, year, cover) VALUES (:id, :path, "
+                           ":size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
+                           ":added, :description, :publisher, :year, :cover)",
+                           {**values, "added": values["added"] or time.time()})
     with store.db() as db:
         for r in gone:
             counts["missing"] += not r["missing"]

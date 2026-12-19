@@ -261,7 +261,7 @@ def test_reading(client, store, library):
     assert client.put(f"/api/comics/{other}/place", json={"page": 1}).status_code == 204
     work(store, library)
     opened = client.get(f"/api/comics/{other}").json()
-    assert opened["place"] == 1 and len(opened["pages"][0]["panels"]) == 2
+    assert opened["place"] == {"page": 1, "panel": 0} and len(opened["pages"][0]["panels"]) == 2
 
 
 def test_worker_switch_is_remembered_and_starts_paused(client, store):
