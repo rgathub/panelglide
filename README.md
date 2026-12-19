@@ -85,3 +85,7 @@ npm test                             # web app, in web/
 playwright install chromium && python -m pytest -m browser   # both, in a real browser
 python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # against a running container
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). It covers the code in this repository, not the [panel models](#panel-models), which have their own licenses.

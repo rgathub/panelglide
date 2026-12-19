@@ -1,6 +1,7 @@
 [project]
 name = "panelglide"
 version = "0.1.0"
+license = "MIT"
 requires-python = ">=3.11"
 # ONNX Runtime comes in one build per device, so the Dockerfile picks it
 dependencies = ["fastapi", "numpy", "opencv-python-headless", "pillow", "uvicorn"]
@@ -9,7 +10,7 @@ dependencies = ["fastapi", "numpy", "opencv-python-headless", "pillow", "uvicorn
 dev = ["httpx", "onnxruntime", "playwright", "pytest"]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
