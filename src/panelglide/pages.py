@@ -42,8 +42,15 @@ class PageCache:
         return self._cached(f"{comic['fingerprint'][:32]}-{number}", WIDTHS, width,
                             lambda: read_page(path, names[number]))
 
-    def cover(self, path, comic, width):
-        """The cover.jpg beside the comic, or its first page."""
+    def cover(self, path, comic, width, found=False):
+        """The page chosen as the cover. Without one, or with `found`, the cover.jpg beside the comic or its first page."""
+        if comic["cover_page"] is not None and not found:
+            try:
+                name = page_names(path, comic)[comic["cover_page"]]
+                return self._cached(f"{comic['fingerprint'][:32]}-cover-{comic['cover_page']}", COVER_WIDTHS, width,
+                                    lambda: read_page(path, name))
+            except (ArchiveError, OSError, IndexError):
+                pass
         file = Path(path).with_name("cover.jpg")
         try:
             stat = file.stat()

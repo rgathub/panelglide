@@ -10,6 +10,7 @@ from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
+from .details import keep, write
 from .libraries import MAIN, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
@@ -135,10 +136,13 @@ DETAILS = "title=:title, authors=:authors, series=:series, series_index=:series_
           "description=:description, publisher=:publisher, year=:year, cover=:cover, added=coalesce(:added, added)"
 
 
+def _values(entry):
+    return {k: v for k, v in entry.items() if not isinstance(v, list)}
+
+
 def _save_lists(db, comic_id, entry):
-    for table, values in (("comic_tags", entry["tags"]), ("comic_authors", entry["creators"])):
-        db.execute(f"DELETE FROM {table} WHERE comic_id=?", (comic_id,))
-        db.executemany(f"INSERT INTO {table} VALUES (?,?,?)", [(comic_id, i, v) for i, v in enumerate(values)])
+    write(db, comic_id, "genres", entry["tags"])
+    write(db, comic_id, "authors", entry["creators"])
 
 
 class LibraryUnavailable(Exception):
@@ -203,13 +207,14 @@ def scan(store, folders, library=MAIN):
             new.append(entry)
             continue
         with store.db() as db:
-            values = {k: v for k, v in entry.items() if not isinstance(v, list)}
+            db.execute("BEGIN IMMEDIATE")   # nobody corrects it meanwhile
+            entry = keep(db, old["id"], entry)
             db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
-                       "WHERE id=:id", {**values, "id": old["id"]})
+                       "WHERE id=:id", {**_values(entry), "id": old["id"]})
             _save_lists(db, old["id"], entry)
             if old["fingerprint"] != mark:
                 counts["changed"] += 1
-                db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0 "
+                db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=NULL "
                            "WHERE id=?", (old["id"],))
     if known and not found:
         raise LibraryUnavailable("The library folder is empty, so nothing was changed. Is it mounted?")
@@ -224,9 +229,10 @@ def scan(store, folders, library=MAIN):
                 held.append(before["library"])
                 continue
         comic_id = before["id"] if before else uuid.uuid4().hex
-        values = {**{k: v for k, v in entry.items() if not isinstance(v, list)}, "id": comic_id, "library": key}
         with store.db() as db:
-            _save_lists(db, comic_id, entry)
+            db.execute("BEGIN IMMEDIATE")
+            entry = keep(db, comic_id, entry)
+            values = {**_values(entry), "id": comic_id, "library": key}
             if before:
                 gone = [r for r in gone if r["id"] != comic_id]
                 counts["moved"] += 1
@@ -238,6 +244,7 @@ def scan(store, folders, library=MAIN):
                            ":size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
                            ":added, :description, :publisher, :year, :cover)",
                            {**values, "added": values["added"] or time.time()})
+            _save_lists(db, comic_id, entry)
     with store.db() as db:
         for r in gone:
             counts["missing"] += not r["missing"]

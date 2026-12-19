@@ -7,7 +7,7 @@ from panelglide.scan import scan
 from panelglide.web import create_app
 
 NEW = "a longer one"
-OPEN, EVERYONE, FIXER, ADMIN = "no sign-in", "everyone", "whoever may fix", "the admin"
+OPEN, EVERYONE, FIXER, EDITOR, ADMIN = "no sign-in", "everyone", "whoever may fix", "whoever may edit", "the admin"
 # Who may use each address of the server
 WHO = {
     "GET /": OPEN, "GET /assets/{name}": OPEN, "GET /api/health": OPEN, "POST /api/login": OPEN,
@@ -22,6 +22,7 @@ WHO = {
     "DELETE /api/collections/{collection_id}/comics/{comic_id}": EVERYONE, "DELETE /api/collections/{collection_id}": EVERYONE,
     "PUT /api/comics/{comic_id}/direction": FIXER, "PUT /api/series/direction": FIXER,
     "PUT /api/comics/{comic_id}/pages/{number}/panels": FIXER, "DELETE /api/comics/{comic_id}/pages/{number}/panels": FIXER,
+    "GET /api/comics/{comic_id}/details": EDITOR, "PUT /api/comics/{comic_id}/details": EDITOR, "PUT /api/details": EDITOR,
     "GET /api/status": ADMIN, "POST /api/worker": ADMIN, "POST /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": ADMIN,
     "GET /api/users": ADMIN, "POST /api/users": ADMIN, "PUT /api/users/{user_id}": ADMIN, "DELETE /api/users/{user_id}": ADMIN,
     "GET /api/users/{user_id}/comics": ADMIN,
@@ -38,6 +39,7 @@ BODY = {
     "PUT /api/comics/{comic_id}/direction": {"direction": "rtl"},
     "PUT /api/series/direction": {"library": "main", "key": "good", "direction": "rtl"},
     "PUT /api/comics/{comic_id}/pages/{number}/panels": {"mode": "full"}, "POST /api/worker": {"running": False},
+    "PUT /api/comics/{comic_id}/details": {"title": "X"}, "PUT /api/details": {"comics": ["x"], "publisher": "X"},
 }
 
 

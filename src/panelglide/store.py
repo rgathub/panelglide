@@ -8,6 +8,7 @@ import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+from . import details
 from .access import rule
 from .accounts import ADMIN, STANDARD, hashed
 from .libraries import MAIN
@@ -23,12 +24,12 @@ CREATE TABLE IF NOT EXISTS comics (
   page_count INTEGER NOT NULL DEFAULT 0, pages_done INTEGER NOT NULL DEFAULT 0,
   unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
   description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER,
-  cover INTEGER NOT NULL DEFAULT 0, UNIQUE (library, path));
+  cover INTEGER NOT NULL DEFAULT 0, cover_page INTEGER, UNIQUE (library, path));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, password TEXT NOT NULL DEFAULT '',
   must_change INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, fix INTEGER NOT NULL DEFAULT 0,
-  all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only');
+  all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only', edit INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
   removed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS comic_tags (comic_id TEXT, position INTEGER, tag TEXT
   PRIMARY KEY (comic_id, position));
 CREATE TABLE IF NOT EXISTS comic_authors (comic_id TEXT, position INTEGER, name TEXT NOT NULL,
   PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS corrected (comic_id TEXT, field TEXT, found TEXT NOT NULL, PRIMARY KEY (comic_id, field));
 CREATE TABLE IF NOT EXISTS reading (user_id TEXT, comic_id TEXT, day TEXT, seconds REAL NOT NULL, pages INTEGER NOT NULL,
   PRIMARY KEY (user_id, comic_id, day));
 CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, created REAL NOT NULL);
@@ -52,8 +54,8 @@ CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NU
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder) VALUES ('main', 'Comics', '');
 """
-VERSION = 4     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
-                # 4: users, tags and libraries
+VERSION = 5     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+                # 4: users, tags and libraries. 5: corrected details
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -86,6 +88,11 @@ AFTER_VERSION_4 = "".join(
     f"INSERT INTO {table} ({columns}{'' if table == 'comics' else ', user_id'}) "
     f"SELECT {columns}{'' if table == 'comics' else ', ' + repr(ADMIN)} FROM old_{table}; DROP TABLE old_{table};"
     for table, columns in MOVED.items())
+TO_VERSION_5 = """
+ALTER TABLE comics ADD COLUMN cover_page INTEGER;
+ALTER TABLE users ADD COLUMN edit INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE corrected (comic_id TEXT, field TEXT, found TEXT NOT NULL, PRIMARY KEY (comic_id, field));
+"""
 MAX_ATTEMPTS = 3
 
 
@@ -116,7 +123,8 @@ class Store:
             script = SCHEMA
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
-                script = "".join((TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
+                script = TO_VERSION_5 if before == 4 else "".join((
+                                  TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4))
             # executescript would end the transaction, so run the statements one by one
             for statement in filter(str.strip, script.split(";")):
@@ -235,6 +243,27 @@ class Store:
             self.write_json(self.panels / f"{comic_id}.json", {**result, "direction": direction})
             with self.db() as db:   # the panel with that number is another one now
                 db.execute("UPDATE progress SET panel=0 WHERE comic_id=?", (comic_id,))
+
+    # --- details ---
+
+    def details(self, comic_id):
+        """The details in use, and what the scan found for the corrected ones."""
+        with self.db() as db:
+            return details.read(db, comic_id), details.found(db, comic_id)
+
+    def edit(self, user, comic_ids, changes, back=()):
+        """Correct comics: `changes` gives the new values from the position in the list and the values now.
+
+        All of them, or none and False if the user cannot see one."""
+        allowed, values = rule(user)
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            seen = {r[0] for r in db.execute(f"SELECT c.id FROM comics c WHERE {allowed}", values)}
+            if not seen.issuperset(comic_ids):
+                return False
+            for i, comic_id in enumerate(dict.fromkeys(comic_ids)):
+                details.change(db, comic_id, changes(i, details.read(db, comic_id)), back)
+            return True
 
     # --- reading ---
 
@@ -401,7 +430,7 @@ class Store:
                 db.execute("INSERT INTO users (id, name) VALUES (?,?)", (key, name))
             if name is not None:
                 db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
-            for flag in ("disabled", "fix", "all_libraries", "tag_access"):
+            for flag in ("disabled", "fix", "edit", "all_libraries", "tag_access"):
                 if flags.get(flag) is not None:
                     db.execute(f"UPDATE users SET {flag}=? WHERE id=?", (flags[flag], key))
             if flags.get("disabled"):

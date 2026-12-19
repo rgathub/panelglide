@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from panelglide.store import AFTER_VERSION_4, Store
+from panelglide.store import AFTER_VERSION_4, TO_VERSION_5, Store
 
 ADMIN = {"id": "admin"}
 # The schema as it was before the reader
@@ -24,7 +24,7 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-COPY = "panelglide-before-v4.db"
+COPY = "panelglide-before-v5.db"
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ def check(store):
     assert store.comic("a")["state"] == "done" and store.comic("a")["description"] == ""
     with store.db() as db:
         row = db.execute("SELECT * FROM progress").fetchone()
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
     assert (row["page"], row["panel"], row["finished"]) == (7, 0, None)
     assert row["started"] == row["updated"] == 123.5
     assert store.read_panels("a") is not None
@@ -147,3 +147,42 @@ def test_a_failed_upgrade_changes_nothing(tmp_path, monkeypatch):
     db.close()
     monkeypatch.undo()
     assert Store(tmp_path).comic("a")["title"] == "A"
+
+
+def four(folder):
+    """A database of version 4, which is the one of now without what version 5 added."""
+    store = Store(folder)
+    user = store.save_user(name="Kid", password="a longer one", fix=True)
+    with store.db() as db:
+        db.execute("INSERT INTO comics (id, path, size, mtime, fingerprint, title, added, direction) VALUES ('a','a.cbz',1,2,'f','A',5,'rtl')")
+        db.execute("INSERT INTO sessions VALUES ('t', ?, 9e12)", (user,))
+        db.execute("INSERT INTO progress (user_id, comic_id, page, updated) VALUES (?, 'a', 3, 9)", (user,))
+        for change in ("DROP TABLE corrected", "ALTER TABLE comics DROP COLUMN cover_page", "ALTER TABLE users DROP COLUMN edit", "PRAGMA user_version=4"):
+            db.execute(change)
+    return user
+
+
+def test_upgrade_from_4_keeps_users_and_sessions(tmp_path):
+    user = four(tmp_path)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda _: Store(tmp_path), range(4)))
+    store = Store(tmp_path)
+    assert (store.user(user)["fix"], store.user(user)["edit"]) == (1, 0) and store.comic("a")["cover_page"] is None
+    with store.db() as db:
+        assert db.execute("SELECT user_id FROM sessions").fetchone()[0] == user
+        assert db.execute("SELECT page FROM progress").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 5
+    copy = sqlite3.connect(tmp_path / COPY)
+    assert copy.execute("PRAGMA user_version").fetchone()[0] == 4
+    copy.close()
+
+
+def test_a_failed_upgrade_from_4_changes_nothing(tmp_path, monkeypatch):
+    four(tmp_path)
+    monkeypatch.setattr("panelglide.store.TO_VERSION_5", TO_VERSION_5 + "INSERT INTO nothing VALUES (1);")
+    with pytest.raises(sqlite3.Error):
+        Store(tmp_path)
+    db = sqlite3.connect(tmp_path / "panelglide.db")
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 4
+    assert "cover_page" not in [r[1] for r in db.execute("PRAGMA table_info(comics)")]
+    db.close()
