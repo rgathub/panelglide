@@ -21,7 +21,7 @@ def sign_out(page, server):
 
 
 def cards(page):
-    expect(page.locator("main .card").first).to_be_visible()
+    expect(page.locator("main .card > small").first).to_be_visible()      # covers on Home have no titles
     return page.locator("main .card > small:first-of-type").all_text_contents()
 
 
