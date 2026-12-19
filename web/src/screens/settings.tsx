@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { api, forget, useLoad } from "../api";
+import { api, useLoad } from "../api";
 import { Choose } from "../cards";
 import { to } from "../route";
 import { remember, settings, type Settings } from "../settings";
@@ -33,8 +33,8 @@ export function SettingsPage() {
     } catch (e) {
       return setProblem((e as Error).message);
     }
-    forget();
     location.hash = "#/";
+    location.reload();      // drops everything that was loaded
   };
   const total = Object.values(s?.counts ?? {}).reduce((a, b) => a + b, 0), done = s?.counts.done ?? 0;
   const failed = comics.filter((c) => c.state === "failed" && !c.missing);

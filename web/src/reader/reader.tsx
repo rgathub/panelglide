@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, pageUrl } from "../api";
 import { Choose, Cover, Direction, Notice } from "../cards";
-import { Keeper } from "../place";
+import { Keeper, unsaved } from "../place";
 import { leave, to } from "../route";
 import { settings } from "../settings";
 import { back, count, next, open, stops, type View } from "../steps";
@@ -40,13 +40,16 @@ export function Reader({ id }: { id: string }) {
 
 function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<void> }) {
   const { pages } = comic;
-  const [at, setAt] = useState<Spot>(() => open(pages, comic.place, !!comic.finished));
+  const [at, setAt] = useState<Spot>(() => {
+    const newer = unsaved(comic.id);
+    return newer === "finished" ? open(pages, null, true) : open(pages, newer ?? comic.place, !newer && !!comic.finished);
+  });
   const [view, setView] = useState<View>(settings.view);
   const [menu, setMenu] = useState(true);
   const [ended, setEnded] = useState(false);
   const [saved, setSaved] = useState(true);
   const [problem, setProblem] = useState("");
-  const root = useRef<HTMLDivElement>(null), keeper = useRef<Keeper>(undefined);
+  const root = useRef<HTMLDivElement>(null), closer = useRef<HTMLButtonElement>(null), keeper = useRef<Keeper>(undefined);
   const rtl = comic.direction === "rtl";
   const page = pages[at.page];
   const panels = stops(page);
@@ -56,8 +59,8 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
 
   useEffect(() => {
     const send = (path: string, method: "PUT" | "POST", body: unknown) => api(`comics/${comic.id}/${path}`, { method, body, keepalive: true });
-    const k = keeper.current = new Keeper({
-      place: (place) => send("place", "PUT", place),
+    const k = keeper.current = new Keeper(comic.id, {
+      place: (place, at) => send("place", "PUT", () => ({ ...place, age: Math.max(0, Date.now() - at) / 1000 })),
       finished: () => send("finished", "PUT", { finished: true }),
       reading: (seconds, count) => send("reading", "POST", { seconds, pages: count }),
     }, setSaved);
@@ -80,9 +83,21 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
     const title = document.title;
     document.title = comic.title;
     root.current?.focus();
-    const timer = setTimeout(() => setMenu(false), 3000);
-    return () => { clearTimeout(timer); document.documentElement.style.overflow = overflow; document.title = title; };
+    timer.current = setTimeout(() => setMenu(false), 3000);
+    return () => { clearTimeout(timer.current); document.documentElement.style.overflow = overflow; document.title = title; };
   }, []);
+
+  // The controls stay once they are used, and give the focus back when they go
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined), toControls = useRef(false);
+  const used = () => clearTimeout(timer.current);
+  // A mouse click leaves no focus behind, so the next arrow key hides the controls again; a key press has detail 0
+  const clicked = (e: MouseEvent) => { if (e.detail) root.current?.focus(); };
+  useEffect(() => {
+    if (menu && toControls.current) closer.current?.focus();
+    if (!menu && (!document.activeElement || document.activeElement === document.body
+      || document.activeElement.closest(".controls"))) root.current?.focus();
+    toControls.current = false;
+  }, [menu]);
 
   // Have the next pages ready
   const ahead = useRef<HTMLImageElement[]>([]);
@@ -94,26 +109,29 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
     });
   }, [at.page, view, comic]);
 
-  const move = (to: Spot) => { setAt(to); keeper.current?.moved(to); };
+  // Looking back at the last page does not make a finished comic unfinished
+  const done = useRef(false);
+  const move = (to: Spot) => {
+    setAt(to);
+    if (done.current && to.page === pages.length - 1) return;
+    done.current = false;
+    keeper.current?.moved(to);
+  };
+  const end = () => { setEnded(true); done.current = true; keeper.current?.finish(); };
   const step = (forward: boolean) => {
-    setMenu(false);
-    if (ended) {
-      if (!forward) { setEnded(false); keeper.current?.moved(spot); }
-      return;
-    }
+    if (!root.current?.querySelector(".controls :focus-visible")) setMenu(false);
+    if (ended) return forward ? undefined : setEnded(false);
     if (!forward) {
       const to = back(pages, spot, view);
       return to.page === spot.page && to.panel === spot.panel ? undefined : move(to);
     }
     const to = next(pages, spot, view);
     if (to !== "end") return move(to);
-    setEnded(true);
-    keeper.current?.finish();
+    end();
   };
   const skip = () => {
     if (at.page + 1 < pages.length) return move({ page: at.page + 1, panel: 0 });
-    setEnded(true);
-    keeper.current?.finish();
+    end();
   };
   const close = () => leave(to("comic", comic.id));
   const turn = async (direction: Reads) => {
@@ -143,6 +161,7 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
       const target = e.target as HTMLElement;
       const forward = { ArrowRight: !rtl, ArrowLeft: rtl, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
       if (e.key === "Escape") return close();
+      if (e.key === "m") { clearTimeout(timer.current); return setMenu((shown) => !shown); }
       if (forward === undefined || target.matches("input") || (e.key === " " && target.matches("button, a"))) return;
       e.preventDefault();
       step(forward);
@@ -152,25 +171,28 @@ function Reading({ comic, reload }: { comic: OpenComic; reload: () => Promise<vo
   }, []);
 
   const steps = count(page, view);
+  const position = `Page ${at.page + 1} of ${pages.length}${steps > 1 ? `, panel ${panel + 1} of ${steps}` : ""}`;
   const whole = view === "full" || !panels.length;
   return (
-    <div class={menu ? "reader" : "reader hushed"} ref={root} tabIndex={-1} aria-label={comic.title}>
+    <div class={menu ? "reader" : "reader hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}>
+      {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>Show controls</button>}
+      <p class="unseen" role="status">{position}</p>
       <Stage key={at.page} comic={comic} page={page} number={at.page} box={whole ? null : panels[panel]!} full={view === "full"}
-        onTap={tap} onInput={active} onSkip={skip} />
+        onTap={tap} onInput={active} onSkip={skip} onBack={() => step(false)} onClose={close} />
       {ended && <End comic={comic} onBack={() => step(false)} onClose={close} />}
       {!saved && <p class="unsaved" role="status">Place not saved yet</p>}
-      <div class="controls upper">
-        <button class="button" onClick={close}>Close</button>
+      <div class="controls upper" onFocusIn={used} onPointerDown={used} onClick={clicked}>
+        <button class="button" ref={closer} onClick={close}>Close</button>
         <h1>{comic.title}</h1>
         {problem && <p class="problem" role="alert">{problem}</p>}
       </div>
-      <div class="controls lower" style={{ direction: rtl ? "rtl" : "ltr" }}>
+      <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={clicked} style={{ direction: rtl ? "rtl" : "ltr" }}>
         <button class="button" onClick={() => { step(false); setMenu(true); }} disabled={!at.page && !panel}>Back</button>
         <button class="button" onClick={() => { step(true); setMenu(true); }}>Next</button>
         <input type="range" min={0} max={pages.length - 1} value={at.page} aria-label="Page" aria-valuetext={`Page ${at.page + 1}`}
           onInput={(e) => { setEnded(false); move({ page: Number(e.currentTarget.value), panel: 0 }); }}
           onPointerUp={() => root.current?.focus()} />
-        <span class="where" dir="ltr">Page {at.page + 1} of {pages.length}{steps > 1 && `, panel ${panel + 1} of ${steps}`}</span>
+        <span class="where" dir="ltr">{position}</span>
         <span dir="ltr"><Choose label="View" value={view} choices={{ panels: "Panels", full: "Full page" }} onChange={setView} /></span>
         <span dir="ltr"><Direction value={comic.direction} onChange={turn} /></span>
       </div>

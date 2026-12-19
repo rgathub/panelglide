@@ -121,3 +121,25 @@ def test_home_shows_the_panel_where_reading_stopped(client, store, comic):
     assert stop() == {"page": 1, "width": 900, "height": 1200, "box": {"x": 0, "y": 0, "w": .5, "h": 1}}   # right to left
     put(client, comic + "/place", page=1, panel=9)
     assert stop()["box"] is None
+
+
+def test_an_old_place_does_not_replace_a_newer_one(client, store, comic):
+    put(client, comic + "/place", page=1, panel=2)
+    assert put(client, comic + "/place", page=0, age=3600) == 204
+    assert (progress(store)["page"], progress(store)["panel"]) == (1, 2)
+    put(client, comic + "/place", page=0, age=2)    # a slow connection is not an old place
+    assert progress(store)["page"] == 0
+    put(client, comic + "/finished", finished=True)
+    put(client, comic + "/place", page=1, age=3600)
+    assert progress(store)["finished"]
+    assert put(client, comic + "/place", page=1, age=-1) == 422
+
+
+def test_another_direction_starts_the_page_again(client, store, library):
+    sign_in(client)
+    comic = "/api/comics/" + work(store, library)["id"]
+    put(client, comic + "/place", page=1, panel=1)
+    put(client, comic + "/direction", direction="rtl")      # what it is already
+    assert progress(store)["panel"] == 1
+    put(client, comic + "/direction", direction="ltr")
+    assert (progress(store)["page"], progress(store)["panel"]) == (1, 0)

@@ -14,7 +14,7 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole.
 | | |
 |---|---|
 | Next or previous panel | Tap or click the sides of the screen, arrow keys, Space, Page Down and Page Up |
-| Show or hide the controls | Tap the middle |
+| Show or hide the controls | Tap the middle, or press M |
 | Zoom | Pinch or mouse wheel, then drag; the next step ends it |
 | Close | Escape |
 
@@ -39,7 +39,16 @@ docker run -d --name panelglide --gpus all -p 8080:8080 \
 - A new install starts paused. Open the page, sign in and press Start.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
-The models folder needs `inkwell.onnx` and `koharu.onnx`. They are not part of the image: the first is AGPL-3.0, the second is for non-commercial use, so do not publish an image that contains them.
+### Panel models
+
+Finding panels needs two models, which you download yourself into the models folder under these names. Without them you can still read full pages.
+
+| Save as | Download | License |
+|---|---|---|
+| `inkwell.onnx` | `best.onnx` from [cedarrapidsboy/inkwell-panel-models](https://huggingface.co/cedarrapidsboy/inkwell-panel-models) | AGPL-3.0 |
+| `koharu.onnx` | `rfdetr-seg-2xlarge.onnx` from [DevilishDaoSaint/koharu-layout-rfdetr](https://huggingface.co/DevilishDaoSaint/koharu-layout-rfdetr) | Non-commercial use only |
+
+They are not part of the image, so do not publish an image that contains them.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -63,8 +72,9 @@ The server is Python (`src/panelglide`), the web app is TypeScript and Preact (`
 
 ```sh
 pip install -e ".[dev]"
-cd web && npm ci && npm run build    # the server serves the result
-npm run dev                          # or: live reload, with the server on port 8080
+cd web && npm ci && npm run build && cd ..    # the server serves the result
+PANELGLIDE_PASSWORD=choose-one PANELGLIDE_LIBRARY=/path/to/comics PANELGLIDE_DATA=/path/to/data PYTHONPATH=src python -m panelglide
+npm run dev                                   # or, in web/: live reload, with the server on port 8080
 ```
 
 ## Test

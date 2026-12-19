@@ -105,3 +105,12 @@ def test_calibres_unknown_author_is_no_author(store, library):
     scan(store, library)
     comic, _, names = details(store, "Good, Vol. 1")
     assert names == [] and comic["authors"] == ""
+
+
+def test_a_series_number_must_be_a_number(client, store, library):
+    write(library, OPF.replace('<meta name="calibre:timestamp"', '<meta name="calibre:series" content="S"/>'
+                               '<meta name="calibre:series_index" content="inf"/><meta name="calibre:timestamp"'))
+    scan(store, library)
+    assert rows(store)["Good, Vol. 1"]["series_index"] is None
+    sign_in(client)
+    assert client.get("/api/comics").status_code == 200

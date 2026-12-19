@@ -2,15 +2,27 @@
 import type { Spot } from "./types";
 
 export type Send = {
-  place(spot: Spot): Promise<unknown>;
+  /** `at` is when the reader was there. */
+  place(spot: Spot, at: number): Promise<unknown>;
   finished(): Promise<unknown>;
   reading(seconds: number, pages: number): Promise<unknown>;
 };
 
 const SETTLE = 500, IDLE = 120_000, MINUTE = 60_000, RETRIES = [2000, 4000, 8000, 30_000], MOST = 600;
 
+type Job = { spot: Spot | "finished"; at: number };
+
+// A closed keeper goes on trying to save its last place, until the same comic gets another one
+const keepers = new Map<string, Keeper>();
+
+/** The place of this comic that is not on the server yet. */
+export const unsaved = (comic: string) => keepers.get(comic)?.waiting?.spot ?? null;
+
+/** Gives up on an unsaved place, because something newer was decided elsewhere. */
+export const dropPlace = (comic: string) => { keepers.get(comic)?.stop(); };
+
 export class Keeper {
-  private waiting: Spot | "finished" | null = null;
+  waiting: Job | null = null;
   private sending = false;
   private failures = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,19 +35,28 @@ export class Keeper {
   private page: number | null = null;
 
   /** `onSaved` hears false when the place could not be saved, and true once it is. */
-  constructor(private send: Send, private onSaved: (saved: boolean) => void) {}
+  constructor(comic: string, private send: Send, private onSaved: (saved: boolean) => void) {
+    const before = keepers.get(comic);
+    keepers.set(comic, this);
+    if (!before?.waiting) return;
+    this.waiting = before.waiting;
+    this.failures = 1;
+    before.stop();
+    onSaved(false);
+    this.later(0);
+  }
 
   moved(spot: Spot) {
     this.active();
     if (spot.page !== this.page) this.pages++;
     this.page = spot.page;
-    this.waiting = spot;
+    this.waiting = { spot, at: Date.now() };
     this.later(SETTLE);
   }
 
   finish() {
     this.active();
-    this.waiting = "finished";
+    this.waiting = { spot: "finished", at: Date.now() };
     this.flush();
   }
 
@@ -62,6 +83,11 @@ export class Keeper {
     this.hidden();
   }
 
+  stop() {
+    this.waiting = null;
+    clearTimeout(this.timer);
+  }
+
   private later(ms: number) {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), ms);
@@ -73,11 +99,12 @@ export class Keeper {
     if (!job || this.sending) return;   // what is waiting goes out when the one being sent is done
     this.sending = true;
     try {
-      await (job === "finished" ? this.send.finished() : this.send.place(job));
+      await (job.spot === "finished" ? this.send.finished() : this.send.place(job.spot, job.at));
       if (this.waiting === job) this.waiting = null;
       if (this.failures) this.onSaved(true);
       this.failures = 0;
     } catch {
+      if (!this.waiting) return;
       if (!this.failures) this.onSaved(false);
       this.later(RETRIES[Math.min(this.failures++, RETRIES.length - 1)]!);
       return;

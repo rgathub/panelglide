@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { Keeper } from "./place";
+import { dropPlace, Keeper, unsaved } from "./place";
 
 let calls: unknown[][], fail: boolean, saved: boolean[], keeper: Keeper;
 const answer = (...call: unknown[]) => { calls.push(call); return fail ? Promise.reject(new Error("offline")) : Promise.resolve(); };
@@ -10,7 +10,7 @@ const of = (kind: string) => calls.filter((c) => c[0] === kind).map((c) => c.sli
 beforeEach(() => {
   vi.useFakeTimers();
   calls = []; fail = false; saved = [];
-  keeper = new Keeper({
+  keeper = new Keeper("a", {
     place: (spot) => answer("place", spot), finished: () => answer("finished"),
     reading: (seconds, pages) => answer("reading", seconds, pages),
   }, (value) => saved.push(value));
@@ -51,7 +51,7 @@ test("a failed save is tried again after 2, 4, 8, then every 30 seconds, with th
 test("a place still waits its turn behind one being sent", async () => {
   let done = () => {};
   const sent: number[] = [];
-  const slow = new Keeper({ place: (s) => { sent.push(s.page); return new Promise<void>((r) => { done = r; }); },
+  const slow = new Keeper("b", { place: (s) => { sent.push(s.page); return new Promise<void>((r) => { done = r; }); },
     finished: async () => { sent.push(-1); }, reading: async () => {} }, () => {});
   slow.moved(at(1)); await wait(500);
   slow.moved(at(2)); await wait(500);
@@ -90,4 +90,31 @@ test("sends reading time each minute and on close, and keeps it if sending fails
 test("opening a comic without moving saves no place", async () => {
   await wait(10_000); keeper.hidden(); keeper.close();
   expect(of("place")).toEqual([]);
+});
+test("an unsaved place moves on to the next reader of the same comic", async () => {
+  fail = true;
+  keeper.moved(at(3)); await wait(500);
+  keeper.close(); await wait(1);
+  expect(unsaved("a")).toEqual(at(3));
+  expect(unsaved("other")).toBe(null);
+  const sent: unknown[] = [], heard: boolean[] = [];
+  const second = new Keeper("a", { place: async (spot, when) => { sent.push(spot, when); }, finished: async () => { sent.push("finished"); },
+    reading: async () => {} }, (value) => heard.push(value));
+  const before = calls.length;
+  await wait(60_000);
+  expect(of("place").length + of("reading").length).toBe(calls.length);
+  expect(calls.length).toBe(before);
+  expect(sent[0]).toEqual(at(3));
+  expect(Date.now() - (sent[1] as number)).toBeGreaterThanOrEqual(60_500);
+  expect(heard).toEqual([false, true]);
+  expect(unsaved("a")).toBe(null);
+  second.close();
+});
+test("a dropped place is not sent again", async () => {
+  fail = true;
+  keeper.moved(at(3)); await wait(500); keeper.close(); await wait(1);
+  dropPlace("a"); fail = false;
+  const before = of("place").length;
+  await wait(60_000);
+  expect(of("place").length).toBe(before);
 });

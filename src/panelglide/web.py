@@ -42,6 +42,7 @@ class Direction(BaseModel):
 class Place(BaseModel):
     page: int = Field(ge=0, le=100_000)
     panel: int = Field(0, ge=0, le=10_000)
+    age: float = Field(0, ge=0, le=1e9)     # seconds since the reader was there
 
 
 class Finished(BaseModel):
@@ -240,7 +241,7 @@ def create_app(store, library, password, cache_bytes=5 * 1024 ** 3, scanner=None
 
     @app.put("/api/comics/{comic_id}/place", status_code=204, dependencies=private)
     def place(body: Place, comic=Depends(wanted)):
-        store.save_place(comic["id"], body.page, body.panel)
+        store.save_place(comic["id"], body.page, body.panel, body.age)
 
     @app.put("/api/comics/{comic_id}/finished", status_code=204, dependencies=private)
     def finished(body: Finished, comic=Depends(wanted)):

@@ -1,6 +1,7 @@
 """Keep the index in step with the library folder, which is only ever read."""
 import hashlib
 import os
+import math
 import re
 import time
 import uuid
@@ -116,7 +117,8 @@ def metadata(path, relative):
     if series := metas.get("calibre:series"):
         found["series"] = series
         try:
-            found["series_index"] = float(metas.get("calibre:series_index"))
+            number = float(metas.get("calibre:series_index"))
+            found["series_index"] = number if math.isfinite(number) else None
         except (TypeError, ValueError):
             found["series_index"] = None
     if any("manga" in s.lower() for s in texts("subject")):

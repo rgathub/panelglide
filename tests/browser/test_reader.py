@@ -361,3 +361,102 @@ def test_sign_out(page, server):
     assert page.evaluate("document.body.dataset.shelves") == "wood"
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
+
+
+def finish_reading(page):
+    for _ in range(12):
+        page.keyboard.press("ArrowRight")
+
+
+def test_unsaved_place_is_kept_and_never_undoes_newer_reading(page, server):
+    read(page, server, "West 1")
+    page.route("**/place", lambda r: r.abort())
+    for _ in range(5):
+        page.keyboard.press("ArrowRight")
+    expect(page.get_by_text("Place not saved yet")).to_be_visible()
+    time.sleep(7)       # past the first retries: the next one is 8 seconds away
+    page.keyboard.press("Escape")
+    expect(page.locator(".reader")).to_have_count(0)
+    read(page, server, "West 1")
+    assert where(page) == "Page 2 of 3, panel 2 of 4"
+    page.unroute("**/place")
+    finish_reading(page)
+    wait_until(lambda: row(server, "West 1")["finished"])
+    page.keyboard.press("Escape")
+    time.sleep(9)
+    assert row(server, "West 1")["finished"]
+    page.problems.clear()
+
+
+def test_looking_back_from_the_end_keeps_the_comic_finished(page, server):
+    read(page, server, "West 1")
+    finish_reading(page)
+    wait_until(lambda: row(server, "West 1")["finished"])
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    assert where(page) == "Page 3 of 3, panel 3 of 4"
+    page.keyboard.press("Escape")
+    time.sleep(1)
+    assert row(server, "West 1")["finished"]
+
+
+def test_controls_by_keyboard(page, server):
+    read(page, server, "West 1")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".reader")).to_have_class(re.compile("hushed"))
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="Close")).to_be_focused()
+    page.get_by_label("Page", exact=True).focus()
+    page.keyboard.press("ArrowRight")
+    assert where(page) == "Page 2 of 3, panel 1 of 4"
+    time.sleep(3.5)
+    expect(page.locator(".reader")).not_to_have_class(re.compile("hushed"))
+    page.keyboard.press("m")
+    expect(page.locator(".reader")).to_have_class(re.compile("hushed"))
+    expect(page.get_by_role("status").filter(has_text="Page 2 of 3, panel 1 of 4")).to_have_count(1)
+
+
+def test_controls_stay_while_in_use_from_the_start(page, server):
+    read(page, server, "West 1")
+    page.get_by_label("Page", exact=True).focus()
+    time.sleep(3.5)
+    expect(page.locator(".reader")).not_to_have_class(re.compile("hushed"))
+
+
+def test_search_works_after_signing_in_again(page, server):
+    page.goto(server.url + "/#/settings")
+    page.get_by_role("button", name="Sign out").click()
+    page.get_by_label("Password").fill("secret")
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    page.get_by_role("combobox", name="Search").fill("west")
+    expect(page.get_by_role("option", name="West 1")).to_be_visible()
+
+
+def test_unprocessed_page_gets_sharper_and_survives_rotation(page, server):
+    page.set_viewport_size({"width": 390, "height": 844})
+    read(page, server, "Waiting")
+    page.mouse.move(380, 420)
+    for _ in range(6):
+        page.mouse.wheel(0, -200)
+    expect(page.locator(".stage img")).not_to_have_attribute("src", re.compile(r"width=400\b"))
+    page.set_viewport_size({"width": 844, "height": 390})
+    time.sleep(.3)
+    left, right = page.evaluate("(() => { const r = document.querySelector('.stage').getBoundingClientRect(); return [r.left, r.right]; })()")
+    assert left < 422 < right
+
+
+def test_failed_page_does_not_trap_the_reader(page, server):
+    page.route("**/pages/1?*", lambda r: r.fulfill(status=422, json={"detail": "bad"}))
+    read(page, server, "West 1")
+    for _ in range(4):
+        page.keyboard.press("ArrowRight")
+    failed = page.get_by_role("alert")
+    expect(failed).to_contain_text("Page 2 did not load")
+    failed.get_by_role("button", name="Back").click()
+    assert where(page) == "Page 1 of 3, panel 4 of 4"
+    page.keyboard.press("ArrowRight")
+    page.get_by_role("alert").get_by_role("button", name="Close").click()
+    expect(page.locator(".reader")).to_have_count(0)
+    page.problems.clear()

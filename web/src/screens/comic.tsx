@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { condition, Cover, Direction, Notice } from "../cards";
 import { progress } from "../library";
+import { dropPlace } from "../place";
 import { to, useScroll } from "../route";
 import type { OpenComic } from "../types";
 
@@ -23,6 +24,7 @@ export function ComicPage({ id }: { id: string }) {
 
   const send = async (path: string, method: "PUT" | "POST", body?: unknown) => {
     setAsking(false);
+    if (path === "finished") dropPlace(c.id);
     try {
       await api(`comics/${c.id}/${path}`, { method, body });
       setProblem("");

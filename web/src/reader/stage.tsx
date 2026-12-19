@@ -16,11 +16,11 @@ export function widthFor(page: Page | undefined, full: boolean) {
 type Free = { x: number; y: number; scale: number };
 type Props = {
   comic: Comic; page: Page | undefined; number: number; box: Box | null; full: boolean;
-  onTap: (x: number) => void; onInput: () => void; onSkip: () => void;
+  onTap: (x: number) => void; onInput: () => void; onSkip: () => void; onBack: () => void; onClose: () => void;
 };
 
 /** One page: glides to the box, and can be zoomed and moved by hand. Give it a new key for each page. */
-export function Stage({ comic, page, number, box, full, onTap, onInput, onSkip }: Props) {
+export function Stage({ comic, page, number, box, full, onTap, onInput, onSkip, onBack, onClose }: Props) {
   const [screen, setScreen] = useState(screenSize);
   const [natural, setNatural] = useState<Size | null>(page?.width && page.height ? { w: page.width, h: page.height } : null);
   const [width, setWidth] = useState(() => widthFor(page, full));
@@ -32,7 +32,7 @@ export function Stage({ comic, page, number, box, full, onTap, onInput, onSkip }
   const layer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const resize = () => { setGlide(false); setScreen(screenSize()); };
+    const resize = () => { setGlide(false); setFree(null); setScreen(screenSize()); };
     addEventListener("resize", resize);
     return () => removeEventListener("resize", resize);
   }, []);
@@ -52,7 +52,7 @@ export function Stage({ comic, page, number, box, full, onTap, onInput, onSkip }
   }, [spot, full]);
 
   // Zoomed further than the image is sharp: fetch a better one, and swap it in once it is ready
-  const wanted = view && page?.width ? imageWidth(Math.min(view.w * view.scale * devicePixelRatio, page.width), 1) : 0;
+  const wanted = view ? imageWidth(Math.min(view.w * view.scale * devicePixelRatio, page?.width || Infinity), 1) : 0;
   useEffect(() => {
     if (wanted <= width || state !== "shown") return;
     let current = true;
@@ -163,7 +163,12 @@ export function Stage({ comic, page, number, box, full, onTap, onInput, onSkip }
       {state === "failed" && (
         <div class="message" role="alert">
           <p>Page {number + 1} did not load</p>
-          <div class="actions"><button class="button main" onClick={load}>Try again</button><button class="button" onClick={onSkip}>Skip</button></div>
+          <div class="actions">
+            <button class="button main" onClick={load}>Try again</button>
+            <button class="button" onClick={onSkip}>Skip</button>
+            <button class="button" onClick={onBack}>Back</button>
+            <button class="button" onClick={onClose}>Close</button>
+          </div>
         </div>
       )}
     </>

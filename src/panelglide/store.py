@@ -170,6 +170,8 @@ class Store:
                               page["width"] > page["height"])
                 page["panels"] = [b._asdict() for b in boxes]
             self.write_json(self.panels / f"{comic_id}.json", {**result, "direction": direction})
+            with self.db() as db:   # the panel with that number is another one now
+                db.execute("UPDATE progress SET panel=0 WHERE comic_id=?", (comic_id,))
 
     # --- reading ---
 
@@ -189,15 +191,19 @@ class Store:
             r["tags"] = lists["tags"].get(r["id"], [])
         return rows
 
-    def save_place(self, comic_id, page, panel):
-        """A finished comic stays finished until it is read past its first page again."""
-        now = time.time()
+    def save_place(self, comic_id, page, panel, age=0):
+        """A finished comic stays finished until it is read past its first page again.
+
+        `age` is how many seconds ago the reader was there. A place that was held up, such as by a
+        lost connection, does not replace one that is newer by more than a slow request explains."""
+        now = time.time() - age
         with self.db() as db:
             db.execute("INSERT INTO progress (comic_id, page, panel, updated, started) VALUES (?,?,?,?,?) "
                        "ON CONFLICT(comic_id) DO UPDATE SET page=excluded.page, panel=excluded.panel, "
                        "updated=excluded.updated, finished=NULL, "
                        "started=CASE WHEN finished IS NULL THEN started ELSE excluded.started END "
-                       "WHERE finished IS NULL OR excluded.page>0", (comic_id, page, panel, now, now))
+                       "WHERE (finished IS NULL OR excluded.page>0) AND excluded.updated>updated-30",
+                       (comic_id, page, panel, now, now))
 
     def set_finished(self, comic_id, finished):
         now = time.time()

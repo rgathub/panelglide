@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Comic } from "./types";
 
-type Options = { method?: "GET" | "POST" | "PUT"; body?: unknown; keepalive?: boolean };
+type Options = { method?: "GET" | "POST" | "PUT"; /** A function is called for each try. */ body?: unknown; keepalive?: boolean };
 
 let signedIn: (() => void) | null = null, waiting: Promise<void> | null = null;
 let showSignIn: (show: boolean) => void = () => {};
@@ -42,8 +42,9 @@ export function api<T = null>(path: string, options: Options = {}): Promise<T> {
 
 async function call<T>(path: string, { method = "GET", body, keepalive }: Options): Promise<T> {
   for (;;) {
+    const content = typeof body === "function" ? body() : body;
     const response = await fetch(`/api/${path}`, {
-      method, keepalive, body: body === undefined ? undefined : JSON.stringify(body),
+      method, keepalive, body: content === undefined ? undefined : JSON.stringify(content),
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     });
     if (response.status === 401) await askToSignIn();
@@ -63,7 +64,6 @@ export async function signIn(password: string) {
 }
 
 const known = new Map<string, unknown>();
-export const forget = () => known.clear();
 
 /** Loads a path, showing what it gave last time until the new answer is there. */
 export function useLoad<T>(path: string) {
