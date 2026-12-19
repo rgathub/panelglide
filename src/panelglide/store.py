@@ -29,7 +29,8 @@ CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, password TEXT NOT NULL DEFAULT '',
   must_change INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, fix INTEGER NOT NULL DEFAULT 0,
-  all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only', edit INTEGER NOT NULL DEFAULT 0);
+  all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only', edit INTEGER NOT NULL DEFAULT 0,
+  whole_page INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
   removed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -54,8 +55,8 @@ CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NU
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder) VALUES ('main', 'Comics', '');
 """
-VERSION = 5     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
-                # 4: users, tags and libraries. 5: corrected details
+VERSION = 6     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+                # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -93,6 +94,7 @@ ALTER TABLE comics ADD COLUMN cover_page INTEGER;
 ALTER TABLE users ADD COLUMN edit INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE corrected (comic_id TEXT, field TEXT, found TEXT NOT NULL, PRIMARY KEY (comic_id, field));
 """
+TO_VERSION_6 = "ALTER TABLE users ADD COLUMN whole_page INTEGER NOT NULL DEFAULT 0;"
 MAX_ATTEMPTS = 3
 
 
@@ -123,7 +125,7 @@ class Store:
             script = SCHEMA
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
-                script = TO_VERSION_5 if before == 4 else "".join((
+                script = (TO_VERSION_5 if before < 5 else "") + TO_VERSION_6 if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4))
             # executescript would end the transaction, so run the statements one by one
@@ -442,6 +444,10 @@ class Store:
             if password is not None:
                 self._set_password(db, key, password)
             return key
+
+    def save_preferences(self, key, whole_page):
+        with self.db() as db:
+            db.execute("UPDATE users SET whole_page=? WHERE id=?", (whole_page, key))
 
     def delete_user(self, key):
         with self.db() as db:

@@ -56,7 +56,7 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
   const [at, setAt] = useState<Spot>(() => {
     if (anew) return open(pages, null, false);
     const newer = unsaved(comic.id);
-    return newer === "finished" ? open(pages, null, true) : open(pages, newer ?? comic.place, !newer && !!comic.finished);
+    return newer === "finished" ? open(pages, null, true) : open(pages, newer ?? comic.place, !newer && !!comic.finished, me.whole_page);
   });
   const [view, setView] = useState<View>(settings.view);
   const [menu, setMenu] = useState(true);
@@ -69,7 +69,7 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
   const page = pages[at.page];
   const panels = stops(page);
   // After a reload with other panels, the one that was open may be gone
-  const panel = at.panel < Math.max(1, panels.length) ? at.panel : 0;
+  const panel = at.panel < count(page, "panels", me.whole_page) ? at.panel : 0;
   const spot = { page: at.page, panel };
 
   useEffect(() => {
@@ -147,10 +147,10 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
     if (!root.current?.querySelector(".controls :focus-visible")) setMenu(false);
     if (ended) return forward ? undefined : setEnded(false);
     if (!forward) {
-      const to = back(pages, spot, view);
+      const to = back(pages, spot, view, me.whole_page);
       return to.page === spot.page && to.panel === spot.panel ? undefined : move(to);
     }
-    const to = next(pages, spot, view);
+    const to = next(pages, spot, view, me.whole_page);
     if (to !== "end") return move(to);
     end();
   };
@@ -196,9 +196,9 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
     return () => removeEventListener("keydown", key);
   }, []);
 
-  const steps = count(page, view);
-  const position = `Page ${at.page + 1} of ${pages.length}${steps > 1 ? `, panel ${panel + 1} of ${steps}` : ""}`;
-  const whole = view === "full" || !panels.length;
+  const whole = view === "full" || panel >= panels.length;      // also the step after the last panel
+  const part = view === "full" || !panels.length ? "" : whole ? ", whole page" : panels.length > 1 ? `, panel ${panel + 1} of ${panels.length}` : "";
+  const position = `Page ${at.page + 1} of ${pages.length}${part}`;
   return (
     <div class={menu ? "reader" : "reader hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}>
       <div inert={editing}>

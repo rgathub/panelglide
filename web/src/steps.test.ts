@@ -60,3 +60,20 @@ test("the image width is the smallest at least as sharp as the screen, up to 320
   expect([300, 400, 401, 1000, 2500, 9000].map((w) => imageWidth(w, 1))).toEqual([400, 400, 800, 1200, 3200, 3200]);
   expect(imageWidth(500, 2)).toBe(1200);
 });
+
+test("the whole page can come after its last panel, both ways", () => {
+  expect(pages.map((p) => count(p, "panels", true))).toEqual([3, 1, 1, 4]);
+  expect(next(pages, at(0, 1), "panels", true)).toEqual(at(0, 2));
+  expect(next(pages, at(0, 2), "panels", true)).toEqual(at(1));
+  expect(next(pages, at(1), "panels", true)).toEqual(at(2));
+  expect(next(pages, at(3, 2), "panels", true)).toEqual(at(3, 3));
+  expect(next(pages, at(3, 3), "panels", true)).toBe("end");
+  expect(back([panels(2), full], at(1), "panels", true)).toEqual(at(0, 2));
+  expect(back(pages, at(0, 2), "panels", true)).toEqual(at(0, 1));
+  expect(next(pages, at(0, 1), "full", true)).toEqual(at(1));
+});
+test("opens at the whole page, or at the last panel once that is switched off", () => {
+  expect(open(pages, at(0, 2), false, true)).toEqual(at(0, 2));
+  expect(open(pages, at(0, 2), false)).toEqual(at(0, 1));
+  expect(open(pages, at(0, 5), false, true)).toEqual(at(0));
+});

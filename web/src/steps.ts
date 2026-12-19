@@ -10,22 +10,29 @@ export const MAX_SCALE = 5;
 
 /** The panels to stop at; none means the page is shown whole. */
 export const stops = (page: Page | undefined): Box[] => (page?.mode === "panels" && page.panels) || [];
-export const count = (page: Page | undefined, view: View) => (view === "full" ? 1 : Math.max(1, stops(page).length));
-
-export function open(pages: Page[], saved: Spot | null, finished: boolean): Spot {
-  if (!saved || finished) return { page: 0, panel: 0 };
-  if (saved.page >= pages.length) return { page: Math.max(0, pages.length - 1), panel: 0 };
-  return { page: saved.page, panel: saved.panel < stops(pages[saved.page]).length ? saved.panel : 0 };
+/** The steps of a page. With `whole`, the whole page is one more after its last panel. */
+export function count(page: Page | undefined, view: View, whole = false) {
+  const panels = view === "full" ? 0 : stops(page).length;
+  return panels ? panels + (whole ? 1 : 0) : 1;
 }
 
-export function next(pages: Page[], at: Spot, view: View): Spot | "end" {
-  if (view === "panels" && at.panel + 1 < count(pages[at.page], view)) return { page: at.page, panel: at.panel + 1 };
+export function open(pages: Page[], saved: Spot | null, finished: boolean, whole = false): Spot {
+  if (!saved || finished) return { page: 0, panel: 0 };
+  if (saved.page >= pages.length) return { page: Math.max(0, pages.length - 1), panel: 0 };
+  const page = pages[saved.page], steps = count(page, "panels", whole);
+  // At the whole page, which is not shown any more: its last panel
+  if (!whole && saved.panel && saved.panel === stops(page).length) return { page: saved.page, panel: saved.panel - 1 };
+  return { page: saved.page, panel: saved.panel < steps ? saved.panel : 0 };
+}
+
+export function next(pages: Page[], at: Spot, view: View, whole = false): Spot | "end" {
+  if (view === "panels" && at.panel + 1 < count(pages[at.page], view, whole)) return { page: at.page, panel: at.panel + 1 };
   return at.page + 1 < pages.length ? { page: at.page + 1, panel: 0 } : "end";
 }
 
-export function back(pages: Page[], at: Spot, view: View): Spot {
+export function back(pages: Page[], at: Spot, view: View, whole = false): Spot {
   if (view === "panels" && at.panel > 0) return { page: at.page, panel: at.panel - 1 };
-  return at.page > 0 ? { page: at.page - 1, panel: count(pages[at.page - 1], view) - 1 } : at;
+  return at.page > 0 ? { page: at.page - 1, panel: count(pages[at.page - 1], view, whole) - 1 } : at;
 }
 
 /** The fitted page size, and the scale and offset that bring the box to the middle of the screen. */

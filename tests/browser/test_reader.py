@@ -361,7 +361,7 @@ def test_phone_size_has_no_sideways_scroll(page, server, place):
     page.wait_for_load_state("networkidle")
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
     small = page.evaluate("""[...document.querySelectorAll('button, select, input, .button, .rail a')].filter((e) => {
-        const r = e.getBoundingClientRect(); return r.width && (r.height < 42 || r.width < 40); }).map((e) => e.outerHTML.slice(0, 80))""")
+        const r = (e.closest('label') ?? e).getBoundingClientRect(); return r.width && (r.height < 42 || r.width < 40); }).map((e) => e.outerHTML.slice(0, 80))""")
     assert not small
 
 
@@ -841,3 +841,45 @@ def test_read_from_beginning(page, server):
     page.keyboard.press("Escape")
     expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
     assert page.url == address
+
+
+def test_whole_page_after_its_panels(page, server):
+    page.goto(server.url + "/#/settings")
+    page.get_by_label("Show the whole page after its last panel").check()
+    wait_until(lambda: server.store.user("admin")["whole_page"])
+    read(page, server, "West 1")
+    where = page.locator(".where")
+    zoomed = page.locator(".stage").bounding_box()["height"]
+    for _ in range(3):
+        page.keyboard.press("ArrowRight")
+    expect(where).to_have_text("Page 1 of 3, panel 4 of 4")
+    page.keyboard.press("ArrowRight")
+    expect(where).to_have_text("Page 1 of 3, whole page")
+    box = page.locator(".stage").bounding_box()
+    assert box["height"] < zoomed and abs(box["height"] - page.viewport_size["height"]) < 2
+    wait_until(lambda: row(server, "West 1")["panel"] == 4)
+    page.reload()
+    expect(where).to_have_text("Page 1 of 3, whole page")
+    page.keyboard.press("ArrowRight")
+    expect(where).to_have_text("Page 2 of 3, panel 1 of 4")
+    page.keyboard.press("ArrowLeft")
+    expect(where).to_have_text("Page 1 of 3, whole page")
+    page.keyboard.press("ArrowLeft")
+    expect(where).to_have_text("Page 1 of 3, panel 4 of 4")
+    page.keyboard.press("Escape")
+    page.goto(server.url + "/#/settings")
+    switch = page.get_by_label("Show the whole page after its last panel")
+    expect(switch).to_be_checked()
+    switch.uncheck()
+    wait_until(lambda: not server.store.user("admin")["whole_page"])
+
+
+def test_finishing_with_the_whole_page(page, server):
+    server.store.save_preferences("admin", whole_page=True)
+    server.store.save_place("admin", row(server, "West 1")["id"], 2, 3)
+    page.reload()
+    read(page, server, "West 1")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".where")).to_have_text("Page 3 of 3, whole page")
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("dialog", name="Finished")).to_be_visible()

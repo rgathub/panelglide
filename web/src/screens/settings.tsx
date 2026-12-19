@@ -66,12 +66,24 @@ function PanelFinder() {
 }
 
 export function SettingsPage() {
-  const { me } = useMe();
+  const { me, refresh } = useMe();
   const [, redraw] = useState(settings), [problem, setProblem] = useState(""), [changed, setChanged] = useState(false);
   const change = (next: Partial<Settings>) => {
     remember(next);
     document.body.dataset.shelves = settings.shelves;
     redraw(settings);
+  };
+  const [whole, setWhole] = useState(me.whole_page), [unsaved, setUnsaved] = useState("");
+  const showWhole = async (whole_page: boolean) => {
+    setWhole(whole_page);
+    try {
+      await api("me/preferences", { method: "PUT", body: { whole_page } });
+      setUnsaved("");
+      await refresh();
+    } catch (e) {
+      setWhole(!whole_page);
+      setUnsaved((e as Error).message);
+    }
   };
   const signOut = async () => {
     try {
@@ -100,6 +112,11 @@ export function SettingsPage() {
         <h2>Reading</h2>
         <p>How a comic opens on this device.</p>
         <Choose label="Open comics in" value={settings.view} choices={{ panels: "Panels", full: "Full pages" }} onChange={(view) => change({ view })} />
+        <div class="boxes">
+          <label><input type="checkbox" checked={whole} onChange={(e) => showWhole(e.currentTarget.checked)} />Show the whole page after its last panel</label>
+        </div>
+        <p><small>For you, on every device. When you read by panel, each page is shown whole before the next one.</small></p>
+        {unsaved && <p class="problem" role="alert">{unsaved}</p>}
       </section>
       <section>
         <h2>Shelves</h2>

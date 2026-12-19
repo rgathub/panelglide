@@ -22,6 +22,8 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 | Zoom | Pinch or mouse wheel, then drag; the next step ends it |
 | Close | Escape |
 
+To see each page whole after its last panel, switch that on under Settings, Reading. It is kept for each user, on every device.
+
 ## Fixing panels
 
 Open the page in the reader, show the controls and press Fix panels. The comic must be processed first.
@@ -89,7 +91,7 @@ They are not part of the image, so do not publish an image that contains them.
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
-An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v5.db`.
+An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v6.db`.
 
 The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS.
 
@@ -120,11 +122,11 @@ docker exec panelglide python -m panelglide reset-admin
 
 ## Upgrade from 0.2
 
-Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v5.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`.
+Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v6.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`.
 
 ## Upgrade from 0.3
 
-Everything stays as it is, and nobody has to sign in again. To go back to 0.3, do the same with `panelglide-before-v5.db`.
+Everything stays as it is, and nobody has to sign in again. To go back to 0.3, do the same with `panelglide-before-v6.db`.
 
 ## Reading direction
 

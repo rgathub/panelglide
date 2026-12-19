@@ -106,6 +106,10 @@ class Direction(BaseModel):
     direction: Literal["ltr", "rtl"]
 
 
+class Preferences(BaseModel):
+    whole_page: bool        # shown after the last panel of a page
+
+
 class Place(BaseModel):
     page: int = Field(ge=0, le=100_000)
     panel: int = Field(0, ge=0, le=10_000)
@@ -392,7 +396,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def about_me(me=Depends(signed_in)):
         mine = [] if me["must_change"] else store.libraries(me)
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
-                "edit": me["id"] == ADMIN or bool(me["edit"]),
+                "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]),
                 "must_change": bool(me["must_change"]), "libraries": [{"id": one["id"], "name": one["name"]} for one in mine]}
 
     @app.put("/api/me/password", status_code=204)
@@ -401,6 +405,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             check_password(request, me["name"], body.old, me["password"], "The current password is not right")
         store.set_password(me["id"], body.password)
         start_session(me["id"], request, response)
+
+    @app.put("/api/me/preferences", status_code=204)
+    def own_preferences(body: Preferences, me=Depends(user)):
+        store.save_preferences(me["id"], body.whole_page)
 
     def person(user_id: str):
         if user_id == ADMIN:
@@ -416,7 +424,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/users", dependencies=admins)
     def users():
-        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "all_libraries")}} for u in store.users()]
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "all_libraries", "whole_page")}} for u in store.users()]
 
     @app.post("/api/users", dependencies=admins)
     def add_user(body: NewUser):

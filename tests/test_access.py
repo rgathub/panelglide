@@ -11,7 +11,7 @@ OPEN, EVERYONE, FIXER, EDITOR, ADMIN = "no sign-in", "everyone", "whoever may fi
 # Who may use each address of the server
 WHO = {
     "GET /": OPEN, "GET /assets/{name}": OPEN, "GET /api/health": OPEN, "POST /api/login": OPEN,
-    "POST /api/logout": EVERYONE, "GET /api/me": EVERYONE, "PUT /api/me/password": EVERYONE,
+    "POST /api/logout": EVERYONE, "GET /api/me": EVERYONE, "PUT /api/me/password": EVERYONE, "PUT /api/me/preferences": EVERYONE,
     "GET /api/comics": EVERYONE, "GET /api/home": EVERYONE, "GET /api/stats": EVERYONE,
     "GET /api/comics/{comic_id}": EVERYONE, "GET /api/comics/{comic_id}/cover": EVERYONE,
     "GET /api/comics/{comic_id}/pages/{number}": EVERYONE, "PUT /api/comics/{comic_id}/place": EVERYONE,
@@ -33,7 +33,7 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
-    "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/comics/{comic_id}/place": {"page": 0},
+    "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/me/preferences": {"whole_page": True}, "PUT /api/comics/{comic_id}/place": {"page": 0},
     "PUT /api/comics/{comic_id}/finished": {"finished": True}, "POST /api/comics/{comic_id}/reading": {"seconds": 1, "pages": 1},
     "POST /api/collections": {"name": "Another"}, "PUT /api/collections/{collection_id}": {"name": "Mine"},
     "PUT /api/comics/{comic_id}/direction": {"direction": "rtl"},
@@ -221,3 +221,10 @@ def test_a_new_start_of_the_app_keeps_the_access(client, store, library, kid):
     again = TestClient(create_app(store, library))
     sign_in(again, NEW, "Kid")
     assert again.get("/api/comics").json() == []
+
+
+def test_each_user_has_their_own_preferences(client, kid):
+    assert kid.get("/api/me").json()["whole_page"] is False
+    assert kid.put("/api/me/preferences", json={"whole_page": True}).status_code == 204
+    assert kid.get("/api/me").json()["whole_page"] is True and client.get("/api/me").json()["whole_page"] is False
+    assert kid.put("/api/me/preferences", json={"whole_page": None}).status_code == 422
