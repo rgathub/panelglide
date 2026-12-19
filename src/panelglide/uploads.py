@@ -265,7 +265,10 @@ class Uploads:
             try:
                 comic = add(self.store, self.folders, LIBRARY, name, user, before)
             except BaseException:       # it can be finished again, without a second copy
-                os.replace(self.root / name, file)
+                if file.exists():       # two names of one file: a rename would leave both
+                    (self.root / name).unlink(missing_ok=True)
+                else:
+                    os.replace(self.root / name, file)
                 raise
             self._drop(key)
         return {"name": name, "id": comic if self.store.seen(user, comic) else None, "known": False}

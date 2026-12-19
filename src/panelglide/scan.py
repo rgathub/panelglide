@@ -247,7 +247,7 @@ def scan(store, folders, library=MAIN):
             stat = path.stat()
             size, mtime = stat.st_size, int(stat.st_mtime)
             old = known.get(relative)
-            if old and (old["size"], old["mtime"]) == (size, mtime):
+            if old and old["missing"] != 2 and (old["size"], old["mtime"]) == (size, mtime):
                 mark = old["fingerprint"]
             else:
                 mark = fingerprint(path, size)

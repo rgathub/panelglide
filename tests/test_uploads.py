@@ -507,8 +507,12 @@ def test_a_new_file_deleted_during_a_scan(client, store, folders, monkeypatch):
 def test_a_scan_while_another_file_takes_the_name_of_a_deleted_one(client, store, folders, data):
     key = send(client, "One.cbz", comic()).json()["id"]
     client.put(f"/api/comics/{key}/details", json={"title": "Renamed"})
+    at = (folders.uploads / "One.cbz").stat().st_mtime
     client.delete(f"/api/comics/{key}/file")
     (folders.uploads / "One.cbz").write_bytes(data)
+    os.utime(folders.uploads / "One.cbz", (at, at))
+    with store.db() as db:      # as large, and as old
+        db.execute("UPDATE comics SET size=? WHERE id=?", (len(data), key))
     scan(store, folders, "uploads")
     assert store.comic(key)["missing"] == 2 and titles(client) == (["One"] if data else [])
 
