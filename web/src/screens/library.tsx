@@ -1,19 +1,41 @@
 import { useMemo, useState } from "preact/hooks";
 import { useLoad } from "../api";
-import { Card, Fan, Notice } from "../cards";
+import type { ComponentChildren } from "preact";
+import { Card, Empty, Fan, Notice } from "../cards";
 import { compare, filterComics, type Filter, groupSeries, search, SHOWS, type Sort, sortComics, SORTS } from "../library";
+import { useComics, useMe } from "../me";
 import { to, useScroll } from "../route";
 import { remember, settings } from "../settings";
-import type { Comic } from "../types";
+import type { Tag } from "../types";
+import { TagPicker } from "./tags";
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort(compare);
 const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 
+/** A card that is ticked instead of opened. */
+const Pick = ({ name, on, onPick, children }: { name: string; on: boolean; onPick: (on: boolean) => void; children: ComponentChildren }) => (
+  <label class={on ? "pick on" : "pick"}>
+    <input type="checkbox" aria-label={name} checked={on} onChange={(e) => onPick(e.currentTarget.checked)} />
+    <div inert>{children}</div>
+  </label>
+);
+
+/** For the admin, who has tags. */
+function useTags() {
+  const { me } = useMe();
+  const { data } = useLoad<Tag[]>(me.admin ? "tags" : "");
+  return me.admin ? data ?? [] : [];
+}
+
 /** `kind` and `value` come from the address: a search, or the comics of one author or genre. */
 export function Library({ kind, value }: { kind: string; value: string }) {
-  const { data, error } = useLoad<Comic[]>("comics");
+  const { data, error, reload } = useComics(), { me } = useMe(), tags = useTags();
+  const [picked, setPicked] = useState<Set<string> | null>(null);      // while selecting
   const [{ sort, descending, group, filter: kept }, redraw] = useState(settings);
-  const filter = useMemo(() => !kind ? kept : kind === "author" || kind === "genre" || kind === "publisher" ? { kind, value } as Filter : null, [kind, value, kept]);
+  const filter = useMemo(() => {
+    const wanted = !kind ? kept : ["author", "genre", "publisher", "tag"].includes(kind) ? { kind, value } as Filter : null;
+    return wanted?.kind === "tag" && !me.admin ? null : wanted;
+  }, [kind, value, kept, me.admin]);
   const change = (next: Partial<typeof settings>) => { remember(next); redraw(settings); };
   useScroll(!!data);
 
@@ -24,12 +46,19 @@ export function Library({ kind, value }: { kind: string; value: string }) {
   const options = useMemo(() => {
     const all = data ?? [];
     return {
-      genre: unique(all.flatMap((c) => c.tags)), publisher: unique(all.map((c) => c.publisher)),
+      genre: unique(all.flatMap((c) => c.genres)), publisher: unique(all.map((c) => c.publisher)),
       author: unique(all.flatMap((c) => c.authors)),
     };
   }, [data]);
   if (!data) return error ? <Notice title="The library did not load"><p>{error}</p></Notice> : null;
-  if (!data.length) return <Notice title="No comics yet"><a class="button" href="#/settings">Open settings</a></Notice>;
+  if (!data.length) return <Empty />;
+  // Only what is on the screen, so that nothing is tagged unseen
+  const chosen = picked ? shown.filter((c) => picked.has(c.id)) : [];
+  const pick = (ids: string[], on: boolean) => setPicked((before) => {
+    const next = new Set(before);
+    for (const id of ids) if (on) next.add(id); else next.delete(id);
+    return next;
+  });
 
   const pickFilter = (text: string) => {
     const at = text.indexOf(":");
@@ -43,6 +72,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
       <div class="bar">
         <h1>{heading}</h1>
         {kind === "search" && <a class="button" href="#/library">Clear search</a>}
+        {me.admin && <button type="button" class="button" aria-pressed={!!picked} onClick={() => setPicked(picked ? null : new Set())}>Select</button>}
         <button type="button" class="button" aria-pressed={group} onClick={() => change({ group: !group })}>Group series</button>
         <select aria-label="Show" value={filter ? `${filter.kind}:${filter.value}` : ""} onChange={(e) => pickFilter(e.currentTarget.value)}>
           <option value="">All comics</option>
@@ -51,6 +81,12 @@ export function Library({ kind, value }: { kind: string; value: string }) {
             <option value="direction:ltr">Left to right</option>
             <option value="direction:rtl">Right to left</option>
           </optgroup>
+          {me.admin && (
+            <optgroup label="Tag">
+              {tags.map((t) => <option key={t.id} value={`tag:${t.id}`}>{t.name}</option>)}
+              <option value="tag:">No tag</option>
+            </optgroup>
+          )}
           {(["genre", "publisher", "author"] as const).map((k) => !!options[k].length && (
             <optgroup key={k} label={sentence(k)}>{options[k].map((v) => <option key={v} value={`${k}:${v}`}>{v}</option>)}</optgroup>
           ))}
@@ -66,10 +102,20 @@ export function Library({ kind, value }: { kind: string; value: string }) {
       </div>
       {!shown.length ? <Notice title="Nothing matches"><button class="button" onClick={() => pickFilter("")}>Show all comics</button></Notice> : (
         <div class={group ? "grid grouped" : "grid"}>
-          {group ? groupSeries(shown).map((g) => g.key
-            ? <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} />
-            : <Card key={g.comics[0]!.id} comic={g.comics[0]!} text />)
-            : shown.map((c) => <Card key={c.id} comic={c} text />)}
+          {(group ? groupSeries(shown) : shown.map((c) => ({ key: "", name: c.title, comics: [c] }))).map(({ key, name, comics }) => {
+            const id = key || comics[0]!.id, ids = comics.map((c) => c.id);
+            const card = key ? <Fan key={id} name={name} href={to("series", key)} comics={comics} /> : <Card key={id} comic={comics[0]!} text />;
+            if (!picked) return card;
+            return <Pick key={id} name={name || comics[0]!.title} on={ids.every((i) => picked.has(i))} onPick={(on) => pick(ids, on)}>{card}</Pick>;
+          })}
+        </div>
+      )}
+      {picked && (
+        <div class="selecting" role="group" aria-label="Selected comics">
+          <p role="status">{chosen.length} selected</p>
+          <button type="button" class="button" onClick={() => pick(shown.map((c) => c.id), chosen.length < shown.length)}>
+            {chosen.length < shown.length ? `Select all ${shown.length}` : "Select none"}</button>
+          <TagPicker comics={chosen} onChange={reload} />
         </div>
       )}
     </>

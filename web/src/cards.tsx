@@ -1,7 +1,8 @@
 import type { ComponentChildren } from "preact";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl } from "./api";
 import { progress } from "./library";
+import { useMe } from "./me";
 import { to } from "./route";
 import { imageWidth } from "./steps";
 import type { Comic, Direction as Reads, Shelf, Stop } from "./types";
@@ -117,4 +118,35 @@ export const Direction = ({ value, onChange }: { value: Reads | null; onChange: 
 
 export function Notice({ title, children }: { title: string; children?: ComponentChildren }) {
   return <div class="notice"><h2>{title}</h2>{children}</div>;
+}
+
+/** One field for a name. Says beside it why a name was refused. */
+export function NameForm({ label, name = "", button, onName }: { label: string; name?: string; button: string; onName: (name: string) => Promise<unknown> }) {
+  const field = useRef<HTMLInputElement>(null), [problem, setProblem] = useState("");
+  return (
+    <form onSubmit={async (e) => {
+      e.preventDefault();
+      try {
+        await onName(field.current!.value);
+        setProblem("");
+        if (field.current) field.current.value = "";
+      } catch (x) {
+        setProblem((x as Error).message);
+      }
+    }}>
+      <input ref={field} class="field" aria-label={label} placeholder={label} defaultValue={name} maxLength={100} required />
+      <button class="button">{button}</button>
+      {problem && <p class="problem" role="alert">{problem}</p>}
+    </form>
+  );
+}
+
+/** A library without comics, or without any that this user may see. */
+export function Empty() {
+  return useMe().me.admin ? (
+    <Notice title="No comics yet">
+      <p>Put CBZ or CBR files in the library folder, then scan it.</p>
+      <a class="button" href="#/settings">Open settings</a>
+    </Notice>
+  ) : <Notice title="No comics for you yet"><p>Ask the admin which comics you can read.</p></Notice>;
 }

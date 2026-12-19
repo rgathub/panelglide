@@ -5,6 +5,8 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Home with shelves: continue reading at the panel where you stopped, the next volume of a series, recently added
 - Library with search, filters, sorting, series and authors
 - Your own collections, in your own order
+- Several users, each with their own places, collections and reading time, who see only the comics you allow by tag
+- Several libraries
 - Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
 - Titles, series, authors and covers from Calibre's `metadata.opf` and `cover.jpg`, when they are there
@@ -52,14 +54,14 @@ docker build -t panelglide .
 
 ```sh
 docker run -d --name panelglide --gpus all -p 8080:8080 \
-  -e PANELGLIDE_PASSWORD_FILE=/run/secrets/password -v /path/to/password:/run/secrets/password:ro \
   -v /path/to/comics:/comics:ro -v panelglide-data:/data -v /path/to/models:/data/models:ro \
   ghcr.io/rgathub/panelglide:cuda
 ```
 
 - Unraid: add `--runtime=nvidia`. If `/data` is a host folder, it must be writable by the container user; set one with `--user 99:100`.
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
-- A new install starts paused. Open the page, sign in and press Start.
+- Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
+- A new install starts paused. Press Start in Settings.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Panel models
@@ -75,15 +77,44 @@ They are not part of the image, so do not publish an image that contains them.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `PANELGLIDE_PASSWORD` or `PANELGLIDE_PASSWORD_FILE` | none, required | Login password |
+| `PANELGLIDE_PASSWORD` or `PANELGLIDE_PASSWORD_FILE` | `panelglide` | The admin's first password. Not used again once the admin has one |
 | `PANELGLIDE_DEVICE` | `auto` | `auto`, `nvidia`, `intel` or `cpu` |
 | `PANELGLIDE_THREADS` | `4` | CPU threads for detection |
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
-An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v3.db`.
+An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v4.db`.
 
 The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS.
+
+## Users and tags
+
+The admin adds people under Settings, Users. A profile decides which comics someone sees:
+
+| | |
+|---|---|
+| Only these tags | Comics with at least one of the chosen tags. Anything else stays hidden, also new comics. Best for a child |
+| All except these tags | Everything but comics with one of the chosen tags. A new comic is shown until you tag it |
+| All comics | Everything in their libraries |
+
+- Put tags on a comic's page, on a series' page for all its volumes, or with Select in the library. They are separate from Calibre's genres, and only the admin sees them.
+- A new volume of a tagged series has no tag yet, so someone on Only these tags does not see it until you add one.
+- Hidden comics do not show up anywhere: not in search, stats or as the next volume, nor by their address.
+- Panels and reading directions are the same for everyone. A profile says whether that person may change them.
+
+Forgot the admin's password? This sets it back to `panelglide`, to be replaced at the next sign-in:
+
+```sh
+docker exec panelglide python -m panelglide reset-admin
+```
+
+## Libraries
+
+`/comics` is the first library. For another one, mount its folder under `/libraries`, for example `-v /path/to/manga:/libraries/manga:ro`, and add it under Settings, Libraries. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read.
+
+## Upgrade from 0.2
+
+Your password stays the same, and the name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v4.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost.
 
 ## Reading direction
 
@@ -96,7 +127,7 @@ The server is Python (`src/panelglide`), the web app is TypeScript and Preact (`
 ```sh
 pip install -e ".[dev]"
 cd web && npm ci && npm run build && cd ..    # the server serves the result
-PANELGLIDE_PASSWORD=choose-one PANELGLIDE_LIBRARY=/path/to/comics PANELGLIDE_DATA=/path/to/data PYTHONPATH=src python -m panelglide
+PANELGLIDE_LIBRARY=/path/to/comics PANELGLIDE_DATA=/path/to/data PYTHONPATH=src python -m panelglide
 npm run dev                                   # or, in web/: live reload, with the server on port 8080
 ```
 

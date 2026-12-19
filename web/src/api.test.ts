@@ -1,0 +1,55 @@
+import { beforeEach, expect, test, vi } from "vitest";
+
+const reload = vi.fn();
+let answers: [number, unknown][], sent: [string, RequestInit][];
+
+beforeEach(() => {
+  vi.resetModules();
+  reload.mockClear();
+  answers = []; sent = [];
+  vi.stubGlobal("location", { hash: "#/library", reload });
+  vi.stubGlobal("fetch", async (path: string, options: RequestInit) => {
+    sent.push([path, options]);
+    const [status, body] = answers.shift()!;
+    return new Response(status === 204 ? null : JSON.stringify(body), { status });
+  });
+});
+const tick = () => new Promise((r) => setTimeout(r));
+const header = (n: number) => (sent[n]![1].headers as Record<string, string>)["PanelGlide-User"];
+
+test("after signing in again as the same person, what was waiting goes on", async () => {
+  const { api, actAs, signIn } = await import("./api");
+  actAs("a");
+  answers = [[401, {}], [200, { id: "a", must_change: false }], [204, null]];
+  const place = api("comics/1/place", { method: "PUT", body: { page: 1 } });
+  await tick();
+  await signIn("A", "password");
+  await place;
+  expect(sent.map(([path]) => path)).toEqual(["/api/comics/1/place", "/api/login", "/api/comics/1/place"]);
+  expect([header(0), header(2)]).toEqual(["a", "a"]);
+  expect(reload).not.toHaveBeenCalled();
+});
+
+test("nothing of one person is sent once another signs in", async () => {
+  const { api, actAs, signIn } = await import("./api");
+  actAs("a");
+  answers = [[401, {}], [200, { id: "b", must_change: false }]];
+  const done = vi.fn();
+  api("comics/1/place", { method: "PUT", body: { page: 1 } }).then(done, done);
+  await tick();
+  await signIn("B", "password");
+  api("comics/1/place", { method: "PUT", body: { page: 2 }, keepalive: true }).then(done, done);    // as the page closes
+  await tick();
+  expect(sent.length).toBe(2);
+  expect(done).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledOnce();
+  expect(location.hash).toBe("#/");
+});
+
+test("an answer that is not right says what it was", async () => {
+  const { api, Refused } = await import("./api");
+  answers = [[404, { detail: "No such comic" }]];
+  const error = await api("comics/1").catch((e) => e);
+  expect(error).toBeInstanceOf(Refused);
+  expect([error.status, error.message]).toEqual([404, "No such comic"]);
+});

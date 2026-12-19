@@ -6,6 +6,7 @@ export type Sort = keyof typeof SORTS;
 export const SHOWS = ["not started", "in progress", "finished", "shown whole", "not processed", "failed", "missing"] as const;
 export type Filter =
   | { kind: "genre" | "author" | "publisher"; value: string }
+  | { kind: "tag"; /** Nothing for comics without a tag. */ value: string }
   | { kind: "direction"; value: "ltr" | "rtl" }
   | { kind: "show"; value: (typeof SHOWS)[number] };
 export type Group = { key: string; name: string; comics: Comic[] };
@@ -39,7 +40,8 @@ export function filterComics(list: Comic[], filter: Filter | null): Comic[] {
   const { kind, value } = filter;
   return list.filter((c) => {
     switch (kind) {
-      case "genre": return c.tags.includes(value);
+      case "genre": return c.genres.includes(value);
+      case "tag": return value ? c.tags.includes(value) : !c.tags.length;
       case "author": return c.authors.includes(value);
       case "publisher": return c.publisher === value;
       case "direction": return c.direction === value;

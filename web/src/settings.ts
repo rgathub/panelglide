@@ -4,8 +4,9 @@ import type { View } from "./steps";
 
 export type Settings = {
   view: View; shelves: "slate" | "wood"; sort: Sort; descending: boolean; filter: Filter | null; group: boolean;
+  library: string; /** Whose filter and library these are, and their name. */ user: string; name: string;
 };
-const DEFAULTS: Settings = { view: "panels", shelves: "slate", sort: "title", descending: false, filter: null, group: false };
+const DEFAULTS: Settings = { view: "panels", shelves: "slate", sort: "title", descending: false, filter: null, group: false, library: "", user: "", name: "" };
 
 function read(): Settings {
   try {

@@ -1,28 +1,8 @@
 import { useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { Card, Fan, Notice } from "../cards";
+import { Card, Fan, NameForm, Notice } from "../cards";
 import { replace, to, useScroll } from "../route";
 import type { Collection, Comic } from "../types";
-
-function NameForm({ label, name = "", button, onName }: { label: string; name?: string; button: string; onName: (name: string) => Promise<unknown> }) {
-  const field = useRef<HTMLInputElement>(null), [problem, setProblem] = useState("");
-  return (
-    <form onSubmit={async (e) => {
-      e.preventDefault();
-      try {
-        await onName(field.current!.value);
-        setProblem("");
-        if (field.current) field.current.value = "";
-      } catch (x) {
-        setProblem((x as Error).message);
-      }
-    }}>
-      <input ref={field} class="field" aria-label={label} placeholder={label} defaultValue={name} maxLength={100} required />
-      <button class="button">{button}</button>
-      {problem && <p class="problem" role="alert">{problem}</p>}
-    </form>
-  );
-}
 
 const create = (name: string) => api<{ id: string }>("collections", { method: "POST", body: { name } });
 

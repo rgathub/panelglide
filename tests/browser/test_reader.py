@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, str(Path(__file__).parents[1]))
 from panelglide import worker
 from panelglide.detect import Detection
+from panelglide.libraries import Folders
 from panelglide.order import Box
 from panelglide.scan import scan
 from panelglide.store import Store
@@ -77,7 +78,9 @@ def server(tmp_path):
     add_comic(library, "East 1", series="East", number=1, tag="Manga")
     add_comic(library, "Plain")
     add_comic(library, "Waiting")
-    before = sums(library)
+    more = tmp_path / "libraries"
+    add_comic(more / "manga", "Far 1", series="Far", number=1, tag="Manga")
+    before = sums(library), sums(more)
     store = Store(tmp_path / "data")
     scan(store, library)
     store.set("running", True)
@@ -90,7 +93,7 @@ def server(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(create_app(store, library, "secret"), port=port, log_level="warning"))
+    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(library, more), "secret"), port=port, log_level="warning"))
     thread = threading.Thread(target=running.run)
     thread.start()
     while not running.started:
@@ -100,7 +103,7 @@ def server(tmp_path):
     yield running
     running.should_exit = True
     thread.join(10)
-    assert sums(library) == before, "the library changed"
+    assert (sums(library), sums(more)) == before, "the library changed"
 
 
 @pytest.fixture(scope="module")
@@ -120,12 +123,18 @@ def page(browser, server):
     page.on("pageerror", lambda e: page.problems.append(str(e)))
     page.on("request", lambda r: r.url.startswith(server.url) or page.problems.append(r.url))
     page.goto(server.url)
-    page.get_by_label("Password").fill("secret")
-    page.get_by_role("button", name="Sign in").click()
+    sign_in(page, "secret")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     yield page
     context.close()
     assert not page.problems
+
+
+def sign_in(page, password="secret", name="admin"):
+    form = page.get_by_role("dialog", name="Sign in")
+    form.get_by_label("Name").fill(name)
+    form.get_by_label("Password").fill(password)
+    form.get_by_role("button", name="Sign in").click()
 
 
 def row(server, title):
@@ -267,11 +276,9 @@ def test_signed_out_while_reading_returns_to_the_panel(page, server):
         db.execute("DELETE FROM sessions")
     page.keyboard.press("ArrowRight")
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
-    page.get_by_label("Password").fill("wrong")
-    page.get_by_role("button", name="Sign in").click()
-    expect(page.get_by_text("Wrong password")).to_be_visible()
-    page.get_by_label("Password").fill("secret")
-    page.get_by_role("button", name="Sign in").click()
+    sign_in(page, "wrong")
+    expect(page.get_by_text("Wrong name or password")).to_be_visible()
+    sign_in(page, "secret")
     expect(page.get_by_role("dialog", name="Sign in")).to_have_count(0)
     assert middle(page) == BLUE
     wait_until(lambda: row(server, "West 1")["panel"] == 2)
@@ -776,8 +783,7 @@ def test_controls_stay_while_in_use_from_the_start(page, server):
 def test_search_works_after_signing_in_again(page, server):
     page.goto(server.url + "/#/settings")
     page.get_by_role("button", name="Sign out").click()
-    page.get_by_label("Password").fill("secret")
-    page.get_by_role("button", name="Sign in").click()
+    sign_in(page, "secret")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     page.get_by_role("combobox", name="Search").fill("west")
     expect(page.get_by_role("option", name="West 1")).to_be_visible()

@@ -5,7 +5,7 @@ import type { Comic } from "./types";
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
   id, title: id, authors: [], series: "", series_key: "", series_index: null, position: 0, direction: "ltr",
   state: "done", missing: false, error: "", page_count: 10, pages_done: 10, unsure_pages: 0, publisher: "", year: null,
-  tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, ...more,
+  library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, ...more,
 });
 const ids = (list: Comic[]) => list.map((c) => c.id);
 
@@ -46,7 +46,7 @@ test("search finds names typed without accents, in title, series and author", ()
 
 test("each filter", () => {
   const list = [
-    comic("a", { tags: ["Manga"], authors: ["A", "B"], publisher: "P", direction: "rtl", unsure_pages: 2 }),
+    comic("a", { genres: ["Manga"], tags: ["t"], authors: ["A", "B"], publisher: "P", direction: "rtl", unsure_pages: 2 }),
     comic("b", { place: { page: 1, panel: 0 }, state: "failed" }),
     comic("c", { place: { page: 1, panel: 0 }, finished: 1, state: "queued" }),
     comic("d", { state: "processing", missing: true }),
@@ -54,6 +54,8 @@ test("each filter", () => {
   const by = (kind: string, value = "") => ids(filterComics(list, { kind, value } as never));
   expect(ids(filterComics(list, null))).toEqual(["a", "b", "c", "d"]);
   expect(by("genre", "Manga")).toEqual(["a"]);
+  expect(by("tag", "t")).toEqual(["a"]);
+  expect(by("tag")).toEqual(["b", "c", "d"]);
   expect(by("author", "B")).toEqual(["a"]);
   expect(by("publisher", "P")).toEqual(["a"]);
   expect(by("direction", "rtl")).toEqual(["a"]);
