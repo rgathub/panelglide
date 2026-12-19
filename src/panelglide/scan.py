@@ -141,14 +141,6 @@ def _save_lists(db, comic_id, entry):
         db.executemany(f"INSERT INTO {table} VALUES (?,?,?)", [(comic_id, i, v) for i, v in enumerate(values)])
 
 
-def _elsewhere(store, folders, library, same):
-    """The comic with this size and fingerprint whose file has left another library."""
-    with store.db() as db:
-        rows = db.execute("SELECT c.*, l.folder FROM comics c JOIN libraries l ON l.id=c.library "
-                          "WHERE c.library<>? AND c.size=? AND c.fingerprint=?", (library, *same)).fetchall()
-    return next((r for r in rows if _left(folders, r)), None)
-
-
 class LibraryUnavailable(Exception):
     pass
 
@@ -165,10 +157,18 @@ def _walk(root):
                 yield Path(folder) / name
 
 
-def _left(folders, row):
-    """Is this comic's file gone from its library? Not known if that library is not there now."""
-    root = folders.root(row["folder"])
-    return not folders.path(row).exists() and (bool(row["missing"]) or (root.is_dir() and any(root.iterdir())))
+def _elsewhere(store, folders, library, same):
+    """The comic with this size and fingerprint that was in another library, and whether its file has surely left it.
+
+    Where that library is empty or not there, nobody can tell a moved file from a copy, until the admin removes it."""
+    with store.db() as db:
+        rows = db.execute("SELECT c.*, l.folder, l.removed FROM comics c JOIN libraries l ON l.id=c.library "
+                          "WHERE c.library<>? AND c.size=? AND c.fingerprint=?", (library, *same)).fetchall()
+    rows = [r for r in rows if not folders.path(r).exists()]
+    for r in rows:
+        if r["missing"] or r["removed"] or folders.there(r["folder"]):
+            return r, True
+    return (rows[0], False) if rows else (None, False)
 
 
 def scan(store, folders, library=MAIN):
@@ -214,9 +214,15 @@ def scan(store, folders, library=MAIN):
     if known and not found:
         raise LibraryUnavailable("The library folder is empty, so nothing was changed. Is it mounted?")
     gone = [r for p, r in known.items() if p not in found]
+    held = []
     for entry in new:
         same = (entry["size"], entry["fingerprint"])
-        before = next((r for r in gone if (r["size"], r["fingerprint"]) == same), None) or _elsewhere(store, folders, key, same)
+        before = next((r for r in gone if (r["size"], r["fingerprint"]) == same), None)
+        if not before:
+            before, left = _elsewhere(store, folders, key, same)
+            if before and not left:
+                held.append(before["library"])
+                continue
         comic_id = before["id"] if before else uuid.uuid4().hex
         values = {**{k: v for k, v in entry.items() if not isinstance(v, list)}, "id": comic_id, "library": key}
         with store.db() as db:
@@ -236,4 +242,9 @@ def scan(store, folders, library=MAIN):
         for r in gone:
             counts["missing"] += not r["missing"]
             db.execute("UPDATE comics SET missing=1 WHERE id=?", (r["id"],))
+        if held:
+            names = " and ".join(db.execute("SELECT name FROM libraries WHERE id=?", (k,)).fetchone()[0] for k in dict.fromkeys(held))
+    if held:
+        raise LibraryUnavailable(f"{len(held)} files were not added: they belong to {names}, whose folder is empty or not there. "
+                                 f"If you moved them here, remove {names} and they come over with all they had")
     return counts

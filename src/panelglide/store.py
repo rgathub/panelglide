@@ -171,12 +171,14 @@ class Store:
                        "WHERE state='processing' AND attempts>=?", (MAX_ATTEMPTS,))
             db.execute("UPDATE comics SET state='queued', pages_done=0 WHERE state='processing'")
 
-    def claim(self):
+    def claim(self, away=()):
+        """The next comic to process, but none from the libraries in `away`."""
         with self.db() as db:
             row = db.execute(
                 "UPDATE comics SET state='processing', attempts=attempts+1, pages_done=0, error='' WHERE id="
                 "(SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE c.state='queued' AND c.missing=0 "
-                "AND l.removed=0 ORDER BY c.priority DESC, c.path LIMIT 1) RETURNING id").fetchone()
+                f"AND l.removed=0 AND l.id NOT IN ({','.join('?' * len(away))}) "
+                "ORDER BY c.priority DESC, c.path LIMIT 1) RETURNING id", tuple(away)).fetchone()
         return row and self.comic(row["id"])
 
     def release(self, comic_id):

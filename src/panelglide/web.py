@@ -24,7 +24,7 @@ from .stats import stats
 
 COOKIE = "panelglide"
 SESSION_SECONDS = 90 * 24 * 3600
-ATTEMPTS, WINDOW = 5, 60
+ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one name, for all names, and the seconds
 STATIC = Path(__file__).with_name("static")
 WHO = "PanelGlide-User"      # the user a request is meant for
 WRONG = "Wrong name or password"
@@ -231,14 +231,18 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https")
 
-    def check_password(request, password, stored, problem):
-        """Counts wrong ones. Passwords are compared one at a time, as that takes memory."""
-        who, now = request.client.host if request.client else "", time.time()
+    def check_password(request, name, password, stored, problem):
+        """Counts wrong ones by name, so that signing in as oneself does not allow more guesses for others.
+
+        Passwords are compared one at a time, as that takes memory."""
+        address, now = request.client.host if request.client else "", time.time()
+        who = address, name.strip().casefold()
         with failures_lock:
             for key in [k for k, times in failures.items() if times[-1] <= now - WINDOW]:
                 del failures[key]
             recent = [t for t in failures.get(who, []) if t > now - WINDOW]
-            if len(recent) >= ATTEMPTS:
+            in_all = sum(t > now - WINDOW for (a, _), times in failures.items() if a == address for t in times)
+            if len(recent) >= ATTEMPTS or in_all >= ATTEMPTS_IN_ALL:
                 raise HTTPException(429, "Too many attempts. Wait a minute.")
             if not matches(password, stored):
                 failures[who] = recent + [now]
@@ -280,7 +284,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.post("/api/login")
     def login(body: Login, request: Request, response: Response):
         found = store.user_named(body.name)
-        check_password(request, body.password, found["password"] if found and not found["disabled"] else None, WRONG)
+        check_password(request, body.name, body.password, found["password"] if found and not found["disabled"] else None, WRONG)
         start_session(found["id"], request, response)
         return {"id": found["id"], "must_change": bool(found["must_change"])}
 
@@ -299,7 +303,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/me/password", status_code=204)
     def own_password(body: OwnPassword, request: Request, response: Response, me=Depends(signed_in)):
         if not me["must_change"]:
-            check_password(request, body.old, me["password"], "The current password is not right")
+            check_password(request, me["name"], body.old, me["password"], "The current password is not right")
         store.set_password(me["id"], body.password)
         start_session(me["id"], request, response)
 
@@ -388,6 +392,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.delete("/api/libraries/{library_id}", status_code=204, dependencies=admins)
     def remove_library(key=Depends(shelf)):
         store.remove_library(key)
+        scanner.start()     # files moved out of it can now come over
 
     @app.get("/api/status")
     def status(me=Depends(admin)):

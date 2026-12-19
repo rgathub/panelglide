@@ -168,3 +168,18 @@ def test_unknown_commands_do_nothing(wrong):
     done = subprocess.run([sys.executable, "-m", "panelglide", *wrong.split()], env={**os.environ, "PYTHONPATH": SRC},
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 1 and "Usage" in done.stderr
+
+
+def test_signing_in_as_oneself_does_not_allow_more_guesses(client):
+    sign_in(client)
+    add(client)
+    other = TestClient(client.app)
+    assert [sign_in(other, "wrong") for _ in range(4)] == [401] * 4
+    assert sign_in(other, NEW, "Kid") == 200
+    assert [sign_in(other, "wrong", " ADMIN") for _ in range(2)] == [401, 429]
+    assert sign_in(other, NEW, "Kid") == 200        # and the admin's guesses do not stop the others
+
+
+def test_guessing_many_names_is_limited_too(client):
+    answers = [sign_in(client, "wrong", f"name {n}") for n in range(40)]
+    assert answers[:30] == [401] * 30 and set(answers[30:]) == {429}

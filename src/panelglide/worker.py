@@ -70,12 +70,21 @@ def process(store, library, comic, detector, stopping=lambda: False):
         if (stat.st_size, int(stat.st_mtime)) != (comic["size"], comic["mtime"]):
             raise ArchiveError("the file changed while it was being read; scan the library again")
     except (ArchiveError, OSError) as e:
+        if not Folders.of(library).there(comic["folder"]):      # not the comic's fault
+            store.release(comic["id"])
+            return len(pages)
         store.fail(comic["id"], e)
         return len(pages)
     store.finish(comic, {
         "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"]},
         "detector": DETECTOR, "direction": comic["direction"], "pages": pages})
     return len(pages)
+
+
+def take(store, library):
+    """The next comic whose library is there now, or None."""
+    folders = Folders.of(library)
+    return store.claim([one["id"] for one in store.libraries() if not folders.there(one["folder"])])
 
 
 def run(store, library, models, device="auto", threads=4):
@@ -92,7 +101,7 @@ def run(store, library, models, device="auto", threads=4):
             detector = None  # gives the GPU memory back
             stop.wait(1)
             continue
-        comic = store.claim()
+        comic = take(store, library)
         if comic is None:
             if time.monotonic() - idle_since > IDLE_SECONDS:
                 detector = None

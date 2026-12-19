@@ -110,11 +110,11 @@ docker exec panelglide python -m panelglide reset-admin
 
 ## Libraries
 
-`/comics` is the first library. For another one, mount its folder under `/libraries`, for example `-v /path/to/manga:/libraries/manga:ro`, and add it under Settings, Libraries. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read.
+`/comics` is the first library. For another one, mount its folder under `/libraries`, for example `-v /path/to/manga:/libraries/manga:ro`, and add it under Settings, Libraries. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep their tags and places in the new one.
 
 ## Upgrade from 0.2
 
-Your password stays the same, and the name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v4.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost.
+Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v4.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost.
 
 ## Reading direction
 

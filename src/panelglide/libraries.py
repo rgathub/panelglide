@@ -18,6 +18,13 @@ class Folders:
             return self.main
         return self.more / folder if self.more else Path("/nowhere")
 
+    def there(self, folder):
+        """A folder that is not mounted is missing, or empty."""
+        try:
+            return any(self.root(folder).iterdir())
+        except OSError:
+            return False
+
     def path(self, comic):
         """The file of a comic from `Store.comic`, which comes with its library's folder."""
         return self.root(comic["folder"]) / comic["path"]

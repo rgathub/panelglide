@@ -155,3 +155,46 @@ def test_a_scan_asked_for_during_a_scan_follows_it(store, library, monkeypatch):
     monkeypatch.setattr("panelglide.web.scan", fake)
     scanner.run()
     assert len(seen) == 2 and not store.get("scan")["active"]
+
+
+def test_everything_moved_out_of_a_library_waits_until_that_one_is_removed(client, store, folders):
+    """An empty folder can also be one that is not mounted, so the files are neither taken over nor added as new."""
+    key = add(client)
+    good = rows(store)["Good, Vol. 1"]["id"]
+    tag = client.post("/api/tags", json={"name": "Adult"}).json()["id"]
+    client.put(f"/api/tags/{tag}/comics", json={"comics": [good], "tagged": True})
+    client.put(f"/api/comics/{good}/place", json={"page": 1})
+    for one in list(folders.main.iterdir()):
+        shutil.move(one, folders.more / "manga" / one.name)
+    for _ in range(2):
+        client.post("/api/scan")
+        assert len(titles(client, key)) == 2 and len(titles(client)) == 4
+    error = next(one["error"] for one in client.get("/api/libraries").json()["libraries"] if one["id"] == key)
+    assert "2 files" in error and "Comics" in error
+    assert client.delete("/api/libraries/main").status_code == 204      # scans again
+    found = client.get(f"/api/comics/{good}").json()
+    assert (found["library"], found["tags"], found["place"]["page"]) == (key, [tag], 1)
+    assert len(titles(client)) == 4
+    assert all(one["error"] is None for one in client.get("/api/libraries").json()["libraries"])
+
+
+@pytest.mark.parametrize("left", ["nothing", "empty"])
+def test_comics_of_a_library_that_is_not_there_wait(client, store, folders, tmp_path, left):
+    key = add(client)
+    shutil.move(folders.more / "manga", tmp_path / "away")
+    if left == "empty":
+        (folders.more / "manga").mkdir()
+    store.set("running", True)
+    claimed = []
+    while comic := worker.take(store, folders):
+        claimed.append(comic["library"])
+    assert claimed == ["main", "main"]
+    # gone between taking it and reading it
+    comic = store.claim()
+    assert comic["library"] == key
+    worker.process(store, folders, comic, Detector())
+    assert store.comic(comic["id"])["state"] == "queued"
+    if left == "empty":
+        (folders.more / "manga").rmdir()
+    shutil.move(tmp_path / "away", folders.more / "manga")
+    assert worker.take(store, folders)["library"] == key

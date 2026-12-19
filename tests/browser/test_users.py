@@ -257,3 +257,22 @@ def test_nothing_sticks_out(page, server, width, tmp_path):
         page.wait_for_timeout(300)
         assert page.evaluate("document.documentElement.scrollWidth") <= width, name
         page.screenshot(path=tmp_path / f"{name.replace('/', '-').replace(kid, 'kid')}-{width}.png")
+
+
+def test_the_tag_boxes_are_not_covered_by_the_comics_behind(page, server):
+    for n in range(6):
+        server.store.save_tag(f"Tag {n}")
+    page.set_viewport_size({"width": 375, "height": 667})
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name="Select").click()
+    page.get_by_role("checkbox", name="East 1").check()
+    page.get_by_role("button", name="Tags").click()
+    expect(page.get_by_role("group", name="Tags")).to_be_visible()
+    covering = page.evaluate("""() => {
+        const bar = document.querySelector(".selecting"), b = bar.getBoundingClientRect();
+        let n = 0;
+        for (let x = b.left + 2; x < b.right; x += 6) for (let y = b.top + 2; y < b.bottom; y += 6)
+            if (!bar.contains(document.elementFromPoint(x, y))) n++;
+        return n;
+    }""")
+    assert covering == 0
