@@ -1,0 +1,10 @@
+.venv/
+*.log
+__pycache__/
+.pytest_cache/
+*.egg-info/
+# Contains copyrighted page images
+/proof/
+/models/
+# Local settings, including the password
+/run/

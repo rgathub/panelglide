@@ -1,0 +1,23 @@
+[project]
+name = "panelglide"
+version = "0.1.0"
+requires-python = ">=3.11"
+# ONNX Runtime comes in one build per device, so the Dockerfile picks it
+dependencies = ["fastapi", "numpy", "opencv-python-headless", "pillow", "uvicorn"]
+
+[project.optional-dependencies]
+dev = ["httpx", "onnxruntime", "pytest"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+panelglide = ["static/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -1,0 +1,117 @@
+"""Background process that finds panels, one comic and one page at a time."""
+import os
+import signal
+import threading
+import time
+from pathlib import Path
+
+from .archive import ArchiveError, decode, list_pages, read_page
+from .detect import Detection
+from .leftover import complete
+from .model import SecondOpinion, load
+from .order import order
+
+DETECTOR = "pair-1"
+UNREADABLE = "unreadable page"
+IDLE_SECONDS = 60  # keep the models loaded this long when the queue is empty
+MODELS = (("yolo", "inkwell.onnx"), ("rfdetr", "koharu.onnx"))
+
+
+class Pair:
+    def __init__(self, folder, device="auto", threads=4):
+        missing = [name for _, name in MODELS if not (Path(folder) / name).is_file()]
+        if missing:
+            raise FileNotFoundError(f"Model files missing from {folder}: {', '.join(missing)}")
+        self.warnings = []
+        self.model = SecondOpinion(*(load(Path(folder) / name, kind, device, threads, self.warnings.append)
+                                     for kind, name in MODELS))
+        self.device = self.model.device
+
+    def detect(self, rgb):
+        return complete(rgb, self.model.detect(rgb))
+
+
+def find_page(path, name, direction, detector):
+    """A damaged page is shown whole; it never stops the comic."""
+    width = height = 0
+    try:
+        rgb = decode(read_page(path, name))
+        height, width = rgb.shape[:2]
+        found = detector.detect(rgb)
+    except ArchiveError as e:
+        print(f"{path} {name}: {e}", flush=True)
+        found = Detection(reason=UNREADABLE)
+    boxes = order(found.boxes, direction, width > height) if found.mode == "panels" else []
+    return {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
+            "confidence": round(float(found.confidence), 3),
+            "panels": [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in boxes]}
+
+
+def process(store, library, comic, detector, stopping=lambda: False):
+    """Returns the number of pages finished."""
+    path, pages = Path(library) / comic["path"], []
+    try:
+        names = list_pages(path)
+        if not names:
+            raise ArchiveError("no pages found")
+        for name in names:
+            if stopping() or not store.get("running", False):
+                store.release(comic["id"])
+                return len(pages)
+            pages.append(find_page(path, name, comic["direction"], detector))
+            if not store.page_done(comic["id"], len(pages), len(names)):
+                return len(pages)
+        unreadable = sum(p["reason"] == UNREADABLE for p in pages)
+        if unreadable * 2 > len(pages):
+            raise ArchiveError(f"{unreadable} of {len(pages)} pages could not be read")
+        # A file replaced meanwhile is left for the next scan to requeue
+        stat = path.stat()
+        if (stat.st_size, int(stat.st_mtime)) != (comic["size"], comic["mtime"]):
+            raise ArchiveError("the file changed while it was being read; scan the library again")
+    except (ArchiveError, OSError) as e:
+        store.fail(comic["id"], e)
+        return len(pages)
+    store.finish(comic, {
+        "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"]},
+        "detector": DETECTOR, "direction": comic["direction"], "pages": pages})
+    return len(pages)
+
+
+def run(store, library, models, device="auto", threads=4):
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    if hasattr(os, "nice"):
+        os.nice(10)
+    store.recover()
+    store.set("worker", {"device": None, "warning": None})
+    detector, idle_since = None, time.monotonic()
+    while not stop.is_set():
+        if not store.get("running", False):
+            detector = None  # gives the GPU memory back
+            stop.wait(1)
+            continue
+        comic = store.claim()
+        if comic is None:
+            if time.monotonic() - idle_since > IDLE_SECONDS:
+                detector = None
+            stop.wait(2)
+            continue
+        if detector is None:
+            try:
+                detector = Pair(models, device, threads)
+            except Exception as e:
+                store.release(comic["id"])
+                store.set("worker", {"device": None, "warning": str(e)})
+                store.set("running", False)
+                print(f"cannot load the models: {e}", flush=True)
+                continue
+            store.set("worker", {"device": detector.device, "warning": "; ".join(dict.fromkeys(detector.warnings)) or None})
+            print(f"device: {detector.device}", *detector.warnings, flush=True)
+        started = time.perf_counter()
+        done = process(store, library, comic, detector, stop.is_set)
+        seconds = time.perf_counter() - started
+        idle_since = time.monotonic()
+        if done:
+            store.set("speed", round(60 * done / seconds, 1))
+        print(f"{store.comic(comic['id'])['state']}: {comic['path']} ({done} pages in {seconds:.1f} s)", flush=True)

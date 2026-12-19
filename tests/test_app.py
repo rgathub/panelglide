@@ -1,0 +1,329 @@
+import io
+import json
+import os
+import shutil
+import threading
+import weakref
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from panelglide import worker
+from panelglide.archive import ArchiveError
+from panelglide.detect import Detection
+from panelglide.order import Box
+from panelglide.pages import PageCache
+from panelglide.scan import LibraryUnavailable, from_names, scan
+from panelglide.store import MAX_ATTEMPTS, Store
+from panelglide.web import create_app
+
+OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title>Good, Vol. 1</dc:title><dc:creator>An Author</dc:creator><dc:subject>Manga</dc:subject>
+<meta name="calibre:series" content="Good"/><meta name="calibre:series_index" content="1"/></metadata></package>"""
+
+
+def make_comic(path, pages=2, colour=0, bad=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as z:
+        for i in range(pages):
+            out = io.BytesIO()
+            Image.new("RGB", (900, 1200), (colour, i, 0)).save(out, "PNG")
+            z.writestr(f"{i}.png", b"broken" if i == bad else out.getvalue())
+
+
+class Detector:
+    device = "cpu"
+
+    def __init__(self, hook=lambda: None):
+        self.hook = hook
+
+    def detect(self, rgb):
+        self.hook()
+        return Detection([Box(0, 0, .5, 1), Box(.5, 0, .5, 1)], .9, "panels")
+
+
+@pytest.fixture
+def library(tmp_path):
+    root = tmp_path / "comics"
+    make_comic(root / "A" / "Good (1)" / "good.cbz")
+    (root / "A" / "Good (1)" / "metadata.opf").write_text(OPF, "utf-8")
+    make_comic(root / "B" / "Other Vol. 3 (2)" / "other - B.cbz", colour=9)
+    return root
+
+
+@pytest.fixture
+def store(tmp_path):
+    return Store(tmp_path / "data")
+
+
+def rows(store):
+    with store.db() as db:
+        return {r["title"]: dict(r) for r in db.execute("SELECT * FROM comics")}
+
+
+def work(store, library, detector=None):
+    store.set("running", True)
+    comic = store.claim()
+    worker.process(store, library, comic, detector or Detector())
+    return store.comic(comic["id"])
+
+
+# --- scanning ---
+
+def test_scan_reads_metadata_or_names(store, library):
+    assert scan(store, library)["added"] == 2
+    good, other = rows(store)["Good, Vol. 1"], rows(store)["Other Vol. 3"]
+    assert (good["series"], good["series_index"], good["authors"], good["direction"]) == ("Good", 1, "An Author", "rtl")
+    assert (other["series"], other["series_index"], other["authors"], other["direction"]) == ("Other", 3, "B", "ltr")
+    assert not any(scan(store, library).values())
+
+
+def test_names_without_calibre_folders():
+    assert from_names("Saga v03.cbz")["series_index"] == 3
+    assert from_names("Saga.cbz") == {"title": "Saga", "authors": "", "series": "", "series_index": None,
+                                      "direction": "ltr"}
+
+
+def test_moved_comic_keeps_its_id_and_panels(store, library):
+    scan(store, library)
+    before = work(store, library)
+    (library / "New").mkdir()
+    shutil.move(library / before["path"], library / "New" / "renamed.cbz")
+    counts = scan(store, library)
+    after = store.comic(before["id"])
+    assert counts["moved"] == 1 and counts["added"] == counts["missing"] == 0
+    assert after["path"] == "New/renamed.cbz" and after["state"] == "done" and after["direction"] == "rtl"
+
+
+def test_copies_are_separate_comics(store, library):
+    shutil.copy(library / "A/Good (1)/good.cbz", library / "copy.cbz")
+    assert scan(store, library)["added"] == 3
+
+
+def test_changed_contents_are_queued_again(store, library):
+    scan(store, library)
+    done = work(store, library)
+    path = library / done["path"]
+    os.utime(path, (1, 1))
+    assert scan(store, library)["changed"] == 0 and store.comic(done["id"])["state"] == "done"
+    make_comic(path, pages=3)
+    assert scan(store, library)["changed"] == 1 and store.comic(done["id"])["state"] == "queued"
+
+
+def test_removed_comic_is_missing_and_comes_back(store, library):
+    scan(store, library)
+    path = library / "A/Good (1)/good.cbz"
+    data = path.read_bytes()
+    path.unlink()
+    assert scan(store, library)["missing"] == 1 and rows(store)["Good, Vol. 1"]["missing"]
+    path.write_bytes(data)
+    scan(store, library)
+    assert not rows(store)["Good, Vol. 1"]["missing"]
+
+
+def test_unmounted_library_changes_nothing(store, library, tmp_path):
+    scan(store, library)
+    (tmp_path / "empty").mkdir()
+    for folder in ("empty", "nowhere"):
+        with pytest.raises(LibraryUnavailable):
+            scan(store, tmp_path / folder)
+    assert not any(r["missing"] for r in rows(store).values())
+
+
+# --- worker ---
+
+def test_worker_saves_panels_in_reading_order_and_leaves_the_library_alone(store, library):
+    def contents():
+        return {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in library.rglob("*") if p.is_file()}
+
+    before = contents()
+    scan(store, library)
+    comic = work(store, library)
+    saved = json.loads((store.panels / f"{comic['id']}.json").read_text("utf-8"))
+    assert comic["state"] == "done" and saved["direction"] == "rtl" and saved["detector"] == "pair-1"
+    assert saved["pages"][0] == {
+        "name": "0.png", "width": 900, "height": 1200, "mode": "panels", "reason": "", "confidence": .9,
+        "panels": [{"x": .5, "y": 0, "w": .5, "h": 1}, {"x": 0, "y": 0, "w": .5, "h": 1}]}
+    assert contents() == before and not list(store.panels.glob("*.tmp"))
+
+
+def test_damaged_page_is_shown_whole(store, tmp_path):
+    make_comic(tmp_path / "c" / "x.cbz", pages=3, bad=1)
+    scan(store, tmp_path / "c")
+    comic = work(store, tmp_path / "c")
+    assert comic["state"] == "done" and comic["unsure_pages"] == 1
+    assert [p["mode"] for p in store.read_panels(comic["id"])["pages"]] == ["panels", "full", "panels"]
+
+
+def test_comic_with_mostly_unreadable_pages_is_not_marked_done(store, library, monkeypatch):
+    def broken(path, name):
+        raise ArchiveError("7-Zip failed")
+    monkeypatch.setattr(worker, "read_page", broken)
+    scan(store, library)
+    comic = work(store, library)
+    assert comic["state"] == "failed" and "2 of 2 pages" in comic["error"]
+
+
+def test_unreadable_comic_fails_with_a_reason_and_can_be_retried(store, tmp_path):
+    (tmp_path / "c").mkdir()
+    (tmp_path / "c" / "x.cbz").write_bytes(b"junk")
+    scan(store, tmp_path / "c")
+    comic = work(store, tmp_path / "c")
+    assert comic["state"] == "failed" and "not a ZIP" in comic["error"]
+    store.retry(comic["id"])
+    assert store.comic(comic["id"])["state"] == "queued"
+
+
+def test_pause_stops_after_the_current_page(store, library):
+    scan(store, library)
+    comic = work(store, library, Detector(lambda: store.set("running", False)))
+    assert (comic["state"], comic["pages_done"], comic["attempts"]) == ("queued", 0, 0)
+    assert store.read_panels(comic["id"]) is None
+
+
+def test_file_replaced_during_processing_is_not_saved_as_done(store, library):
+    scan(store, library)
+    path = library / "A/Good (1)/good.cbz"
+    comic = work(store, library, Detector(lambda: os.utime(path, (5, 5))))
+    assert comic["state"] == "failed" and "changed" in comic["error"]
+
+
+def test_comic_that_keeps_crashing_the_worker_is_given_up(store, library):
+    scan(store, library)
+    first = store.claim()
+    for _ in range(MAX_ATTEMPTS - 1):
+        store.recover()
+        assert store.claim()["id"] == first["id"]
+    store.recover()
+    assert store.comic(first["id"])["state"] == "failed" and store.claim()["id"] != first["id"]
+
+
+# --- web ---
+
+@pytest.fixture
+def client(store, library):
+    scan(store, library)
+    with TestClient(create_app(store, library, "secret")) as c:
+        yield c
+
+
+def sign_in(client, password="secret"):
+    return client.post("/api/login", json={"password": password}).status_code
+
+
+def test_everything_but_login_and_health_needs_a_session(client, store):
+    comic = next(iter(rows(store).values()))["id"]
+    assert client.get("/api/health").status_code == 200
+    for method, path in [("GET", "status"), ("GET", "comics"), ("GET", f"comics/{comic}"), ("POST", "logout"),
+                         ("GET", f"comics/{comic}/pages/0"), ("PUT", f"comics/{comic}/place"),
+                         ("POST", f"comics/{comic}/process"), ("PUT", f"comics/{comic}/direction"), ("POST", "worker"), ("POST", "scan")]:
+        assert client.request(method, "/api/" + path, json={"running": True, "page": 1}).status_code == 401, path
+    assert not store.get("running", False)
+
+
+def test_login_limit(client):
+    assert [sign_in(client, "wrong") for _ in range(6)] == [401] * 5 + [429]
+    assert sign_in(client) == 429
+
+
+def test_logout_and_changed_password_end_the_session(client, store, library):
+    assert sign_in(client) == 204
+    cookie = {"panelglide": client.cookies["panelglide"]}
+    changed = TestClient(create_app(store, library, "changed"), cookies=cookie)
+    assert changed.get("/api/status").status_code == 401
+    assert client.get("/api/status").status_code == 200
+    client.post("/api/logout")
+    stolen = TestClient(create_app(store, library, "secret"), cookies=cookie)
+    assert stolen.get("/api/status").status_code == 401
+
+
+def test_password_is_required(store, library):
+    with pytest.raises(ValueError):
+        create_app(store, library, "")
+
+
+def test_reading(client, store, library):
+    sign_in(client)
+    comics = client.get("/api/comics").json()
+    assert [c["title"] for c in comics] == ["Good, Vol. 1", "Other Vol. 3"] and "path" not in comics[0]
+    other = comics[1]["id"]
+    assert client.get(f"/api/comics/{other}").json()["pages"] == [{"name": "0.png"}, {"name": "1.png"}]
+    assert store.claim()["id"] == other  # opening it moved it to the front
+    store.release(other)
+    page = client.get(f"/api/comics/{other}/pages/1?width=500")
+    assert page.headers["content-type"] == "image/jpeg"
+    assert Image.open(io.BytesIO(page.content)).size == (800, 1067)
+    assert client.get(f"/api/comics/{other}/pages/1?width=500").content == page.content
+    assert client.get(f"/api/comics/{other}/pages/2").status_code == 404
+    assert client.get("/api/comics/nope").status_code == 404
+    assert client.put(f"/api/comics/{other}/place", json={"page": 1}).status_code == 204
+    work(store, library)
+    opened = client.get(f"/api/comics/{other}").json()
+    assert opened["place"] == 1 and len(opened["pages"][0]["panels"]) == 2
+
+
+def test_worker_switch_is_remembered_and_starts_paused(client, store):
+    sign_in(client)
+    assert client.get("/api/status").json()["running"] is False
+    client.post("/api/worker", json={"running": True})
+    assert Store(store.data).get("running") is True
+
+
+def test_changing_direction_reorders_the_saved_panels(client, store, library):
+    sign_in(client)
+    comic = work(store, library)["id"]
+    before = store.read_panels(comic)
+    url = f"/api/comics/{comic}/direction"
+    assert client.put(url, json={"direction": "ltr"}).status_code == 204
+    after = store.read_panels(comic)
+    assert store.comic(comic)["direction"] == after["direction"] == "ltr" and store.comic(comic)["state"] == "done"
+    assert after["pages"][0]["panels"] == before["pages"][0]["panels"][::-1]
+    client.put(url, json={"direction": "rtl"})
+    assert store.read_panels(comic) == before
+    assert client.put(url, json={"direction": "up"}).status_code == 422
+
+
+def test_changing_direction_while_processing_starts_the_comic_again(store, library):
+    scan(store, library)
+    comic = work(store, library, Detector(lambda: store.set_direction(rows(store)["Good, Vol. 1"]["id"], "ltr")))
+    assert comic["state"] == "queued" and comic["direction"] == "ltr" and not store.read_panels(comic["id"])
+
+
+def test_models_are_loaded_only_while_there_is_work(store, library, monkeypatch):
+    loaded = []
+
+    class Pair(Detector):
+        warnings = []
+
+        def __init__(self, *_):
+            super().__init__()
+            loaded.append(weakref.ref(self))
+
+    class Stop(threading.Event):
+        def wait(self, timeout=None):
+            waits.append(bool(loaded and loaded[-1]()))
+            if store.get("running"):
+                store.set("running", False)
+            else:
+                self.set()
+
+    waits = []
+    monkeypatch.setattr(worker, "Pair", Pair)
+    monkeypatch.setattr(worker.threading, "Event", Stop)
+    monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
+    store.set("running", True)
+    scan(store, library)
+    worker.run(store, library, None)
+    assert {r["state"] for r in rows(store).values()} == {"done"}
+    assert len(loaded) == 1 and waits == [True, False]  # kept while the queue is briefly empty, freed when paused
+
+
+def test_cache_stays_under_its_limit(store, library):
+    scan(store, library)
+    comic = rows(store)["Good, Vol. 1"]
+    cache = PageCache(store.data / "cache", 9000)
+    for width in (400, 800, 1200):
+        cache.get(library / comic["path"], comic, 0, width)
+        assert sum(f.stat().st_size for f in cache.folder.iterdir()) <= 9000

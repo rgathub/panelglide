@@ -1,0 +1,69 @@
+"""Start the web server and the worker process."""
+import multiprocessing
+import os
+import sys
+import threading
+from pathlib import Path
+
+import uvicorn
+
+from . import worker
+from .store import Store
+from .web import Scanner, create_app
+
+
+def setting(name, default=None):
+    """A setting from PANELGLIDE_NAME, or from the file named by PANELGLIDE_NAME_FILE."""
+    if file := os.environ.get(f"PANELGLIDE_{name}_FILE"):
+        return Path(file).read_text("utf-8").strip()
+    return os.environ.get(f"PANELGLIDE_{name}") or default
+
+
+def keep_alive(context, args, stopping):
+    """Restart the worker if a page crashes it."""
+    while not stopping.is_set():
+        process = context.Process(target=worker.run, args=args, name="worker")
+        process.start()
+        while process.is_alive() and not stopping.is_set():
+            process.join(1)
+        if stopping.is_set():
+            process.terminate()
+            process.join(5)
+            if process.is_alive():
+                process.kill()
+            return
+        print(f"the worker stopped (code {process.exitcode}); restarting it", flush=True)
+        stopping.wait(5)
+
+
+def main():
+    password = setting("PASSWORD")
+    if not password:
+        sys.exit("Set PANELGLIDE_PASSWORD or PANELGLIDE_PASSWORD_FILE. PanelGlide does not start without a password.")
+    device = setting("DEVICE", "auto")
+    if device not in ("auto", "nvidia", "intel", "cpu"):
+        sys.exit(f"PANELGLIDE_DEVICE must be auto, nvidia, intel or cpu, not {device}")
+    library, data = Path(setting("LIBRARY", "/comics")).resolve(), Path(setting("DATA", "/data")).resolve()
+    if data.is_relative_to(library):
+        sys.exit("The data folder must not be inside the library")
+    try:
+        store = Store(data)
+    except Exception as e:
+        sys.exit(f"Cannot use the data folder {data}: {e}")
+    scanner = Scanner(store, library)
+    app = create_app(store, library, password, int(float(setting("CACHE_GB", "5")) * 1024 ** 3), scanner)
+    stopping = threading.Event()
+    args = (store, library, Path(setting("MODELS", str(data / "models"))), device, int(setting("THREADS", "4")))
+    keeper = threading.Thread(target=keep_alive, args=(multiprocessing.get_context("spawn"), args, stopping))
+    keeper.start()
+    scanner.daily()
+    try:
+        uvicorn.run(app, host=setting("HOST", "0.0.0.0"), port=int(setting("PORT", "8080")), access_log=False,
+                    timeout_graceful_shutdown=2)
+    finally:
+        stopping.set()
+        keeper.join()
+
+
+if __name__ == "__main__":
+    main()
