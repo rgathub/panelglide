@@ -69,10 +69,12 @@ export function plan(comics: Comic[], d: Several) {
     note(name ? `Series becomes “${name}”` : "Series is removed", (c) => c.series_spelled !== name);
   }
   if (d.number !== null) {
-    const first = number(d.number), without = comics.filter((c) => !(d.series === null ? c.series : clean(d.series))).length;
-    if (first !== null && without < comics.length) {        // a number is one in a series
+    const first = number(d.number);
+    const given = comics.flatMap((c, i) => ((d.series === null ? c.series : clean(d.series)) ? [(first ?? 0) + i] : []));      // a number is one in a series
+    const without = comics.length - given.length;
+    if (first !== null && given.length) {
       body.number_from = first;
-      says.push((comics.length === 1 ? `Number becomes ${first}` : `Numbers become ${first} to ${first + comics.length - 1}, in the order below`)
+      says.push((given.length === 1 ? `Number becomes ${given[0]}` : `Numbers become ${given[0]} to ${given.at(-1)}, in the order below`)
         + (without ? `, but not on ${some(without)} without a series` : ""));
     }
   }

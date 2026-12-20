@@ -2,7 +2,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { Choose, focused, NameForm, Notice, useReturn } from "../cards";
+import { Choose, focused, focusTitle, NameForm, Notice, useReturn } from "../cards";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import type { Libraries, Tag, User } from "../types";
@@ -21,11 +21,7 @@ function Asking({ button, what, sure, children, onYes }: { button: string; what?
     } catch (e) {
       return setProblem((e as Error).message);
     }
-    // What was asked about is gone, and the button with it
-    const title = document.querySelector<HTMLElement>("main h1");
-    if (!title || (document.activeElement && document.activeElement !== document.body)) return;
-    title.tabIndex = -1;
-    title.focus({ preventScroll: true });
+    focusTitle();       // what was asked about is gone, and the button with it
   };
   return (
     <div class="asking">

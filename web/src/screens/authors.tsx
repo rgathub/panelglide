@@ -25,8 +25,8 @@ export function Authors() {
 }
 
 export function OneAuthor({ name }: { name: string }) {
-  const { data, error } = useComics();
-  const looking = useElsewhere(!!data && !data.some((c) => c.authors.includes(name)), (c) => c.authors.includes(name));
+  const list = useComics(), { data, error } = list;
+  const looking = useElsewhere(list, (c) => c.authors.includes(name));
   useScroll(!!data && !looking);
   if (looking) return null;
   if (!data) return error ? <Notice title="The author did not load"><p>{error}</p></Notice> : null;

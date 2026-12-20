@@ -53,7 +53,7 @@ test("only comics in a series get a number", () => {
   expect(plan([none, none], { ...NOTHING, number: "3", series: "New" }).body).toEqual({ series: "New", number_from: 3 });
   expect(plan(two, { ...NOTHING, number: "3", series: "" })).toEqual({ body: { series: "" }, says: ["Series is removed on 2 comics"] });
   expect(plan([...two, none], { ...NOTHING, number: "3" })).toEqual({
-    body: { number_from: 3 }, says: ["Numbers become 3 to 5, in the order below, but not on 1 comic without a series"],
+    body: { number_from: 3 }, says: ["Numbers become 3 to 4, in the order below, but not on 1 comic without a series"],
   });
-  expect(plan([none, two[0]!], { ...NOTHING, number: "3" }).says).toEqual(["Numbers become 3 to 4, in the order below, but not on 1 comic without a series"]);
+  expect(plan([none, two[0]!], { ...NOTHING, number: "3" }).says).toEqual(["Number becomes 4, but not on 1 comic without a series"]);
 });

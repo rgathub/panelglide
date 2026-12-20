@@ -337,3 +337,39 @@ def test_deleting_by_keyboard(page, server):
     expect(page.get_by_role("button", name="Keep it")).to_be_focused()
     page.keyboard.press("Enter")
     expect(unread).to_be_focused()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("heading", name="Plain")).to_be_focused()
+
+
+def test_a_series_renamed_to_one_that_another_library_has_too(page, server):
+    scan(server.store, server.folders, server.store.name_library("Manga", folder="manga"))
+    key = row(server, "West 1")["id"]
+    page.goto(server.url + "/#/series/west")
+    page.get_by_role("link", name="West 1").click()
+    page.get_by_role("link", name="Edit details").click()
+    page.locator('input[aria-label="Series"]').fill("Far")
+    page.get_by_role("button", name="Save").click()
+    page.locator(".item").get_by_role("link", name="Far", exact=True).click()
+    expect(page.get_by_role("heading", name="Far, 1 volume")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    expect(page.locator(f'main a[href="#/comic/{key}"]').first).to_be_visible()
+    expect(page.get_by_label("Library", exact=True).locator("option:checked")).to_have_text("Comics")
+
+
+def test_long_names_on_a_phone(page, server):
+    long = "Longname" * 12
+    server.store.save_tag(long)
+    server.store.name_library(long, "main")
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET title=?, series_index=NULL, state='failed' WHERE title='West 1'", (long,))
+    page.set_viewport_size({"width": 375, "height": 667})
+    for place, button in (("settings/tags", "Delete"), ("settings/libraries", "Remove"), ("settings", None), ("series/west", None)):
+        page.goto(f"{server.url}/#/{place}")
+        expect(page.locator("main h1")).to_be_visible()
+        if button:
+            page.get_by_role("button", name=f"{button} {long}").click()
+            expect(page.get_by_role("button", name="Cancel")).to_be_visible()
+        page.wait_for_load_state("networkidle")
+        assert page.evaluate("document.documentElement.scrollWidth") <= 375, place

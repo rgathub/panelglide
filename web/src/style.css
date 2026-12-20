@@ -99,7 +99,7 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 .item dl { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 7px 12px; margin: 20px 0; }
 dt { color: var(--soft); }
 dt:has(+ dd .choose) { align-self: center; }
-.asking { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .asking span { min-width: 0; overflow-wrap: anywhere; }
+.asking { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .asking span { min-width: 0; overflow-wrap: anywhere; } .asking .button, .bar .button.main { max-width: 100%; overflow-wrap: anywhere; }
 .about { max-width: 68ch; white-space: pre-line; color: #d5d3cd; }
 
 .pickers { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 10px; }
@@ -220,6 +220,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .settings progress { width: 100%; height: 8px; margin-bottom: 8px; accent-color: var(--accent); }
 .settings ul { list-style: none; }
 .settings li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.settings li span { min-width: 0; overflow-wrap: anywhere; }
 .settings li small { display: block; overflow-wrap: anywhere; }
 .settings li .button { flex: none; }
 .notice { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 90px 28px; text-align: center; }

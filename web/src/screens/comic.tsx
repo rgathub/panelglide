@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { condition, Cover, Direction, focused, Notice, useReturn } from "../cards";
+import { condition, Cover, Direction, focused, focusTitle, Notice, useReturn } from "../cards";
 import { progress } from "../library";
 import { useMe } from "../me";
 import { dropPlace } from "../place";
@@ -29,7 +29,7 @@ export function ComicPage({ id }: { id: string }) {
   const { me, library, pick } = useMe(), unread = useReturn(asking), remover = useReturn(deleting);
   useScroll(!!c);
   // Its series and genres are those of its own library
-  useEffect(() => { if (c && c.library !== library && me.libraries.some((l) => l.id === c.library)) pick(c.library); }, [c?.library]);
+  useEffect(() => { if (c && c.library !== library && me.libraries.some((l) => l.id === c.library)) pick(c.library); }, [c?.library, me]);
   if (error) return <Notice title="This comic did not open"><p>{error}</p><a class="button" href="#/library">Library</a></Notice>;
   if (!c) return null;
 
@@ -43,6 +43,7 @@ export function ComicPage({ id }: { id: string }) {
       setProblem((e as Error).message);
     }
     await reload();
+    if (path === "finished") focusTitle();      // the button can be gone
   };
   const remove = async () => {
     try {

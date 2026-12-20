@@ -132,6 +132,14 @@ export function useReturn(asking: boolean) {
 /** A `ref` for the answer that changes nothing, so that Enter twice is harmless. */
 export const focused = (button: HTMLButtonElement | null) => button?.focus();
 
+/** Once what had the focus is gone, reading goes on at the title. */
+export const focusTitle = () => setTimeout(() => {
+  const title = document.querySelector<HTMLElement>("main h1");
+  if (!title || (document.activeElement && document.activeElement !== document.body)) return;
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+});
+
 /** One field for a name. Says beside it why a name was refused. */
 export function NameForm({ label, name = "", button, onName }: { label: string; name?: string; button: string; onName: (name: string) => Promise<unknown> }) {
   const field = useRef<HTMLInputElement>(null), [problem, setProblem] = useState("");

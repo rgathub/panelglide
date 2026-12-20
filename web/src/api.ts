@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Comic } from "./types";
 
 type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; /** Sent as it is, instead of a body. */ file?: Blob; keepalive?: boolean };
@@ -87,12 +87,13 @@ const known = new Map<string, unknown>();
 /** Loads a path, if there is one, showing what it gave last time until the new answer is there. */
 export function useLoad<T>(path: string) {
   const [, redraw] = useState(0);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""), loaded = useRef(new Set<string>());
   const load = async () => {
     if (!path) return;
     try {
       await settled();
       known.set(path, await api<T>(path));
+      loaded.current.add(path);
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -100,7 +101,7 @@ export function useLoad<T>(path: string) {
     redraw((n) => n + 1);
   };
   useEffect(() => { setError(""); load(); }, [path]);
-  return { data: known.get(path) as T | undefined, error, reload: load };
+  return { data: known.get(path) as T | undefined, error, /** Loaded since this screen is open, so not from an earlier one. */ fresh: loaded.current.has(path), reload: load };
 }
 
 export const coverUrl = (c: Comic, width: number) => `/api/comics/${c.id}/cover?width=${width}&v=${c.cover_version}`;

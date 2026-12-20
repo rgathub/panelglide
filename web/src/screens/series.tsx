@@ -25,10 +25,10 @@ export function Series() {
 }
 
 export function OneSeries({ series }: { series: string }) {
-  const { data, error, reload } = useComics(), { me, library } = useMe();
+  const list = useComics(), { data, error, reload } = list, { me, library } = useMe();
   const [problem, setProblem] = useState("");
   const volumes = data && groupSeries(data.filter((c) => c.series_key === series))[0]?.comics;
-  const first = volumes?.[0], looking = useElsewhere(!!data && !first, (c) => c.series_key === series);
+  const first = volumes?.[0], looking = useElsewhere(list, (c) => c.series_key === series);
   useScroll(!!data && !looking);
   if (looking) return null;
   if (!data) return error ? <Notice title="The series did not load"><p>{error}</p></Notice> : null;
