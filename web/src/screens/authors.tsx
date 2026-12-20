@@ -1,6 +1,6 @@
 import { Card, Fan, Notice } from "../cards";
 import { compare, groupSeries, sortComics } from "../library";
-import { useComics } from "../me";
+import { useComics, useElsewhere } from "../me";
 import { to, useScroll } from "../route";
 import type { Comic } from "../types";
 
@@ -26,7 +26,9 @@ export function Authors() {
 
 export function OneAuthor({ name }: { name: string }) {
   const { data, error } = useComics();
-  useScroll(!!data);
+  const looking = useElsewhere(!!data && !data.some((c) => c.authors.includes(name)), (c) => c.authors.includes(name));
+  useScroll(!!data && !looking);
+  if (looking) return null;
   if (!data) return error ? <Notice title="The author did not load"><p>{error}</p></Notice> : null;
   const comics = sortComics(data.filter((c) => c.authors.includes(name)), "title", false);
   if (!comics.length) return <Notice title="There is no such author"><a class="button" href="#/authors">All authors</a></Notice>;

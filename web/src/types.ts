@@ -3,7 +3,7 @@ export type Box = { x: number; y: number; w: number; h: number };
 export type Spot = { page: number; panel: number };
 
 export type Comic = {
-  id: string; title: string; authors: string[]; series: string; series_key: string; series_index: number | null;
+  id: string; title: string; authors: string[]; series: string; /** As it is on this comic. The series has the spelling of most. */ series_spelled: string; series_key: string; series_index: number | null;
   position: number; direction: Direction; state: "queued" | "processing" | "done" | "failed"; missing: boolean;
   error: string; page_count: number; pages_done: number; unsure_pages: number; publisher: string; year: number | null;
   library: string; genres: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; cover_version: string; place: Spot | null; started: number | null;

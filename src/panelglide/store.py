@@ -109,6 +109,10 @@ CORRECTING = threading.Lock()
 COVERING = threading.Lock()
 
 
+class Replaced(Exception):
+    """The comic has another file now."""
+
+
 class Store:
     """Opens a short connection per operation, so threads and processes can share it."""
 
@@ -261,16 +265,19 @@ class Store:
         with self.db() as db:
             return details.read(db, comic_id), details.found(db, comic_id)
 
-    def edit(self, user, comic_ids, changes, back=()):
+    def edit(self, user, comic_ids, changes, back=(), version=None):
         """Correct comics: `changes` gives the new values from the position in the list and the values now.
 
-        All of them, or none and False if the user cannot see one."""
+        All of them, or none and False if the user cannot see one. With `version`, only for that file."""
         allowed, values = rule(user)
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             seen = {r[0] for r in db.execute(f"SELECT c.id FROM comics c WHERE {allowed}", values)}
             if not seen.issuperset(comic_ids):
                 return False
+            for comic_id in comic_ids if version is not None else ():
+                if db.execute("SELECT fingerprint FROM comics WHERE id=?", (comic_id,)).fetchone()[0] != version:
+                    raise Replaced
             for i, comic_id in enumerate(dict.fromkeys(comic_ids)):
                 details.change(db, comic_id, changes(i, details.read(db, comic_id)), back)
             return True
@@ -404,10 +411,17 @@ class Store:
         db.execute("UPDATE users SET password=?, must_change=? WHERE id=?", (hashed(password), password == STANDARD, user_id))
         db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
 
-    def set_password(self, user_id, password):
-        """Also ends every session of this user."""
+    def set_password(self, user_id, password, before=None):
+        """Also ends every session of this user. Returns it as it is stored.
+
+        With `before`, the one they had as it was stored, it is None if that was changed meanwhile."""
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = db.execute("SELECT password FROM users WHERE id=?", (user_id,)).fetchone()
+            if not now or (before is not None and now[0] != before):
+                return None
             self._set_password(db, user_id, password)
+            return db.execute("SELECT password FROM users WHERE id=?", (user_id,)).fetchone()[0]
 
     def user(self, user_id):
         with self.db() as db:

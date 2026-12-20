@@ -3,7 +3,7 @@ import { api } from "../api";
 import { Card, Direction, Fan, Notice } from "../cards";
 import { choose } from "../edit";
 import { compare, groupSeries } from "../library";
-import { useComics, useMe } from "../me";
+import { useComics, useElsewhere, useMe } from "../me";
 import { to, useScroll } from "../route";
 import type { Comic } from "../types";
 import { TagPicker } from "./tags";
@@ -27,10 +27,11 @@ export function Series() {
 export function OneSeries({ series }: { series: string }) {
   const { data, error, reload } = useComics(), { me, library } = useMe();
   const [problem, setProblem] = useState("");
-  useScroll(!!data);
+  const volumes = data && groupSeries(data.filter((c) => c.series_key === series))[0]?.comics;
+  const first = volumes?.[0], looking = useElsewhere(!!data && !first, (c) => c.series_key === series);
+  useScroll(!!data && !looking);
+  if (looking) return null;
   if (!data) return error ? <Notice title="The series did not load"><p>{error}</p></Notice> : null;
-  const volumes = groupSeries(data.filter((c) => c.series_key === series))[0]?.comics;
-  const first = volumes?.[0];
   if (!first) return <Notice title="There is no such series"><a class="button" href="#/series">All series</a></Notice>;
   const here = volumes.filter((c) => !c.missing);
   const next = here.find((c) => c.place && !c.finished) ?? here.find((c) => !c.finished);

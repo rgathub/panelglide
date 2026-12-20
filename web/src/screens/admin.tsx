@@ -2,7 +2,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { Choose, NameForm, Notice } from "../cards";
+import { Choose, focused, NameForm, Notice, useReturn } from "../cards";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import type { Libraries, Tag, User } from "../types";
@@ -11,15 +11,27 @@ import { createTag } from "./tags";
 const some = (n: number, one = "comic") => `${n} ${one}${n === 1 ? "" : "s"}`;
 const Back = ({ href = "#/settings", children = "Settings" }: { href?: string; children?: string }) => <a class="back" href={href}>{children}</a>;
 
-/** A button that first asks. */
-function Asking({ button, sure, children, onYes }: { button: string; sure: string; children: ComponentChildren; onYes: () => Promise<unknown> }) {
-  const [asking, setAsking] = useState(false), [problem, setProblem] = useState("");
-  if (!asking) return <button type="button" class="button" onClick={() => setAsking(true)}>{button}</button>;
+/** A button that first asks. `what` names it for who cannot see what it stands beside. */
+function Asking({ button, what, sure, children, onYes }: { button: string; what?: string; sure: string; children: ComponentChildren; onYes: () => Promise<unknown> }) {
+  const [asking, setAsking] = useState(false), [problem, setProblem] = useState(""), opener = useReturn(asking);
+  if (!asking) return <button type="button" class="button" ref={opener} aria-label={what} onClick={() => { setAsking(true); setProblem(""); }}>{button}</button>;
+  const yes = async () => {
+    try {
+      await onYes();
+    } catch (e) {
+      return setProblem((e as Error).message);
+    }
+    // What was asked about is gone, and the button with it
+    const title = document.querySelector<HTMLElement>("main h1");
+    if (!title || (document.activeElement && document.activeElement !== document.body)) return;
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+  };
   return (
     <div class="asking">
       <span>{children}</span>
-      <button type="button" class="button" onClick={() => onYes().catch((e: Error) => setProblem(e.message))}>{sure}</button>
-      <button type="button" class="button" onClick={() => setAsking(false)}>Cancel</button>
+      <button type="button" class="button" onClick={yes}>{sure}</button>
+      <button type="button" class="button" ref={focused} onClick={() => setAsking(false)}>Cancel</button>
       {problem && <p class="problem" role="alert">{problem}</p>}
     </div>
   );
@@ -213,7 +225,7 @@ export function Tags() {
                 <small>{some(t.comics)}{!!t.users.length && `, decides what ${t.users.join(", ")} can see`}</small></span>
               <div>
                 <Renamed name={t.name} onName={async (name) => { await api(`tags/${t.id}`, { method: "PUT", body: { name } }); await reload(); }} />
-                <Asking button="Delete" sure={`Delete ${t.name}`} onYes={async () => { await api(`tags/${t.id}`, { method: "DELETE" }); await reload(); }}>
+                <Asking button="Delete" what={`Delete ${t.name}`} sure={`Delete ${t.name}`} onYes={async () => { await api(`tags/${t.id}`, { method: "DELETE" }); await reload(); }}>
                   {t.users.length ? `This changes what ${t.users.join(", ")} can see. ` : ""}It is taken off {some(t.comics)}.
                 </Asking>
               </div>
@@ -249,7 +261,7 @@ export function LibrariesPage() {
               <span>{l.name}<small>{place(l.folder)}, {some(l.comics)}</small>{l.error && <small class="problem">{l.error}</small>}</span>
               <div>
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
-                <Asking button="Remove" sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
+                <Asking button="Remove" what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
                   This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.
                 </Asking>
               </div>

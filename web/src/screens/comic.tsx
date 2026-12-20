@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { condition, Cover, Direction, Notice } from "../cards";
+import { condition, Cover, Direction, focused, Notice, useReturn } from "../cards";
 import { progress } from "../library";
 import { useMe } from "../me";
 import { dropPlace } from "../place";
@@ -26,7 +26,7 @@ function Tags({ ids }: { ids: string[] }) {
 export function ComicPage({ id }: { id: string }) {
   const { data: c, error, reload } = useLoad<OpenComic>(`comics/${encodeURIComponent(id)}`);
   const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false);
-  const { me, library, pick } = useMe();
+  const { me, library, pick } = useMe(), unread = useReturn(asking), remover = useReturn(deleting);
   useScroll(!!c);
   // Its series and genres are those of its own library
   useEffect(() => { if (c && c.library !== library && me.libraries.some((l) => l.id === c.library)) pick(c.library); }, [c?.library]);
@@ -68,15 +68,15 @@ export function ComicPage({ id }: { id: string }) {
           {readable && !c.finished && !!c.place && (c.place.page > 0 || c.place.panel > 0) && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
           {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
           {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
-          {c.place && !asking && <button class="button" onClick={() => setAsking(true)}>Mark as unread</button>}
+          {c.place && !asking && <button class="button" ref={unread} onClick={() => setAsking(true)}>Mark as unread</button>}
           {me.edit && <a class="button" href={to("edit", c.id)}>Edit details</a>}
-          {me.admin && c.library === "uploads" && !deleting && <button class="button" onClick={() => setDeleting(true)}>Delete</button>}
+          {me.admin && c.library === "uploads" && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
         </div>
         {deleting && (
           <p class="asking">
             <span>This deletes the file of {c.title} from the folder for uploads. It cannot be undone.</span>
             <button class="button" onClick={remove}>Delete the file</button>
-            <button class="button" onClick={() => setDeleting(false)}>Keep it</button>
+            <button class="button" ref={focused} onClick={() => setDeleting(false)}>Keep it</button>
           </p>
         )}
         <div class="pickers">
@@ -87,7 +87,7 @@ export function ComicPage({ id }: { id: string }) {
           <p class="asking">
             <span>This forgets your place.</span>
             <button class="button" onClick={() => send("finished", "PUT", { finished: false })}>Mark as unread</button>
-            <button class="button" onClick={() => setAsking(false)}>Keep it</button>
+            <button class="button" ref={focused} onClick={() => setAsking(false)}>Keep it</button>
           </p>
         )}
         {problem && <p class="problem" role="alert">{problem}</p>}

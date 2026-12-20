@@ -183,3 +183,39 @@ def test_signing_in_as_oneself_does_not_allow_more_guesses(client):
 def test_guessing_many_names_is_limited_too(client):
     answers = [sign_in(client, "wrong", f"name {n}") for n in range(40)]
     assert answers[:30] == [401] * 30 and set(answers[30:]) == {429}
+
+
+def meanwhile(monkeypatch, change):
+    """Runs `change` right after the next password was found to be right."""
+    def slow(password, stored):
+        right = matches(password, stored)
+        if right:
+            monkeypatch.undo()
+            change()
+        return right
+    monkeypatch.setattr("panelglide.web.matches", slow)
+
+
+def test_signing_in_while_the_password_is_changed(client, store, monkeypatch):
+    sign_in(client)
+    key = add(client)
+    for change in (lambda: store.set_password(key, "quite another"), lambda: store.save_user(key, disabled=True), lambda: store.delete_user(key)):
+        store.save_user(key, password=NEW, disabled=False)
+        c = TestClient(client.app)
+        meanwhile(monkeypatch, change)
+        answer = c.post("/api/login", json={"name": "Kid", "password": NEW})
+        assert (answer.status_code, answer.json()["detail"]) == (401, "Wrong name or password")
+        assert c.get("/api/me").status_code == 401
+        with store.db() as db:
+            assert not db.execute("SELECT 1 FROM sessions WHERE user_id=?", (key,)).fetchone()
+
+
+def test_a_password_changed_meanwhile_is_not_replaced(client, store, monkeypatch):
+    sign_in(client)
+    key = add(client)
+    c = TestClient(client.app)
+    assert sign_in(c, NEW, "Kid") == 200
+    meanwhile(monkeypatch, lambda: store.set_password(key, "from the admin"))
+    assert own(c, "from a thief", NEW) == 403
+    assert c.get("/api/me").status_code == 401
+    assert sign_in(c, "from a thief", "Kid") == 401 and sign_in(c, "from the admin", "Kid") == 200

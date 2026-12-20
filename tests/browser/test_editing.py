@@ -1,4 +1,6 @@
 """Editing details, in a real browser. The server fixture also checks that the comics folder did not change."""
+import re
+
 import pytest
 from test_reader import add_comic, browser, page, row, server, sign_in  # noqa: F401 (fixtures)
 from test_users import NEW, make_kid, sign_out
@@ -255,3 +257,83 @@ def test_enter_in_an_empty_box_saves_nothing(page, server):
     page.wait_for_timeout(300)
     assert details(server, "West 1")["genres"] == ["Comics"]
     expect(page.get_by_role("button", name="Save 2 comics")).to_be_visible()
+
+
+def test_a_refused_year_is_forgotten_once_it_is_changed(page, server):
+    open_form(page, server, "West 1")
+    page.evaluate("document.querySelector('form.profile').noValidate = true")
+    box(page, "Year").fill("99999")
+    page.get_by_role("button", name="Save").click()
+    said = page.get_by_role("group", name="Year").get_by_role("alert")
+    expect(said).to_contain_text("between 1000 and 9999")
+    box(page, "Year").fill("1999")
+    expect(said).to_have_count(0)
+    page.problems.clear()       # the browser logs the refusal
+
+
+def test_a_long_list_of_genres_is_pasted_whole(page, server):
+    key = open_form(page, server, "West 1")
+    many = [f"Genre number {n}" for n in range(40)]
+    field = page.get_by_role("group", name="Genres").get_by_label("Add a genre")
+    field.focus()
+    page.evaluate("text => navigator.clipboard && document.execCommand('insertText', false, text)", ", ".join(many))
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("link", name="Edit details")).to_be_visible()
+    assert server.store.details(key)[0]["genres"] == ["Comics", *many]
+
+
+def test_removing_names_keeps_the_keyboard_there(page, server):
+    open_form(page, server, "West 1")
+    genres = page.get_by_role("group", name="Genres")
+    genres.get_by_label("Add a genre").fill("B, C")
+    genres.get_by_label("Add a genre").press("Enter")
+    genres.get_by_role("button", name="Remove B").click()
+    expect(genres.get_by_role("button", name="Remove C", exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(genres.get_by_role("button", name="Remove Comics")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(genres.get_by_label("Add a genre")).to_be_focused()
+
+
+def test_the_found_cover_is_the_one_there_is_now(page, server):
+    key = open_form(page, server, "West 1")
+    page.get_by_role("button", name="Choose a page").click()
+    found = page.locator(".page", has_text="Found").locator("img")
+    first = found.get_attribute("src")
+    page.get_by_role("link", name="Cancel").click()
+    page.get_by_role("link", name="Edit details").click()
+    page.get_by_role("button", name="Choose a page").click()
+    expect(found).to_have_attribute("src", re.compile(f"^/api/comics/{key}/cover.*found=true"))
+    assert found.get_attribute("src") != first      # else the browser would show the one it kept
+
+
+def test_a_long_title_without_spaces_on_a_phone(page, server):
+    key, long = row(server, "West 1")["id"], "Longtitle" * 30
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET title=?, series=?, publisher=?, library='uploads' WHERE id=?", (long, long + "s", long, key))
+        db.execute("UPDATE comic_authors SET name=? WHERE comic_id=?", (long, key))
+        db.execute("UPDATE comic_tags SET tag=? WHERE comic_id=?", (long, key))
+    page.set_viewport_size({"width": 375, "height": 667})
+    page.reload()
+    page.get_by_label("Library", exact=True).select_option("Uploads")
+
+    def fits(where):
+        page.wait_for_load_state("networkidle")
+        assert page.evaluate("document.documentElement.scrollWidth") <= 375, where
+    for place in ("", "library", "series", f"series/{long.lower()}s", "authors", f"authors/{long}", "stats", f"comic/{key}"):
+        page.goto(f"{server.url}/#/{place}")
+        expect(page.locator("main :is(h1, h2)").first).to_be_visible()
+        fits(place)
+    page.get_by_role("button", name="Delete").click()
+    expect(page.get_by_text("deletes the file")).to_be_visible()
+    fits("deleting")
+    page.get_by_role("link", name="Edit details").click()
+    expect(page.get_by_role("heading", name="Edit details")).to_be_visible()
+    fits("the form")
+    page.goto(f"{server.url}/#/series/{long.lower()}s")
+    page.get_by_role("button", name="Edit details").click()
+    expect(page.get_by_role("heading", name="Edit details of 1 comic")).to_be_visible()
+    page.get_by_label("Set the publisher").check()
+    box(page, "Publisher").fill(long + "x")
+    fits("the form for several")
+    page.problems.clear()       # its file is not in that library, so there is no cover

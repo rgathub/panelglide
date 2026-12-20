@@ -1,6 +1,6 @@
 import { useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { Card, Fan, NameForm, Notice } from "../cards";
+import { Card, Fan, focused, NameForm, Notice, useReturn } from "../cards";
 import { replace, to, useScroll } from "../route";
 import type { Collection, Comic } from "../types";
 
@@ -37,7 +37,7 @@ export function OneCollection({ id }: { id: string }) {
   const [doing, setDoing] = useState<"" | "rename" | "arrange" | "delete">("");
   const [order, setOrder] = useState<string[] | null>(null);      // until the server has the new order
   const [problem, setProblem] = useState(""), [over, setOver] = useState(""), held = useRef("");
-  const saves = useRef(Promise.resolve());
+  const saves = useRef(Promise.resolve()), remover = useReturn(doing === "delete");
   useScroll(!!data && !!comics);
   if (!data || !comics) return error ? <Notice title="The collection did not load"><p>{error}</p></Notice> : null;
   const one = data.find((c) => c.id === id);
@@ -75,7 +75,7 @@ export function OneCollection({ id }: { id: string }) {
         <h1>{one.name}, {ids.length} {ids.length === 1 ? "comic" : "comics"}</h1>
         <button class="button" aria-pressed={arranging} onClick={toggle("arrange")} disabled={!ids.length}>Arrange</button>
         <button class="button" aria-pressed={doing === "rename"} onClick={toggle("rename")}>Rename</button>
-        <button class="button" aria-pressed={doing === "delete"} onClick={toggle("delete")}>Delete</button>
+        <button class="button" ref={remover} aria-pressed={doing === "delete"} onClick={toggle("delete")}>Delete</button>
         {doing === "rename" && <NameForm label="Name" name={one.name} button="Save" onName={async (name) => {
           await api(`collections/${id}`, { method: "PUT", body: { name } });
           await reload();
@@ -92,7 +92,7 @@ export function OneCollection({ id }: { id: string }) {
                 setProblem((e as Error).message);
               }
             }}>Delete collection</button>
-            <button class="button" onClick={() => setDoing("")}>Keep it</button>
+            <button class="button" ref={focused} onClick={() => setDoing("")}>Keep it</button>
           </p>
         )}
       </div>
@@ -112,7 +112,7 @@ export function OneCollection({ id }: { id: string }) {
               <div class="arrange" role="group" aria-label={comic.title}>
                 <button class="button" disabled={!i} onClick={() => put(key, i - 1)}>Earlier</button>
                 <button class="button" disabled={i === ids.length - 1} onClick={() => put(key, i + 1)}>Later</button>
-                <button class="button" onClick={() => remove(key)}>Remove</button>
+                <button class="button" aria-label={`Remove ${comic.title}`} onClick={() => remove(key)}>Remove</button>
               </div>
             </div>
           );

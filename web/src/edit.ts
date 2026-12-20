@@ -66,13 +66,14 @@ export function plan(comics: Comic[], d: Several) {
   const clean = (text: string) => text.trim().replace(/\s+/g, " ");
   if (d.series !== null) {
     const name = body.series = clean(d.series);
-    note(name ? `Series becomes “${name}”` : "Series is removed", (c) => c.series !== name);
+    note(name ? `Series becomes “${name}”` : "Series is removed", (c) => c.series_spelled !== name);
   }
   if (d.number !== null) {
-    const first = number(d.number);
-    if (first !== null) {
+    const first = number(d.number), without = comics.filter((c) => !(d.series === null ? c.series : clean(d.series))).length;
+    if (first !== null && without < comics.length) {        // a number is one in a series
       body.number_from = first;
-      says.push(comics.length === 1 ? `Number becomes ${first}` : `Numbers become ${first} to ${first + comics.length - 1}, in the order below`);
+      says.push((comics.length === 1 ? `Number becomes ${first}` : `Numbers become ${first} to ${first + comics.length - 1}, in the order below`)
+        + (without ? `, but not on ${some(without)} without a series` : ""));
     }
   }
   if (d.publisher !== null) {

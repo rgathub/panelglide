@@ -2,6 +2,8 @@
 import pytest
 from test_reader import add_comic, browser, middle, page, read, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
 
+from panelglide.scan import scan
+
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
 pytestmark = pytest.mark.browser
@@ -278,3 +280,60 @@ def test_the_tag_boxes_are_not_covered_by_the_comics_behind(page, server):
         return n;
     }""")
     assert covering == 0
+
+
+def test_switching_the_library_keeps_a_half_filled_form(page, server):
+    page.goto(server.url + "/#/settings/users/new")
+    page.get_by_label("Name").fill("Half")
+    page.get_by_label("Library", exact=True).select_option("Uploads")
+    page.wait_for_timeout(300)
+    expect(page.get_by_label("Name")).to_have_value("Half")
+    expect(page.get_by_label("Library", exact=True).locator("option:checked")).to_have_text("Uploads")
+
+
+def test_back_to_a_series_or_author_of_another_library(page, server):
+    key = server.store.name_library("Manga", folder="manga")
+    scan(server.store, server.folders, key)
+    far = row(server, "Far 1")["id"]
+    with server.store.db() as db:
+        db.execute("UPDATE comic_authors SET name='Someone' WHERE comic_id=?", (far,))
+    for place, heading in (("series/west", "West, 2 volumes"), ("authors/Zoë Kravić", "Zoë Kravić, 3 comics")):
+        page.goto(f"{server.url}/#/{place}")
+        expect(page.get_by_role("heading", name=heading)).to_be_visible()
+        page.goto(f"{server.url}/#/comic/{far}")
+        switch = page.get_by_label("Library", exact=True).locator("option:checked")
+        expect(switch).to_have_text("Manga")
+        page.go_back()
+        expect(page.get_by_role("heading", name=heading)).to_be_visible()
+        expect(switch).to_have_text("Comics")
+    page.goto(f"{server.url}/#/series/none")
+    expect(page.get_by_role("heading", name="There is no such series")).to_be_visible()
+
+
+def test_deleting_by_keyboard(page, server):
+    make_kid(server, "Plain")
+    server.store.save_tag("Other")
+    page.goto(server.url + "/#/settings/tags")
+    button = page.get_by_role("button", name="Delete Kid")
+    button.focus()
+    page.keyboard.press("Enter")
+    cancel = page.get_by_role("button", name="Cancel")
+    expect(cancel).to_be_focused()              # so that Enter twice deletes nothing
+    page.keyboard.press("Enter")
+    expect(button).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(cancel).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("link", name="Kid")).to_have_count(0)
+    expect(page.get_by_role("heading", name="Tags")).to_be_focused()
+    page.goto(server.url + "/#/settings/libraries")
+    expect(page.get_by_role("button", name="Remove Comics")).to_be_visible()
+    server.store.set_finished("admin", row(server, "Plain")["id"], True)
+    page.goto(f"{server.url}/#/comic/{row(server, 'Plain')['id']}")
+    unread = page.get_by_role("button", name="Mark as unread")
+    unread.focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="Keep it")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(unread).to_be_focused()

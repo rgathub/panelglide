@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints, model_validator
 
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
@@ -23,6 +23,7 @@ from .pages import PageCache, page_names, picture
 from .scan import scan
 from .shelves import entries, following, home, series_key, series_name
 from .stats import stats
+from .store import Replaced
 from .uploads import MAX_PIECE, Problem, Uploads
 
 COOKIE = "panelglide"
@@ -31,6 +32,7 @@ ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one nam
 STATIC = Path(__file__).with_name("static")
 WHO = "PanelGlide-User"      # the user a request is meant for
 WRONG = "Wrong name or password"
+FILE_CHANGED = "The file of this comic has changed. Open this page again to choose a cover"
 ASSET = re.compile(r"[\w-][\w.-]*")
 PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "state", "missing", "error",
           "page_count", "pages_done", "unsure_pages")
@@ -58,7 +60,10 @@ def _line(what, longest, needed=False):
 
 def _names(names):
     """Each name once, whatever its capitals."""
-    names = list({n.casefold(): n for n in reversed([n for n in names if n])}.values())[::-1]
+    once = {}
+    for name in filter(None, names):
+        once.setdefault(name.casefold(), name)
+    names = list(once.values())
     if len(names) > 100:
         raise ValueError("There can be at most 100")
     return names
@@ -70,6 +75,12 @@ def _between(low, high, message):
             raise ValueError(message)
         return number
     return AfterValidator(check)
+
+
+def _integer(number):
+    if number is not None and (type(number) not in (int, float) or number != number // 1):
+        raise ValueError("The year must be a whole number")
+    return number
 
 
 def _text(text):
@@ -209,7 +220,7 @@ class Shared(BaseModel):
     """Details that can be the same for several comics. Only the fields that were sent count."""
     series: Annotated[str, _line("series", 500)] = ""
     publisher: Annotated[str, _line("publisher", 500)] = ""
-    year: Annotated[int | None, _between(1000, 9999, "The year must be between 1000 and 9999")] = None
+    year: Annotated[int | None, BeforeValidator(_integer), _between(1000, 9999, "The year must be between 1000 and 9999")] = None
 
 
 class Details(Shared):
@@ -345,13 +356,17 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 raise HTTPException(413, problem)
         return bytes(data)
 
-    def start_session(user_id, request, response):
+    def start_session(user_id, password, request, response):
+        """False if `password`, as it is stored, is not theirs any more, or they may not sign in now."""
         token, now = secrets.token_urlsafe(32), time.time()
         with store.db() as db:
             db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
-            db.execute("INSERT INTO sessions VALUES (?,?,?)", (session_key(token), user_id, now + SESSION_SECONDS))
+            if not db.execute("INSERT INTO sessions SELECT ?, id, ? FROM users WHERE id=? AND password=? AND disabled=0",
+                              (session_key(token), now + SESSION_SECONDS, user_id, password)).rowcount:
+                return False
         response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https")
+        return True
 
     def check_password(request, name, password, stored, problem):
         """Counts wrong ones by name, so that signing in as oneself does not allow more guesses for others.
@@ -412,7 +427,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def login(body: Login, request: Request, response: Response):
         found = store.user_named(body.name)
         check_password(request, body.name, body.password, found["password"] if found and not found["disabled"] else None, WRONG)
-        start_session(found["id"], request, response)
+        if not start_session(found["id"], found["password"], request, response):     # changed while it was compared
+            raise HTTPException(401, WRONG)
         return {"id": found["id"], "must_change": bool(found["must_change"])}
 
     @app.post("/api/logout", status_code=204, dependencies=[Depends(signed_in)])
@@ -424,6 +440,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/me")
     def about_me(me=Depends(signed_in)):
         mine = [] if me["must_change"] else store.libraries(me)
+        if me["all_libraries"] and me["tag_access"] != "all" and me["id"] != ADMIN:       # a name can tell what is hidden
+            allowed, values = rule(me)
+            with store.db() as db:
+                shown = {r[0] for r in db.execute(f"SELECT DISTINCT c.library FROM comics c WHERE {allowed}", values)}
+            mine = [one for one in mine if one["id"] in shown]
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]),
                 "upload": not me["must_change"] and uploads.allowed(me) and not uploads.problem(),
@@ -433,8 +454,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def own_password(body: OwnPassword, request: Request, response: Response, me=Depends(signed_in)):
         if not me["must_change"]:
             check_password(request, me["name"], body.old, me["password"], "The current password is not right")
-        store.set_password(me["id"], body.password)
-        start_session(me["id"], request, response)
+        now = store.set_password(me["id"], body.password, me["password"])
+        if not now or not start_session(me["id"], now, request, response):
+            raise HTTPException(403, "Your password was changed meanwhile. Sign in again")
 
     @app.put("/api/me/preferences", status_code=204)
     def own_preferences(body: Preferences, me=Depends(user)):
@@ -626,11 +648,14 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         changes = body.model_dump(exclude_unset=True, exclude={"version", "back"})
         if body.cover_page is not None:
             if body.version != comic["fingerprint"]:
-                raise HTTPException(409, "The file of this comic has changed. Open this page again to choose a cover")
+                raise HTTPException(409, FILE_CHANGED)
             if not 0 <= body.cover_page < pages_of(comic):
                 raise HTTPException(422, "There is no such page")
-        if not store.edit(me, [comic["id"]], lambda i, now: changes, body.back):
-            raise HTTPException(404, "No such comic")
+        try:
+            if not store.edit(me, [comic["id"]], lambda i, now: changes, body.back, body.version if body.cover_page is not None else None):
+                raise HTTPException(404, "No such comic")
+        except Replaced as e:
+            raise HTTPException(409, FILE_CHANGED) from e
         if "cover_page" in changes:
             store.set_own_cover(comic["id"])
 
@@ -679,7 +704,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
         def changes(i, now):
             lists = {name: change.on(now[name]) for name in ("authors", "genres") if (change := getattr(body, name))}
-            return {**same, **lists, **({} if body.number_from is None else {"series_index": body.number_from + i})}
+            numbered = body.number_from is not None and same.get("series", now["series"])      # a number is one in a series
+            return {**same, **lists, **({"series_index": body.number_from + i} if numbered else {})}
         if not store.edit(me, body.comics, changes):
             raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
 

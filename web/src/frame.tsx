@@ -96,6 +96,7 @@ function Switcher({ place }: { place: string }) {
   return (
     <select class="switcher" aria-label="Library" value={library} onChange={(e) => {
       pick(e.currentTarget.value);
+      if (place === "settings") return;       // the same for every library, and a form may be half filled
       // One series, author or comic may not be in the other library
       location.hash = ["library", "series", "authors", "stats"].includes(place) ? to(place) : "#/";
     }}>

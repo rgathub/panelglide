@@ -3,7 +3,7 @@ import { filterComics, groupSeries, progress, search, sortComics } from "./libra
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
-  id, title: id, authors: [], series: "", series_key: "", series_index: null, position: 0, direction: "ltr",
+  id, title: id, authors: [], series: "", series_spelled: "", series_key: "", series_index: null, position: 0, direction: "ltr",
   state: "done", missing: false, error: "", page_count: 10, pages_done: 10, unsure_pages: 0, publisher: "", year: null,
   library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, ...more,
 });

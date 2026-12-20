@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl } from "./api";
 import { progress } from "./library";
 import { useMe } from "./me";
@@ -119,6 +119,18 @@ export const Direction = ({ value, onChange }: { value: Reads | null; onChange: 
 export function Notice({ title, children }: { title: string; children?: ComponentChildren }) {
   return <div class="notice"><h2>{title}</h2>{children}</div>;
 }
+
+/** For the button that asks something: it has the focus again after the answer, if nothing else took it. */
+export function useReturn(asking: boolean) {
+  const button = useRef<HTMLButtonElement>(null), asked = useRef(false);
+  useLayoutEffect(() => {
+    if (asked.current && !asking && (!document.activeElement || document.activeElement === document.body)) button.current?.focus();
+    asked.current = asking;
+  }, [asking]);
+  return button;
+}
+/** A `ref` for the answer that changes nothing, so that Enter twice is harmless. */
+export const focused = (button: HTMLButtonElement | null) => button?.focus();
 
 /** One field for a name. Says beside it why a name was refused. */
 export function NameForm({ label, name = "", button, onName }: { label: string; name?: string; button: string; onName: (name: string) => Promise<unknown> }) {

@@ -27,7 +27,7 @@ def entries(rows):
         entry = {k: r[k] for k in ("id", "title", "authors", "series_index", "direction", "state", "error", "page_count",
                                    "pages_done", "unsure_pages", "publisher", "year", "library", "genres", "tags", "added", "started",
                                    "finished", "updated")}
-        entry.update(series="", series_key=key, position=0, missing=bool(r["missing"]),
+        entry.update(series="", series_spelled=series_name(r["series"]), series_key=key, position=0, missing=bool(r["missing"]),
                      cover_version=f"{r['cover']}-{r['fingerprint'][:8]}" + ("" if r["cover_page"] is None else f"-{r['cover_page']}")
                      + (f"-{r['own_cover']}" if r["own_cover"] else ""),
                      place=None if r["page"] is None else {"page": r["page"], "panel": r["panel"]})

@@ -198,3 +198,22 @@ def test_comics_of_a_library_that_is_not_there_wait(client, store, folders, tmp_
         (folders.more / "manga").rmdir()
     shutil.move(tmp_path / "away", folders.more / "manga")
     assert worker.take(store, folders)["library"] == key
+
+
+def test_the_name_of_a_library_with_only_hidden_comics_is_not_told(client, store):
+    manga = add(client)
+    tag = store.save_tag("Kid")
+    store.save_user(name="Kid", password=NEW, tags=[tag])
+    kid = TestClient(client.app)
+    sign_in(kid, NEW, "Kid")
+
+    def names():
+        return [one["name"] for one in kid.get("/api/me").json()["libraries"]]
+    assert names() == []
+    store.tag(tag, [client.get("/api/comics", params={"library": manga}).json()[0]["id"]], True)
+    assert names() == ["Manga"]
+    store.save_user(store.user_named("Kid")["id"], tag_access="except")
+    assert names() == ["Comics", "Manga"]
+    store.save_user(store.user_named("Kid")["id"], tag_access="all")
+    add(client, "empty", "Empty")
+    assert names() == ["Comics", "Empty", "Manga"]

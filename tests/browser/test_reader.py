@@ -101,7 +101,7 @@ def server(tmp_path):
     while not running.started:
         assert thread.is_alive()
         time.sleep(.02)
-    running.library, running.uploads = library, uploads
+    running.library, running.uploads, running.folders = library, uploads, Folders(library, more, uploads)
     running.store, running.url = store, f"http://127.0.0.1:{port}"
     yield running
     running.should_exit = True

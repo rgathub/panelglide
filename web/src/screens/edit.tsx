@@ -22,7 +22,7 @@ function useSuggestions() {
 
 const Options = ({ id, values }: { id: string; values: string[] }) => <datalist id={id}>{values.map((v) => <option key={v} value={v} />)}</datalist>;
 
-type TextProps = { label: string; value: string; onValue: (value: string) => void; options?: string[]; number?: { min?: number; max?: number }; needed?: boolean; disabled?: boolean };
+type TextProps = { label: string; value: string; onValue: (value: string) => void; options?: string[]; number?: { min?: number; max?: number; step?: number }; needed?: boolean; disabled?: boolean };
 function Text({ label, value, onValue, options, number, needed, disabled }: TextProps) {
   const id = useId();
   return (
@@ -38,18 +38,24 @@ function Text({ label, value, onValue, options, number, needed, disabled }: Text
 /** A list of names, and a box to add to it. What is left in the box counts too. */
 function NamesField({ field, one, names, options, onNames }: { field: "authors" | "genres"; one: string; names: Names; options: string[]; onNames: (names: Names) => void }) {
   const id = useId();
-  const add = () => onNames({ list: all(field, names), text: "" });
+  const box = useRef<HTMLInputElement>(null), add = () => onNames({ list: all(field, names), text: "" });
+  const remove = (name: string, item: Element) => {
+    // The button goes, so the one beside it gets the focus
+    const beside = (item.nextElementSibling ?? item.previousElementSibling)?.querySelector("button");
+    (beside ?? box.current)?.focus();
+    onNames({ ...names, list: names.list.filter((x) => x !== name) });
+  };
   return (
     <>
       {!!names.list.length && (
         <ul class="chips">
           {names.list.map((n) => (
-            <li key={n}>{n}<button type="button" aria-label={`Remove ${n}`} onClick={() => onNames({ ...names, list: names.list.filter((x) => x !== n) })}>×</button></li>
+            <li key={n}>{n}<button type="button" aria-label={`Remove ${n}`} onClick={(e) => remove(n, e.currentTarget.parentElement!)}>×</button></li>
           ))}
         </ul>
       )}
       <div class="adding">
-        <input class="field" aria-label={`Add ${one}`} placeholder={`Add ${one}`} value={names.text} maxLength={200} autocomplete="off" list={id}
+        <input ref={box} class="field" aria-label={`Add ${one}`} placeholder={`Add ${one}`} value={names.text} maxLength={field === "genres" ? 20_000 : 200 /* many can be pasted */} autocomplete="off" list={id}
           onInput={(e) => onNames({ ...names, text: e.currentTarget.value })}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
         <button type="button" class="button" disabled={!names.text.trim()} onClick={add}>Add</button>
@@ -90,7 +96,7 @@ const Said = ({ problem }: { problem: Problem }) => (problem ? <p class="problem
 const NAMES: Record<Field, string> = {
   title: "Title", authors: "Authors", series: "Series", series_index: "Number in the series", publisher: "Publisher", year: "Year", genres: "Genres", description: "Description",
 };
-const YEAR = { min: 1000, max: 9999 }, NUMBER = { min: 0, max: 100_000 };
+const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
 const MANGA = "Adding Manga does not turn the reading direction. That has its own button on the comic’s page.";
 
 export function EditComic({ id }: { id: string }) {
@@ -113,11 +119,13 @@ function OneForm({ id, details }: { id: string; details: Details }) {
   const set = <K extends Field>(field: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [field]: value }));
     setBack((b) => b.filter((f) => f !== field));
+    setProblem(null);
   };
   const useFound = (fields: Field[]) => {
     const found = draftOf({ ...before, ...details.found });
     setDraft((d) => ({ ...d, ...Object.fromEntries(fields.map((f) => [f, found[f]])) }));
     setBack((b) => [...new Set([...b, ...fields])]);
+    setProblem(null);
   };
   const first = details.own_cover ? "own" : details.cover_page;
   const corrected = (Object.keys(details.found) as Field[]).filter((f) => !back.includes(f));
@@ -156,7 +164,7 @@ function OneForm({ id, details }: { id: string; details: Details }) {
   const text = (field: "title" | "series" | "publisher" | "year" | "series_index", more: Partial<TextProps> = {}) =>
     row(field, <Text label={NAMES[field]} value={draft[field]} onValue={(v) => set(field, v)} {...more} />);
   // A found number that was not touched must not stop the rest from being saved
-  const limits = (field: "year" | "series_index", range: { min: number; max: number }) => (draft[field] === String(before[field] ?? "") ? {} : range);
+  const limits = (field: "year" | "series_index", range: { min: number; max: number; step?: number }) => (draft[field] === String(before[field] ?? "") ? {} : range);
   const names = (field: "authors" | "genres", one: string) =>
     <NamesField field={field} one={one} names={draft[field]} options={options[field]} onNames={(n) => set(field, n)} />;
   return (
@@ -173,7 +181,7 @@ function OneForm({ id, details }: { id: string; details: Details }) {
         {text("year", { number: limits("year", YEAR) })}
         {row("genres", <>{names("genres", "a genre")}<p><small>{MANGA}</small></p></>)}
         {row("description", <textarea class="field" aria-label="Description" rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
-        <CoverPicker id={id} details={details} cover={cover} onCover={setCover} />
+        <CoverPicker id={id} details={details} cover={cover} onCover={(next) => { setCover(next); setProblem(null); }} />
         {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
         <Leaving changed={any} />
         <div class="actions saving">
@@ -222,7 +230,7 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
       {open && (
         <div class="pages">
           {details.own_cover && choice("own", "Your picture", `/api/comics/${id}/cover?width=200&v=own-${opened}`)}
-          {choice(null, "Found", `/api/comics/${id}/cover?width=200&found=true&v=${details.version}`)}
+          {choice(null, "Found", `/api/comics/${id}/cover?width=200&found=true&v=${details.version}-${opened}`)}
           {Array.from({ length: details.pages }, (_, i) => choice(i, `Page ${i + 1}`, `/api/comics/${id}/pages/${i}?width=400&v=${details.version}`))}
         </div>
       )}
@@ -295,7 +303,7 @@ function SeveralForm({ comics, from }: { comics: Comic[]; from: string }) {
       <p>Only what you switch on is changed. The rest stays as it is on each comic.</p>
       <form class="profile" onSubmit={submit}>
         {single("series", "Series", "Set the series", { options: options.series }, "Leave the box empty to take them out of their series.")}
-        {single("number", "Number in the series", "Number them in this order", { number: NUMBER, needed: true }, "The number of the first one. The order is the one of the list below.")}
+        {single("number", "Number in the series", "Number them in this order", { number: NUMBER, needed: true }, "The number of the first one. The order is the one of the list below. Only comics in a series get a number.")}
         {list("authors", "an author")}
         {list("genres", "a genre")}
         {single("publisher", "Publisher", "Set the publisher", { options: options.publisher }, "Leave the box empty to remove it.")}

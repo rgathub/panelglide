@@ -111,6 +111,7 @@ def test_spaces_and_doubles_are_tidied(client, good):
 
 
 @pytest.mark.parametrize("field, value, said", [
+    ("year", 1999.5, "The year must be a whole number"), ("year", "soon", "The year must be a whole number"),
     ("title", "  ", "title cannot be empty"), ("title", None, ""), ("title", "x" * 501, "500"), ("year", 99999, "1000 and 9999"), ("year", 12, "1000"),
     ("series_index", -1, "number"), ("series_index", 1e9, "number"), ("genres", ["x" * 201], "200"), ("authors", [f"a{n}" for n in range(101)], "100"),
     ("description", "x" * 20_001, "20000"), ("back", ["nothing"], ""), ("title", "\ud800", "")])
@@ -242,3 +243,38 @@ def test_details_of_a_comic_without_its_file(client, store, library, good):
 def test_the_last_number_must_fit_too(client, three):
     several(client, three, 422, number_from=99_999)
     several(client, three, number_from=99_998)
+
+
+def test_doubles_leave_the_order_alone(client, good):
+    put(client, good, genres=["A", "B", "a", "C", "b"])
+    assert details(client, good)["values"]["genres"] == ["A", "B", "C"]
+
+
+def test_comics_without_a_series_get_no_number(client, store, good, three):
+    several(client, [three[0], good], series="")
+    before = details(client, good)["values"]["series_index"]
+    several(client, [three[1], good, three[2]], number_from=5)
+    assert [details(client, k)["values"]["series_index"] for k in (three[1], good, three[2])] == [5, before, 7]
+    several(client, [good, three[0]], number_from=5, series="New")
+    assert [details(client, k)["values"]["series_index"] for k in (good, three[0])] == [5, 6]
+    several(client, [good], number_from=9, series="")
+    assert details(client, good)["values"]["series_index"] == 5
+
+
+def test_each_comic_knows_its_own_spelling_of_the_series(client, three):
+    several(client, three[:1], series="SAGA")
+    shown = {c["id"]: c for c in client.get("/api/comics").json()}
+    assert [(shown[k]["series"], shown[k]["series_spelled"]) for k in three] == [("Saga", "SAGA"), ("Saga", "Saga"), ("Saga", "Saga")]
+
+
+def test_a_cover_page_chosen_while_the_file_is_replaced(client, store, library, good, monkeypatch):
+    version, real = details(client, good)["version"], store.edit
+
+    def replaced_first(*given, **more):
+        make_comic(library / "A/Good (1)/good.cbz", pages=3, colour=77)
+        scan(store, library)
+        return real(*given, **more)
+    monkeypatch.setattr(store, "edit", replaced_first)
+    put(client, good, 409, cover_page=1, title="X", version=version)
+    now = details(client, good)
+    assert now["cover_page"] is None and now["values"]["title"] == "First  one"

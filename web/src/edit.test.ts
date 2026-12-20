@@ -5,7 +5,7 @@ import type { Comic, Values } from "./types";
 const VALUES: Values = {
   title: "A", authors: ["Ann"], series: "S", series_index: 1, publisher: "P", year: null, genres: ["Horror"], description: "",
 };
-const comic = (more: Partial<Comic>) => ({ series: "S", publisher: "P", year: 2000, authors: ["Ann"], genres: ["Horror"], ...more }) as Comic;
+const comic = (more: Partial<Comic>) => ({ series: "S", series_spelled: more.series ?? "S", publisher: "P", year: 2000, authors: ["Ann"], genres: ["Horror"], ...more }) as Comic;
 const two = [comic({}), comic({ series: "T", genres: [] })];
 
 test("what is left in the box counts, once, and only genres are split at commas", () => {
@@ -41,4 +41,19 @@ test("says how many comics change", () => {
 
 test("names what replaces the genres", () => {
   expect(plan(two, { ...NOTHING, genres: { how: "replace", list: ["A"], text: "B" } }).says).toEqual(["Genres become “A, B” on 2 comics"]);
+});
+
+test("counts a comic whose series is spelled another way", () => {
+  expect(plan([comic({}), comic({ series_spelled: "s" })], { ...NOTHING, series: "S" }).says).toEqual(["Series becomes “S” on 1 comic"]);
+});
+
+test("only comics in a series get a number", () => {
+  const none = comic({ series: "", series_spelled: "" });
+  expect(plan([none, none], { ...NOTHING, number: "3" })).toEqual({ body: {}, says: [] });
+  expect(plan([none, none], { ...NOTHING, number: "3", series: "New" }).body).toEqual({ series: "New", number_from: 3 });
+  expect(plan(two, { ...NOTHING, number: "3", series: "" })).toEqual({ body: { series: "" }, says: ["Series is removed on 2 comics"] });
+  expect(plan([...two, none], { ...NOTHING, number: "3" })).toEqual({
+    body: { number_from: 3 }, says: ["Numbers become 3 to 5, in the order below, but not on 1 comic without a series"],
+  });
+  expect(plan([none, two[0]!], { ...NOTHING, number: "3" }).says).toEqual(["Numbers become 3 to 4, in the order below, but not on 1 comic without a series"]);
 });
