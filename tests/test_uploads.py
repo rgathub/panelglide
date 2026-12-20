@@ -18,7 +18,7 @@ from panelglide import scan as scanning
 from panelglide import uploads as module
 from panelglide.libraries import MARKER, Folders
 from panelglide.scan import LibraryUnavailable, scan
-from panelglide.uploads import KEEP_FREE, Uploads, clean_name
+from panelglide.uploads import KEEP_FREE, PIECES, Uploads, clean_name
 from panelglide.web import Scanner, create_app
 
 NEW = "a longer one"
@@ -76,12 +76,17 @@ def person(client, **profile):
     return c
 
 
-def begin(c, name, size):
-    return c.post("/api/uploads", json={"name": name, "size": size})
+def takes(c, library="uploads"):
+    """Whether this user can upload to this library now."""
+    return any(one["upload"] for one in c.get("/api/me").json()["libraries"] if one["id"] == library)
 
 
-def send(c, name, data, step=1000):
-    key = begin(c, name, len(data)).json()["id"]
+def begin(c, name, size, library="uploads"):
+    return c.post("/api/uploads", json={"library": library, "name": name, "size": size})
+
+
+def send(c, name, data, step=1000, library="uploads"):
+    key = begin(c, name, len(data), library).json()["id"]
     for at in range(0, len(data), step):
         r = c.put(f"/api/uploads/{key}", params={"at": at}, content=data[at:at + step])
         assert r.json() == {"received": min(len(data), at + step)}
@@ -99,7 +104,7 @@ def test_an_upload_becomes_a_comic(client, store, folders):
     found = client.get(f"/api/comics/{r['id']}").json()
     assert (found["title"], found["series"], found["series_index"], found["state"], found["library"]) == ("Saga v03", "Saga", 3, "queued", "uploads")
     assert (folders.uploads / "Saga v03.cbz").read_bytes() == comic()
-    assert not list((folders.uploads / ".incoming").iterdir())
+    assert not (folders.uploads / PIECES).exists()
     assert not any(scan(store, folders, "uploads").values())
 
 
@@ -122,8 +127,8 @@ def test_other_files_are_refused(client, folders):
     for bad in (b"not a zip at all", b"PK" + b"x" * 50, b"Rar!" + b"x" * 50, comic()[:-100], locked.getvalue()):
         r = send(client, "bad.cbz", bad)
         assert r.status_code == 422 and "does not open" in r.json()["detail"] and "uploads" not in r.json()["detail"]
-    assert titles(client) == [] and {p.name for p in folders.uploads.iterdir()} == {MARKER, ".incoming"}
-    assert not list((folders.uploads / ".incoming").iterdir())
+    assert titles(client) == [] and {p.name for p in folders.uploads.iterdir()} == {MARKER}
+    assert not (folders.uploads / PIECES).exists()
 
 
 def test_same_name_never_replaces(client, folders):
@@ -199,7 +204,7 @@ def test_who_may_upload(client):
     client.put(f"/api/users/{ann.id}", json={"upload": False})
     assert ann.put(f"/api/uploads/{key}", params={"at": 0}, content=data).status_code == 403
     client.put(f"/api/users/{ann.id}", json={"upload": True, "all_libraries": False, "libraries": ["main"]})
-    assert not ann.get("/api/me").json()["upload"] and begin(ann, "a.cbz", 5).status_code == 403
+    assert not takes(ann) and begin(ann, "a.cbz", 5).status_code == 403
     client.put(f"/api/users/{ann.id}", json={"libraries": ["uploads"]})
     assert ann.put(f"/api/uploads/{key}", params={"at": 0}, content=data).status_code == 200
 
@@ -219,8 +224,8 @@ def test_a_comic_that_is_there_already(client, store, library):
 
 def test_an_uploader_who_sees_only_tags(client):
     ann = person(client, tag_access="only")
-    assert ann.get("/api/uploads").json() == {"paused": True, "hidden": True}
-    assert client.get("/api/uploads").json()["hidden"] is False
+    assert ann.get("/api/uploads", params={"library": "uploads"}).json() == {"problem": None, "paused": True, "hidden": True}
+    assert client.get("/api/uploads", params={"library": "uploads"}).json()["hidden"] is False
     assert send(ann, "x.cbz", comic()).json() == {"name": "x.cbz", "id": None, "known": False}
     assert titles(ann) == [] and titles(client) == ["x"]
 
@@ -230,10 +235,10 @@ def test_a_full_disk(client, store, folders, monkeypatch):
     up = Uploads(store, folders, lambda _: space["free"])
     me = store.user("admin")
     with pytest.raises(module.Problem, match="space"):
-        up.start(me, "a.cbz", 5001)
-    key = up.start(me, "a.cbz", 4000)
+        up.start(me, "uploads", "a.cbz", 5001)
+    key = up.start(me, "uploads", "a.cbz", 4000)
     with pytest.raises(module.Problem, match="space"):      # what is on its way counts too
-        up.start(me, "b.cbz", 1001)
+        up.start(me, "uploads", "b.cbz", 1001)
     assert up.piece(me, key, 0, b"x" * 1000) == 1000
     space["free"] = KEEP_FREE
     with pytest.raises(module.Problem) as e:
@@ -247,13 +252,13 @@ def test_leftovers_go_after_a_day_and_there_is_a_limit(client, store, folders):
     keys = [begin(client, f"{i}.cbz", 5).json()["id"] for i in range(5)]
     assert begin(client, "6.cbz", 5).status_code == 429
     assert begin(person(client), "6.cbz", 5).status_code == 200
-    pieces = folders.uploads / ".incoming"
+    pieces = folders.uploads / PIECES
     os.utime(pieces / f"{keys[0]}.part", (time.time() - 700,) * 2)
     assert begin(client, "6.cbz", 5).status_code == 200 and not (pieces / f"{keys[0]}.json").exists()
     Uploads(store, folders).tidy(time.time() + 23 * 3600)
     assert len(list(pieces.iterdir())) == 12
     Uploads(store, folders).tidy(time.time() + 25 * 3600)
-    assert not list(pieces.iterdir())
+    assert not pieces.exists()
 
 
 def test_an_empty_folder_and_one_that_is_not_mounted(client, store, folders):
@@ -264,29 +269,28 @@ def test_an_empty_folder_and_one_that_is_not_mounted(client, store, folders):
     assert titles(client) == ["One"]
     for f in (folders.uploads / "One.cbz", folders.uploads / MARKER):
         f.unlink()
-    (folders.uploads / ".incoming").rmdir()
     with pytest.raises(LibraryUnavailable, match="mounted"):
         scan(store, folders, "uploads")
     again = made(store, folders)
     sign_in(again)
-    assert not (folders.uploads / MARKER).exists() and not again.get("/api/me").json()["upload"]
+    assert not (folders.uploads / MARKER).exists() and not takes(again)
     assert "mounted" in next(one for one in again.get("/api/libraries").json()["libraries"] if one["id"] == "uploads")["error"]
 
 
 def test_without_a_folder_there_is_no_library(store, library, tmp_path):
     c = made(store, Folders(library, None, tmp_path / "none"))
     sign_in(c)
-    assert not c.get("/api/me").json()["upload"] and len(c.get("/api/me").json()["libraries"]) == 1
-    assert c.get("/api/libraries").json()["uploads"] is False and begin(c, "a.cbz", 5).status_code == 403
+    assert len(c.get("/api/me").json()["libraries"]) == 1
+    assert begin(c, "a.cbz", 5).status_code == 403
 
 
 def test_the_library_can_be_removed_and_added_again(client):
     key = send(client, "One.cbz", comic()).json()["id"]
     assert client.delete("/api/libraries/uploads").status_code == 204
-    assert not client.get("/api/me").json()["upload"]
+    assert not takes(client)
     assert client.get("/api/libraries").json()["available"] == ["/uploads"]
     assert client.post("/api/libraries", json={"name": "Mine", "folder": "/uploads"}).json() == {"id": "uploads"}
-    assert client.get("/api/me").json()["upload"] and client.get(f"/api/comics/{key}").status_code == 200
+    assert takes(client) and client.get(f"/api/comics/{key}").status_code == 200
 
 
 def test_scans_during_uploads(client, store, folders):
@@ -365,10 +369,10 @@ def test_a_folder_that_cannot_be_read_does_not_stop_the_app(client, store, folde
             raise PermissionError(13, "not yours")
         return real(self)
     monkeypatch.setattr(Path, "iterdir", refuse)
-    assert client.get("/api/me").json()["upload"] is False
+    assert not takes(client)
     again = made(store, folders)
     sign_in(again)
-    assert again.get("/api/me").json()["upload"] is False and len(titles(again, "main")) > 1
+    assert not takes(again) and len(titles(again, "main")) > 1
     assert "cannot be read" in next(one for one in again.get("/api/libraries").json()["libraries"] if one["id"] == "uploads")["error"]
 
 
@@ -379,18 +383,18 @@ def test_a_folder_that_is_away_for_a_moment_is_worth_another_try(client, folders
     folders.uploads.rename(away)
     r = ann.put(f"/api/uploads/{key}", params={"at": 0}, content=data)
     assert r.status_code == 503 and "Ask the admin" in r.json()["detail"]
-    assert begin(client, "x.cbz", 5).json()["detail"] == "The upload folder is not there"
+    assert begin(client, "x.cbz", 5).json()["detail"] == "The folder of this library is not there"
     away.rename(folders.uploads)
     assert ann.put(f"/api/uploads/{key}", params={"at": 0}, content=data).json() == {"received": len(data)}
 
 
 def test_what_was_left_takes_no_space_from_others(client, store, folders):
     up, me = Uploads(store, folders, lambda _: KEEP_FREE + 6000), store.user("admin")
-    key = up.start(me, "a.cbz", 4000)
+    key = up.start(me, "uploads", "a.cbz", 4000)
     with pytest.raises(module.Problem, match="space"):
-        up.start(me, "b.cbz", 4000)
-    os.utime(folders.uploads / f".incoming/{key}.part", (time.time() - 700,) * 2)
-    assert up.start(me, "b.cbz", 4000)
+        up.start(me, "uploads", "b.cbz", 4000)
+    os.utime(folders.uploads / f"{PIECES}/{key}.part", (time.time() - 700,) * 2)
+    assert up.start(me, "uploads", "b.cbz", 4000)
 
 
 @pytest.mark.parametrize("gone", ["deleted", "missing"])
@@ -473,7 +477,7 @@ def test_a_failure_at_the_very_end_leaves_no_second_copy(client, store, folders,
     monkeypatch.setattr(module, "add", real)
     assert client.post(f"/api/uploads/{key}/finish").json()["name"] == "One.cbz"
     scan(store, folders, "uploads")
-    assert titles(client) == ["One"] and not list((folders.uploads / ".incoming").iterdir())
+    assert titles(client) == ["One"] and not (folders.uploads / PIECES).exists()
 
 
 def during_a_scan(monkeypatch, what):
@@ -530,10 +534,9 @@ def test_the_way_out_of_an_emptied_folder(client, folders):
     send(client, "One.cbz", comic())
     for f in (folders.uploads / "One.cbz", folders.uploads / MARKER):
         f.unlink()
-    (folders.uploads / ".incoming").rmdir()
     assert "put any file in it" in begin(client, "Two.cbz", 5).json()["detail"]
     (folders.uploads / "note.txt").write_text("x")
-    assert client.get("/api/me").json()["upload"] and send(client, "Two.cbz", comic(5)).json()["name"] == "Two.cbz"
+    assert takes(client) and send(client, "Two.cbz", comic(5)).json()["name"] == "Two.cbz"
 
 
 def test_a_hidden_comic_removed_by_hand_is_not_told(client, store, folders):
@@ -627,3 +630,139 @@ def test_very_large_pictures_are_told_the_limit(client, store):
         Image.new("1", size).save(out, "PNG")
         r = client.put(f"/api/comics/{key}/cover", content=out.getvalue())
         assert r.status_code == 422 and "100 megapixels" in r.json()["detail"]
+
+
+# --- into any library ---
+
+@pytest.fixture
+def shelf(store, library):
+    """Signed in, with one library in the comics folder, which can be written to."""
+    c = made(store, Folders(library))
+    sign_in(c)
+    return c
+
+
+def drop(c, key):
+    return c.delete(f"/api/comics/{key}/file").status_code
+
+
+def test_into_the_folder_of_the_library(shelf, store, library):
+    before = sums(library)
+    me = shelf.get("/api/me").json()
+    assert me["upload"] and me["libraries"] == [{"id": "main", "name": "Comics", "upload": True}]
+    r = send(shelf, "Saga v03.cbz", comic(), library="main").json()
+    assert (library / "Saga v03.cbz").read_bytes() == comic() and not (library / PIECES).exists()
+    found = shelf.get(f"/api/comics/{r['id']}").json()
+    assert (found["library"], found["title"], found["uploaded"]) == ("main", "Saga v03", True)
+    assert not any(scan(store, library).values()) and shelf.get(f"/api/comics/{r['id']}").json()["uploaded"]
+    assert send(shelf, "Saga v03.cbz", comic(5), library="main").json()["name"] == "Saga v03 (2).cbz"
+    assert drop(shelf, r["id"]) == 204 and not (library / "Saga v03.cbz").exists()
+    assert {p: s for p, s in sums(library).items() if p in before} == before
+
+
+def test_the_files_of_the_owner_cannot_be_deleted(shelf, store, library):
+    before = sums(library)
+    for r in rows(store).values():
+        assert not shelf.get(f"/api/comics/{r['id']}").json()["uploaded"] and drop(shelf, r["id"]) == 409
+    assert sums(library) == before
+
+
+@pytest.mark.parametrize("how", ["moved", "replaced", "came back", "replaced and not scanned", "deleted and put back"])
+def test_a_file_put_there_by_hand_is_not_ours(shelf, store, library, how):
+    key = send(shelf, "One.cbz", comic(), library="main").json()["id"]
+    file = library / "One.cbz"
+    if how == "moved":
+        (library / "Mine").mkdir()
+        file = file.rename(library / "Mine/One.cbz")
+    elif how == "came back":
+        file.unlink()
+        scan(store, library)
+        file.write_bytes(comic())
+    elif how == "deleted and put back":
+        drop(shelf, key)
+        file.write_bytes(comic())
+    else:
+        file.write_bytes(comic(9))
+    if "not scanned" not in how:
+        scan(store, library)
+        assert not store.comic(key)["missing"] and not store.comic(key)["uploaded"]
+    assert drop(shelf, key) == 409 and file.exists()
+
+
+def test_a_scan_that_was_faster(shelf, store, library, monkeypatch):
+    real = module.add
+
+    def scanned_first(*given):
+        scan(store, library)
+        return real(*given)
+    monkeypatch.setattr(module, "add", scanned_first)
+    key = send(shelf, "One.cbz", comic(), library="main").json()["id"]
+    assert store.comic(key)["uploaded"] and drop(shelf, key) == 204
+
+
+def read_only(monkeypatch, *roots):
+    real = os.access
+    monkeypatch.setattr(os, "access", lambda p, mode: Path(p) not in roots and real(p, mode))
+
+
+def test_a_folder_that_can_only_be_read(client, folders, library, monkeypatch):
+    read_only(monkeypatch, library)
+    me = client.get("/api/me").json()
+    assert me["upload"] and [one["upload"] for one in me["libraries"]] == [False, True]
+    assert [(one["upload"], one["error"]) for one in client.get("/api/libraries").json()["libraries"]] == [(False, None), (True, None)]
+    r = begin(client, "a.cbz", 5, "main")
+    assert r.status_code == 503 and "only read" in r.json()["detail"]
+    assert "only read" in client.get("/api/uploads", params={"library": "main"}).json()["problem"]
+    ann = person(client)
+    assert "Ask the admin" in ann.get("/api/uploads", params={"library": "main"}).json()["problem"]
+    read_only(monkeypatch, library, folders.uploads)
+    assert client.get("/api/me").json()["upload"] is False
+
+
+def test_only_into_libraries_they_have(client):
+    ann = person(client, all_libraries=False, libraries=["uploads"])
+    data = comic()
+    assert begin(ann, "a.cbz", 5, "main").status_code == begin(ann, "a.cbz", 5, "none").status_code == 403
+    assert ann.get("/api/uploads", params={"library": "main"}).status_code == 403
+    key = begin(ann, "a.cbz", len(data)).json()["id"]
+    client.put(f"/api/users/{ann.id}", json={"libraries": ["main"]})
+    assert ann.put(f"/api/uploads/{key}", params={"at": 0}, content=data).status_code == 403
+    client.delete("/api/libraries/uploads")
+    assert client.put(f"/api/uploads/{key}", params={"at": 0}, content=data).status_code == 404
+
+
+def test_someone_who_sees_only_tags_gets_the_library_they_upload_to(client, library, monkeypatch):
+    read_only(monkeypatch, library)
+    ann = person(client, tag_access="only")
+    assert [one["name"] for one in ann.get("/api/me").json()["libraries"]] == ["Uploads"]
+    client.put(f"/api/users/{ann.id}", json={"upload": False})
+    assert ann.get("/api/me").json()["libraries"] == []
+
+
+def test_a_hidden_folder_of_someone_else_is_left_alone(shelf, store, library):
+    mine = library / PIECES / "notes.part"
+    mine.parent.mkdir()
+    mine.write_text("x")
+    os.utime(mine, (5, 5))
+    send(shelf, "One.cbz", comic(), library="main")
+    Uploads(store, Folders(library)).tidy()
+    assert mine.read_text() == "x"
+    mine.unlink()
+    mine.parent.rmdir()
+
+
+def test_space_is_counted_over_libraries_on_one_disk(client, store, folders):
+    up, me = Uploads(store, folders, lambda _: KEEP_FREE + 6000), store.user("admin")
+    up.start(me, "uploads", "a.cbz", 4000)
+    with pytest.raises(module.Problem, match="space"):
+        up.start(me, "main", "b.cbz", 4000)
+    up.tidy(time.time() + 25 * 3600)
+
+
+def test_a_library_emptied_after_an_upload_is_not_taken_for_unmounted(store, tmp_path):
+    (tmp_path / "comics").mkdir()
+    c = made(store, Folders(tmp_path / "comics"))
+    sign_in(c)
+    key = send(c, "One.cbz", comic(), library="main").json()["id"]
+    assert drop(c, key) == 204 and not any(scan(store, tmp_path / "comics").values())
+    assert send(c, "One.cbz", comic(5), library="main").status_code == 200

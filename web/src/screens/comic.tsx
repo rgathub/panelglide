@@ -71,11 +71,11 @@ export function ComicPage({ id }: { id: string }) {
           {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
           {c.place && !asking && <button class="button" ref={unread} onClick={() => setAsking(true)}>Mark as unread</button>}
           {me.edit && <a class="button" href={to("edit", c.id)}>Edit details</a>}
-          {me.admin && c.library === "uploads" && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
+          {me.admin && c.uploaded && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
         </div>
         {deleting && (
           <p class="asking">
-            <span>This deletes the file of {c.title} from the folder for uploads. It cannot be undone.</span>
+            <span>This deletes the file of {c.title} from the folder of {me.libraries.find((l) => l.id === c.library)?.name ?? "its library"}. It cannot be undone.</span>
             <button class="button" onClick={remove}>Delete the file</button>
             <button class="button" ref={focused} onClick={() => setDeleting(false)}>Keep it</button>
           </p>

@@ -155,8 +155,7 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
           <h2>Rights</h2>
           <label><input type="checkbox" checked={u.fix} onChange={(e) => change({ fix: e.currentTarget.checked })} />May fix panels and the reading direction, for everyone</label>
           <label><input type="checkbox" checked={u.edit} onChange={(e) => change({ edit: e.currentTarget.checked })} />May edit details, for everyone</label>
-          <label><input type="checkbox" checked={u.upload} onChange={(e) => change({ upload: e.currentTarget.checked })} />May upload comics, to the library for uploads</label>
-          {u.upload && !u.all_libraries && libraries.some((l) => l.id === "uploads") && !u.libraries.includes("uploads") && <p><small>They also need that library, under Comics above.</small></p>}
+          <label><input type="checkbox" checked={u.upload} onChange={(e) => change({ upload: e.currentTarget.checked })} />May upload comics, to the libraries they see</label>
           {!isNew && <label><input type="checkbox" checked={!u.disabled} onChange={(e) => change({ disabled: !e.currentTarget.checked })} />May sign in</label>}
         </section>
         <div class="actions">
@@ -254,7 +253,7 @@ export function LibrariesPage() {
         <ul class="rows">
           {data.libraries.map((l) => (
             <li key={l.id}>
-              <span>{l.name}<small>{place(l.folder)}, {some(l.comics)}</small>{l.error && <small class="problem">{l.error}</small>}</span>
+              <span>{l.name}<small>{place(l.folder)}, {some(l.comics)}{l.upload && ", takes uploads"}</small>{l.error && <small class="problem">{l.error}</small>}</span>
               <div>
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
                 <Asking button="Remove" what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
@@ -279,12 +278,12 @@ export function LibrariesPage() {
               </li>
             ))}
           </ul>
-        ) : <p>There is no other folder to add. Give the container one under /libraries, such as /libraries/manga, read-only, and it appears here.</p>}
+        ) : <p>There is no other folder to add. Give the container one under /libraries, such as /libraries/manga, and it appears here.</p>}
       </section>
-      {!data.uploads && (
+      {!data.libraries.some((l) => l.upload) && (
         <section>
           <h2>Uploads</h2>
-          <p>To add comics from the browser, give the container a folder of its own at /uploads that it may write to, and start it again. Your other folders stay read-only.</p>
+          <p>To add comics from the browser, let the app write to the folder of a library: mount it without :ro, or as Read/Write on Unraid, and start the container again. Files that are there are never changed.</p>
         </section>
       )}
     </div>

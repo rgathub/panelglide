@@ -42,7 +42,7 @@ function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] 
     case "more": return <More />;
     case "comic": return <ComicPage key={id} id={id} />;
     case "edit": return id ? <EditComic key={id} id={id} /> : <EditSeveral />;
-    case "upload": return <Upload />;
+    case "upload": return <Upload key={library} />;
     case "settings": return <SettingsPage />;
     default: return <Notice title="There is nothing here"><a class="button" href="#/">Home</a></Notice>;
   }
@@ -58,7 +58,7 @@ function arrived(me: Me) {
 function App() {
   const route = useRoute();
   const [signedOut, setSignedOut] = useState(false), [problem, setProblem] = useState("");
-  const [me, setMe] = useState<Me | null>(null), [library, setLibrary] = useState(settings.library);
+  const [me, setMe] = useState<Me | null>(null), [library, setLibrary] = useState(settings.library), [locked, lock] = useState(false);
   onSignIn(setSignedOut);
   const refresh = async () => {
     try {
@@ -82,7 +82,7 @@ function App() {
         {!me ? problem && !signedOut && <Notice title="PanelGlide did not load"><p>{problem}</p><button class="button" onClick={refresh}>Try again</button></Notice>
           : me.must_change ? <FirstPassword name={me.name} onDone={refresh} />
           : (
-            <Session.Provider value={{ me, library: shown!, pick, refresh }}>
+            <Session.Provider value={{ me, library: shown!, pick, locked, lock, refresh }}>
               {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} fromStart={route[2] === "start"} />
                 : <Frame place={route[0] ?? ""}><Screen route={route} /></Frame>}
             </Session.Provider>

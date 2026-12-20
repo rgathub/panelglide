@@ -13,7 +13,7 @@ from pathlib import Path
 from .access import rule
 from .accounts import ADMIN
 from .details import keep, write
-from .libraries import MAIN, MARKER, UPLOADS, Folders
+from .libraries import MAIN, MARKER, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
@@ -180,7 +180,7 @@ def _elsewhere(store, folders, library, same, known=lambda comic: True):
 def _place(store, library, entry, before, stale=None):
     """Add a file that is not known yet, or move the comic `before` to it. Returns its id, and whether that was needed.
 
-    With `stale`, this file just took its name, so any other comic there is gone. So are those with these ids, even if
+    With `stale`, this file was uploaded and just took its name, so any other comic there is gone. So are those with these ids, even if
     they are the same file."""
     comic_id = before["id"] if before else uuid.uuid4().hex
     with store.db() as db:
@@ -189,18 +189,20 @@ def _place(store, library, entry, before, stale=None):
         other = stale is not None and there and there["id"] != comic_id and (
             there["id"] in stale or (there["size"], there["fingerprint"]) != (entry["size"], entry["fingerprint"]))
         if there and not there["missing"] and not other:    # an upload or another scan was faster
+            if stale is not None:
+                db.execute("UPDATE comics SET uploaded=1 WHERE id=?", (there["id"],))
             return there["id"], False
         if there and there["id"] != comic_id:   # one that is gone leaves its name to this one
             db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE id=?", (there["id"],))
         entry = keep(db, comic_id, entry)
-        values = {**_values(entry), "id": comic_id, "library": library}
+        values = {**_values(entry), "id": comic_id, "library": library, "uploaded": stale is not None}
         if before:
-            db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, missing=0 WHERE id=:id", values)
+            db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
         else:
             db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, series, "
-                       "series_index, direction, added, description, publisher, year, cover) VALUES (:id, :library, :path, "
+                       "series_index, direction, added, description, publisher, year, cover, uploaded) VALUES (:id, :library, :path, "
                        ":size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
-                       ":added, :description, :publisher, :year, :cover)",
+                       ":added, :description, :publisher, :year, :cover, :uploaded)",
                        {**values, "added": values["added"] or time.time()})
         _save_lists(db, comic_id, entry)
     return comic_id, True
@@ -257,7 +259,7 @@ def scan(store, folders, library=MAIN):
             print(f"skipped {relative}: {e}", flush=True)
             continue
         found.add(relative)
-        if not size and folder == UPLOADS:
+        if not size:
             continue    # an upload takes its name just before its file is there
         entry = {"path": relative, "size": size, "mtime": mtime, "fingerprint": mark, **metadata(path, relative)}
         if not old or (old["missing"] == 2 and old["fingerprint"] != mark):     # another file than the one that was deleted
@@ -269,6 +271,8 @@ def scan(store, folders, library=MAIN):
             if now["path"] != relative or now["missing"] == 2 != old["missing"]:
                 continue    # an upload took its name, or it was deleted meanwhile
             entry = keep(db, old["id"], entry)
+            # Another file, or one that came back, was put there by someone, so it is not ours to delete
+            db.execute("UPDATE comics SET uploaded=0 WHERE id=? AND (missing<>0 OR fingerprint<>?)", (old["id"], mark))
             db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
                        "WHERE id=:id", {**_values(entry), "id": old["id"]})
             _save_lists(db, old["id"], entry)
@@ -276,7 +280,7 @@ def scan(store, folders, library=MAIN):
                 counts["changed"] += 1
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=NULL "
                            "WHERE id=?", (old["id"],))
-    if known and not found and not (folder == UPLOADS and (library / MARKER).exists()):
+    if known and not found and not (library / MARKER).exists():
         raise LibraryUnavailable("The library folder is empty, so nothing was changed. Is it mounted?")
     gone = [r for p, r in known.items() if p not in found]
     held = []

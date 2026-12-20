@@ -62,7 +62,7 @@ comic, picture = io.BytesIO(), io.BytesIO()
 Image.new("RGB", (60, 90), "red").save(picture, "PNG")
 with zipfile.ZipFile(comic, "w") as z:
     z.writestr("1.png", picture.getvalue())
-key = call("POST", "uploads", {"name": "Check.cbz", "size": len(comic.getvalue())})["id"]
+key = call("POST", "uploads", {"library": "uploads", "name": "Check.cbz", "size": len(comic.getvalue())})["id"]
 call("PUT", f"uploads/{key}?at=0", comic.getvalue(), "application/octet-stream")
 assert call("POST", f"uploads/{key}/finish")["id"] == call("GET", "comics")[0]["id"], "the upload did not become a comic"
 # The panel models have their own licenses and must not be in a published image

@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from panelglide.store import AFTER_VERSION_4, TO_VERSION_5, TO_VERSION_6, TO_VERSION_7, Store
+from panelglide.store import AFTER_VERSION_4, TO_VERSION_5, TO_VERSION_6, TO_VERSION_7, TO_VERSION_8, Store
 
 ADMIN = {"id": "admin"}
 # The schema as it was before the reader
@@ -24,8 +24,8 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-SEVEN = ("ALTER TABLE users DROP COLUMN upload", "ALTER TABLE comics DROP COLUMN own_cover")
-COPY = "panelglide-before-v7.db"
+SEVEN = ("ALTER TABLE users DROP COLUMN upload", "ALTER TABLE comics DROP COLUMN own_cover", "ALTER TABLE comics DROP COLUMN uploaded")
+COPY = "panelglide-before-v8.db"
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def check(store):
     assert store.comic("a")["state"] == "done" and store.comic("a")["description"] == ""
     with store.db() as db:
         row = db.execute("SELECT * FROM progress").fetchone()
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 8
     assert (row["page"], row["panel"], row["finished"]) == (7, 0, None)
     assert row["started"] == row["updated"] == 123.5
     assert store.read_panels("a") is not None
@@ -173,7 +173,7 @@ def test_upgrade_from_4_keeps_users_and_sessions(tmp_path):
     with store.db() as db:
         assert db.execute("SELECT user_id FROM sessions").fetchone()[0] == user
         assert db.execute("SELECT page FROM progress").fetchone()[0] == 3
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 8
     copy = sqlite3.connect(tmp_path / COPY)
     assert copy.execute("PRAGMA user_version").fetchone()[0] == 4
     copy.close()
@@ -234,3 +234,18 @@ def test_upgrade_from_6(tmp_path, monkeypatch):
     assert (kid["edit"], kid["whole_page"], kid["upload"]) == (1, 1, 0) and (tmp_path / COPY).is_file()
     with Store(tmp_path).db() as db:
         assert db.execute("SELECT count(*) FROM sessions").fetchone()[0] == 1
+
+
+def test_upgrade_from_7(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    with store.db() as db:
+        db.execute("INSERT INTO comics (id, path, size, mtime, fingerprint, title, added) VALUES ('a','a.cbz',1,2,'f','A',5)")
+        db.execute(SEVEN[-1])
+        db.execute("PRAGMA user_version=7")
+    monkeypatch.setattr("panelglide.store.TO_VERSION_8", TO_VERSION_8 + "INSERT INTO nothing VALUES (1);")
+    with pytest.raises(sqlite3.Error):
+        Store(tmp_path)
+    monkeypatch.undo()
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda _: Store(tmp_path), range(4)))
+    assert Store(tmp_path).comic("a")["uploaded"] == 0 and (tmp_path / COPY).is_file()

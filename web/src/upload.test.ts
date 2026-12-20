@@ -10,7 +10,7 @@ function fake(trouble: Record<number, unknown> = {}) {
   let n = 0, ids = 0;
   const call = (text: string) => { calls.push(text); const e = trouble[n++]; if (e) throw e; };
   const send: Send = {
-    async start(name) { call(`start ${name}`); const id = `${ids++}`; got.set(id, 0); return { id }; },
+    async start(library, name) { expect(library).toBe("main"); call(`start ${name}`); const id = `${ids++}`; got.set(id, 0); return { id }; },
     async piece(id, at, data) {
       call(`piece ${id} ${at} ${data.size}`);
       if (at === got.get(id)) got.set(id, at + data.size);
@@ -23,7 +23,7 @@ function fake(trouble: Record<number, unknown> = {}) {
 }
 const run = (send: Send, ...files: File[]) => {
   const waited: number[] = [];
-  const queue = new Queue(() => {}, send, async (ms) => { waited.push(ms); });
+  const queue = new Queue("main", () => {}, send, async (ms) => { waited.push(ms); });
   queue.add(files);
   return { queue, waited, done: () => vi.waitFor(() => expect(queue.left).toBe(false)) };
 };

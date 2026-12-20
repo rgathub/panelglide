@@ -91,12 +91,13 @@ function Search() {
 }
 
 function Switcher({ place }: { place: string }) {
-  const { me, library, pick } = useMe();
+  const { me, library, pick, locked } = useMe();
   if (me.libraries.length < 2 || place === "edit") return null;     // what is edited belongs to one library
   return (
-    <select class="switcher" aria-label="Library" value={library} onChange={(e) => {
+    <select class="switcher" aria-label="Library" value={library} disabled={locked} title={locked ? "Uploads are still going to this library" : undefined} onChange={(e) => {
       pick(e.currentTarget.value);
-      if (place === "settings") return;       // the same for every library, and a form may be half filled
+      // Settings are the same for every library, and a form may be half filled. Uploads go to the one just chosen
+      if (place === "settings" || place === "upload") return;
       // One series, author or comic may not be in the other library
       location.hash = ["library", "series", "authors", "stats"].includes(place) ? to(place) : "#/";
     }}>

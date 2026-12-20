@@ -10,14 +10,14 @@ export type Item = {
   problem: string; /** Could work with another try. */ again: boolean; answer: Answer | null;
 };
 export type Send = {
-  start(name: string, size: number): Promise<{ id: string }>;
+  start(library: string, name: string, size: number): Promise<{ id: string }>;
   piece(id: string, at: number, data: Blob): Promise<{ received: number }>;
   finish(id: string): Promise<Answer>;
   cancel(id: string): Promise<unknown>;
 };
 
 export const server: Send = {
-  start: (name, size) => api("uploads", { method: "POST", body: { name, size } }),
+  start: (library, name, size) => api("uploads", { method: "POST", body: { library, name, size } }),
   piece: (id, at, data) => api(`uploads/${id}?at=${at}`, { method: "PUT", file: data }),
   finish: (id) => api(`uploads/${id}/finish`, { method: "POST" }),
   cancel: (id) => api(`uploads/${id}`, { method: "DELETE", keepalive: true }),
@@ -36,7 +36,7 @@ export class Queue {
   /** What the server has of each file, until it is finished or given up. */
   private open = new Map<number, string>();
 
-  constructor(private changed: () => void, private send: Send = server, private wait = pause) {}
+  constructor(private library: string, private changed: () => void, private send: Send = server, private wait = pause) {}
 
   add(files: Iterable<File>) {
     for (const file of files) this.items.push({ key: this.keys++, file, state: "waiting", sent: 0, problem: "", again: false, answer: null });
@@ -113,7 +113,7 @@ export class Queue {
     if (id === undefined) {
       at = 0;
       this.set(key, { sent: 0 });
-      ({ id } = await this.keepTrying(key, () => this.send.start(file.name, file.size)));
+      ({ id } = await this.keepTrying(key, () => this.send.start(this.library, file.name, file.size)));
       this.open.set(key, id);
       if (!this.wanted(key)) return this.forget(key), null;
     }

@@ -43,7 +43,8 @@ def titles(c, library=None):
 
 def test_folders_that_can_be_added(client, folders, tmp_path):
     assert client.get("/api/libraries").json() == {
-        "libraries": [{"id": "main", "name": "Comics", "folder": "", "comics": 2, "error": None}], "available": ["empty", "manga"], "uploads": False}
+        "libraries": [{"id": "main", "name": "Comics", "folder": "", "comics": 2, "upload": True, "error": None}],
+        "available": ["empty", "manga"]}
     for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path)):
         assert add(client, folder) == 409, folder
     key = add(client)
@@ -80,7 +81,7 @@ def test_a_user_with_one_library(client):
     client.post("/api/users", json={"name": "Kid", "password": NEW, "tag_access": "all", "all_libraries": False, "libraries": [key]})
     kid = TestClient(client.app)
     sign_in(kid, NEW, "Kid")
-    assert kid.get("/api/me").json()["libraries"] == [{"id": key, "name": "Manga"}]
+    assert kid.get("/api/me").json()["libraries"] == [{"id": key, "name": "Manga", "upload": False}]
     assert len(titles(kid)) == 2 and titles(kid, "main") == [] and kid.get("/api/stats").json()["comics"] == 2
     hidden = next(c["id"] for c in client.get("/api/comics").json() if c["library"] == "main")
     assert kid.get(f"/api/comics/{hidden}").status_code == 404

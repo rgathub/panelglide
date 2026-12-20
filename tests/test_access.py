@@ -44,7 +44,7 @@ BODY = {
     "PUT /api/series/direction": {"library": "main", "key": "good", "direction": "rtl"},
     "PUT /api/comics/{comic_id}/pages/{number}/panels": {"mode": "full"}, "POST /api/worker": {"running": False},
     "PUT /api/comics/{comic_id}/details": {"title": "X"}, "PUT /api/details": {"comics": ["x"], "publisher": "X"},
-    "POST /api/uploads": {"name": "a.cbz", "size": 5},
+    "POST /api/uploads": {"library": "main", "name": "a.cbz", "size": 5},
 }
 
 

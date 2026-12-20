@@ -14,7 +14,7 @@ export type Stop = { page: number; width: number | null; height: number | null; 
 export type Shelf = { name: string; comics: (Comic & { stop?: Stop })[] };
 /** A page of a comic that is not processed yet has only a name. */
 export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[]; corrected?: boolean };
-export type OpenComic = Comic & { /** Of the file. */ version: string; description: string; pages: Page[]; next: string | null };
+export type OpenComic = Comic & { /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; pages: Page[]; next: string | null };
 
 export type Values = {
   title: string; authors: string[]; series: string; series_index: number | null; publisher: string; year: number | null; genres: string[]; description: string;
@@ -23,14 +23,14 @@ export type Field = keyof Values;
 /** `found` is what the scan found for the fields that were corrected. `version` is of the file. */
 export type Details = { values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
 
-export type Me = { id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** And can, now. */ upload: boolean; must_change: boolean; libraries: { id: string; name: string }[] };
+export type Me = { id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; libraries: { id: string; name: string; upload: boolean }[] };
 export type User = {
   id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; all_libraries: boolean; libraries: string[];
   tag_access: "all" | "only" | "except"; tags: string[]; /** How many they can see. */ comics: number;
 };
 export type Tag = { id: string; name: string; comics: number; users: string[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; error: string | null }[]; available: string[]; /** There is a folder for them. */ uploads: boolean;
+  libraries: { id: string; name: string; folder: string; comics: number; /** It takes uploads. */ upload: boolean; error: string | null }[]; available: string[];
 };
 
 export type Collection = { id: string; name: string; comics: string[] };

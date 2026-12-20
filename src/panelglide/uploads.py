@@ -1,6 +1,6 @@
-"""Files that arrive in pieces from the browser, for the library of uploads.
+"""Files that arrive in pieces from the browser, for any library whose folder can be written to.
 
-Pieces are kept in a hidden folder, which scans skip. A file gets its name only once it is complete and opens as a
+Pieces are kept in a hidden folder there, which scans skip. A file gets its name only once it is complete and opens as a
 comic, and never takes the name of another."""
 import errno
 import json
@@ -15,10 +15,11 @@ import uuid
 from .access import rule
 from .accounts import ADMIN
 from .archive import ArchiveError, decode, list_pages, read_page
-from .libraries import MARKER
+from .libraries import MARKER, UPLOADS
 from .scan import add, fingerprint
 
-LIBRARY = "uploads"
+PIECES = ".panelglide-incoming"
+KEY = re.compile("[0-9a-f]{32}")
 MAX_BYTES = 4 * 1024 ** 3
 MAX_PIECE = 8 * 1024 ** 2
 KEEP_FREE = 1024 ** 3
@@ -56,127 +57,178 @@ def clean_name(name):
 class Uploads:
     def __init__(self, store, folders, free=lambda folder: shutil.disk_usage(folder).free):
         self.store, self.folders, self.free = store, folders, free
-        self.locks, self.lock, self.finishing = {}, threading.Lock(), threading.Lock()
+        self.locks, self.lock, self.finishing = {}, threading.RLock(), threading.Lock()
         self.done = {}      # answers that may have been lost on the way
-
-    @property
-    def root(self):
-        return self.folders.uploads
-
-    @property
-    def pieces(self):
-        return self.root / ".incoming"
+        self.where = {}     # the library of each upload since the start, to tell one that is away from one that is gone
 
     def open(self):
-        """Make the library if there is a folder for it."""
+        """Make the library for `/uploads` if there is such a folder."""
+        root = self.folders.uploads
         try:
-            if not self.root or not self.root.is_dir():
-                return
-            self.store.open_uploads()
-            if not self._lost():
-                self._mark()
-            self.tidy()
+            if root and root.is_dir():
+                self.store.open_uploads()
+                one = next(one for one in self.store.libraries(removed=True) if one["folder"] == UPLOADS)
+                if not self._lost(one):
+                    self._mark(root)
         except OSError as e:        # the rest of the app works without it
             print(f"cannot read the upload folder: {e}", flush=True)
+        self.tidy()
 
-    def _lost(self):
+    def _root(self, one):
+        return self.folders.root(one["folder"])
+
+    def _lost(self, one):
         """The folder is empty, but should not be."""
-        return not (self.root / MARKER).exists() and not any(self.root.iterdir()) and \
-            any(one["comics"] for one in self.store.libraries(removed=True) if one["id"] == LIBRARY)
+        return not any(self._root(one).iterdir()) and bool(one["comics"])
 
-    def _mark(self):
+    def _mark(self, root):
         try:
-            (self.root / MARKER).touch()
+            (root / MARKER).touch()
         except OSError as e:
-            print(f"cannot write to the upload folder: {e}", flush=True)
+            print(f"cannot write to {root}: {e}", flush=True)
 
-    def problem(self):
-        """Why nothing can be uploaded now, for the admin. None if all is well."""
+    def problem(self, one):
+        """Why nothing can be uploaded to this library now, for the admin. None if all is well."""
+        root = self._root(one)
         try:
-            if not self.root or not self.root.is_dir():
-                return "The upload folder is not there"
-            if not os.access(self.root, os.W_OK | os.X_OK):
-                return "The app may not write to this folder, so nothing can be uploaded"
-            if self._lost():
-                return "The upload folder is empty, so nothing can be uploaded. Is it mounted? " \
+            if not root.is_dir():
+                return "The folder of this library is not there"
+            if not os.access(root, os.W_OK | os.X_OK):
+                return "The app may only read the folder of this library. To upload to it, mount it without :ro (Read/Write on Unraid), " \
+                       "writable for the user the container runs as"
+            if self._lost(one):
+                return "The folder of this library is empty, so nothing can be uploaded. Is it mounted? " \
                        "If you emptied it yourself, put any file in it"
         except OSError:
-            return "The upload folder cannot be read, so nothing can be uploaded"
+            return "The folder of this library cannot be read, so nothing can be uploaded"
         return None
 
-    def allowed(self, user):
-        """Whether they have the right to it. The folder can still have a problem."""
-        return (user["id"] == ADMIN or bool(user["upload"])) and any(one["id"] == LIBRARY for one in self.store.libraries(user))
+    @staticmethod
+    def may(user):
+        """Whether they have the right to it, in the libraries they have."""
+        return user["id"] == ADMIN or bool(user["upload"])
 
-    def _about(self, key):
-        if not re.fullmatch(r"[0-9a-f]{32}", key):
+    def library(self, user, key):
+        """The library with this id, if they may upload to it. It can still have a problem."""
+        one = next((one for one in self.store.libraries(user) if one["id"] == key), None) if self.may(user) else None
+        if not one:
+            raise Problem(403, "You cannot upload comics to this library. Ask the admin")
+        return one
+
+    def says(self, user, one):
+        """What to tell this user about a problem with the library, or None."""
+        problem = self.problem(one)
+        return problem if not problem or user["id"] == ADMIN else "Nothing can be uploaded to this library now. Ask the admin"
+
+    def _ready(self, user, one):
+        if problem := self.says(user, one):         # it can be over in a moment
+            raise Problem(503, problem)
+        return self._root(one)
+
+    @staticmethod
+    def _about(pieces, key):
+        if not KEY.fullmatch(key):
             return None
         try:
-            return json.loads((self.pieces / f"{key}.json").read_text("utf-8"))
+            return json.loads((pieces / f"{key}.json").read_text("utf-8"))
         except (OSError, ValueError):
             return None
 
     def _unfinished(self):
-        """Every unfinished upload, as (key, about, received, when last touched)."""
-        for file in self.pieces.glob("*.json"):
-            about = self._about(file.stem)
+        """Every unfinished upload, as (folder of its pieces, key, about, received, when last touched)."""
+        for one in self.store.libraries():
+            pieces = self._root(one) / PIECES
             try:
-                stat = file.with_suffix(".part").stat()
+                files = list(pieces.glob("*.json"))
             except OSError:
                 continue
-            if about:
-                yield file.stem, about, stat.st_size, stat.st_mtime
+            for file in files:
+                about = self._about(pieces, file.stem)
+                try:
+                    stat = file.with_suffix(".part").stat()
+                except OSError:
+                    continue
+                if about:
+                    yield pieces, file.stem, about, stat.st_size, stat.st_mtime
 
-    def _drop(self, key):
-        for kind in ("part", "json"):
-            (self.pieces / f"{key}.{kind}").unlink(missing_ok=True)
+    def _drop(self, pieces, key):
+        with self.lock:
+            for kind in ("part", "json"):
+                (pieces / f"{key}.{kind}").unlink(missing_ok=True)
+            self._leave(pieces)
+
+    @staticmethod
+    def _leave(pieces):
+        try:
+            pieces.rmdir()
+        except OSError:     # not empty, or not there
+            pass
 
     def tidy(self, now=None):
         """Remove what was left a day ago."""
         now = now or time.time()
-        for file in list(self.pieces.glob("*")) if self.pieces.is_dir() else ():
-            try:
-                part = file.with_suffix(".part")
-                if now - (part if part.exists() else file).stat().st_mtime > LEFT:
-                    file.unlink()
-            except OSError:
-                pass
+        with self.lock:
+            for one in self.store.libraries():
+                pieces = self._root(one) / PIECES
+                try:
+                    files = list(pieces.iterdir())
+                except OSError:
+                    continue
+                for file in files:
+                    try:
+                        part = file.with_suffix(".part")
+                        if KEY.fullmatch(file.stem) and file.suffix in (".part", ".json") \
+                                and now - (part if part.exists() else file).stat().st_mtime > LEFT:
+                            file.unlink()
+                    except OSError:
+                        pass
+                self._leave(pieces)
 
-    def start(self, user, name, size):
+    def start(self, user, library, name, size):
+        root = self._ready(user, self.library(user, library))
         name = clean_name(name)
         if not 0 < size <= MAX_BYTES:
             raise Problem(422, "This file is empty" if size < 1 else "This file is larger than 4 GB")
         with self.lock:
             self.tidy()
-            mine = sorted((u for u in self._unfinished() if u[1]["user"] == user["id"]), key=lambda u: u[3])
+            mine = sorted((u for u in self._unfinished() if u[2]["user"] == user["id"]), key=lambda u: u[4])
             while len(mine) >= MOST:
-                if time.time() - mine[0][3] < STALE:
+                if time.time() - mine[0][4] < STALE:
                     raise Problem(429, "Too many uploads at once. Wait until the others are done")
-                self._drop(mine.pop(0)[0])
-            waiting = sum(about["size"] - received for _, about, received, touched in self._unfinished()
-                          if time.time() - touched < STALE)
-            if self.free(self.root) - waiting - size < KEEP_FREE:
-                raise Problem(507, FULL)
-            key = uuid.uuid4().hex
+                self._drop(*mine.pop(0)[:2])
+            key, pieces = uuid.uuid4().hex, root / PIECES
             try:
-                self.pieces.mkdir(exist_ok=True)
-                self._mark()
-                (self.pieces / f"{key}.part").touch(exist_ok=False)
-                (self.pieces / f"{key}.json").write_text(json.dumps({"user": user["id"], "name": name, "size": size}), "utf-8")
+                disk = root.stat().st_dev       # libraries can share it
+                waiting = sum(about["size"] - received for at, _, about, received, touched in self._unfinished()
+                              if time.time() - touched < STALE and at.stat().st_dev == disk)
+                if self.free(root) - waiting - size < KEEP_FREE:
+                    raise Problem(507, FULL)
+                pieces.mkdir(exist_ok=True)
+                self._mark(root)
+                (pieces / f"{key}.part").touch(exist_ok=False)
+                (pieces / f"{key}.json").write_text(json.dumps({"user": user["id"], "name": name, "size": size}), "utf-8")
             except OSError as e:
                 raise self._cannot(e) from e
+            self.where[key] = library
         return key
 
     @staticmethod
     def _cannot(error):
         print(f"upload: {error}", flush=True)
-        return Problem(507, FULL) if error.errno in (errno.ENOSPC, errno.EDQUOT) else Problem(503, "The upload folder cannot be used now")
+        return Problem(507, FULL) if error.errno in (errno.ENOSPC, errno.EDQUOT) else Problem(503, "The folder for this upload cannot be used now")
 
     def _mine(self, user, key):
-        about = self._about(key)
-        if not about or about["user"] != user["id"]:
-            raise Problem(404, GONE)
-        return about
+        """The library, its folder and what is known about this upload, if it is theirs and can go on."""
+        known = self.where.get(key)
+        for one in self.store.libraries():
+            if known in (None, one["id"]) and (about := self._about(self._root(one) / PIECES, key)):
+                if about["user"] != user["id"]:
+                    break
+                one = self.library(user, one["id"])
+                return one["id"], self._ready(user, one), about
+            if known == one["id"]:
+                self._ready(user, self.library(user, known))       # its folder may be away for a moment
+        raise Problem(404, GONE)
 
     def _lock(self, key):
         with self.lock:
@@ -185,10 +237,12 @@ class Uploads:
     def _forget(self, key):
         with self.lock:
             self.locks.pop(key, None)
+            self.where.pop(key, None)
 
     def piece(self, user, key, at, data):
         """Returns how much is there. A piece that does not follow on that is not used."""
-        about, file = self._mine(user, key), self.pieces / f"{key}.part"
+        _, root, about = self._mine(user, key)
+        file = root / PIECES / f"{key}.part"
         with self._lock(key):
             try:
                 there = file.stat().st_size
@@ -196,7 +250,7 @@ class Uploads:
                     return there
                 if there + len(data) > about["size"]:
                     raise Problem(422, "This file is larger than it was said to be")
-                if self.free(self.root) - len(data) < KEEP_FREE:
+                if self.free(root) - len(data) < KEEP_FREE:
                     raise Problem(507, FULL)
                 with open(file, "r+b", buffering=0) as f:
                     f.seek(there)
@@ -213,9 +267,9 @@ class Uploads:
                 raise self._cannot(e) from e
 
     def cancel(self, user, key):
-        self._mine(user, key)
+        _, root, _ = self._mine(user, key)
         with self._lock(key):
-            self._drop(key)
+            self._drop(root / PIECES, key)
         self._forget(key)
 
     def finish(self, user, key):
@@ -223,12 +277,12 @@ class Uploads:
         who = key, user["id"]
         if who in self.done:
             return self.done[who]
-        about = self._mine(user, key)
+        library, root, about = self._mine(user, key)
         with self._lock(key):
             if who in self.done:
                 return self.done[who]
             try:
-                answer = self._finish(user, key, about)
+                answer = self._finish(user, key, library, root, about)
             except FileNotFoundError:
                 raise Problem(404, GONE) from None
             except OSError as e:
@@ -240,8 +294,9 @@ class Uploads:
         self._forget(key)
         return answer
 
-    def _finish(self, user, key, about):
-        file = self.pieces / f"{key}.part"
+    def _finish(self, user, key, library, root, about):
+        pieces = root / PIECES
+        file = pieces / f"{key}.part"
         if file.stat().st_size != about["size"]:
             raise Problem(409, "Part of this file is still missing")
         try:
@@ -251,26 +306,26 @@ class Uploads:
             decode(read_page(file, pages[0]))
         except ArchiveError as e:
             print(f"upload refused: {about['name']}: {e}", flush=True)
-            self._drop(key)
+            self._drop(pieces, key)
             raise Problem(422, "This file does not open as a comic. It may be damaged or have a password") from e
         with self.finishing:
             mark = fingerprint(file, about["size"])
             if same := self._same(user, about["size"], mark):
-                self._drop(key)
+                self._drop(pieces, key)
                 return {"name": about["name"], "id": same, "known": True}
             with self.store.db() as db:
                 before = {r["id"] for r in db.execute("SELECT id FROM comics WHERE library=? AND size=? AND fingerprint=?",
-                                                      (LIBRARY, about["size"], mark))}
-            name = self._name(file, about["name"])
+                                                      (library, about["size"], mark))}
+            name = self._name(file, root, about["name"])
             try:
-                comic = add(self.store, self.folders, LIBRARY, name, user, before)
+                comic = add(self.store, self.folders, library, name, user, before)
             except BaseException:       # it can be finished again, without a second copy
                 if file.exists():       # two names of one file: a rename would leave both
-                    (self.root / name).unlink(missing_ok=True)
+                    (root / name).unlink(missing_ok=True)
                 else:
-                    os.replace(self.root / name, file)
+                    os.replace(root / name, file)
                 raise
-            self._drop(key)
+            self._drop(pieces, key)
         return {"name": name, "id": comic if self.store.seen(user, comic) else None, "known": False}
 
     def _same(self, user, size, mark):
@@ -281,14 +336,14 @@ class Uploads:
                               f"WHERE c.missing=0 AND c.size=? AND c.fingerprint=? AND {allowed}", (size, mark, *values)).fetchall()
         return next((r["id"] for r in rows if self.folders.path(r).exists()), None)
 
-    def _name(self, file, wanted):
+    def _name(self, file, root, wanted):
         """Give the finished file its name, or the next free one."""
         stem, _, kind = wanted.rpartition(".")
         n = 1
         while True:
             name = wanted if n == 1 else f"{stem} ({n}).{kind}"
             try:
-                self._link(file, self.root / name)
+                self._link(file, root / name)
                 return name
             except FileExistsError:
                 n += 1
@@ -308,9 +363,13 @@ class Uploads:
                 raise
 
     def delete(self, comic):
-        """Delete a comic's file for good."""
+        """Delete a comic's file for good. Outside `/uploads` only one that was uploaded, and is still the same file."""
+        file = self.folders.path(comic)
         try:
-            self.folders.path(comic).unlink(missing_ok=True)
+            if comic["folder"] != UPLOADS and file.exists():
+                if (comic["size"], comic["fingerprint"]) != (size := file.stat().st_size, fingerprint(file, size)):
+                    raise Problem(409, "This file is not the one that was uploaded, so it was not deleted")
+            file.unlink(missing_ok=True)
         except OSError as e:
             print(f"cannot delete {comic['path']}: {e}", flush=True)
             raise Problem(409, "The file could not be deleted. It may be in use; try again in a moment") from e

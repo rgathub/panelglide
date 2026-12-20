@@ -6,7 +6,7 @@ import type { Comic, Me } from "./types";
 
 export type SessionValue = {
   me: Me; /** Its id, or nothing if they have none. */ library: string;
-  pick: (library: string) => void; refresh: () => Promise<void>;
+  pick: (library: string) => void; /** The library cannot be changed now. */ locked: boolean; lock: (on: boolean) => void; refresh: () => Promise<void>;
 };
 export const Session = createContext<SessionValue>(null!);
 export const useMe = () => useContext(Session);

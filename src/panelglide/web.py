@@ -124,6 +124,7 @@ class Preferences(BaseModel):
 
 
 class NewUpload(BaseModel):
+    library: str = Field(max_length=100)
     name: str = Field(min_length=1, max_length=1000)
     size: int = Field(ge=0, le=2 ** 53)
 
@@ -342,10 +343,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return found
 
     def uploader(found=Depends(user)):
-        if not uploads.allowed(found):
-            raise HTTPException(403, "You cannot upload comics now. Ask the admin")
-        if problem := uploads.problem():        # it can be over in a moment
-            raise HTTPException(503, problem if found["id"] == ADMIN else "The upload folder cannot be used now. Ask the admin")
+        if not uploads.may(found):
+            raise HTTPException(403, "You cannot upload comics. Ask the admin")
         return found
 
     async def received(request, most, problem):
@@ -440,15 +439,17 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/me")
     def about_me(me=Depends(signed_in)):
         mine = [] if me["must_change"] else store.libraries(me)
+        into = {one["id"] for one in mine if uploads.may(me) and not uploads.problem(one)}
         if me["all_libraries"] and me["tag_access"] != "all" and me["id"] != ADMIN:       # a name can tell what is hidden
             allowed, values = rule(me)
             with store.db() as db:
                 shown = {r[0] for r in db.execute(f"SELECT DISTINCT c.library FROM comics c WHERE {allowed}", values)}
-            mine = [one for one in mine if one["id"] in shown]
+            mine = [one for one in mine if one["id"] in shown | into]
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]),
-                "upload": not me["must_change"] and uploads.allowed(me) and not uploads.problem(),
-                "must_change": bool(me["must_change"]), "libraries": [{"id": one["id"], "name": one["name"]} for one in mine]}
+                "upload": bool(into),
+                "must_change": bool(me["must_change"]),
+                "libraries": [{"id": one["id"], "name": one["name"], "upload": one["id"] in into} for one in mine]}
 
     @app.put("/api/me/password", status_code=204)
     def own_password(body: OwnPassword, request: Request, response: Response, me=Depends(signed_in)):
@@ -529,8 +530,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         added = store.libraries()
         errors = (store.get("scan") or {}).get("errors") or {}
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
-                               "error": (uploads.problem() if one["folder"] == UPLOADS else None) or errors.get(one["id"])} for one in added],
-                "uploads": bool(folders.uploads and folders.uploads.is_dir()),
+                               "upload": not uploads.problem(one),
+                               "error": (uploads.problem(one) if one["folder"] == UPLOADS else None) or errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added])}
 
     @app.post("/api/libraries", dependencies=admins)
@@ -592,6 +593,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 found["box"] = {k: saved["panels"][panel][k] for k in "xywh"}
         return found
 
+    def deletable(comic):
+        return bool(comic["uploaded"]) or comic["folder"] == UPLOADS
+
     @app.get("/api/comics/{comic_id}")
     def open_comic(comic=Depends(readable), me=Depends(user)):
         """Opening a comic that is still waiting moves it to the front of the queue."""
@@ -607,7 +611,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         entry = next((e for e in everything if e["id"] == comic["id"]), None)
         if not entry:       # hidden a moment ago
             raise HTTPException(404, "No such comic")
-        return {**entry, "description": comic["description"], "version": comic["fingerprint"], "pages": pages, "next": following(everything, comic["id"])}
+        return {**entry, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
+                "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
     def page(number: int, width: int = 1600, comic=Depends(readable)):
@@ -670,18 +675,19 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.delete("/api/comics/{comic_id}/file", status_code=204, dependencies=admins)
     def delete_file(comic=Depends(wanted)):
-        if comic["folder"] != UPLOADS:
-            raise HTTPException(409, "Only comics in the library for uploads can be deleted here")
+        if not deletable(comic):
+            raise HTTPException(409, "Only comics that were uploaded here can be deleted")
         uploads.delete(comic)
 
     @app.get("/api/uploads")
-    def about_uploads(me=Depends(uploader)):
-        """`paused` while panels are not being looked for, `hidden` if they may not see what they add."""
-        return {"paused": not store.get("running", False), "hidden": me["id"] != ADMIN and me["tag_access"] == "only"}
+    def about_uploads(library: str, me=Depends(uploader)):
+        """`problem` says why this library takes none. `paused` while panels are not being looked for, `hidden` if they may not see what they add."""
+        return {"problem": uploads.says(me, uploads.library(me, library)), "paused": not store.get("running", False),
+                "hidden": me["id"] != ADMIN and me["tag_access"] == "only"}
 
     @app.post("/api/uploads")
     def start_upload(body: NewUpload, me=Depends(uploader)):
-        return {"id": uploads.start(me, body.name, body.size)}
+        return {"id": uploads.start(me, body.library, body.name, body.size)}
 
     @app.put("/api/uploads/{upload_id}")
     async def upload_piece(upload_id: str, at: int, request: Request, me=Depends(uploader)):
