@@ -211,12 +211,13 @@ def test_into_the_library_chosen_at_the_top(page, server):
     switch.select_option("Comics")
     expect(page.get_by_role("heading", name="Upload to Comics")).to_be_visible()
     slow(page, 800)
+    data = comic(40)
     try:
-        choose(page, file("Into comics.cbz", comic(40)))
+        choose(page, file("Into comics.cbz", data))
         expect(switch).to_be_disabled()
         expect(page.get_by_role("heading", name="1 added")).to_be_visible()
         expect(switch).to_be_enabled()
-        assert (server.library / "Into comics.cbz").read_bytes() == comic(40) and names(server) == []
+        assert (server.library / "Into comics.cbz").read_bytes() == data and names(server) == []
         page.get_by_role("link", name="Show in the library").click()
         page.get_by_role("link", name="Into comics").click()
         page.get_by_role("button", name="Delete").click()

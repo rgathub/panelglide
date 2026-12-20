@@ -13,7 +13,7 @@ from pathlib import Path
 from .access import rule
 from .accounts import ADMIN
 from .details import keep, write
-from .libraries import MAIN, MARKER, Folders
+from .libraries import MAIN, MARKER, UPLOADS, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
@@ -272,7 +272,7 @@ def scan(store, folders, library=MAIN):
                 continue    # an upload took its name, or it was deleted meanwhile
             entry = keep(db, old["id"], entry)
             # Another file, or one that came back, was put there by someone, so it is not ours to delete
-            db.execute("UPDATE comics SET uploaded=0 WHERE id=? AND (missing<>0 OR fingerprint<>?)", (old["id"], mark))
+            db.execute("UPDATE comics SET uploaded=0 WHERE id=? AND (missing<>0 OR fingerprint<>? OR mtime<>?)", (old["id"], mark, mtime))
             db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
                        "WHERE id=:id", {**_values(entry), "id": old["id"]})
             _save_lists(db, old["id"], entry)
@@ -280,7 +280,9 @@ def scan(store, folders, library=MAIN):
                 counts["changed"] += 1
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=NULL "
                            "WHERE id=?", (old["id"],))
-    if known and not found and not (library / MARKER).exists():
+    # With the marker the folder is there. But others inside it, with files of the owner, can be mounted one by one
+    if known and not found and not ((library / MARKER).exists() and (
+            folder == UPLOADS or all(r["uploaded"] for r in known.values() if not r["missing"]))):
         raise LibraryUnavailable("The library folder is empty, so nothing was changed. Is it mounted?")
     gone = [r for p, r in known.items() if p not in found]
     held = []
@@ -302,7 +304,7 @@ def scan(store, folders, library=MAIN):
         for r in gone:
             counts["missing"] += not r["missing"]
             # Not one that was deleted, or that moved or came back since this scan began
-            db.execute("UPDATE comics SET missing=1 WHERE id=? AND library=? AND path=? AND missing=0 AND ?=0",
+            db.execute("UPDATE comics SET missing=1, uploaded=0 WHERE id=? AND library=? AND path=? AND missing=0 AND ?=0",
                        (r["id"], key, r["path"], r["missing"]))
         if held:
             names = " and ".join(db.execute("SELECT name FROM libraries WHERE id=?", (k,)).fetchone()[0] for k in dict.fromkeys(held))

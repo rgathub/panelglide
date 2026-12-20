@@ -25,6 +25,7 @@ MAX_PIECE = 8 * 1024 ** 2
 KEEP_FREE = 1024 ** 3
 MOST = 5                    # uploads that one user can have open
 STALE, LEFT = 600, 24 * 3600
+PATIENCE = 2                # seconds for a folder to answer, which can be on another machine
 FULL = "There is not enough space left for uploads"
 GONE = "This upload is not known any more"
 TURNS = "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"     # can make a name look like another
@@ -58,7 +59,9 @@ class Uploads:
     def __init__(self, store, folders, free=lambda folder: shutil.disk_usage(folder).free):
         self.store, self.folders, self.free = store, folders, free
         self.locks, self.lock, self.finishing = {}, threading.RLock(), threading.Lock()
+        self.asking = threading.Lock()
         self.done = {}      # answers that may have been lost on the way
+        self.asked = {}     # by library: when its folder was last looked at, whether that is over, and what came out
         self.where = {}     # the library of each upload since the start, to tell one that is away from one that is gone
 
     def open(self):
@@ -88,7 +91,28 @@ class Uploads:
             print(f"cannot write to {root}: {e}", flush=True)
 
     def problem(self, one):
-        """Why nothing can be uploaded to this library now, for the admin. None if all is well."""
+        """Why nothing can be uploaded to this library now, for the admin. None if all is well.
+
+        A folder that does not answer is asked once, and must not hold up the rest of the app."""
+        with self.asking:
+            asked = self.asked.get(one["id"])
+            if not asked or asked[1].is_set():
+                asked = self.asked[one["id"]] = time.monotonic(), threading.Event(), []
+                threading.Thread(target=self._ask, args=(one, *asked[1:]), daemon=True).start()
+        began, over, found = asked
+        if over.wait(max(0, began + PATIENCE - time.monotonic())):
+            return found[0]
+        return "The folder of this library does not answer, so nothing can be uploaded to it"
+
+    def _ask(self, one, over, found):
+        try:
+            found.append(self._look(one))
+        except Exception as e:
+            print(f"cannot look at the folder of {one['name']}: {e}", flush=True)
+            found.append("The folder of this library cannot be read, so nothing can be uploaded")
+        over.set()
+
+    def _look(self, one):
         root = self._root(one)
         try:
             if not root.is_dir():
@@ -134,9 +158,13 @@ class Uploads:
         except (OSError, ValueError):
             return None
 
+    def _usable(self):
+        """The libraries whose folder can be used now. Also removed ones: something can be left there."""
+        return [one for one in self.store.libraries(removed=True) if not self.problem(one)]
+
     def _unfinished(self):
         """Every unfinished upload, as (folder of its pieces, key, about, received, when last touched)."""
-        for one in self.store.libraries():
+        for one in self._usable():
             pieces = self._root(one) / PIECES
             try:
                 files = list(pieces.glob("*.json"))
@@ -168,7 +196,7 @@ class Uploads:
         """Remove what was left a day ago."""
         now = now or time.time()
         with self.lock:
-            for one in self.store.libraries():
+            for one in self._usable():
                 pieces = self._root(one) / PIECES
                 try:
                     files = list(pieces.iterdir())
@@ -221,6 +249,8 @@ class Uploads:
         """The library, its folder and what is known about this upload, if it is theirs and can go on."""
         known = self.where.get(key)
         for one in self.store.libraries():
+            if not known and self.problem(one):
+                continue
             if known in (None, one["id"]) and (about := self._about(self._root(one) / PIECES, key)):
                 if about["user"] != user["id"]:
                     break
@@ -320,10 +350,7 @@ class Uploads:
             try:
                 comic = add(self.store, self.folders, library, name, user, before)
             except BaseException:       # it can be finished again, without a second copy
-                if file.exists():       # two names of one file: a rename would leave both
-                    (root / name).unlink(missing_ok=True)
-                else:
-                    os.replace(root / name, file)
+                self._take_back(file, root / name, (about["size"], mark))
                 raise
             self._drop(pieces, key)
         return {"name": name, "id": comic if self.store.seen(user, comic) else None, "known": False}
@@ -335,6 +362,18 @@ class Uploads:
             rows = db.execute("SELECT c.id, c.path, l.folder FROM comics c JOIN libraries l ON l.id=c.library "
                               f"WHERE c.missing=0 AND c.size=? AND c.fingerprint=? AND {allowed}", (size, mark, *values)).fetchall()
         return next((r["id"] for r in rows if self.folders.path(r).exists()), None)
+
+    @staticmethod
+    def _take_back(file, target, same):
+        """Undo `_link`, unless someone put another file there meanwhile."""
+        try:
+            if file.exists():       # two names of one file: a rename would leave both
+                if os.path.samefile(file, target):
+                    target.unlink()
+            elif same == (size := target.stat().st_size, fingerprint(target, size)):
+                os.replace(target, file)
+        except FileNotFoundError:
+            pass
 
     def _name(self, file, root, wanted):
         """Give the finished file its name, or the next free one."""
@@ -366,8 +405,13 @@ class Uploads:
         """Delete a comic's file for good. Outside `/uploads` only one that was uploaded, and is still the same file."""
         file = self.folders.path(comic)
         try:
-            if comic["folder"] != UPLOADS and file.exists():
-                if (comic["size"], comic["fingerprint"]) != (size := file.stat().st_size, fingerprint(file, size)):
+            if not file.exists():
+                if not self.folders.there(comic["folder"]):
+                    raise Problem(409, "The folder of this library is not there now, so nothing was deleted")
+            elif comic["folder"] != UPLOADS:
+                stat = file.stat()
+                if comic["missing"] or (comic["size"], comic["mtime"], comic["fingerprint"]) != (
+                        stat.st_size, int(stat.st_mtime), fingerprint(file, stat.st_size)):
                     raise Problem(409, "This file is not the one that was uploaded, so it was not deleted")
             file.unlink(missing_ok=True)
         except OSError as e:

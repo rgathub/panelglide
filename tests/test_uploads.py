@@ -766,3 +766,87 @@ def test_a_library_emptied_after_an_upload_is_not_taken_for_unmounted(store, tmp
     key = send(c, "One.cbz", comic(), library="main").json()["id"]
     assert drop(c, key) == 204 and not any(scan(store, tmp_path / "comics").values())
     assert send(c, "One.cbz", comic(5), library="main").status_code == 200
+
+
+@pytest.mark.parametrize("links", [True, False])
+def test_a_failure_at_the_end_leaves_a_file_that_took_the_name(shelf, library, monkeypatch, links):
+    def fail(*_):
+        (library / "One.cbz").unlink()
+        (library / "One.cbz").write_bytes(b"of the owner")
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(module, "add", fail)
+    if not links:
+        monkeypatch.setattr(os, "link", lambda *_: (_ for _ in ()).throw(OSError(1, "no links")))
+    with pytest.raises(sqlite3.Error):
+        send(shelf, "One.cbz", comic(), library="main")
+    assert (library / "One.cbz").read_bytes() == b"of the owner"
+
+
+def test_a_file_put_back_before_the_next_scan_is_not_deleted(shelf, store, library):
+    key = send(shelf, "One.cbz", comic(), library="main").json()["id"]
+    file = library / "One.cbz"
+    file.unlink()
+    file.write_bytes(comic())
+    os.utime(file, (5, 5))
+    assert drop(shelf, key) == 409 and file.exists()
+    file.unlink()
+    scan(store, library)
+    assert store.comic(key)["missing"] == 1 and not store.comic(key)["uploaded"]
+    file.write_bytes(comic())
+    assert drop(shelf, key) == 409 and file.exists()
+
+
+def test_deleting_while_the_folder_is_away(shelf, store, library):
+    key = send(shelf, "One.cbz", comic(), library="main").json()["id"]
+    away = library.rename(library.with_name("away"))
+    r = shelf.delete(f"/api/comics/{key}/file")
+    away.rename(library)
+    assert r.status_code == 409 and "not there" in r.json()["detail"]
+    assert store.comic(key)["missing"] == 0 and drop(shelf, key) == 204
+
+
+def test_a_folder_that_does_not_answer_holds_up_nobody(client, library, monkeypatch):
+    go, real = threading.Event(), os.access
+    monkeypatch.setattr(module, "PATIENCE", .3)
+    monkeypatch.setattr(os, "access", lambda p, mode: (go.wait(20) if Path(p) == library else None) or real(p, mode))
+    try:
+        began = time.time()
+        assert [one["upload"] for one in client.get("/api/me").json()["libraries"]] == [False, True]
+        assert send(client, "One.cbz", comic(), 100_000).status_code == 200
+        assert "does not answer" in begin(client, "a.cbz", 5, "main").json()["detail"]
+        assert time.time() - began < 10
+    finally:
+        go.set()
+
+
+def test_leftovers_in_a_folder_that_is_read_only_now(client, library, monkeypatch):
+    keys = [begin(client, f"{i}.cbz", 5, "main").json()["id"] for i in range(5)]
+    assert begin(client, "a.cbz", 5).status_code == 429
+    read_only(monkeypatch, library)
+    assert begin(client, "a.cbz", 5).status_code == 200
+    monkeypatch.undo()
+    for key in keys:
+        client.delete(f"/api/uploads/{key}")
+    (library / MARKER).unlink()
+
+
+def test_leftovers_in_a_removed_library_go_too(client, store, folders):
+    begin(client, "a.cbz", 5)
+    client.delete("/api/libraries/uploads")
+    Uploads(store, folders).tidy(time.time() + 25 * 3600)
+    assert not (folders.uploads / PIECES).exists()
+
+
+def test_comics_that_are_away_after_an_upload(shelf, store, library):
+    """Their folders can be mounted one by one, inside that of the library."""
+    key = send(shelf, "One.cbz", comic(), library="main").json()["id"]
+    drop(shelf, key)
+    away = [(library / one, library.with_name(f"away {one}")) for one in ("A", "B")]
+    for here, there in away:
+        here.rename(there)
+    try:
+        with pytest.raises(LibraryUnavailable, match="mounted"):
+            scan(store, library)
+    finally:
+        for here, there in away:
+            there.rename(here)
