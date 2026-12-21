@@ -56,7 +56,7 @@ def everything():
 
 
 def providers(web, **secrets):
-    return Providers(get=web, wait=0, **secrets)
+    return Providers(get=web, wait=0, **{"google_key": "g-key", **secrets})
 
 
 class Settings(dict):
@@ -155,3 +155,20 @@ def test_matching_a_comic(app, store):
     assert answer.status_code == 200 and answer.json()[0]["title"] == "The Long Night"
     assert c.get(f"/api/comics/{key}/match", params={"provider": "comicvine", "q": "x"}).status_code == 409
     assert c.get("/api/comics/nothing/match", params={"provider": "google", "q": "x"}).status_code == 404
+
+
+def test_google_needs_a_key():
+    """Google allows no searches a day without one."""
+    none = Providers(get=everything(), wait=0)
+    google = next(p for p in none.list(Settings(match_google=True)) if p["id"] == "google")
+    assert not google["ready"] and google["needs"] == ["PANELGLIDE_GOOGLE_KEY"]
+    with pytest.raises(MatchError, match="needs PANELGLIDE_GOOGLE_KEY"):
+        none.search(Settings(match_google=True), "google", "x")
+
+
+@pytest.mark.parametrize("status, says", [(429, "Google Books allows no more searches for now"), (400, "Google Books did not accept the key"),
+                                          (403, "Google Books did not accept the key"), (500, "answered 500")])
+def test_a_refusal_says_what_to_do(status, says):
+    web = Web({"https://": FetchError(f"www.googleapis.com answered {status}", status)})
+    with pytest.raises(MatchError, match=says):
+        providers(web).search(Settings(match_google=True), "google", "x")

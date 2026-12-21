@@ -115,6 +115,12 @@ def test_three_redirects_are_followed_but_not_four(site):
         local(f"{site}/r4")
 
 
+def test_a_refusal_carries_its_status(site):
+    with pytest.raises(FetchError) as e:
+        local(f"{site}/nothing")
+    assert e.value.status == 404
+
+
 def test_too_large(site):
     with pytest.raises(FetchError, match="larger than 20 MB"):
         local(f"{site}/big")

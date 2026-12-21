@@ -22,7 +22,11 @@ except PackageNotFoundError:
 
 
 class FetchError(Exception):
-    """Says what went wrong, fit to show."""
+    """Says what went wrong, fit to show. `status` is the answer's, when there was one."""
+
+    def __init__(self, text, status=None):
+        super().__init__(text)
+        self.status = status
 
 
 def _public(address):
@@ -100,7 +104,7 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
                 url = urljoin(url, answer.getheader("Location"))
                 continue
             if answer.status != 200:
-                raise FetchError(f"{parts.hostname} answered {answer.status}")
+                raise FetchError(f"{parts.hostname} answered {answer.status}", answer.status)
             chunks, size = [], 0
             while chunk := answer.read1(min(65536, limit + 1 - size)):      # what has come, not a full chunk
                 chunks.append(chunk)

@@ -91,7 +91,7 @@ They are not part of the image, so do not publish an image that contains them.
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
 | `PANELGLIDE_COMICVINE_KEY` | none | Your Comic Vine API key, for Match |
 | `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD` | none | Your Metron account, for Match |
-| `PANELGLIDE_GOOGLE_KEY` | none | A Google Books API key, only for more searches a day |
+| `PANELGLIDE_GOOGLE_KEY` | none | Your Google Books API key, for Match |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
 An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v9.db`.
@@ -163,7 +163,7 @@ Nobody has to sign in again, but `/comics` is no longer one library: each folder
 
 On a comic's Edit details, Match looks the comic up online and fills in what you tick. Nothing is saved until you press Save, and what you take stays a correction, as if you had typed it.
 
-- **Google Books** needs nothing. It knows collected editions and graphic novels best.
+- **Google Books** needs a free API key, in `PANELGLIDE_GOOGLE_KEY`: in the [Google Cloud console](https://console.cloud.google.com/apis/library/books.googleapis.com), turn on the Books API for a project, then make an API key under Credentials. It knows collected editions and graphic novels best.
 - **Comic Vine** needs a free API key from [comicvine.gamespot.com/api](https://comicvine.gamespot.com/api), in `PANELGLIDE_COMICVINE_KEY`. It knows single issues and series.
 - **Metron** needs a free account at [metron.cloud](https://metron.cloud), in `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD`. It knows single issues, with what each creator did.
 

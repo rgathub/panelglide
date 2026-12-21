@@ -47,6 +47,14 @@ export function MatchTab({ id, draft, onApply }: Props) {
   const chosen = provider || usable[0]?.id || "";
   if (!providers) return null;
   if (!usable.length) {
+    const waiting = providers.filter((p) => p.on && !p.ready);
+    if (waiting.length) {
+      return (
+        <div class="detail matching">
+          {waiting.map((p) => <p key={p.id}>{p.name} needs {p.needs.join(" and ")} in the container’s settings.</p>)}
+        </div>
+      );
+    }
     return (
       <div class="detail matching">
         <p>No provider is turned on, so there is nothing to search.</p>

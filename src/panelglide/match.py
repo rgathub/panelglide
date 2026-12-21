@@ -17,6 +17,7 @@ ROLES = {"writer": "Writer", "script": "Writer", "story": "Writer", "plot": "Wri
          "colors": "Colorist", "letterer": "Letterer", "letters": "Letterer", "cover": "CoverArtist",
          "cover artist": "CoverArtist", "editor": "Editor"}
 NAMES = {"google": "Google Books", "comicvine": "Comic Vine", "metron": "Metron"}
+HOSTS = {"www.googleapis.com": "Google Books", "comicvine.gamespot.com": "Comic Vine", "metron.cloud": "Metron"}
 CACHE_SECONDS = 600
 
 
@@ -70,6 +71,8 @@ class Providers:
         self._cache, self._lock, self._last = {}, threading.Lock(), 0.0
 
     def needs(self, provider):
+        if provider == "google" and not self._keys["google"]:       # without one, Google allows no searches a day
+            return ["PANELGLIDE_GOOGLE_KEY"]
         if provider == "comicvine" and not self._keys["comicvine"]:
             return ["PANELGLIDE_COMICVINE_KEY"]
         if provider == "metron" and not all(self._keys["metron"]):
@@ -101,6 +104,11 @@ class Providers:
             data, _ = (self._get or fetch.get)(url, headers=headers or {}, limit=5 * 1024 ** 2)
             answer = json.loads(data)
         except fetch.FetchError as e:
+            name = next(name for host, name in HOSTS.items() if url.startswith(f"https://{host}/"))
+            if e.status == 429:
+                raise MatchError(f"{name} allows no more searches for now. Try again later") from e
+            if e.status in (400, 401, 403):
+                raise MatchError(f"{name} did not accept the key or password. Check it in the container's settings") from e
             raise MatchError(f"The search did not work: {e}") from e
         except ValueError as e:
             raise MatchError("The answer could not be read") from e
@@ -133,9 +141,7 @@ class Providers:
     # --- Google Books ---
 
     def _search_google(self, query, series, number):
-        values = {"q": query or f"{series} {number}".strip(), "maxResults": 10}
-        if self._keys["google"]:
-            values["key"] = self._keys["google"]
+        values = {"q": query or f"{series} {number}".strip(), "maxResults": 10, "key": self._keys["google"]}
         answer = self._json("https://www.googleapis.com/books/v1/volumes?" + urlencode(values))
         items = answer.get("items", [])
         if not isinstance(items, list):

@@ -26,7 +26,7 @@ def canned(url, headers=None, **_):
     raise FetchError("nothing canned for " + url)
 
 
-MATCH = Providers(get=canned, wait=0)
+MATCH = Providers(google_key="test", get=canned, wait=0)
 
 
 def blue():
@@ -88,3 +88,11 @@ def test_with_no_provider_on_it_says_how(page, server):
     open_form(page, server, "West 1")
     window(page).get_by_role("tab", name="Match").click()
     expect(window(page).get_by_role("link", name="Turn one on in Settings")).to_be_visible()
+
+
+def test_a_provider_that_is_on_but_has_no_key_says_which(page, server, monkeypatch):
+    monkeypatch.setitem(MATCH._keys, "google", None)
+    server.store.set("match_google", True)       # turned on before it needed one
+    open_form(page, server, "West 1")
+    window(page).get_by_role("tab", name="Match").click()
+    expect(window(page).get_by_text("Google Books needs PANELGLIDE_GOOGLE_KEY in the container")).to_be_visible()
