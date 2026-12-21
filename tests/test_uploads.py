@@ -861,3 +861,195 @@ def test_a_name_taken_by_a_hidden_comic_tells_nothing(client, store, folders):
     found = ann.get(f"/api/comics/{mine['id']}").json()
     assert (found["title"], found["series_index"]) == ("Kinbaku", None)
     assert send(client, "Kinbaku.cbz", comic(3)).json()["name"] == "Kinbaku (3).cbz"        # the admin sees all there is
+
+
+# --- one folder per comic, with its cover and details ---
+
+OPF = """<?xml version='1.0' encoding='utf-8'?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:title>Lost Girls, Book 1</dc:title><dc:creator>Alan Moore</dc:creator><dc:creator>Melinda Gebbie</dc:creator>
+<meta name="calibre:series" content="Lost Girls"/><meta name="calibre:series_index" content="1.0"/></metadata></package>""".encode()
+PLACE = "Alan Moore/Lost Girls/Lost Girls 1"
+
+
+def card(c, name="lost.cbz", data=None, files=None, library="uploads", guessed=("title", "authors", "series", "series_index"), **values):
+    """Upload as the page does: the comic with its fields, and what goes beside it."""
+    values = {"title": "Lost Girls 1", "authors": ["Alan Moore"], "series": "Lost Girls", "series_index": 1, **values}
+    data = data or comic()
+    started = c.post("/api/uploads", json={"library": library, "name": name, "size": len(data), "details": {**values, "guessed": list(guessed)}})
+    assert started.status_code == 200, started.text
+    key = started.json()["id"]
+    for at, content in (files or {}).items():
+        r = c.put(f"/api/uploads/{key}/files/{at}", content=content)
+        assert r.status_code == 204, r.text
+    assert c.put(f"/api/uploads/{key}", params={"at": 0}, content=data).status_code == 200
+    return c.post(f"/api/uploads/{key}/finish")
+
+
+def inside(root):
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p.name != MARKER)
+
+
+def shown(c, key):
+    v = c.get(f"/api/comics/{key}/details").json()["values"]
+    return v["title"], v["authors"], v["series"], v["series_index"]
+
+
+BOTH = {"cover.jpg": image(), "metadata.opf": OPF}
+
+
+def test_a_folder_with_its_cover_and_details(client, store, folders):
+    root = folders.mount / "uploads"
+    key = card(client, files=BOTH).json()["id"]
+    assert inside(root) == [f"{PLACE}/{n}" for n in ("cover.jpg", "lost.cbz", "metadata.opf")]
+    assert (root / PLACE / "metadata.opf").read_bytes() == OPF
+    # Guesses give way to the file
+    expected = ("Lost Girls, Book 1", ["Alan Moore", "Melinda Gebbie"], "Lost Girls", 1)
+    assert shown(client, key) == expected
+    assert near(colour(client, key), (200, 40, 40))
+    scan(store, folders, "uploads")
+    assert shown(client, key) == expected and not (root / PIECES).exists()
+
+
+def test_what_was_typed_wins_and_guesses_fill_the_gaps(client, store, folders):
+    key = card(client, files=BOTH, title="Mine", guessed=["authors", "series", "series_index"]).json()["id"]
+    other = card(client, "b.cbz", comic(5), title="Alone", authors=[], series="", series_index=None).json()["id"]
+    third = card(client, "c.cbz", comic(6), title="In a series", authors=[], series="Saga", series_index=2).json()["id"]
+    for _ in range(2):
+        assert shown(client, key) == ("Mine", ["Alan Moore", "Melinda Gebbie"], "Lost Girls", 1)
+        assert shown(client, other) == ("Alone", [], "", None)      # its folder is not taken for an author
+        assert shown(client, third) == ("In a series", [], "Saga", 2)
+        scan(store, folders, "uploads")
+    assert {"Alone/b.cbz", "Saga/In a series/c.cbz"} <= set(inside(folders.mount / "uploads"))
+
+
+def test_a_folder_that_is_there_is_left_alone(client, folders):
+    root = folders.mount / "uploads"
+    (root / PLACE).mkdir(parents=True)
+    (root / PLACE / "cover.jpg").write_bytes(b"theirs")
+    before = sums(root)
+    assert card(client, files=BOTH).json()["name"] == "lost.cbz"
+    assert (root / f"{PLACE} (2)/lost.cbz").exists()
+    assert before.items() <= sums(root).items()
+
+
+@pytest.mark.parametrize("title, authors, series, place", [
+    ("../../x", [".."], "a/b\\c", "a_b_c/_.._x"), ("What?", ["A: B", "C"], ". .", "A_ B, C/What_"), ("...", ["CON"], "", "_CON/Comic"),
+    ("x" * 400, [], "", "x" * 200)])
+def test_folder_names(client, folders, title, authors, series, place):
+    assert card(client, title=title, authors=authors, series=series).status_code == 200
+    assert inside(folders.mount / "uploads") == [f"{place}/lost.cbz"]
+
+
+def test_never_through_a_link_out_of_the_library(client, folders, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    try:
+        (folders.mount / "uploads" / "Alan Moore").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("no links here")
+    assert card(client, files=BOTH).status_code == 409
+    assert list(outside.iterdir()) == []
+
+
+def test_what_can_go_beside_a_comic(client, folders):
+    def put(key, name, data):
+        return client.put(f"/api/uploads/{key}/files/{name}", content=data).status_code
+    key = client.post("/api/uploads", json={"library": "uploads", "name": "a.cbz", "size": 5, "details": {"title": "A"}}).json()["id"]
+    assert put(key, "cover.jpg", image()) == put(key, "metadata.opf", OPF) == 204
+    assert put(key, "notes.txt", b"x") == 404
+    for bad in (b"", b"<html/>", b"<package", b'<!DOCTYPE x [<!ENTITY a "b">]>' + OPF[38:], OPF.decode().encode("utf-16"), b" " * 5_000_001):
+        assert put(key, "metadata.opf", bad) in (413, 422), bad[:20]
+    assert put(key, "cover.jpg", b"not a picture") == 422
+    loose = begin(client, "b.cbz", 5).json()["id"]
+    assert put(loose, "cover.jpg", image()) == 409      # it would be the cover of every loose comic
+    ann = person(client)
+    assert ann.put(f"/api/uploads/{key}/files/cover.jpg", content=image()).status_code == 404
+    for k in (key, loose):
+        assert client.delete(f"/api/uploads/{k}").status_code == 204
+    assert not (folders.mount / "uploads" / PIECES).exists()
+
+
+@pytest.mark.parametrize("details", [{"title": " "}, {"title": "A", "series_index": -1}, {"title": "A", "guessed": ["year"]}, {}])
+def test_details_that_are_refused(client, details):
+    assert client.post("/api/uploads", json={"library": "uploads", "name": "a.cbz", "size": 5, "details": details}).status_code == 422
+
+
+def test_leftover_covers_go_too(client, store, folders):
+    key = client.post("/api/uploads", json={"library": "uploads", "name": "a.cbz", "size": 5, "details": {"title": "A"}}).json()["id"]
+    client.put(f"/api/uploads/{key}/files/cover.jpg", content=image())
+    Uploads(store, folders).tidy(time.time() + 25 * 3600)
+    assert not (folders.mount / "uploads" / PIECES).exists()
+
+
+def test_deleting_takes_its_files_and_empty_folders(client, folders):
+    root = folders.mount / "uploads"
+    first = card(client, files=BOTH).json()["id"]
+    second = card(client, "b.cbz", comic(5), files=BOTH, title="Second").json()["id"]
+    assert client.delete(f"/api/comics/{first}/file").status_code == 204
+    assert inside(root) == [f"Alan Moore/Lost Girls/Second/{n}" for n in ("b.cbz", "cover.jpg", "metadata.opf")]
+    assert not (root / PLACE).exists()
+    assert client.delete(f"/api/comics/{second}/file").status_code == 204
+    assert inside(root) == [] and not (root / "Alan Moore").exists() and root.exists()
+
+
+@pytest.mark.parametrize("change", ["another file", "another cover"])
+def test_deleting_leaves_what_the_owner_put_there(client, folders, change):
+    folder = folders.mount / "uploads" / PLACE
+    key = card(client, files=BOTH).json()["id"]
+    (folder / ("notes.txt" if change == "another file" else "cover.jpg")).write_bytes(b"theirs")
+    assert client.delete(f"/api/comics/{key}/file").status_code == 204
+    left = {"another file": ["cover.jpg", "metadata.opf", "notes.txt"], "another cover": ["cover.jpg"]}[change]
+    assert inside(folder) == left
+
+
+def test_deleted_and_sent_again_with_its_files(client, folders):
+    """As one does with a comic that was added without them."""
+    key = send(client, "lost.cbz", comic()).json()["id"]
+    assert client.delete(f"/api/comics/{key}/file").status_code == 204
+    assert card(client, files=BOTH).json()["id"] == key
+    assert shown(client, key)[0] == "Lost Girls, Book 1"
+
+
+def test_a_comic_that_comes_back_keeps_its_corrections(client):
+    key = card(client, files=BOTH).json()["id"]
+    client.put(f"/api/comics/{key}/details", json={"title": "Corrected"})
+    client.delete(f"/api/comics/{key}/file")
+    ann = person(client)        # may upload, but not edit
+    assert card(ann, title="Hers", guessed=[]).json()["id"]
+    assert shown(client, key)[0] == "Corrected"
+    client.delete(f"/api/comics/{key}/file")
+    card(client, title="Typed", guessed=[])
+    assert shown(client, key)[0] == "Typed"
+
+
+def test_a_known_comic_brings_nothing(client, folders):
+    root = folders.mount / "uploads"
+    card(client, files=BOTH)
+    before = sums(root)
+    assert card(client, files=BOTH, title="Else").json()["known"] is True
+    assert sums(root) == before
+
+
+@pytest.mark.parametrize("links", [True, False])
+def test_a_folder_after_a_failure(client, folders, monkeypatch, links):
+    root = folders.mount / "uploads"
+    (root / "Alan Moore").mkdir()
+    if not links:
+        def none(*_):
+            raise OSError("no links")
+        monkeypatch.setattr("panelglide.uploads.os.link", none)
+    real, calls = module.add, []
+
+    def fails(*args, **more):
+        calls.append(1)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **more)
+    monkeypatch.setattr(module, "add", fails)
+    with pytest.raises(sqlite3.OperationalError):
+        card(client, files=BOTH)
+    assert not (root / "Alan Moore/Lost Girls").exists() and (root / "Alan Moore").exists()
+    key = next((root / PIECES).glob("*.json")).stem
+    assert client.post(f"/api/uploads/{key}/finish").status_code == 200
+    assert inside(root) == [f"{PLACE}/{n}" for n in ("cover.jpg", "lost.cbz", "metadata.opf")]

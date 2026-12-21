@@ -14,12 +14,13 @@ from pathlib import Path
 from .access import rule
 from .archive import ArchiveError, read_comicinfo
 from .accounts import ADMIN
-from .details import CREATORS, FIELDS, SCANNED, keep, write
+from .details import CREATORS, FIELDS, SCANNED, change, found as corrected, keep, write
 from .libraries import MAIN, MARKER, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
 EDGE = 64 * 1024
+MAX_OPF = 5_000_000
 
 
 def fingerprint(path, size):
@@ -156,9 +157,15 @@ def _calibre(path, relative):
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
     except OSError:
         pass
-    opf = path.with_name("metadata.opf")
+    found.update(_opf(path))
+    return found
+
+
+def _opf(path):
+    """The details in the metadata.opf beside a comic, only those it has."""
+    opf, found = path.with_name("metadata.opf"), {}
     try:
-        if opf.stat().st_size > 5_000_000:
+        if opf.stat().st_size > MAX_OPF:
             return found
         root = ET.parse(opf).getroot()
     except (OSError, ET.ParseError):
@@ -310,12 +317,13 @@ def _place(store, library, entry, before, stale=None):
     return comic_id, True
 
 
-def add(store, folders, library, relative, user, stale=(), named=None):
+def add(store, folders, library, relative, user, stale=(), named=None, sent=None):
     """Add one file that was just put in a library, without a scan. Returns its id.
 
     It can be a comic that was missing or deleted, which then comes back with all it had. Not one that is
     hidden from this user: it would give them its details, or tell them that there is something hidden.
-    `named` is the name it was sent with, if it had to get another: its details come from that one."""
+    `named` is the name it was sent with, if it had to get another: its details come from that one.
+    `sent` are details that came with it: `values`, which of them are `guessed`, and the sums of the files `beside` it."""
     allowed, values = ("1", []) if user["id"] == ADMIN else rule(user, deleted=True)
     with store.db() as db:
         root = folders.root(db.execute("SELECT folder FROM libraries WHERE id=?", (library,)).fetchone()[0])
@@ -335,7 +343,25 @@ def add(store, folders, library, relative, user, stale=(), named=None):
     comic_id = _place(store, library, entry, before, stale)[0]
     if named:
         _keep_sent(store, comic_id, metadata(path, relative, info), entry)
+    if sent:
+        _keep_details(store, comic_id, {**_opf(path), **info}, sent, not before or user["id"] == ADMIN or bool(user["edit"]))
     return comic_id
+
+
+def _keep_details(store, comic_id, known, sent, trusted):
+    """Save details that came with an upload as corrections. Guesses only where neither the files nor a correction say anything.
+
+    All count as guesses for a comic that came back, if this user may not edit."""
+    with store.db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        fixed, values = corrected(db, comic_id), {}
+        for field, value in sent["values"].items():
+            if trusted and field not in sent["guessed"] or \
+                    field not in fixed and known.get(SCANNED.get(field, field)) in (None, "", []):
+                values[field] = value
+        change(db, comic_id, values)
+        db.execute("DELETE FROM beside WHERE comic_id=?", (comic_id,))
+        db.executemany("INSERT INTO beside VALUES (?,?,?)", [(comic_id, *each) for each in sent["beside"].items()])
 
 
 def _keep_sent(store, comic_id, on_disk, sent):

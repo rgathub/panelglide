@@ -27,7 +27,7 @@ from .scan import scan
 from .shelves import entries, following, home, series_key, series_name
 from .stats import stats
 from .store import Replaced
-from .uploads import MAX_PIECE, Problem, Uploads
+from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
 COOKIE = "panelglide"
 SESSION_SECONDS = 90 * 24 * 3600
@@ -124,12 +124,6 @@ class Direction(BaseModel):
 
 class Preferences(BaseModel):
     whole_page: bool        # shown after the last panel of a page
-
-
-class NewUpload(BaseModel):
-    library: str = Field(max_length=100)
-    name: str = Field(min_length=1, max_length=1000)
-    size: int = Field(ge=0, le=2 ** 53)
 
 
 class Place(BaseModel):
@@ -238,6 +232,22 @@ class Details(Shared):
     cover_page: int | None = None
     version: str = ""       # of the file the cover page was chosen from
     back: list[Literal[FIELDS]] = []        # to what was found
+
+
+class Sent(BaseModel):
+    """What is known about a comic that is uploaded, for its folder and its details."""
+    title: Annotated[str, _line("title", 500, needed=True)]
+    authors: Names = []
+    series: Annotated[str, _line("series", 500)] = ""
+    series_index: Annotated[float | None, Number] = None
+    guessed: list[Literal["title", "authors", "series", "series_index"]] = Field([], max_length=4)     # not typed by anyone
+
+
+class NewUpload(BaseModel):
+    library: str = Field(max_length=100)
+    name: str = Field(min_length=1, max_length=1000)
+    size: int = Field(ge=0, le=2 ** 53)
+    details: Sent | None = None     # without, the file goes straight in the library's folder
 
 
 class Row(Details):
@@ -770,6 +780,15 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def match_one(provider: str, key: str, comic=Depends(wanted)):
         return matched(lambda: providers.one(store, provider, key))
 
+    @app.get("/api/match/search", dependencies=editors)
+    def match_new(provider: str, q: str = Query("", max_length=500), series: str = Query("", max_length=500), number: str = Query("", max_length=20)):
+        """For a comic that is not uploaded yet."""
+        return matched(lambda: providers.search(store, provider, q, series, number))
+
+    @app.get("/api/match/results/{provider}/{key}", dependencies=editors)
+    def match_new_one(provider: str, key: str):
+        return matched(lambda: providers.one(store, provider, key))
+
     @app.post("/api/pictures", dependencies=editors)
     def internet_picture(body: Link):
         """A picture from the internet, for the browser to show and maybe upload as a cover."""
@@ -792,7 +811,14 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.post("/api/uploads")
     def start_upload(body: NewUpload, me=Depends(uploader)):
-        return {"id": uploads.start(me, body.library, body.name, body.size)}
+        details = body.details and {"values": body.details.model_dump(exclude={"guessed"}), "guessed": body.details.guessed}
+        return {"id": uploads.start(me, body.library, body.name, body.size, details)}
+
+    @app.put("/api/uploads/{upload_id}/files/{name}", status_code=204)
+    async def upload_beside(upload_id: str, name: str, request: Request, me=Depends(uploader)):
+        """A cover.jpg or metadata.opf for the folder of this comic."""
+        data = await received(request, BESIDE[name][1] if name in BESIDE else 1024, "This file is too large")
+        await run_in_threadpool(uploads.beside, me, upload_id, name, data)
 
     @app.put("/api/uploads/{upload_id}")
     async def upload_piece(upload_id: str, at: int, request: Request, me=Depends(uploader)):
