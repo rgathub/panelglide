@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Settings: a menu with a page for each part, instead of one long page.
 - Fixed: the page to edit several comics was squeezed together. One uploaded comic
   now opens in the full Edit details window.
 - Panel finder: start, pause and scan each library on its own. New libraries start

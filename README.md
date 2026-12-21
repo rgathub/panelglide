@@ -172,7 +172,7 @@ On a comic's Edit details, Match looks the comic up online and fills in what you
 - **Comic Vine** needs a free API key from [comicvine.gamespot.com/api](https://comicvine.gamespot.com/api), in `PANELGLIDE_COMICVINE_KEY`. It knows single issues and series.
 - **Metron** needs a free account at [metron.cloud](https://metron.cloud), in `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD`. It knows single issues, with what each creator did.
 
-Each can also be given as a file, with `_FILE` at the end of the name, as the password can. The keys stay in the container's settings: PanelGlide keeps them only in memory, never in its database, and never shows them. Every provider starts off; the admin turns them on under Settings. A search sends the comic's title, series and number to that provider.
+Each can also be given as a file, with `_FILE` at the end of the name, as the password can. The keys stay in the container's settings: PanelGlide keeps them only in memory, never in its database, and never shows them. Every provider starts off; the admin turns them on under Settings, Match. A search sends the comic's title, series and number to that provider.
 
 ## Details of a comic
 

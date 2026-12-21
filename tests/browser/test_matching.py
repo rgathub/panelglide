@@ -36,7 +36,7 @@ def blue():
 
 
 def turn_google_on(page, server):
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/match")
     match = page.get_by_role("heading", name="Match").locator("..")
     expect(match.get_by_text("Needs PANELGLIDE_COMICVINE_KEY")).to_be_visible()
     match.get_by_label("Use Google Books").check()

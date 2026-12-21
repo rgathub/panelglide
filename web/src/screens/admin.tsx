@@ -9,7 +9,6 @@ import type { Libraries, Tag, User } from "../types";
 import { createTag } from "./tags";
 
 const some = (n: number, one = "comic") => `${n} ${one}${n === 1 ? "" : "s"}`;
-const Back = ({ href = "#/settings", children = "Settings" }: { href?: string; children?: string }) => <a class="back" href={href}>{children}</a>;
 
 /** A button that first asks. `what` names it for who cannot see what it stands beside. */
 function Asking({ button, what, sure, children, onYes }: { button: string; what?: string; sure: string; children: ComponentChildren; onYes: () => Promise<unknown> }) {
@@ -46,7 +45,6 @@ export function Users() {
   const others = data.filter((u) => u.id !== "admin");
   return (
     <div class="settings">
-      <Back />
       <h1>Users</h1>
       <section>
         <p>Everyone signs in with their own name, and has their own places, collections and reading time.</p>
@@ -123,7 +121,7 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
   };
   return (
     <div class="settings">
-      <Back href="#/settings/users">Users</Back>
+      <a class="back" href="#/settings/users">Users</a>
       <h1>{isNew ? "Add a user" : saved.name}</h1>
       <form class="profile" onSubmit={submit}>
         <section>
@@ -208,7 +206,6 @@ export function Tags() {
   if (!data) return error ? <Notice title="The tags did not load"><p>{error}</p></Notice> : null;
   return (
     <div class="settings">
-      <Back />
       <h1>Tags</h1>
       <section>
         <p>Tags decide which comics a user sees. Only you see them. Put them on comics from a comic's or series' page, or with Select in the library.</p>
@@ -247,7 +244,6 @@ export function LibrariesPage() {
   const place = (folder: string) => `Folder ${folder}`;
   return (
     <div class="settings">
-      <Back />
       <h1>Libraries</h1>
       <section>
         <ul class="rows">

@@ -138,7 +138,7 @@ def test_who_sees_the_button(page, server):
     page.get_by_role("button", name="Add user").click()
     expect(page.get_by_role("heading", name="Ann")).to_be_visible()
     expect(page.get_by_label("May upload comics")).to_be_checked()
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/account")
     page.get_by_role("button", name="Sign out").click()
     sign_in(page, "a longer one", "Ann")
     to_uploads(page, server)
