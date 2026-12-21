@@ -184,6 +184,7 @@ def test_someone_else_signing_in_over_unsaved_changes(page, server):
     make_kid(server, "West 1")
     open_form(page, server, "West 1")
     box(page, "Title").fill("Half")
+    page.wait_for_load_state("networkidle")      # so that only saving finds out
     with server.store.db() as db:
         db.execute("DELETE FROM sessions")
     page.get_by_role("button", name=SAVE).click()
