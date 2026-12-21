@@ -315,3 +315,8 @@ dt:has(+ dd .choose) { align-self: center; }
   [data-shelves="wood"] .shelves { margin-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.settings .add-library { display: block; max-width: 520px; }
+.add-library legend { margin-bottom: 4px; }
+.add-library label small { display: block; color: var(--quiet, #a9b1bd); }
+.add-library > label { display: block; margin: 12px 0; }
+.add-library .field { display: block; width: 100%; margin: 4px 0 8px; }

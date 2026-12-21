@@ -227,8 +227,10 @@ def test_add_switch_and_remove_a_library(page, server):
     page.reload()
     expect(page.get_by_label("Library", exact=True)).to_have_count(0)
     page.goto(server.url + "/#/settings/libraries")
-    page.get_by_label("Name for manga").fill("Manga")
-    page.get_by_role("listitem").filter(has_text="Folder manga").get_by_role("button", name="Add").click()
+    expect(page.get_by_role("radio", name="manga")).to_be_checked()      # the only folder
+    expect(page.get_by_role("radio", name="manga")).to_have_accessible_name("manga 1 comic")
+    page.get_by_label("Name", exact=True).fill("Manga")
+    page.get_by_role("button", name="Add library").click()
     expect(page.get_by_text("Folder manga, 1 comic")).to_be_visible(timeout=12_000)
     switch = page.get_by_role("combobox", name="Library")
     page.get_by_role("link", name="Library", exact=True).click()
@@ -243,7 +245,7 @@ def test_add_switch_and_remove_a_library(page, server):
     page.get_by_role("button", name="Remove").nth(1).click()
     page.get_by_role("button", name="Remove Manga").click()
     expect(switch).to_have_count(0)
-    expect(page.get_by_label("Name for manga")).to_be_visible()
+    expect(page.get_by_role("radio", name="manga")).to_be_visible()
 
 
 @pytest.mark.parametrize("width", [375, 1440])
@@ -373,3 +375,21 @@ def test_long_names_on_a_phone(page, server):
             expect(page.get_by_role("button", name="Cancel")).to_be_visible()
         page.wait_for_load_state("networkidle")
         assert page.evaluate("document.documentElement.scrollWidth") <= 375, place
+
+
+def test_a_library_in_a_new_folder(page, server):
+    page.goto(server.url + "/#/settings/libraries")
+    page.get_by_role("radio", name="New folder").check()
+    page.get_by_label("Name of the new folder").fill("Kids")
+    expect(page.get_by_label("Name", exact=True)).to_have_value("Kids")       # the folder's, until another is typed
+    page.get_by_label("Name", exact=True).fill("For the kids")
+    page.get_by_role("button", name="Add library").click()
+    expect(page.get_by_text("Folder Kids, 0 comics")).to_be_visible()
+    assert (server.folders.mount / "Kids").is_dir()
+    expect(page.get_by_role("radio", name="manga")).to_be_checked()      # the form starts again
+    page.get_by_role("radio", name="New folder").check()
+    page.get_by_label("Name of the new folder").fill("comics")
+    page.get_by_label("Name", exact=True).fill("Old ones")
+    page.get_by_role("button", name="Add library").click()
+    expect(page.get_by_role("alert")).to_have_text("There is already something with that name in the comics folder")
+    page.problems.clear()       # the browser logs the refusal

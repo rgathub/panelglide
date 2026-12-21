@@ -30,7 +30,11 @@ export type User = {
 };
 export type Tag = { id: string; name: string; comics: number; users: string[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; /** It takes uploads. */ upload: boolean; error: string | null }[]; available: string[];
+  libraries: { id: string; name: string; folder: string; comics: number; /** It takes uploads. */ upload: boolean; error: string | null }[];
+  /** Folders in the comics folder that are not libraries yet. `comics` is null when there were too many to count. */
+  available: { folder: string; comics: number | null }[];
+  /** The app may make folders in the comics folder. */
+  writable: boolean;
 };
 
 export type Collection = { id: string; name: string; comics: string[] };

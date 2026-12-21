@@ -264,22 +264,7 @@ export function LibrariesPage() {
           ))}
         </ul>
       </section>
-      <section>
-        <h2>Add a library</h2>
-        {data.available.length ? (
-          <ul class="rows">
-            {data.available.map((folder) => (
-              <li key={folder}>
-                <span>{place(folder)}</span>
-                <NameForm label={`Name for ${folder}`} name={folder} button="Add" onName={async (name) => {
-                  await api("libraries", { method: "POST", body: { name, folder } });
-                  await update();
-                }} />
-              </li>
-            ))}
-          </ul>
-        ) : <p>There is no other folder to add. Each folder in the comics folder is a library, such as Manga with all its comics. Make one there, and it appears here. Files beside the folders belong to no library.</p>}
-      </section>
+      <AddLibrary data={data} onAdded={update} />
       {!data.libraries.some((l) => l.upload) && (
         <section>
           <h2>Uploads</h2>
@@ -287,5 +272,60 @@ export function LibrariesPage() {
         </section>
       )}
     </div>
+  );
+}
+
+const NEW_FOLDER = "\0new";      // no folder has that name
+
+/** Picks a folder in the comics folder, or makes a new one, for a library. */
+function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise<unknown> }) {
+  const [folder, setFolder] = useState<string | null>(null), [made, setMade] = useState(""), [name, setName] = useState<string | null>(null);
+  const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
+  // The folders change as libraries are added, and the page asks again every few seconds
+  const picked = folder === NEW_FOLDER ? (data.writable ? NEW_FOLDER : null) : data.available.some((f) => f.folder === folder) ? folder : null;
+  const chosen = picked ?? (data.available[0]?.folder ?? NEW_FOLDER);
+  const shownName = name ?? (chosen === NEW_FOLDER ? made : chosen);       // the folder's, until they type one
+  const counted = (n: number | null) => n === null ? "many comics" : some(n);
+  return (
+    <section>
+      <h2>Add a library</h2>
+      <p>Each folder in the comics folder can be a library, with all its comics. Files beside the folders belong to no library.</p>
+      <form class="add-library" onSubmit={async (e) => {
+        e.preventDefault();
+        const isNew = chosen === NEW_FOLDER, path = isNew ? made.trim() : chosen;
+        setBusy(true);
+        try {
+          await api("libraries", { method: "POST", body: { name: shownName.trim(), folder: path, new: isNew } });
+          setProblem(""); setMade(""); setFolder(null); setName(null);
+          await onAdded();
+        } catch (x) {
+          setProblem((x as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <fieldset class="boxes">
+          <legend>Folder</legend>
+          {data.available.map((f) => (
+            <label key={f.folder}>
+              <input type="radio" name="folder" checked={chosen === f.folder} onChange={() => setFolder(f.folder)} />
+              <span>{f.folder}<small>{counted(f.comics)}</small></span>
+            </label>
+          ))}
+          <label>
+            <input type="radio" name="folder" checked={chosen === NEW_FOLDER} disabled={!data.writable} onChange={() => setFolder(NEW_FOLDER)} />
+            <span>New folder{!data.writable && <small>The app may only read the comics folder. To make folders here, mount it without :ro, or as Read/Write on Unraid, and start the container again.</small>}</span>
+          </label>
+          {chosen === NEW_FOLDER && data.writable && (
+            <input class="field" aria-label="Name of the new folder" placeholder="Name of the new folder" value={made} maxLength={100} required
+              onInput={(e) => { const typed = e.currentTarget.value; setMade(typed); }} />
+          )}
+        </fieldset>
+        <label>Name<input class="field" value={shownName} maxLength={100} required
+          onInput={(e) => setName(e.currentTarget.value)} /></label>
+        {problem && <p class="problem" role="alert">{problem}</p>}
+        <button class="button" disabled={busy || (chosen === NEW_FOLDER && !data.writable)}>Add library</button>
+      </form>
+    </section>
   );
 }
