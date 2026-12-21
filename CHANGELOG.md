@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Uploads: a card for each comic to check before it is sent, whole folders, and
+  the `cover.jpg` and `metadata.opf` that belong to a comic. Each comic gets its
+  own folder, `Author/Series/Title`.
+- Edit details is a window with tabs, name chips and roles, a cover from a link,
+  a grid for several comics, and Match with Google Books, Comic Vine or Metron.
 - Docs: contributing guide, code of conduct, security policy, issue and pull
   request templates, and this changelog. Dependabot keeps the actions, Python and
   web dependencies up to date, and a weekly audit checks them for known

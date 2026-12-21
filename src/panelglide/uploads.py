@@ -3,6 +3,7 @@
 Pieces are kept in a hidden folder there, which scans skip. A file gets its name only once it is complete and opens as a
 comic, and never takes the name of another."""
 import errno
+import hashlib
 import json
 import os
 import re
@@ -11,18 +12,23 @@ import threading
 import time
 import unicodedata
 import uuid
+import xml.etree.ElementTree as ET
 
 from .access import rule
 from .accounts import ADMIN
 from .archive import ArchiveError, decode, list_pages, read_page
 from .libraries import MARKER
-from .scan import add, fingerprint
+from .pages import picture
+from .details import SCANNED
+from .scan import MAX_OPF, OPF, add, fingerprint, told, unknown
 
 PIECES = ".panelglide-incoming"
 KEY = re.compile("[0-9a-f]{32}")
 MAX_BYTES = 4 * 1024 ** 3
 MAX_PIECE = 8 * 1024 ** 2
 KEEP_FREE = 1024 ** 3
+BESIDE = {"cover.jpg": ("jpg", 20 * 1024 ** 2), "metadata.opf": ("opf", MAX_OPF)}     # how the pieces call them, and their limit
+KINDS = ("part", *(kind for kind, _ in BESIDE.values()), "json")
 MOST = 5                    # uploads that one user can have open
 STALE, LEFT = 600, 24 * 3600
 PATIENCE = 2                # seconds for a folder to answer, which can be on another machine
@@ -48,11 +54,29 @@ def clean_name(name):
     kind = kind.strip().lower()
     if not dot or kind not in ("cbz", "cbr"):
         raise Problem(422, "Only CBZ and CBR files can be uploaded")
-    stem = _bare("".join("_" if c in '<>:"|?*' + TURNS or unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") else c for c in stem))
-    stem = _bare(stem.encode("utf-8", "ignore")[:200].decode("utf-8", "ignore")) or "Comic"
+    return f"{_clean(stem) or 'Comic'}.{kind}"
+
+
+def _clean(stem):
+    """A name for a file or folder that every file system takes. Empty if nothing is left of it."""
+    stem = unicodedata.normalize("NFC", stem)
+    stem = _bare("".join("_" if c in '<>:"|?*/\\' + TURNS or unicodedata.category(c) in ("Cc", "Cs", "Zl", "Zp") else c for c in stem))
+    stem = _bare(stem.encode("utf-8", "ignore")[:200].decode("utf-8", "ignore"))
     if re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", stem, re.I):
         stem = "_" + stem
-    return f"{stem}.{kind}"
+    return stem
+
+
+def _details(data):
+    """Refuse what is not a metadata.opf, or could be an attack with entities."""
+    if b"\0" in data or re.search(rb"<!(DOCTYPE|ENTITY)", data, re.I):
+        raise Problem(422, "This is not a metadata.opf that can be read")
+    try:
+        if ET.fromstring(data).tag != OPF + "package":
+            raise ValueError
+    except (ET.ParseError, ValueError, LookupError) as e:
+        raise Problem(422, "This is not a metadata.opf that can be read") from e
+    return data
 
 
 class Uploads:
@@ -171,7 +195,7 @@ class Uploads:
 
     def _drop(self, pieces, key):
         with self.lock:
-            for kind in ("part", "json"):
+            for kind in KINDS:
                 (pieces / f"{key}.{kind}").unlink(missing_ok=True)
             self._leave(pieces)
 
@@ -195,14 +219,15 @@ class Uploads:
                 for file in files:
                     try:
                         part = file.with_suffix(".part")
-                        if KEY.fullmatch(file.stem) and file.suffix in (".part", ".json") \
+                        if KEY.fullmatch(file.stem) and file.suffix[1:] in KINDS \
                                 and now - (part if part.exists() else file).stat().st_mtime > LEFT:
                             file.unlink()
                     except OSError:
                         pass
                 self._leave(pieces)
 
-    def start(self, user, library, name, size):
+    def start(self, user, library, name, size, details=None):
+        """With `details` it gets a folder of its own: `values` of its fields, and which are only `guessed`."""
         root = self._ready(user, self.library(user, library))
         name = clean_name(name)
         if not 0 < size <= MAX_BYTES:
@@ -224,7 +249,7 @@ class Uploads:
                 pieces.mkdir(exist_ok=True)
                 self._mark(root)
                 (pieces / f"{key}.part").touch(exist_ok=False)
-                (pieces / f"{key}.json").write_text(json.dumps({"user": user["id"], "name": name, "size": size}), "utf-8")
+                (pieces / f"{key}.json").write_text(json.dumps({"user": user["id"], "name": name, "size": size, "details": details}), "utf-8")
             except OSError as e:
                 raise self._cannot(e) from e
             self.where[key] = library
@@ -286,6 +311,30 @@ class Uploads:
             except OSError as e:
                 raise self._cannot(e) from e
 
+    def beside(self, user, key, name, data):
+        """Take a cover or metadata.opf, to go in the folder of this comic."""
+        if name not in BESIDE:
+            raise Problem(404, "Only a cover.jpg and a metadata.opf can go with a comic")
+        _, root, about = self._mine(user, key)
+        if not about.get("details"):
+            raise Problem(409, "This comic gets no folder of its own, so nothing can go beside it")
+        try:
+            data = picture(data) if name == "cover.jpg" else _details(data)
+        except ArchiveError as e:
+            raise Problem(422, str(e)) from e
+        pieces = root / PIECES
+        with self._lock(key):
+            if not (pieces / f"{key}.json").exists():
+                raise Problem(404, GONE)
+            file = pieces / f"{key}.{BESIDE[name][0]}"
+            try:
+                if self.free(root) - len(data) < KEEP_FREE:
+                    raise Problem(507, FULL)
+                file.write_bytes(data)
+            except OSError as e:
+                file.unlink(missing_ok=True)
+                raise self._cannot(e) from e
+
     def cancel(self, user, key):
         _, root, _ = self._mine(user, key)
         with self._lock(key):
@@ -336,15 +385,103 @@ class Uploads:
             with self.store.db() as db:
                 before = {r["id"] for r in db.execute("SELECT id FROM comics WHERE library=? AND size=? AND fingerprint=?",
                                                       (library, about["size"], mark))}
-            name = self._name(file, root, about["name"])
+            details, made, sums = about.get("details"), [], {}
             try:
-                comic = add(self.store, self.folders, library, name, user, before, named=about["name"])
-            except BaseException:       # it can be finished again, without a second copy
-                self._take_back(file, root / name, (about["size"], mark))
+                if details:
+                    known = told(self.store, file, mark, pieces / f"{key}.opf")
+                    folder = self._folder(root, {field: value if field not in details["guessed"] or unknown(known, field) else known[SCANNED.get(field, field)]
+                                                 for field, value in details["values"].items()}, made)
+                    sums = self._bring(pieces, key, folder)
+                    self._link(file, folder / about["name"])
+                    name = (folder / about["name"]).relative_to(root).as_posix()
+                else:
+                    name = self._name(file, root, about["name"])
+                try:
+                    if details:
+                        comic = add(self.store, self.folders, library, name, user, before, sent={**details, "beside": sums})
+                    else:
+                        comic = add(self.store, self.folders, library, name, user, before, named=about["name"])
+                except BaseException:       # it can be finished again, without a second copy
+                    self._take_back(file, root / name, (about["size"], mark))
+                    raise
+            except BaseException:
+                self._unmake(made)
                 raise
             self._drop(pieces, key)
         # "Name (2)" would tell them that there is another, which they may not see
-        return {"name": name if user["id"] == ADMIN else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False}
+        return {"name": name if user["id"] == ADMIN and not details else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False,
+                "place": self._shown(folder, root, user) if details else None}
+
+    @staticmethod
+    def _shown(folder, root, user):
+        """The folder it went to. "Title (2)" only for the admin, as above."""
+        place = folder.relative_to(root).as_posix() + "/"
+        return place if user["id"] == ADMIN else re.sub(r" \(\d+\)/$", "/", place)
+
+    @staticmethod
+    def _folder(root, values, made):
+        """A new folder for a comic: Author/Series/Title, or "Title (2)" if there is one. Notes in `made` what it makes."""
+        folder = root
+        for part in filter(None, (_clean(", ".join(values["authors"])), _clean(values["series"]))):
+            folder = folder / part
+            try:
+                folder.mkdir()
+                made.append(folder)
+            except FileExistsError:     # scans follow no links
+                if not folder.is_dir() or folder.is_symlink() or not folder.resolve().is_relative_to(root.resolve()):      # nor out of the library
+                    raise Problem(409, f"{part} in this library is not a folder that can be used") from None
+        title, n = _clean(values["title"]) or "Comic", 1
+        while True:
+            own = folder / (title if n == 1 else f"{title} ({n})")
+            try:
+                own.mkdir()
+                made.append(own)
+                return own
+            except FileExistsError:
+                n += 1
+
+    @staticmethod
+    def _bring(pieces, key, folder):
+        """Copy what was sent beside the comic to its new folder. Returns the sum of each."""
+        sums = {}
+        for name, (kind, _) in BESIDE.items():
+            try:
+                data = (pieces / f"{key}.{kind}").read_bytes()
+            except FileNotFoundError:
+                continue
+            with open(folder / name, "xb") as f:
+                f.write(data)
+            sums[name] = hashlib.sha256(data).hexdigest()
+        return sums
+
+    @staticmethod
+    def _unmake(made):
+        """Remove the folders that were just made, the comic's own one last in the list."""
+        for folder in reversed(made):
+            try:
+                if folder is made[-1]:
+                    for name in BESIDE:
+                        (folder / name).unlink(missing_ok=True)
+                folder.rmdir()
+            except OSError:     # someone else uses it by now
+                return
+
+    def _clear(self, comic):
+        """After a comic was deleted: what was uploaded beside it, if that is all there is, and folders that are empty then."""
+        root, folder = self._root(comic), self.folders.path(comic).parent
+        with self.store.db() as db:
+            sums = dict(db.execute("SELECT name, sum FROM beside WHERE comic_id=?", (comic["id"],)).fetchall())
+        try:
+            if folder != root and all(p.name in sums or p.is_dir() for p in folder.iterdir()):      # its title can be a series too
+                for name, known in sums.items():
+                    file = folder / name
+                    if file.is_file() and hashlib.sha256(file.read_bytes()).hexdigest() == known:
+                        file.unlink()
+            while folder != root:
+                folder.rmdir()
+                folder = folder.parent
+        except OSError:     # not empty, or not there
+            pass
 
     def _same(self, user, size, mark):
         """This very file, if it is in a library where the user can see it."""
@@ -408,4 +545,6 @@ class Uploads:
         except OSError as e:
             print(f"cannot delete {comic['path']}: {e}", flush=True)
             raise Problem(409, "The file could not be deleted. It may be in use; try again in a moment") from e
+        with self.finishing:        # not while an upload makes its folder there
+            self._clear(comic)
         self.store.delete_comic(comic["id"])

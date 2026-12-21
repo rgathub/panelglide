@@ -96,7 +96,7 @@ function Switcher({ place }: { place: string }) {
   const mark = <Icon path={PLACES[1][2]} />;
   if (me.libraries.length === 1) return <span class="shelf-pick" title="Library">{mark}<span>{me.libraries[0]!.name}</span></span>;
   return (
-    <label class="shelf-pick">{mark}<select aria-label="Library" value={library} disabled={locked} title={locked ? "Uploads are still going to this library" : undefined} onChange={(e) => {
+    <label class="shelf-pick">{mark}<select aria-label="Library" value={library} disabled={locked} title={locked ? "Comics are being uploaded to this library" : undefined} onChange={(e) => {
       pick(e.currentTarget.value);
       // Settings are the same for every library, and a form may be half filled. Uploads go to the one just chosen
       if (place === "settings" || place === "upload") return;

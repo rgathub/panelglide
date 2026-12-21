@@ -69,8 +69,16 @@ def change(db, comic_id, values, back=()):
             db.execute("DELETE FROM corrected WHERE comic_id=? AND field=?", (comic_id, field))
 
 
+def no_author(entry):
+    """For a comic in a folder that an upload made: it is no author, and "Title (2)" would tell of another comic."""
+    return {**entry, "creators": [], "authors": "", "from_folder": False}
+
+
 def keep(db, comic_id, entry):
     """What a scan should save: the entry it made, but with the corrections. Notes what it found beneath them."""
+    row = db.execute("SELECT uploaded FROM comics WHERE id=?", (comic_id,)).fetchone()
+    if row and row[0] and entry.get("from_folder"):
+        entry = no_author(entry)
     corrected = found(db, comic_id)
     if not corrected:
         return entry

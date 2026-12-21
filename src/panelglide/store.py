@@ -54,14 +54,15 @@ CREATE TABLE IF NOT EXISTS finishes (user_id TEXT, comic_id TEXT, finished REAL 
   PRIMARY KEY (user_id, comic_id, finished));
 CREATE TABLE IF NOT EXISTS comic_info (fingerprint TEXT PRIMARY KEY, found TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS comic_roles (comic_id TEXT, name TEXT, role TEXT, PRIMARY KEY (comic_id, name, role));
+CREATE TABLE IF NOT EXISTS beside (comic_id TEXT, name TEXT, sum TEXT NOT NULL, PRIMARY KEY (comic_id, name));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 11    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 12    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
-                # 11: what each creator did, from ComicInfo.xml
+                # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -114,6 +115,8 @@ TO_VERSION_11 = """
 CREATE TABLE IF NOT EXISTS comic_roles (comic_id TEXT, name TEXT, role TEXT, PRIMARY KEY (comic_id, name, role));
 DELETE FROM comic_info;
 """
+# The cover and details that were uploaded with a comic, to delete them with it
+TO_VERSION_12 = "CREATE TABLE IF NOT EXISTS beside (comic_id TEXT, name TEXT, sum TEXT NOT NULL, PRIMARY KEY (comic_id, name));"
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 
@@ -152,10 +155,10 @@ class Store:
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
-                         (10, TO_VERSION_10), (11, TO_VERSION_11))
+                         (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
-                                  BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11))
+                                  BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12))
             # executescript would end the transaction, so run the statements one by one
             for statement in filter(str.strip, script.split(";")):
                 db.execute(statement)

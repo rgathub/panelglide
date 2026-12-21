@@ -1,7 +1,9 @@
 import { expect, test, vi } from "vitest";
 import { Refused } from "./api";
-import { PIECE, Queue, type Send } from "./upload";
+import { type Entry, PIECE, Queue, type Send } from "./upload";
 
+const details = { title: "A", authors: [], series: "", series_index: null, guessed: [] };
+const entry = (file: File, beside: Entry["beside"] = []): Entry => ({ file, details, beside });
 const file = (name: string, size = 10) => new File([new Uint8Array(size)], name);
 
 /** A server that keeps what it gets. `trouble` is thrown by the call with that number. */
@@ -11,6 +13,7 @@ function fake(trouble: Record<number, unknown> = {}) {
   const call = (text: string) => { calls.push(text); const e = trouble[n++]; if (e) throw e; };
   const send: Send = {
     async start(library, name) { expect(library).toBe("main"); call(`start ${name}`); const id = `${ids++}`; got.set(id, 0); return { id }; },
+    async beside(id, name) { call(`beside ${id} ${name}`); },
     async piece(id, at, data) {
       call(`piece ${id} ${at} ${data.size}`);
       if (at === got.get(id)) got.set(id, at + data.size);
@@ -24,7 +27,7 @@ function fake(trouble: Record<number, unknown> = {}) {
 const run = (send: Send, ...files: File[]) => {
   const waited: number[] = [];
   const queue = new Queue("main", () => {}, send, async (ms) => { waited.push(ms); });
-  queue.add(files);
+  queue.add(files.map((f) => entry(f)));
   return { queue, waited, done: () => vi.waitFor(() => expect(queue.left).toBe(false)) };
 };
 const lost = new TypeError("Failed to fetch");
@@ -125,4 +128,20 @@ test("removing a file or leaving gives up what is on its way", async () => {
   await new Promise((r) => setTimeout(r));
   other.queue.stop();
   expect(left.calls).toEqual(["start a.cbz", "cancel 0"]);
+});
+
+const withBoth = (name: string) => entry(file(name), [{ name: "cover.jpg", file: file("front.png") }, { name: "metadata.opf", file: file("book.opf") }]);
+test("the cover and details go first, and the comic does without one that is refused", async () => {
+  const { send, calls } = fake({ 1: new Refused("This is not a picture", 422) }), queue = new Queue("main", () => {}, send, async () => {});
+  expect(queue.add([withBoth("a.cbz")])).toEqual([0]);
+  await vi.waitFor(() => expect(queue.left).toBe(false));
+  expect(calls).toEqual(["start a.cbz", "beside 0 cover.jpg", "beside 0 metadata.opf", "piece 0 0 10", "finish 0"]);
+  expect(queue.items[0]).toMatchObject({ state: "done", notes: ["front.png was not used: This is not a picture"] });
+});
+test("a cover is sent again after the connection was lost", async () => {
+  const { send, calls } = fake({ 1: lost }), queue = new Queue("main", () => {}, send, async () => {});
+  queue.add([withBoth("a.cbz")]);
+  await vi.waitFor(() => expect(queue.left).toBe(false));
+  expect(calls.filter((c) => c.startsWith("beside"))).toEqual(["beside 0 cover.jpg", "beside 0 cover.jpg", "beside 0 metadata.opf"]);
+  expect(queue.items[0]).toMatchObject({ state: "done", notes: [] });
 });
