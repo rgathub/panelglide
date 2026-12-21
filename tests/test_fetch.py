@@ -1,6 +1,7 @@
 """Fetching pictures from the internet, never from inside the home network."""
 import io
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -42,6 +43,35 @@ class Site(BaseHTTPRequestHandler):
             self.send_header("Location", "http://inside.test/x.png")
             self.end_headers()
             return
+        if self.path == "/other":
+            self.send_response(302)
+            self.send_header("Location", f"http://elsewhere.test:{self.server.server_port}/echo")
+            self.end_headers()
+            return
+        if self.path in ("/echo", "/same"):
+            if self.path == "/same":
+                self.send_response(302)
+                self.send_header("Location", "/echo")
+                self.end_headers()
+                return
+            said = (self.headers.get("Authorization") or "none").encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(said)))
+            self.end_headers()
+            self.wfile.write(said)
+            return
+        if self.path == "/slow":       # a byte now and then, never quite timing out
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            for _ in range(100):
+                try:
+                    self.wfile.write(b"x")
+                    self.wfile.flush()
+                except OSError:
+                    return
+                time.sleep(.2)
+            return
         if self.path.startswith("/r"):
             left = int(self.path[2:])
             self.send_response(302)
@@ -67,7 +97,7 @@ def site():
 
 
 def hosts(host, *a, **k):
-    return [(None, None, None, "", ({"pictures.test": "127.0.0.1", "inside.test": "10.0.0.1"}[host], 80))]
+    return [(None, None, None, "", ({"pictures.test": "127.0.0.1", "elsewhere.test": "127.0.0.1", "inside.test": "10.0.0.1"}[host], 80))]
 
 
 def local(url, **more):
@@ -111,3 +141,16 @@ def test_pictures_endpoint_gives_the_picture(client, monkeypatch, site):
     monkeypatch.setattr(fetch, "get", local)
     answer = client.post("/api/pictures", json={"url": f"{site}/pic.png"})
     assert answer.status_code == 200 and answer.headers["content-type"] == "image/jpeg"
+
+
+def test_a_password_does_not_follow_a_redirect_to_another_host(site):
+    secret = {"Authorization": "Basic c2VjcmV0"}
+    assert local(f"{site}/same", headers=secret)[0] == b"Basic c2VjcmV0"
+    assert local(f"{site}/other", headers=secret)[0] == b"none"
+
+
+def test_a_slow_answer_is_given_up_on_as_a_whole(site):
+    start = time.monotonic()
+    with pytest.raises(FetchError, match="too long"):
+        local(f"{site}/slow", timeout=1)
+    assert time.monotonic() - start < 3

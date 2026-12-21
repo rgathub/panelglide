@@ -6,6 +6,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import time
 from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import urljoin, urlsplit
 
@@ -58,9 +59,18 @@ class _Pinned(http.client.HTTPSConnection):
 
 
 def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinfo, allow=frozenset()):
-    """The body and content type at `url`. `allow` lets tests reach addresses of their own."""
+    """The body and content type at `url`. `allow` lets tests reach addresses of their own.
+
+    `timeout` is for the whole fetch, redirects included, so a server sending a byte now and then cannot hold it."""
+    deadline = time.monotonic() + timeout
+    origin = None
     for _ in range(REDIRECTS + 1):
         parts = urlsplit(url)
+        here = (parts.scheme, parts.hostname, parts.port)
+        if origin is None:
+            origin = here
+        elif here != origin:
+            headers = None      # a password is for the host it was given to
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise FetchError("Only http and https addresses can be fetched")
         port = parts.port or (443 if parts.scheme == "https" else 80)
@@ -72,6 +82,8 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
         path = parts.path or "/"
         if parts.query:
             path += "?" + parts.query
+        if time.monotonic() > deadline:
+            raise FetchError(f"{parts.hostname} took too long")
         try:
             connection.request("GET", path, headers={"Host": parts.netloc, "User-Agent": AGENT, **(headers or {})})
             answer = connection.getresponse()
@@ -80,7 +92,15 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
                 continue
             if answer.status != 200:
                 raise FetchError(f"{parts.hostname} answered {answer.status}")
-            body = answer.read(limit + 1)
+            chunks, size = [], 0
+            while chunk := answer.read1(min(65536, limit + 1 - size)):      # what has come, not a full chunk
+                chunks.append(chunk)
+                size += len(chunk)
+                if size > limit:
+                    break
+                if time.monotonic() > deadline:
+                    raise FetchError(f"{parts.hostname} took too long")
+            body = b"".join(chunks)
             if len(body) > limit:
                 raise FetchError(f"This is larger than {limit // 1024 ** 2} MB")
             return body, answer.getheader("Content-Type", "")
