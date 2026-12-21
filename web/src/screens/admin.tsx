@@ -253,7 +253,7 @@ export function LibrariesPage() {
         <ul class="rows">
           {data.libraries.map((l) => (
             <li key={l.id}>
-              <span>{l.name}<small>{place(l.folder)}, {some(l.comics)}{l.upload && ", takes uploads"}</small>{l.error && <small class="problem">{l.error}</small>}</span>
+              <span>{l.name}<small>{l.folder.toLowerCase() !== l.name.toLowerCase() && `${place(l.folder)}, `}{some(l.comics)}{l.upload && ", takes uploads"}</small>{l.error && <small class="problem">{l.error}</small>}</span>
               <div>
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
                 <Asking button="Remove" what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>

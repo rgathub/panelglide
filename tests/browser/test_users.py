@@ -232,7 +232,8 @@ def test_add_switch_and_remove_a_library(page, server):
     page.get_by_label("Name", exact=True).fill("Manga")
     page.get_by_role("button", name="Add library").click()
     expect(page.get_by_role("status")).to_have_text("Added Manga. Its comics appear as the folder is scanned.")
-    expect(page.get_by_text("Folder manga, 1 comic")).to_be_visible(timeout=12_000)
+    expect(page.get_by_role("listitem").filter(has_text="Manga")).to_contain_text("1 comic", timeout=12_000)
+    expect(page.get_by_text("Folder comics")).to_have_count(0)      # named as its folder
     switch = page.get_by_role("combobox", name="Library")
     page.get_by_role("link", name="Library", exact=True).click()
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()

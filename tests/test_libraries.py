@@ -295,3 +295,9 @@ def test_a_new_folder_is_not_left_when_the_library_cannot_be_added(client, store
     with pytest.raises(OSError):
         client.post("/api/libraries", json={"name": "Kids", "folder": "Kids", "new": True})
     assert not (tmp_path / "Kids").exists()
+
+
+def test_a_folder_name_too_long_for_the_disk(client, tmp_path):
+    r = client.post("/api/libraries", json={"name": "Long", "folder": "漫画" * 50, "new": True})
+    assert r.status_code == 409 and r.json()["detail"] == "That folder name is too long"
+    assert not any(p.name.startswith("漫画") for p in tmp_path.iterdir())

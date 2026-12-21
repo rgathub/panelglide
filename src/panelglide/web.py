@@ -19,7 +19,7 @@ from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
 from .details import FIELDS
-from .libraries import Folders
+from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
 from .scan import scan
 from .shelves import entries, following, home, series_key, series_name
@@ -558,6 +558,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 raise HTTPException(409, "There is already a library with that name")
             try:
                 made = folders.make(body.folder)
+            except NameTooLong:
+                raise HTTPException(409, "That folder name is too long")
             except ValueError:
                 raise HTTPException(409, "A folder cannot have that name: no / \\ or :, and not starting with a dot")
             except FileExistsError:
