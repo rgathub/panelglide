@@ -1,5 +1,6 @@
 """Keep the index in step with the library folder, which is only ever read."""
 import hashlib
+import json
 import os
 import math
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 
 from .access import rule
 from .accounts import ADMIN
-from .details import keep, write
+from .details import FIELDS, SCANNED, keep, write
 from .libraries import MAIN, MARKER, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
@@ -181,7 +182,8 @@ def _take_twins(db, comic_id, before):
     """What was read of the same file in other libraries that were removed comes along: before version 9, a folder could be
     a library of its own and also a folder of the whole mount, so one file could be two comics."""
     twins = [r[0] for r in db.execute(
-        "SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE l.removed=1 AND c.id<>? AND c.size=? AND c.fingerprint=?",
+        "SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE l.removed=1 AND (l.folder='' OR l.folder LIKE '/%') "
+        "AND c.id<>? AND c.size=? AND c.fingerprint=?",       # only libraries from before version 9: others are copies
         (comic_id, before["size"], before["fingerprint"]))]
     for twin in twins:
         db.execute("INSERT INTO progress (user_id, comic_id, page, updated, panel, started, finished) "
@@ -255,7 +257,20 @@ def add(store, folders, library, relative, user, stale=(), named=None):
         before, left = _elsewhere(store, folders, library, same, lambda r: r["id"] in known)
         if not left:
             before = None       # its library is not there now, so nobody can tell whether it moved
-    return _place(store, library, entry, before, stale)[0]
+    comic_id = _place(store, library, entry, before, stale)[0]
+    if named:
+        _keep_sent(store, comic_id, metadata(path, relative), entry)
+    return comic_id
+
+
+def _keep_sent(store, comic_id, on_disk, sent):
+    """Details that came from the name it was sent with stay through scans, as corrections: the name on disk,
+    such as "Name (2)", would tell that there is another file, which the uploader may not see."""
+    with store.db() as db:
+        for field in FIELDS:
+            key = SCANNED.get(field, field)
+            if on_disk[key] != sent[key]:
+                db.execute("INSERT OR IGNORE INTO corrected VALUES (?,?,?)", (comic_id, field, json.dumps(on_disk[key])))
 
 
 def scan(store, folders, library=MAIN):

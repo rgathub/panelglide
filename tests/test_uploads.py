@@ -848,13 +848,16 @@ def test_comics_that_are_away_after_an_upload(shelf, store, library):
             there.rename(here)
 
 
-def test_a_name_taken_by_a_hidden_comic_tells_nothing(client):
+def test_a_name_taken_by_a_hidden_comic_tells_nothing(client, store, folders):
     hidden = send(client, "Kinbaku.cbz", comic(1)).json()["id"]
     tag = client.post("/api/tags", json={"name": "T"}).json()["id"]
     client.put(f"/api/tags/{tag}/comics", json={"comics": [hidden], "tagged": True})
     ann = person(client, tag_access="except", tags=[tag])
     mine = send(ann, "Kinbaku.cbz", comic(2)).json()
     assert mine["name"] == "Kinbaku.cbz"        # its file is "Kinbaku (2).cbz", which only tells that there is another
+    found = ann.get(f"/api/comics/{mine['id']}").json()
+    assert (found["title"], found["series_index"]) == ("Kinbaku", None)
+    scan(store, folders, "uploads")       # and the file's name does not come back later
     found = ann.get(f"/api/comics/{mine['id']}").json()
     assert (found["title"], found["series_index"]) == ("Kinbaku", None)
     assert send(client, "Kinbaku.cbz", comic(3)).json()["name"] == "Kinbaku (3).cbz"        # the admin sees all there is

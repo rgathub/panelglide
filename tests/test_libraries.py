@@ -334,3 +334,18 @@ def test_the_same_file_in_two_old_libraries_keeps_all_that_was_read(store, libra
         assert [tuple(r) for r in db.execute("SELECT tag_id FROM tagged WHERE comic_id=?", (mine,))] == [("t",)]
         other = ({comic["id"], "twin"} - {mine}).pop()
         assert not db.execute("SELECT 1 FROM progress WHERE comic_id=? UNION ALL SELECT 1 FROM reading WHERE comic_id=?", (other, other)).fetchall()
+
+
+def test_a_copy_in_a_library_removed_since_version_9_stays_apart(store, library, tmp_path):
+    scan(store, library.parent)
+    comic = next(iter(rows(store).values()))
+    twin = {**comic, "id": "copy", "library": "gone"}
+    with store.db() as db:
+        db.execute("UPDATE libraries SET folder='', removed=1 WHERE id='main'")
+        db.execute("INSERT INTO libraries (id, name, folder, removed) VALUES ('gone', 'Gone', 'gone', 1)")
+        db.execute(f"INSERT INTO comics ({', '.join(twin)}) VALUES ({', '.join('?' * len(twin))})", list(twin.values()))
+        db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated) VALUES ('admin', 'copy', 7, 1, 8)")
+    key = store.name_library("Comics", folder="comics")
+    scan(store, Folders(tmp_path), key)
+    with store.db() as db:
+        assert [tuple(r) for r in db.execute("SELECT comic_id FROM progress")] == [("copy",)]
