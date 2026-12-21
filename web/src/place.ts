@@ -18,6 +18,9 @@ const keepers = new Map<string, Keeper>();
 /** The place of this comic that is not on the server yet. */
 export const unsaved = (comic: string) => keepers.get(comic)?.waiting?.spot ?? null;
 
+/** Some place is not on the server yet. */
+export const anyUnsaved = () => [...keepers.values()].some((k) => k.waiting);
+
 /** Gives up on an unsaved place, because something newer was decided elsewhere. */
 export const dropPlace = (comic: string) => { keepers.get(comic)?.stop(); };
 

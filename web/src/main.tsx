@@ -8,7 +8,9 @@ import { Notice } from "./cards";
 import { FirstPassword, Frame, SignIn } from "./frame";
 import { current, Session, useMe } from "./me";
 import { Reader } from "./reader/reader";
-import { useRoute } from "./route";
+import { freshness } from "./fresh";
+import { anyUnsaved } from "./place";
+import { isGuarded, useRoute } from "./route";
 import { LibrariesPage, OneUser, Tags, Users } from "./screens/admin";
 import { Authors, OneAuthor } from "./screens/authors";
 import { Collections, OneCollection } from "./screens/collections";
@@ -55,8 +57,18 @@ function arrived(me: Me) {
   remember({ name: me.name });
 }
 
+// After an update, an open app gets the new one
+const fresh = freshness({
+  ask: () => fetch("/api/health", { cache: "no-store" }).then((r) => r.json()).then((h: { version?: string | null }) => h.version ?? null),
+  reload: () => location.reload(),
+  safe: () => !isGuarded() && !anyUnsaved() && !location.hash.startsWith("#/read/"),
+});
+void fresh.start();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void fresh.shown(); });
+
 function App() {
   const route = useRoute();
+  useEffect(() => { void fresh.moved(); }, [route]);
   const [signedOut, setSignedOut] = useState(false), [problem, setProblem] = useState("");
   const [me, setMe] = useState<Me | null>(null), [library, setLibrary] = useState(settings.library), [locked, lock] = useState(false);
   onSignIn(setSignedOut);

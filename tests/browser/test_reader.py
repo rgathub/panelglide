@@ -928,3 +928,21 @@ def test_finishing_with_the_whole_page(page, server):
     expect(page.locator(".where")).to_have_text("Page 3 of 3, whole page")
     page.keyboard.press("ArrowRight")
     expect(page.get_by_role("dialog", name="Finished")).to_be_visible()
+
+
+def test_an_open_app_gets_the_new_one_after_an_update(page, server):
+    version = {"now": "one"}
+    page.route("**/api/health", lambda route: route.fulfill(json={"ok": True, "version": version["now"]}))
+    page.goto(server.url + "/#/settings")
+    expect(page.get_by_role("heading", name="Settings")).to_be_visible()
+    page.evaluate("window.old = true")
+    version["now"] = "two"
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")      # back to the tab
+    wait_until(lambda: not page.evaluate("window.old"))
+    expect(page.get_by_role("heading", name="Settings")).to_be_visible()
+    page.evaluate("window.old = true")
+    read(page, server, "West 1")        # nothing reloads while reading, even when it is newer again
+    version["now"] = "three"
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(500)
+    assert page.evaluate("window.old")
