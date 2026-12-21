@@ -163,6 +163,7 @@ class Tagging(BaseModel):
 
 class NewLibrary(Named):
     folder: str = Field(max_length=1000)
+    new: bool = False       # make the folder first
 
 
 class ChangedUser(BaseModel):
@@ -417,10 +418,20 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     async def refused(_, problem):
         return JSONResponse({"detail": str(problem)}, problem.status)
 
+    built = {}
+
     @app.get("/api/health")
     def health():
+        """`version` changes with each build of the web app, so an open one can tell that it is old."""
         store.get("running")
-        return {"ok": True}
+        page = static / "index.html"
+        try:
+            stamp = page.stat().st_mtime_ns
+            if built.get("stamp") != stamp:
+                built.update(stamp=stamp, version=hashlib.sha256(page.read_bytes()).hexdigest()[:16])
+        except OSError:
+            built.clear()
+        return {"ok": True, "version": built.get("version")}
 
     @app.post("/api/login")
     def login(body: Login, request: Request, response: Response):
@@ -532,13 +543,42 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
                                "error": errors.get(one["id"])} for one in added],
-                "available": folders.available([one["folder"] for one in added])}
+                "available": [{"folder": f, "comics": counted(f)} for f in folders.available([one["folder"] for one in added])],
+                "writable": folders.writable()}
+
+    counts = {}
+
+    def counted(folder):
+        """Kept a minute: the page asks every few seconds."""
+        at, found = counts.get(folder, (0, None))
+        if time.monotonic() - at > 60:
+            found = folders.count(folder)
+            counts[folder] = time.monotonic(), found
+        return found
 
     @app.post("/api/libraries", dependencies=admins)
     def add_library(body: NewLibrary):
+        made = None
+        if body.new:
+            if not folders.writable():
+                raise HTTPException(409, "The app may only read the comics folder, so it cannot make a folder in it")
+            if not body.name.strip() or any(one["name"].casefold() == body.name.strip().casefold() for one in store.libraries()):
+                raise HTTPException(409, "There is already a library with that name")
+            try:
+                made = folders.make(body.folder)
+            except ValueError:
+                raise HTTPException(409, "A folder cannot have that name: no / \\ or :, and not starting with a dot")
+            except FileExistsError:
+                raise HTTPException(409, "There is already something with that name in the comics folder")
+            except OSError as e:
+                raise HTTPException(409, f"The folder could not be made: {e.strerror or e}")
         if body.folder not in folders.available([one["folder"] for one in store.libraries()]):
             raise HTTPException(409, "That folder cannot be added")
-        key = saved(store.name_library(body.name, folder=body.folder), "library")
+        key = store.name_library(body.name, folder=body.folder)
+        if not key and made:
+            (made / ".panelglide").unlink(missing_ok=True)
+            made.rmdir()
+        key = saved(key, "library")
         scanner.start()
         return {"id": key}
 
