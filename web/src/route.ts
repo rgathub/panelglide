@@ -65,6 +65,7 @@ export function useRoute() {
     // The browser may scroll before the new screen is drawn, so only note it for the screen still shown
     const scroll = () => { if (location.hash === now && !now.startsWith("#/read/")) scrolled.set(now, scrollY); };
     addEventListener("hashchange", changed);
+    if (location.hash !== now) changed();      // it changed after the first screen was drawn, before this listened
     addEventListener("scroll", scroll, { passive: true });
     return () => { removeEventListener("hashchange", changed); removeEventListener("scroll", scroll); };
   }, []);
