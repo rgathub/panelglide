@@ -6,6 +6,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import threading
 import time
 from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import urljoin, urlsplit
@@ -30,7 +31,8 @@ class FetchError(Exception):
 
 
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
-INSIDE = [ipaddress.ip_network(n) for n in ("::/96", "64:ff9b:1::/48")]      # old IPv4-compatible ones, and NAT64 of one's own network
+INSIDE = [ipaddress.ip_network(n) for n in ("::/96", "::ffff:0:0:0/96", "64:ff9b:1::/48", "fec0::/10")]
+"""IPv4 addresses in old or local forms, and the addresses that home networks had before fc00::."""
 
 
 def _public(address):
@@ -66,7 +68,9 @@ class _Pinned(http.client.HTTPSConnection):
         self.address = address
 
     def connect(self):
+        end = time.monotonic() + self.timeout
         sock = socket.create_connection((self.address, self.port), self.timeout)
+        sock.settimeout(max(.001, end - time.monotonic()))
         self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
 
@@ -93,6 +97,15 @@ def _connected(parts, port, addresses, deadline):
     else:
         raise FetchError(f"{parts.hostname} could not be reached") from problem
     raise FetchError(f"{parts.hostname} took too long")
+
+
+def _cut(sock, late):
+    """Ends the connection under whoever still waits for it."""
+    late.set()
+    try:
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)       # not the one of SSLSocket, which is not for another thread
+    except OSError:
+        pass
 
 
 def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinfo, allow=frozenset()):
@@ -122,6 +135,10 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
         if parts.query:
             path += "?" + parts.query
         connection = _connected(parts, port, addresses, deadline)
+        late = threading.Event()
+        cut = threading.Timer(max(0, deadline - time.monotonic()), _cut, [connection.sock, late])      # for headers that never end
+        cut.daemon = True
+        cut.start()
         try:
             host = parts.hostname if ":" not in parts.hostname else f"[{parts.hostname}]"
             if parts.port:
@@ -141,13 +158,16 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
                     break
                 if time.monotonic() > deadline:
                     raise FetchError(f"{parts.hostname} took too long")
+            if late.is_set():       # cut, so there can be more
+                raise FetchError(f"{parts.hostname} took too long")
             body = b"".join(chunks)
             if len(body) > limit:
                 raise FetchError(f"This is larger than {limit // 1024 ** 2} MB")
             return body, answer.getheader("Content-Type", "")
         except (OSError, http.client.HTTPException) as e:
-            raise FetchError(f"{parts.hostname} could not be reached") from e
+            raise FetchError(f"{parts.hostname} {'took too long' if late.is_set() or isinstance(e, TimeoutError) else 'could not be reached'}") from e
         finally:
+            cut.cancel()
             connection.close()
     raise FetchError("Too many redirects")
 

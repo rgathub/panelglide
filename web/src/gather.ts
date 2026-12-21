@@ -1,5 +1,5 @@
 /** Sorts chosen or dropped files into comics, each with the cover and metadata.opf from its folder. */
-import { namesIn } from "./grid";
+import { namesAs, namesIn } from "./grid";
 
 /** A file and the folders it was in, such as "Alan Moore/Lost Girls (12)/". Empty for a single file. */
 export type Found = { folder: string; file: File };
@@ -74,7 +74,7 @@ export function fromOpf(text: string): Partial<Known> {
   return found;
 }
 
-export const typed = (k: Known): Fields => ({ ...k, authors: k.authors.join(", "), series_index: k.series_index === null ? "" : String(k.series_index) });
+export const typed = (k: Known): Fields => ({ ...k, authors: namesAs(k.authors), series_index: k.series_index === null ? "" : String(k.series_index) });
 
 /** What is wrong with the fields, if anything. */
 export function wrong(f: Fields): string {

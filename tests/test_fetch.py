@@ -1,5 +1,6 @@
 """Fetching pictures from the internet, never from inside the home network."""
 import io
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,7 +21,7 @@ def resolving(address):
 @pytest.mark.parametrize("address", ["127.0.0.1", "10.1.2.3", "192.168.1.5", "172.16.0.9", "169.254.169.254", "::1",
                                      "fe80::1", "::ffff:10.0.0.1", "0.0.0.0", "224.0.0.1", "100.64.0.1", "fc00::1",
                                      # An IPv4 address inside an IPv6 one
-                                     "64:ff9b::a00:1", "64:ff9b::c0a8:105", "64:ff9b:1::a00:1", "2002:a00:1::1", "::a00:1", "::7f00:1",
+                                     "64:ff9b::a00:1", "64:ff9b::c0a8:105", "64:ff9b:1::a00:1", "2002:a00:1::1", "::a00:1", "::7f00:1", "::ffff:0:a00:1", "fec0::1",
                                      "2001:0:4136:e378:8000:63bf:3fff:fdd2"])
 def test_private_addresses_are_refused(address):
     with pytest.raises(FetchError, match="not on the internet"):
@@ -74,6 +75,16 @@ class Site(BaseHTTPRequestHandler):
                 except OSError:
                     return
                 time.sleep(.2)
+            return
+        if self.path == "/drip":       # headers a byte at a time
+            try:
+                self.wfile.write(b"HTTP/1.1 200 OK\r\nX-Long: ")
+                for _ in range(60):
+                    self.wfile.write(b"x")
+                    self.wfile.flush()
+                    time.sleep(.1)
+            except OSError:
+                pass
             return
         if self.path.startswith("/r"):
             left = int(self.path[2:])
@@ -204,3 +215,27 @@ def test_addresses_that_hang_share_the_time(site, monkeypatch):
         get(f"{site}/pic.png", resolve=several("127.0.0.1", "127.0.0.2", "127.0.0.3"),
             allow={"127.0.0.1", "127.0.0.2", "127.0.0.3"}, timeout=.9)
     assert len(waits) == 3 and time.monotonic() - start < 1.5
+
+
+def test_slow_headers_are_given_up_on_as_a_whole(site):
+    start = time.monotonic()
+    with pytest.raises(FetchError, match="too long"):
+        local(f"{site}/drip", timeout=1)
+    assert time.monotonic() - start < 2
+
+
+def test_connecting_and_its_encryption_share_the_time(monkeypatch):
+    silent = socket.socket()       # accepts, and never says anything
+    silent.bind(("127.0.0.1", 0))
+    silent.listen()
+    connect = socket.create_connection
+
+    def slowly(*a, **k):
+        time.sleep(.8)
+        return connect(*a, **k)
+    monkeypatch.setattr(fetch.socket, "create_connection", slowly)
+    start = time.monotonic()
+    with pytest.raises(FetchError):
+        get(f"https://pictures.test:{silent.getsockname()[1]}/x", resolve=hosts, allow={"127.0.0.1"}, timeout=1)
+    assert time.monotonic() - start < 1.5
+    silent.close()

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Found, fromNames, gather, place, toSend, wrong } from "./gather";
+import { type Found, fromNames, gather, place, toSend, typed, wrong } from "./gather";
 
 const f = (path: string): Found => {
   const at = path.lastIndexOf("/") + 1;
@@ -35,7 +35,8 @@ test("names", () => {
 });
 test("only what was typed counts as typed", () => {
   const known = { title: "A", authors: ["Moore, Alan"], series: "", series_index: null };
-  expect(toSend(known, { title: "A", authors: "Moore, Alan", series: "", series_index: "" })).toEqual({ ...known, guessed: ["title", "authors", "series", "series_index"] });
+  expect(typed(known).authors).toBe('"Moore, Alan"');
+  expect(toSend(known, typed(known))).toEqual({ ...known, guessed: ["title", "authors", "series", "series_index"] });
   expect(toSend(known, { title: " B ", authors: "X, Y", series: "S", series_index: "1.5" })).toEqual({ title: "B", authors: ["X", "Y"], series: "S", series_index: 1.5, guessed: [] });
 });
 test("what is wrong", () => {
@@ -49,4 +50,9 @@ test("the folder, as the server names it", () => {
   expect(at("Lost Girls 1", "Alan Moore", "Lost Girls")).toBe("Alan Moore/Lost Girls/Lost Girls 1/");
   expect(at("../../x", "..", "a/b\\c")).toBe("a_b_c/_.._x/");
   expect(at("What?", "A: B, C", ". .")).toBe("A_ B, C/What_/");
+});
+
+test("an author with a comma stays one when another is added", () => {
+  const known = { title: "A", authors: ["Moore, Alan"], series: "", series_index: null }, fields = typed(known);
+  expect(toSend(known, { ...fields, authors: `${fields.authors}, Bo` }).authors).toEqual(["Moore, Alan", "Bo"]);
 });

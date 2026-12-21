@@ -49,6 +49,12 @@ test("a name with a comma is in quotes, and stays one name", () => {
   expect(rowsToSave([row], [{ ...row, authors: `${row.authors}, Bo` }])).toEqual([{ id: "a", authors: [...authors, "Bo"] }]);
 });
 
+test("names that start with a quote do not run together", () => {
+  for (const authors of [['"Open', 'Bo x"'], ['"', "a", ","], ['"Weird Al" Yankovic', "Bo"]]) {
+    expect(namesIn(rowOf(comic("a", { authors })).authors)).toEqual(authors);
+  }
+});
+
 test("a quote that is not closed is part of the name", () => {
   expect(namesIn('"Weird Al" Yankovic, "Open, Bo')).toEqual(['"Weird Al" Yankovic', '"Open', "Bo"]);
 });

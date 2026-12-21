@@ -6,8 +6,8 @@
   address are refused, a site's other addresses are tried when the first does not
   answer, Metron's pause no longer holds up the others, at most three covers load
   at once, old answers are forgotten, and long errors are cut.
-- Fixed: the grid for several comics keeps an author such as "Moore, Alan" as one
-  name, in quotes, and roles find their author whatever the capitals.
+- Fixed: the grid for several comics and the upload cards keep an author such as
+  "Moore, Alan" as one name, in quotes, and roles find their author whatever the capitals.
 - Genres show among a comic's tags and under Settings, Tags. Genres never
   decide what a user sees; of the tags, only your own do.
 - "Read from beginning" shows whenever "Continue reading" does, also on page 1.

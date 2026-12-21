@@ -20,7 +20,7 @@ export function namesIn(text: string) {
   return found;
 }
 
-const quoted = (name: string) => (name.includes(",") || /^".*"$/.test(name) ? `"${name.replaceAll('"', '""')}"` : name);
+const quoted = (name: string) => (name.includes(",") || name.startsWith('"') ? `"${name.replaceAll('"', '""')}"` : name);
 export const namesAs = (names: string[]) => names.map(quoted).join(", ");
 
 export const rowOf = (c: Comic): Row => ({
