@@ -18,6 +18,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
+from . import fetch
 from .details import CREATORS, FIELDS
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
@@ -236,6 +237,10 @@ class Details(Shared):
     cover_page: int | None = None
     version: str = ""       # of the file the cover page was chosen from
     back: list[Literal[FIELDS]] = []        # to what was found
+
+
+class Link(BaseModel):
+    url: str = Field(max_length=4000)
 
 
 class NamesChange(BaseModel):
@@ -717,6 +722,14 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         except ArchiveError as e:
             raise HTTPException(422, str(e)) from e
         await run_in_threadpool(store.set_own_cover, comic["id"], data)
+
+    @app.post("/api/pictures", dependencies=editors)
+    def internet_picture(body: Link):
+        """A picture from the internet, for the browser to show and maybe upload as a cover."""
+        try:
+            return Response(fetch.picture(body.url), media_type="image/jpeg")
+        except fetch.FetchError as e:
+            raise HTTPException(422, str(e)) from e
 
     @app.delete("/api/comics/{comic_id}/file", status_code=204, dependencies=admins)
     def delete_file(comic=Depends(wanted)):

@@ -1,0 +1,113 @@
+"""Fetching pictures from the internet, never from inside the home network."""
+import io
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+from PIL import Image
+from test_uploads import client, folders, store  # noqa: F401 (fixtures)
+from test_app import library  # noqa: F401
+
+from panelglide import fetch
+from panelglide.fetch import FetchError, get
+
+
+def resolving(address):
+    return lambda *a, **k: [(None, None, None, "", (address, 80))]
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.1.2.3", "192.168.1.5", "172.16.0.9", "169.254.169.254", "::1",
+                                     "fe80::1", "::ffff:10.0.0.1", "0.0.0.0", "224.0.0.1", "100.64.0.1", "fc00::1"])
+def test_private_addresses_are_refused(address):
+    with pytest.raises(FetchError, match="not on the internet"):
+        get("http://example.com/x.png", resolve=resolving(address))
+
+
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://example.com/y", "javascript:1", "http://", "example.com/x"])
+def test_only_web_addresses(url):
+    with pytest.raises(FetchError):
+        get(url)
+
+
+def png():
+    out = io.BytesIO()
+    Image.new("RGB", (30, 40), "red").save(out, "PNG")
+    return out.getvalue()
+
+
+class Site(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/away":
+            self.send_response(302)
+            self.send_header("Location", "http://inside.test/x.png")
+            self.end_headers()
+            return
+        if self.path.startswith("/r"):
+            left = int(self.path[2:])
+            self.send_response(302)
+            self.send_header("Location", f"/r{left - 1}" if left > 1 else "/pic.png")
+            self.end_headers()
+            return
+        body = {"/pic.png": png(), "/page.html": b"<html>hello</html>", "/big": b"x" * (21 * 1024 ** 2)}.get(self.path)
+        self.send_response(200 if body else 404)
+        self.send_header("Content-Length", str(len(body or b"")))
+        self.end_headers()
+        self.wfile.write(body or b"")
+
+    def log_message(self, *_):
+        pass
+
+
+@pytest.fixture
+def site():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://pictures.test:{server.server_port}"
+    server.shutdown()
+
+
+def hosts(host, *a, **k):
+    return [(None, None, None, "", ({"pictures.test": "127.0.0.1", "inside.test": "10.0.0.1"}[host], 80))]
+
+
+def local(url, **more):
+    return get(url, resolve=hosts, allow={"127.0.0.1"}, **more)
+
+
+def test_a_picture_comes_back(site):
+    data, _ = local(f"{site}/pic.png")
+    assert data == png()
+
+
+def test_three_redirects_are_followed_but_not_four(site):
+    assert local(f"{site}/r3")[0] == png()
+    with pytest.raises(FetchError, match="redirect"):
+        local(f"{site}/r4")
+
+
+def test_too_large(site):
+    with pytest.raises(FetchError, match="larger than 20 MB"):
+        local(f"{site}/big")
+
+
+def test_a_page_is_not_a_picture(site, monkeypatch):
+    monkeypatch.setattr(fetch, "get", local)
+    with pytest.raises(FetchError, match="not a JPEG, PNG or WebP"):
+        fetch.picture(f"{site}/page.html")
+    assert fetch.picture(f"{site}/pic.png")[:3] == b"\xff\xd8\xff"     # as a JPEG
+
+
+def test_a_redirect_into_the_home_network_is_refused(site):
+    with pytest.raises(FetchError, match="not on the internet"):
+        local(f"{site}/away")
+
+
+def test_pictures_endpoint_refuses_private(client):
+    answer = client.post("/api/pictures", json={"url": "http://127.0.0.1/x.png"})
+    assert answer.status_code == 422 and "not on the internet" in answer.json()["detail"]
+
+
+def test_pictures_endpoint_gives_the_picture(client, monkeypatch, site):
+    monkeypatch.setattr(fetch, "get", local)
+    answer = client.post("/api/pictures", json={"url": f"{site}/pic.png"})
+    assert answer.status_code == 200 and answer.headers["content-type"] == "image/jpeg"
