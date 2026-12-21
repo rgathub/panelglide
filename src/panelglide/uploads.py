@@ -338,12 +338,13 @@ class Uploads:
                                                       (library, about["size"], mark))}
             name = self._name(file, root, about["name"])
             try:
-                comic = add(self.store, self.folders, library, name, user, before)
+                comic = add(self.store, self.folders, library, name, user, before, named=about["name"])
             except BaseException:       # it can be finished again, without a second copy
                 self._take_back(file, root / name, (about["size"], mark))
                 raise
             self._drop(pieces, key)
-        return {"name": name, "id": comic if self.store.seen(user, comic) else None, "known": False}
+        # "Name (2)" would tell them that there is another, which they may not see
+        return {"name": name if user["id"] == ADMIN else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False}
 
     def _same(self, user, size, mark):
         """This very file, if it is in a library where the user can see it."""

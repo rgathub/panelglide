@@ -211,11 +211,12 @@ def _place(store, library, entry, before, stale=None):
     return comic_id, True
 
 
-def add(store, folders, library, relative, user, stale=()):
+def add(store, folders, library, relative, user, stale=(), named=None):
     """Add one file that was just put in a library, without a scan. Returns its id.
 
     It can be a comic that was missing or deleted, which then comes back with all it had. Not one that is
-    hidden from this user: it would give them its details, or tell them that there is something hidden."""
+    hidden from this user: it would give them its details, or tell them that there is something hidden.
+    `named` is the name it was sent with, if it had to get another: its details come from that one."""
     allowed, values = ("1", []) if user["id"] == ADMIN else rule(user, deleted=True)
     with store.db() as db:
         root = folders.root(db.execute("SELECT folder FROM libraries WHERE id=?", (library,)).fetchone()[0])
@@ -225,7 +226,7 @@ def add(store, folders, library, relative, user, stale=()):
         known = {r["id"] for r in db.execute(f"SELECT c.id FROM comics c WHERE c.size=? AND c.fingerprint=? AND {allowed}", (*same, *values))}
         gone = db.execute("SELECT * FROM comics WHERE library=? AND size=? AND fingerprint=? ORDER BY path<>?",
                           (library, *same, relative)).fetchall()
-    entry = {"path": relative, "size": same[0], "mtime": int(stat.st_mtime), "fingerprint": same[1], **metadata(path, relative)}
+    entry = {"path": relative, "size": same[0], "mtime": int(stat.st_mtime), "fingerprint": same[1], **metadata(path, named or relative)}
     before = next((r for r in gone if r["id"] in known and (r["path"] == relative or not (root / r["path"]).exists())), None)
     if not before:
         before, left = _elsewhere(store, folders, library, same, lambda r: r["id"] in known)
