@@ -15,7 +15,7 @@ import uuid
 from .access import rule
 from .accounts import ADMIN
 from .archive import ArchiveError, decode, list_pages, read_page
-from .libraries import MARKER, UPLOADS
+from .libraries import MARKER
 from .scan import add, fingerprint
 
 PIECES = ".panelglide-incoming"
@@ -65,16 +65,6 @@ class Uploads:
         self.where = {}     # the library of each upload since the start, to tell one that is away from one that is gone
 
     def open(self):
-        """Make the library for `/uploads` if there is such a folder."""
-        root = self.folders.uploads
-        try:
-            if root and root.is_dir():
-                self.store.open_uploads()
-                one = next(one for one in self.store.libraries(removed=True) if one["folder"] == UPLOADS)
-                if not self._lost(one):
-                    self._mark(root)
-        except OSError as e:        # the rest of the app works without it
-            print(f"cannot read the upload folder: {e}", flush=True)
         self.tidy()
 
     def _root(self, one):
@@ -402,13 +392,13 @@ class Uploads:
                 raise
 
     def delete(self, comic):
-        """Delete a comic's file for good. Outside `/uploads` only one that was uploaded, and is still the same file."""
+        """Delete a comic's file for good: only one that was uploaded, and is still the same file."""
         file = self.folders.path(comic)
         try:
             if not file.exists():
                 if not self.folders.there(comic["folder"]):
                     raise Problem(409, "The folder of this library is not there now, so nothing was deleted")
-            elif comic["folder"] != UPLOADS:
+            else:
                 stat = file.stat()
                 if comic["missing"] or (comic["size"], comic["mtime"], comic["fingerprint"]) != (
                         stat.st_size, int(stat.st_mtime), fingerprint(file, stat.st_size)):

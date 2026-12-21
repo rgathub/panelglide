@@ -89,10 +89,9 @@ They are not part of the image, so do not publish an image that contains them.
 | `PANELGLIDE_DEVICE` | `auto` | `auto`, `nvidia`, `intel` or `cpu` |
 | `PANELGLIDE_THREADS` | `4` | CPU threads for detection |
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
-| `PANELGLIDE_UPLOADS` | `/uploads` | A folder that becomes a library for uploads, if it is there |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
-An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v8.db`.
+An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v9.db`.
 
 The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS.
 
@@ -119,7 +118,16 @@ docker exec panelglide python -m panelglide reset-admin
 
 ## Libraries
 
-`/comics` is the first library. For another one, mount its folder under `/libraries`, for example `-v /path/to/manga:/libraries/manga:ro`, and add it under Settings, Libraries. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep their tags and places in the new one.
+Each folder directly in `/comics` is a library, with every comic in it and in its subfolders:
+
+```
+/comics
+├── Comics/     a library
+├── Manga/      another one
+└── loose.cbz   in no library: files beside the folders are left out
+```
+
+A new folder is offered under Settings, Libraries, where you add it and choose its name; a new install has no library until then. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. A comic you move to another library keeps its tags and places there. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep them too.
 
 ## Uploads
 
@@ -131,7 +139,7 @@ Mounted with `:ro`, as above, a folder can only be read, and the Upload page say
 - The admin can delete a comic on its page only if it was uploaded there. That deletes its file for good. A file that you moved or replaced since then counts as yours.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
-To keep your own comics read-only, add a second library for uploads. Besides a folder under `/libraries`, that can be one at `/uploads`, for example `-v /path/to/uploads:/uploads`: it becomes a library named Uploads by itself, and the admin can delete any comic in it. It must not be inside your comics folder or around it.
+The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics` only into the folder of the library that takes the upload.
 
 - CBZ and CBR files up to 4 GB each. At least 1 GB always stays free.
 - An upload shows up once it is complete and opens as a comic. A comic you already have is not added again.
@@ -142,11 +150,11 @@ A picture of your own can be the cover of any comic, under Edit details. It is k
 
 ## Upgrade from 0.2
 
-Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v8.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`.
+Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v9.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`. Then move your comics into folders, as for 0.3 below.
 
 ## Upgrade from 0.3
 
-Everything stays as it is, and nobody has to sign in again. To go back to 0.3, do the same with `panelglide-before-v8.db`.
+Nobody has to sign in again, but `/comics` is no longer one library: each folder in it is one. Until you move your comics into folders there, the library is empty and they wait, with all that was read, their tags and panels. Then add each folder under Settings, Libraries, and every comic comes back as it was. Someone who could see only some libraries gets the new one that their comics move to. A library that was mounted under `/libraries`, such as `/libraries/manga`, is now the folder `manga` in `/comics`: move its files there. One at `/uploads` is gone: move its files into a folder in `/comics` and add that. To go back to 0.3, do the same with `panelglide-before-v9.db`.
 
 ## Reading direction
 

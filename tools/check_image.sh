@@ -5,7 +5,7 @@ image=$1 provider=$2
 name=panelglide-check-$$
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 
-docker run -d --name "$name" --tmpfs /uploads:uid=1000 -e PANELGLIDE_PASSWORD="check-$$" "$image" >/dev/null
+docker run -d --name "$name" --tmpfs /comics/uploads:uid=1000 -e PANELGLIDE_PASSWORD="check-$$" "$image" >/dev/null
 for _ in $(seq 60); do
   if docker exec "$name" python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/api/health', timeout=5)" 2>/dev/null; then ready=1; break; fi
   sleep 1
@@ -62,7 +62,9 @@ comic, picture = io.BytesIO(), io.BytesIO()
 Image.new("RGB", (60, 90), "red").save(picture, "PNG")
 with zipfile.ZipFile(comic, "w") as z:
     z.writestr("1.png", picture.getvalue())
-key = call("POST", "uploads", {"library": "uploads", "name": "Check.cbz", "size": len(comic.getvalue())})["id"]
+assert call("GET", "libraries")["available"] == ["uploads"], "a folder in /comics is not offered as a library"
+library = call("POST", "libraries", {"name": "Uploads", "folder": "uploads"})["id"]
+key = call("POST", "uploads", {"library": library, "name": "Check.cbz", "size": len(comic.getvalue())})["id"]
 call("PUT", f"uploads/{key}?at=0", comic.getvalue(), "application/octet-stream")
 assert call("POST", f"uploads/{key}/finish")["id"] == call("GET", "comics")[0]["id"], "the upload did not become a comic"
 # The panel models have their own licenses and must not be in a published image

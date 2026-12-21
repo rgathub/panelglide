@@ -164,9 +164,17 @@ export function NameForm({ label, name = "", button, onName }: { label: string; 
 /** A library without comics, or without any that this user may see. */
 export function Empty() {
   const { me } = useMe();
+  if (me.admin && !me.libraries.length) {
+    return (
+      <Notice title="No libraries yet">
+        <p>Each folder in the comics folder can be a library, such as Manga with all its comics. Put your comics in one, then add it.</p>
+        <a class="button" href="#/settings/libraries">Add a library</a>
+      </Notice>
+    );
+  }
   return me.admin ? (
     <Notice title="No comics yet">
-      <p>Put CBZ or CBR files in the library folder, then scan it.</p>
+      <p>Put CBZ or CBR files in the folder of this library, then scan it.</p>
       <a class="button" href="#/settings">Open settings</a>
       <a class="button" href="#/upload">Upload</a>
     </Notice>

@@ -244,7 +244,7 @@ export function LibrariesPage() {
     return () => { clearTimeout(timer); timer = undefined!; };
   }, []);
   if (!data) return error ? <Notice title="The libraries did not load"><p>{error}</p></Notice> : null;
-  const place = (folder: string) => (folder === "/uploads" ? "The folder for uploads" : folder ? `Folder ${folder}` : "The main folder");
+  const place = (folder: string) => `Folder ${folder}`;
   return (
     <div class="settings">
       <Back />
@@ -271,14 +271,14 @@ export function LibrariesPage() {
             {data.available.map((folder) => (
               <li key={folder}>
                 <span>{place(folder)}</span>
-                <NameForm label={`Name for ${folder || "the main folder"}`} name={folder === "/uploads" ? "Uploads" : folder || "Comics"} button="Add" onName={async (name) => {
+                <NameForm label={`Name for ${folder}`} name={folder} button="Add" onName={async (name) => {
                   await api("libraries", { method: "POST", body: { name, folder } });
                   await update();
                 }} />
               </li>
             ))}
           </ul>
-        ) : <p>There is no other folder to add. Give the container one under /libraries, such as /libraries/manga, and it appears here.</p>}
+        ) : <p>There is no other folder to add. Each folder in the comics folder is a library, such as Manga with all its comics. Make one there, and it appears here. Files beside the folders belong to no library.</p>}
       </section>
       {!data.libraries.some((l) => l.upload) && (
         <section>

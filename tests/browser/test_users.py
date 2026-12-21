@@ -249,7 +249,7 @@ def test_add_switch_and_remove_a_library(page, server):
 @pytest.mark.parametrize("width", [375, 1440])
 def test_nothing_sticks_out(page, server, width, tmp_path):
     make_kid(server, "West 1", "West 2", all_libraries=False)
-    server.store.name_library("A library with quite a long name", folder="manga")
+    server.store.name_library("The library with quite a long name", folder="manga")     # after Comics, which opens first
     page.set_viewport_size({"width": width, "height": 812})
     page.reload()
     kid = server.store.user_named("Kid")["id"]

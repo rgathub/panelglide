@@ -32,7 +32,7 @@ def good(client, store, library):
     sign_in(client)
     key = rows(store)["Good, Vol. 1"]["id"]
     write(library, FIRST)
-    scan(store, library)
+    scan(store, library.parent)
     return key
 
 
@@ -63,7 +63,7 @@ def test_a_corrected_field_stays_and_the_others_follow_the_scan(client, store, l
     assert details(client, good)["values"] == {**found_as(FIRST), field: MINE[field]}
     assert details(client, good)["found"] == {field: found_as(FIRST)[field]}
     write(library, SECOND)
-    scan(store, library)
+    scan(store, library.parent)
     now = details(client, good)
     assert now["values"] == {**found_as(SECOND), field: MINE[field]} and now["found"] == {field: found_as(SECOND)[field]}
     put(client, good, back=[field])
@@ -73,7 +73,7 @@ def test_a_corrected_field_stays_and_the_others_follow_the_scan(client, store, l
 
 def test_emptied_fields_stay_empty_and_come_back(client, store, library, good):
     put(client, good, **EMPTY)
-    scan(store, library)
+    scan(store, library.parent)
     assert details(client, good)["values"] == {"title": FIRST["title"], **EMPTY}
     shown = client.get(f"/api/comics/{good}").json()
     assert (shown["series"], shown["series_index"], shown["authors"], shown["genres"]) == ("", None, [], [])
@@ -126,7 +126,7 @@ def test_wrong_values_save_nothing(client, good, field, value, said):
 def test_a_moved_file_keeps_its_corrections(client, store, library, good):
     put(client, good, title="Mine", cover_page=1, version=details(client, good)["version"])
     shutil.move(library / "A/Good (1)", library / "A/Elsewhere (5)")
-    scan(store, library)
+    scan(store, library.parent)
     now = details(client, good)
     assert now["values"]["title"] == "Mine" and now["cover_page"] == 1 and now["found"] == {"title": "First  one"}
 
@@ -134,7 +134,7 @@ def test_a_moved_file_keeps_its_corrections(client, store, library, good):
 def test_a_replaced_file_keeps_all_but_the_cover_page(client, store, library, good):
     put(client, good, title="Mine", cover_page=1, version=details(client, good)["version"])
     make_comic(library / "A/Good (1)/good.cbz", pages=3, colour=77)
-    scan(store, library)
+    scan(store, library.parent)
     now = details(client, good)
     assert now["values"]["title"] == "Mine" and now["cover_page"] is None
 
@@ -150,13 +150,13 @@ def colour(client, key, **params):
 def test_a_page_as_the_cover(client, store, library, good):
     make_comic(library / "A/Good (1)/good.cbz", pages=3, colour=250)
     Image.new("RGB", (400, 600), (0, 200, 0)).save(library / "A/Good (1)/cover.jpg")
-    scan(store, library)
+    scan(store, library.parent)
     before, version = client.get(f"/api/comics/{good}").json()["cover_version"], details(client, good)["version"]
     assert colour(client, good) == (0, 200, 0) and details(client, good)["pages"] == 3
     put(client, good, cover_page=2, version=version)
     assert colour(client, good) == (250, 0, 0) and colour(client, good, found=True) == (0, 200, 0)
     assert client.get(f"/api/comics/{good}").json()["cover_version"] != before
-    scan(store, library)
+    scan(store, library.parent)
     assert details(client, good)["cover_page"] == 2
     put(client, good, 422, cover_page=3, version=version)
     put(client, good, 422, cover_page=-1, version=version)
@@ -168,7 +168,7 @@ def test_a_page_as_the_cover(client, store, library, good):
 
 def test_a_chosen_page_that_cannot_be_read(client, store, library, good):
     make_comic(library / "A/Good (1)/good.cbz", pages=3, colour=250, bad=1)
-    scan(store, library)
+    scan(store, library.parent)
     put(client, good, cover_page=1, version=details(client, good)["version"])
     assert colour(client, good) == (250, 0, 0)
 
@@ -179,7 +179,7 @@ def test_a_chosen_page_that_cannot_be_read(client, store, library, good):
 def three(client, store, library, good):
     for n in (1, 2, 3):
         make_comic(library / f"S/Saga Vol. {n} (9)/{n}.cbz", colour=20 + n)
-    scan(store, library)
+    scan(store, library.parent)
     return [rows(store)[f"Saga Vol. {n}"]["id"] for n in (1, 2, 3)]
 
 
@@ -197,7 +197,7 @@ def test_several_at_once_change_only_what_was_asked(client, good, three):
 
 def test_rename_and_number_a_series(client, store, library, three):
     several(client, [three[2], three[0], three[1]], series="New name", number_from=5)
-    scan(store, library)
+    scan(store, library.parent)
     shown = {c["id"]: c for c in client.get("/api/comics").json()}
     assert [(shown[k]["series"], shown[k]["series_index"], shown[k]["position"]) for k in three] == [
         ("New name", 6, 1), ("New name", 7, 2), ("New name", 5, 0)]
@@ -234,7 +234,7 @@ def test_an_editor_changes_only_what_they_see(client, store, good, three, kid): 
 def test_details_of_a_comic_without_its_file(client, store, library, good):
     os.remove(library / "A/Good (1)/good.cbz")
     assert details(client, good)["pages"] == 2 or details(client, good)["pages"] == 0
-    scan(store, library)
+    scan(store, library.parent)
     assert store.comic(good)["missing"]
     several(client, [good], publisher="Still")
     assert store.comic(good)["publisher"] == "Still"
@@ -272,7 +272,7 @@ def test_a_cover_page_chosen_while_the_file_is_replaced(client, store, library, 
 
     def replaced_first(*given, **more):
         make_comic(library / "A/Good (1)/good.cbz", pages=3, colour=77)
-        scan(store, library)
+        scan(store, library.parent)
         return real(*given, **more)
     monkeypatch.setattr(store, "edit", replaced_first)
     put(client, good, 409, cover_page=1, title="X", version=version)

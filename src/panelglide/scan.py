@@ -13,7 +13,7 @@ from pathlib import Path
 from .access import rule
 from .accounts import ADMIN
 from .details import keep, write
-from .libraries import MAIN, MARKER, UPLOADS, Folders
+from .libraries import MAIN, MARKER, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
@@ -196,6 +196,9 @@ def _place(store, library, entry, before, stale=None):
             db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE id=?", (there["id"],))
         entry = keep(db, comic_id, entry)
         values = {**_values(entry), "id": comic_id, "library": library, "uploaded": stale is not None}
+        if before and before["library"] != library:     # who could see it in a library that was removed may see its new one
+            db.execute("INSERT OR IGNORE INTO user_libraries SELECT u.user_id, ? FROM user_libraries u JOIN libraries l "
+                       "ON l.id=u.library_id WHERE l.id=? AND l.removed=1", (library, before["library"]))
         if before:
             db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
         else:
@@ -281,8 +284,8 @@ def scan(store, folders, library=MAIN):
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=NULL "
                            "WHERE id=?", (old["id"],))
     # With the marker the folder is there. But others inside it, with files of the owner, can be mounted one by one
-    if known and not found and not ((library / MARKER).exists() and (
-            folder == UPLOADS or all(r["uploaded"] for r in known.values() if not r["missing"]))):
+    if known and not found and not ((library / MARKER).exists() and
+                                    all(r["uploaded"] for r in known.values() if not r["missing"])):
         raise LibraryUnavailable("The library folder is empty, so nothing was changed. Is it mounted?")
     gone = [r for p, r in known.items() if p not in found]
     held = []
