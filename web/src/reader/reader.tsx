@@ -212,6 +212,7 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
       <div class="controls upper" onFocusIn={used} onPointerDown={used} onClick={clicked}>
         <button class="button" ref={closer} onClick={close}>Close</button>
         <h1>{comic.title}</h1>
+        <span class="here" aria-hidden="true">{position}</span>
         {problem && <p class="problem" role="alert">{problem}</p>}
       </div>
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={clicked} style={{ direction: rtl ? "rtl" : "ltr" }}>

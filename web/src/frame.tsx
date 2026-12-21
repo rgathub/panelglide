@@ -122,7 +122,7 @@ export function Frame({ place, children }: { place: string; children: ComponentC
       </header>
       <nav class="rail" aria-label="Main">
         {PLACES.map(([key, name, path]) => (
-          <a key={key} class={key} href={to(key)} aria-current={here === key || (key === "more" && UNDER_MORE.includes(here)) ? "page" : undefined}><Icon path={path} />{name}</a>
+          <a key={key} class={key} href={to(key)} title={name} aria-current={here === key || (key === "more" && UNDER_MORE.includes(here)) ? "page" : undefined}><Icon path={path} />{name}</a>
         ))}
       </nav>
       <main>{children}</main>
