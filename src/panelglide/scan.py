@@ -127,6 +127,7 @@ def comicinfo(data):
         found["year"] = int(values["Year"])
     if creators := split(*CREATORS):
         found["creators"] = creators
+        found["roles"] = [[name, role] for role in CREATORS for name in split(role)]
     if tags := split("Genre", "Tags"):
         found["tags"] = tags
     if values.get("Manga") == "YesAndRightToLeft":
@@ -144,6 +145,7 @@ def metadata(path, relative, info=None):
     found = _calibre(path, relative)
     found.update(info or {})
     found["authors"] = ", ".join(found["creators"])
+    found.setdefault("roles", [])
     return found
 
 
@@ -218,6 +220,8 @@ def _values(entry):
 def _save_lists(db, comic_id, entry):
     write(db, comic_id, "genres", entry["tags"])
     write(db, comic_id, "authors", entry["creators"])
+    db.execute("DELETE FROM comic_roles WHERE comic_id=?", (comic_id,))
+    db.executemany("INSERT OR IGNORE INTO comic_roles VALUES (?,?,?)", [(comic_id, *pair) for pair in entry.get("roles", ())])
 
 
 class LibraryUnavailable(Exception):

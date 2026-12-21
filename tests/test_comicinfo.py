@@ -1,6 +1,7 @@
 """Details from the ComicInfo.xml inside a comic, over those of Calibre and of the name."""
 import io
 import os
+import sqlite3
 import zipfile
 
 import pytest
@@ -34,7 +35,9 @@ def test_reads_every_field():
     found = comicinfo(INFO.encode())
     assert found == {"title": "The Long Night", "series": "Night Watch", "series_index": 4.5, "description": "It is dark.",
                      "year": 2011, "creators": ["Ann One", "Bo Two", "Cy Three", "Di Four"], "publisher": "Big House",
-                     "tags": ["Horror", "Noir", "Night"], "direction": "rtl", "cover_page": 1}
+                     "tags": ["Horror", "Noir", "Night"], "direction": "rtl", "cover_page": 1,
+                     "roles": [["Ann One", "Writer"], ["Bo Two", "Writer"], ["Cy Three", "Penciller"], ["Cy Three", "Inker"],
+                               ["Di Four", "CoverArtist"]]}
 
 
 @pytest.mark.parametrize("xml", [
@@ -142,3 +145,33 @@ def test_an_upload_gets_its_comicinfo(client, store, folders):
     assert not any(scan(store, folders, "uploads").values())
     with store.db() as db:
         assert db.execute("SELECT field FROM corrected").fetchall() == []
+
+
+def test_the_comic_says_what_each_creator_did(client, store, folders):
+    with_info(folders.mount / "uploads" / "x.cbz", INFO)
+    scan(store, folders, "uploads")
+    key = rows(store)["The Long Night"]["id"]
+    assert client.get(f"/api/comics/{key}").json()["roles"] == {
+        "Ann One": ["Writer"], "Bo Two": ["Writer"], "Cy Three": ["Penciller", "Inker"], "Di Four": ["CoverArtist"]}
+    put(client, key, authors=["Ann One", "Someone New"])      # a corrected list keeps the roles of those still in it
+    scan(store, folders, "uploads")
+    assert client.get(f"/api/comics/{key}").json()["roles"] == {"Ann One": ["Writer"]}
+
+
+def test_a_comic_without_comicinfo_has_no_roles(client, store, folders):
+    make_comic(folders.mount / "uploads" / "Plain.cbz", 2)
+    scan(store, folders, "uploads")
+    assert client.get(f"/api/comics/{rows(store)['Plain']['id']}").json()["roles"] == {}
+
+
+def test_comicinfo_read_before_roles_is_read_again(tmp_path):
+    from panelglide.store import Store
+    Store(tmp_path)
+    with sqlite3.connect(tmp_path / "panelglide.db") as db:
+        db.execute("INSERT INTO comic_info VALUES ('mark', '{}')")
+        db.execute("DROP TABLE comic_roles")
+        db.execute("PRAGMA user_version=10")
+    Store(tmp_path)
+    with sqlite3.connect(tmp_path / "panelglide.db") as db:
+        assert db.execute("SELECT count(*) FROM comic_info").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM comic_roles").fetchone()[0] == 0

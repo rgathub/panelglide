@@ -323,3 +323,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .settings .add-library { display: block; max-width: 520px; }
 .add-library > label { display: block; margin: 12px 0; }
 .add-library .field { display: block; width: 100%; margin: 4px 0 8px; }
+
+.credits { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.9rem; margin: 0.4rem 0 0.8rem; }
+.credits dt { color: var(--soft); }
+.credits dd { margin: 0; }

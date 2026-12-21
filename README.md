@@ -161,7 +161,7 @@ Nobody has to sign in again, but `/comics` is no longer one library: each folder
 Each detail, such as the title, series, number, authors, publisher, year, description or genres, comes from the first of these that has it:
 
 1. What you typed on the comic's page. It stays through scans, until you go back to what was found.
-2. The `ComicInfo.xml` inside the CBZ or CBR. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, its Genre and Tags the genres, and a page with the type FrontCover the cover.
+2. The `ComicInfo.xml` inside the CBZ or CBR. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, and the comic's page says what each did. Its Genre and Tags are the genres, and a page with the type FrontCover the cover.
 3. Calibre's `metadata.opf` beside the file.
 4. The file and folder names, such as `Author/Series v03.cbz`.
 
