@@ -7,6 +7,7 @@ import { compare, groupSeries } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
 import { to, useScroll } from "../route";
 import type { Comic } from "../types";
+import { Covering } from "./covering";
 import { TagPicker } from "./tags";
 
 export function Series() {
@@ -47,7 +48,7 @@ export function OneSeries({ series }: { series: string }) {
     await reload();
   };
   return (
-    <>
+    <Covering comics={volumes} reload={reload}>
       <div class="bar">
         <h1>{first.series}, {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}</h1>
         {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={turn} />}
@@ -61,6 +62,6 @@ export function OneSeries({ series }: { series: string }) {
       </div>
       {problem && <p class="problem" role="alert">{problem}</p>}
       <div class="grid">{volumes.map((c) => <Card key={c.id} comic={c} text />)}</div>
-    </>
+    </Covering>
   );
 }

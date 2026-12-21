@@ -4,6 +4,9 @@ export type Opened = { ids: string[]; from: string };
 type Kept = Opened & { /** The comic it was opened on. */ id: string };
 let list: string[] = [];
 let opened: Kept | null = null;
+let first: "details" | "match" = "details";
+/** The tab the window opens on, once. */
+export const firstTab = () => { const tab = first; first = "details"; return tab; };
 
 /** A page shows these comics in this order. */
 export function listed(ids: string[]) {
@@ -11,7 +14,8 @@ export function listed(ids: string[]) {
 }
 
 /** Opens the edit window on this comic, stepping through the last list if it holds it. */
-export function openEdit(id: string, from = location.hash) {
+export function openEdit(id: string, from = location.hash, tab: "details" | "match" = "details") {
+  first = tab;
   opened = { id, ids: list.includes(id) ? list : [], from: from.startsWith("#/edit") ? "#/library" : from };
   try { sessionStorage.setItem(KEY, JSON.stringify(opened)); } catch { /* kept until the page is closed */ }
   location.hash = `#/edit/${encodeURIComponent(id)}`;

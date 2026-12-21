@@ -3,7 +3,7 @@ import re
 
 import pytest
 from panelglide.details import change
-from test_reader import add_comic, browser, page, row, server, sign_in  # noqa: F401 (fixtures)
+from test_reader import BESIDE, add_comic, browser, page, row, server, sign_in  # noqa: F401 (fixtures)
 from test_users import NEW, make_kid, sign_out
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -367,7 +367,7 @@ def window(page):
 
 def test_the_window_steps_through_the_library(page, server):
     page.goto(f"{server.url}/#/library")
-    page.get_by_role("link", name="West 1").first.click()
+    page.get_by_role("link", name="West 1").first.click(position=BESIDE)
     page.get_by_role("link", name="Edit details").click()
     edit = window(page)
     expect(edit).to_be_visible()
@@ -393,7 +393,7 @@ def test_the_window_steps_through_the_library(page, server):
 def test_a_comic_gone_from_the_list_says_so(page, server):
     key = row(server, "West 1")["id"]
     page.goto(f"{server.url}/#/library")
-    page.get_by_role("link", name="West 1").first.click()
+    page.get_by_role("link", name="West 1").first.click(position=BESIDE)
     page.get_by_role("link", name="Edit details").click()
     edit = window(page)
     edit.get_by_role("button", name="Next comic").click()

@@ -38,7 +38,7 @@ Corrections are kept apart from the panels found, in `/data/corrections`, so fin
 
 ## Editing details
 
-Edit details on a comic's page corrects its title, authors, series and number, publisher, year, genres, description and cover. The cover can be any page of the comic. On a series page, or after Select in the library, it changes several comics at once: only the fields you switch on, all comics or none.
+Edit details on a comic's page corrects its title, authors, series and number, publisher, year, genres, description and cover. The cover can be any page of the comic. On a series page, or after selecting comics, it changes several comics at once: only the fields you switch on, all comics or none.
 
 Corrections are kept in the database, never in your files, and a scan does not undo them. Each corrected field shows what the scan found, with a button to use that again. The admin can let other users edit, for everyone, in their profile. They can only edit comics they can see.
 
@@ -108,7 +108,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 | All except these tags | Everything but comics with one of the chosen tags. A new comic is shown until you tag it |
 | All comics | Everything in their libraries |
 
-- Put tags on a comic's page, on a series' page for all its volumes, or with Select in the library. Only the admin sees them.
+- Put tags on a comic's page, on a series' page for all its volumes, or on the comics you select. Only the admin sees them.
 - A comic's genres, from Calibre or `ComicInfo.xml`, show among its tags for everyone, to find related comics. They never decide what someone sees; of the tags, only the admin's own do.
 - A new volume of a tagged series has no tag yet, so someone on Only these tags does not see it until you add one.
 - Hidden comics do not show up anywhere: not in search, stats or as the next volume, nor by their address.

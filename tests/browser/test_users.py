@@ -1,6 +1,6 @@
 """Several people, tags and libraries, in a real browser."""
 import pytest
-from test_reader import add_comic, browser, middle, page, read, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
+from test_reader import BESIDE, add_comic, browser, middle, page, read, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
 
 from panelglide.scan import scan
 
@@ -55,7 +55,7 @@ def test_tag_a_series_and_make_a_child_profile(page, server):
     assert "East" not in page.content() and "Plain" not in page.content()
     page.get_by_role("link", name="Library").click()
     assert cards(page) == ["West 1", "West 2"]
-    expect(page.get_by_role("button", name="Select")).to_have_count(0)
+    expect(page.get_by_role("button", name="Select")).to_be_visible()       # to mark and to collect
     assert "Tag" not in page.get_by_label("Show", exact=True).inner_text()
     page.get_by_role("combobox", name="Search").fill("e")
     expect(page.locator("#found a").first).to_be_visible()
@@ -189,7 +189,7 @@ def test_select_comics_in_the_library_and_tag_them(page, server):
     page.get_by_label("Show", exact=True).select_option(label="Kid")
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_visible()
     page.get_by_role("button", name="Select", exact=True).click()
-    page.get_by_role("link", name="Plain").click()
+    page.get_by_role("link", name="Plain").click(position=BESIDE)
     expect(page.get_by_role("heading", name="Plain")).to_be_visible()
 
 
@@ -352,7 +352,7 @@ def test_a_series_renamed_to_one_that_another_library_has_too(page, server):
     scan(server.store, server.folders, server.store.name_library("Manga", folder="manga"))
     key = row(server, "West 1")["id"]
     page.goto(server.url + "/#/series/west")
-    page.get_by_role("link", name="West 1").click()
+    page.get_by_role("link", name="West 1").click(position=BESIDE)
     page.get_by_role("link", name="Edit details").click()
     page.locator('input[aria-label="Series"]').fill("Far")
     page.get_by_role("button", name="Save and close").click()

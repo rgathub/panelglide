@@ -1,0 +1,241 @@
+"""The buttons on covers, and selecting comics."""
+import pytest
+
+from test_reader import BESIDE, browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
+from test_users import NEW, make_kid, sign_out
+
+pytestmark = pytest.mark.browser
+
+
+def shelf(page, name="Recently added"):
+    return page.get_by_role("region", name=name)
+
+
+def cover(where, title):
+    return where.locator(".holder").filter(has=where.page.get_by_role("link", name=title)).first
+
+
+def button(page, name):
+    return page.get_by_role("button", name=name, exact=True)
+
+
+def menu(page):
+    return page.get_by_role("dialog", name="More for")
+
+
+def more(page, title, where=None):
+    cover(where or shelf(page), title).hover()
+    button(page, f"More for {title}").first.click()
+    expect(menu(page)).to_be_visible()
+
+
+def finished(server, title):
+    return row(server, title)["finished"]
+
+
+def test_the_buttons_come_when_pointing_at_a_cover(page, server):
+    page.mouse.move(2, 400)      # it can be on a cover since the sign-in
+    expect(button(page, "Edit Plain")).to_have_count(0)
+    cover(shelf(page), "Plain").hover()
+    for name in ("Read Plain", "Edit Plain", "More for Plain"):
+        expect(button(page, name)).to_be_visible()
+    expect(page.get_by_role("checkbox", name="Plain")).to_be_visible()
+    page.mouse.move(2, 400)
+    expect(button(page, "Edit Plain")).to_have_count(0)
+    shelf(page).get_by_role("link", name="Plain").click(position=BESIDE)
+    expect(page.get_by_role("heading", name="Plain")).to_be_visible()
+
+
+def test_read_from_a_cover(page, server):
+    cover(shelf(page), "Plain").hover()
+    button(page, "Read Plain").click()
+    expect(page.locator(".reader")).to_be_focused()
+    assert page.url.endswith(f"/#/read/{row(server, 'Plain')['id']}")
+
+
+def test_edit_from_a_shelf_steps_through_it_and_returns(page, server):
+    page.set_viewport_size({"width": 800, "height": 500})
+    line = shelf(page).locator(".row")
+    line.evaluate("e => { e.scrollLeft = 120; }")
+    page.wait_for_timeout(100)
+    at = line.evaluate("e => e.scrollLeft")
+    assert at > 0
+    titles = shelf(page).get_by_role("link").evaluate_all("all => all.map((a) => a.title)")
+    cover(shelf(page), titles[2]).hover()
+    button(page, f"Edit {titles[2]}").click()
+    window = page.get_by_role("dialog", name="Edit details")
+    expect(window.get_by_role("textbox", name="Title")).to_have_value(titles[2])
+    window.get_by_role("button", name="Next comic").click()
+    expect(window.get_by_role("textbox", name="Title")).to_have_value(titles[3])
+    window.get_by_role("button", name="Close the window").click()
+    expect(window).to_have_count(0)
+    expect(line).to_be_visible()
+    assert line.evaluate("e => e.scrollLeft") == at
+
+
+def test_the_menu_marks_and_forgets(page, server):
+    more(page, "Plain")
+    expect(menu(page).get_by_role("link", name="Read from beginning")).to_have_count(0)      # not started
+    button(page, "Mark as finished").click()
+    expect(menu(page)).to_have_count(0)
+    expect(shelf(page, "Read again")).to_be_visible()
+    assert finished(server, "Plain")
+    more(page, "Plain")
+    expect(button(page, "Mark as finished")).to_have_count(0)
+    button(page, "Mark as unread").click()
+    expect(menu(page).get_by_text("This forgets your place.")).to_be_visible()
+    assert finished(server, "Plain")
+    button(page, "Mark as unread").click()
+    expect(shelf(page, "Read again")).to_have_count(0)
+    assert not finished(server, "Plain")
+
+
+def test_the_menu_starts_again_collects_tags_and_matches(page, server):
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    page.reload()
+    line = shelf(page, "Continue reading")
+    line.locator(".holder").hover()
+    button(page, "More for West 1").click()
+    expect(menu(page).get_by_role("link", name="Read from beginning")).to_have_attribute("href", f"#/read/{key}/start")
+    button(page, "Collections").click()
+    page.get_by_label("New collection").fill("Best")
+    page.get_by_role("group", name="Collections").get_by_role("button", name="Create and add").click()
+    expect(page.get_by_role("group", name="Collections").get_by_label("Best")).to_be_checked()
+    button(page, "Tags").click()
+    page.get_by_label("New tag").fill("Kid")
+    page.get_by_role("group", name="Tags").get_by_role("button", name="Create and add").click()
+    expect(page.get_by_role("group", name="Tags").get_by_label("Kid")).to_be_checked()
+    button(page, "Match").click()
+    expect(page.get_by_role("tab", name="Match")).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
+
+def test_the_menu_by_keyboard(page, server):
+    shelf(page).get_by_role("link", name="Plain").focus()
+    for _ in range(4):
+        page.keyboard.press("Tab")
+    expect(button(page, "More for Plain")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(menu(page)).to_be_visible()
+    assert page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)")
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        assert page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)")
+    page.keyboard.press("Escape")
+    expect(menu(page)).to_have_count(0)
+    expect(button(page, "More for Plain")).to_be_focused()
+
+
+def test_select_on_home(page, server):
+    cover(shelf(page), "Plain").hover()
+    page.get_by_role("checkbox", name="Plain").first.click()
+    status = page.locator(".selecting [role=status]")
+    expect(status).to_have_text("1 selected")
+    expect(shelf(page, "Discover").get_by_role("checkbox", name="Plain")).to_be_checked()        # the same comic
+    cover(shelf(page), "East 1").click()       # ticks, does not open
+    expect(status).to_have_text("2 selected")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    button(page, "Mark as finished").click()
+    expect(shelf(page, "Read again")).to_be_visible()
+    wait_until(lambda: finished(server, "Plain") and finished(server, "East 1"))
+    assert not finished(server, "West 1")
+    page.keyboard.press("Escape")
+    expect(page.locator(".selecting")).to_have_count(0)
+    expect(page.get_by_role("checkbox")).to_have_count(0)
+
+
+def test_shift_selects_what_is_between(page, server):
+    page.goto(server.url + "/#/library")
+    button(page, "Select").click()
+    boxes = page.get_by_role("checkbox")
+    expect(boxes).to_have_count(5)
+    page.locator(".holder").nth(1).click()
+    page.locator(".holder").nth(3).click(modifiers=["Shift"])
+    assert boxes.evaluate_all("all => all.map((b) => b.checked)") == [False, True, True, True, False]
+    boxes.nth(4).click(modifiers=["Shift"])
+    assert boxes.evaluate_all("all => all.map((b) => b.checked)") == [False, True, True, True, True]
+
+
+def test_several_into_a_collection_and_unread(page, server):
+    for title in ("West 1", "Plain"):
+        server.store.set_finished("admin", row(server, title)["id"], True)
+    before = finished(server, "Plain")
+    page.goto(server.url + "/#/library")
+    button(page, "Select").click()
+    for title in ("West 1", "Plain", "East 1"):
+        page.get_by_role("checkbox", name=title).check()
+    button(page, "Mark as finished").click()
+    wait_until(lambda: finished(server, "East 1"))
+    assert finished(server, "Plain") == before       # it was finished already
+    button(page, "Collections").click()
+    page.get_by_label("New collection").fill("Best")
+    page.get_by_role("group", name="Collections").get_by_role("button", name="Create and add").click()
+    expect(page.get_by_role("group", name="Collections").get_by_label("Best")).to_be_checked()
+    assert len(server.store.collections({"id": "admin", "all_libraries": 1, "tag_access": "all"})[0]["comics"]) == 3
+    button(page, "Mark as unread").click()
+    expect(page.get_by_text("This forgets your place in 3 comics.")).to_be_visible()
+    page.locator(".selecting .asking").get_by_role("button", name="Mark as unread").click()
+    wait_until(lambda: not any(finished(server, t) for t in ("West 1", "Plain", "East 1")))
+
+
+def test_the_buttons_on_the_other_pages(page, server):
+    key = server.store.name_collection("admin", "Best")
+    server.store.collect(key, row(server, "Plain")["id"], True)
+    for name, title in (("library", "Plain"), ("series/west", "West 2"), ("authors/Author", "Plain"), (f"collections/{key}", "Plain")):
+        page.goto(f"{server.url}/#/{name}")
+        cover(page.locator("main"), title).hover()
+        expect(button(page, f"Edit {title}")).to_be_visible()
+        expect(button(page, f"More for {title}")).to_be_visible()
+        page.mouse.move(2, 400)
+    button(page, "Arrange").click()
+    page.locator(".movable").hover()
+    expect(button(page, "Edit Plain")).to_have_count(0)
+
+
+def test_someone_who_may_not_edit(page, server):
+    make_kid(server, "West 1")
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    more(page, "West 1")
+    expect(button(page, "Edit West 1")).to_have_count(0)
+    for name in ("Match", "Tags"):
+        expect(button(page, name)).to_have_count(0)
+    expect(button(page, "Collections")).to_be_visible()
+    page.keyboard.press("Escape")
+    cover(shelf(page), "West 1").hover()
+    page.get_by_role("checkbox", name="West 1").first.click()
+    expect(button(page, "Mark as finished")).to_be_visible()
+    for name in ("Edit details", "Tags"):
+        expect(button(page, name)).to_have_count(0)
+
+
+def test_on_a_phone(browser, server):
+    context = browser.new_context(viewport={"width": 375, "height": 667}, has_touch=True, is_mobile=True, reduced_motion="reduce")
+    page = context.new_page()
+    page.goto(server.url)
+    sign_in(page, "secret")
+    button(page, "More for Plain").first.tap()
+    for name in ("Edit details", "Select"):
+        expect(menu(page).get_by_role("button", name=name)).to_be_visible()
+    expect(menu(page).get_by_role("link", name="Read", exact=True)).to_be_visible()
+    button(page, "Close").tap()
+    expect(menu(page)).to_have_count(0)
+    expect(page.get_by_role("checkbox")).to_have_count(0)       # only while selecting
+    # Press and hold, as a finger does
+    touch = context.new_cdp_session(page)
+    spot = cover(shelf(page), "Plain")
+    spot.scroll_into_view_if_needed()
+    b = spot.bounding_box()
+    point = {"x": b["x"] + 40, "y": b["y"] + 60}
+    touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+    page.wait_for_timeout(700)
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    expect(page.locator(".selecting [role=status]")).to_have_text("1 selected")
+    page.wait_for_timeout(300)
+    expect(page.locator(".selecting [role=status]")).to_have_text("1 selected")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    button(page, "Done").tap()
+    expect(page.locator(".selecting")).to_have_count(0)
+    context.close()

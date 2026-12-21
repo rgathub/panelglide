@@ -2,7 +2,9 @@ import { useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Card, Fan, focused, NameForm, Notice, useReturn } from "../cards";
 import { replace, to, useScroll } from "../route";
+import { listed } from "../opened";
 import type { Collection, Comic } from "../types";
+import { Covering } from "./covering";
 
 const create = (name: string) => api<{ id: string }>("collections", { method: "POST", body: { name } });
 
@@ -33,7 +35,7 @@ export function Collections() {
 }
 
 export function OneCollection({ id }: { id: string }) {
-  const { data, error, reload } = useLoad<Collection[]>("collections"), { data: comics } = useLoad<Comic[]>("comics");
+  const { data, error, reload } = useLoad<Collection[]>("collections"), { data: comics, reload: again } = useLoad<Comic[]>("comics");
   const [doing, setDoing] = useState<"" | "rename" | "arrange" | "delete">("");
   const [order, setOrder] = useState<string[] | null>(null);      // until the server has the new order
   const [problem, setProblem] = useState(""), [over, setOver] = useState(""), held = useRef("");
@@ -44,6 +46,7 @@ export function OneCollection({ id }: { id: string }) {
   if (!one) return <Notice title="There is no such collection"><a class="button" href="#/collections">All collections</a></Notice>;
   const known = new Map(comics.map((c) => [c.id, c]));
   const ids = (order ?? one.comics).filter((c) => known.has(c));
+  listed(ids);      // for the edit window
 
   const send = async (path: string, method: "PUT" | "DELETE", body?: unknown) => {
     try {
@@ -70,7 +73,7 @@ export function OneCollection({ id }: { id: string }) {
   const toggle = (what: typeof doing) => () => setDoing(doing === what ? "" : what);
   const arranging = doing === "arrange";
   return (
-    <>
+    <Covering comics={arranging ? [] : ids.map((c) => known.get(c)!)} reload={async () => { await Promise.all([reload(), again()]); setOrder(null); }}>
       <div class="bar">
         <h1>{one.name}, {ids.length} {ids.length === 1 ? "comic" : "comics"}</h1>
         <button class="button" aria-pressed={arranging} onClick={toggle("arrange")} disabled={!ids.length}>Arrange</button>
@@ -108,7 +111,7 @@ export function OneCollection({ id }: { id: string }) {
               onDragOver={(e) => { if (held.current) { e.preventDefault(); setOver(key); } }}
               onDragEnd={() => { held.current = ""; setOver(""); }}
               onDrop={(e) => { e.preventDefault(); put(held.current, i); held.current = ""; setOver(""); }}>
-              <div inert><Card comic={comic} text /></div>
+              <div inert><Card comic={comic} text plain /></div>
               <div class="arrange" role="group" aria-label={comic.title}>
                 <button class="button" disabled={!i} onClick={() => put(key, i - 1)}>Earlier</button>
                 <button class="button" disabled={i === ids.length - 1} onClick={() => put(key, i + 1)}>Later</button>
@@ -118,39 +121,50 @@ export function OneCollection({ id }: { id: string }) {
           );
         })}
       </div>
-    </>
+    </Covering>
   );
 }
 
-/** On a comic's page: which collections it is in. */
-export function Collect({ comic }: { comic: string }) {
+/** Which collections these comics are in. A box is half ticked when only some of them are in it. */
+export function Collect({ comics, onChange }: { comics: string[]; onChange?: () => Promise<void> }) {
   const { data = [], reload } = useLoad<Collection[]>("collections");
-  const [open, setOpen] = useState(false), [problem, setProblem] = useState("");
-  const put = (key: string, wanted = true) => api(`collections/${key}/comics/${comic}`, { method: wanted ? "PUT" : "DELETE" });
-  const within = data.filter((c) => c.comics.includes(comic));
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
+  const having = (c: Collection) => comics.filter((id) => c.comics.includes(id));
+  const within = data.filter((c) => having(c).length);
+  /** One after the other, so that they are in the collection in the order they have here. */
+  const put = async (key: string, ids: string[], wanted: boolean) => {
+    setBusy(true);
+    try {
+      for (const id of ids) await api(`collections/${key}/comics/${id}`, { method: wanted ? "PUT" : "DELETE" });
+    } finally {
+      await reload();
+      await onChange?.();
+      setBusy(false);
+    }
+  };
   return (
     <div class="collect">
-      <button class="button" aria-expanded={open} onClick={() => setOpen(!open)}>Collections{!!within.length && ` (${within.length})`}</button>
-      {open && (
+      <button type="button" class="button" aria-expanded={open} disabled={!comics.length} onClick={() => setOpen(!open)}>Collections{!!within.length && ` (${within.length})`}</button>
+      {open && !!comics.length && (
         <fieldset aria-label="Collections">
-          {data.map((c) => (
-            <label key={c.id}>
-              <input type="checkbox" checked={c.comics.includes(comic)} onChange={async (e) => {
-                try {
-                  await put(c.id, e.currentTarget.checked);
-                  setProblem("");
-                } catch (x) {
-                  setProblem((x as Error).message);
-                }
-                await reload();
-              }} />
-              {c.name}
-            </label>
-          ))}
-          <NameForm label="New collection" button="Create and add" onName={async (name) => {
-            await put((await create(name)).id);
-            await reload();
-          }} />
+          {data.map((c) => {
+            const those = having(c), n = those.length;
+            return (
+              <label key={c.id}>
+                <input type="checkbox" checked={n === comics.length} indeterminate={n > 0 && n < comics.length} disabled={busy} onChange={async (e) => {
+                  const wanted = e.currentTarget.checked;
+                  try {
+                    await put(c.id, wanted ? comics.filter((id) => !those.includes(id)) : those, wanted);
+                    setProblem("");
+                  } catch (x) {
+                    setProblem((x as Error).message);
+                  }
+                }} />
+                {c.name}
+              </label>
+            );
+          })}
+          <NameForm label="New collection" button="Create and add" onName={async (name) => put((await create(name)).id, comics, true)} />
           {problem && <p class="problem" role="alert">{problem}</p>}
         </fieldset>
       )}

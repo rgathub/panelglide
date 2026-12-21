@@ -1,6 +1,7 @@
 /** Edit details as a window over the page it was opened from, with tabs, and previous and next through that page's list. */
 import { useEffect, useRef, useState } from "preact/hooks";
-import { neighbours, openedFor } from "../opened";
+import { keepFocus } from "../focus";
+import { firstTab, neighbours, openedFor } from "../opened";
 import { dropGuard, goTo, replace, to } from "../route";
 import { EditComic, type Tab } from "./edit";
 
@@ -8,7 +9,7 @@ const TABS: [Tab, string][] = [["details", "Details"], ["cover", "Cover"], ["mat
 
 export function EditWindow({ id }: { id: string }) {
   const opened = openedFor(id), { previous, next } = neighbours(opened, id);
-  const [tab, setTab] = useState<Tab>("details"), [title, setTitle] = useState(""), changed = useRef(false);
+  const [tab, setTab] = useState<Tab>(firstTab), [title, setTitle] = useState(""), changed = useRef(false);
   const [asking, setAsking] = useState<(() => void) | null>(null);
   const box = useRef<HTMLElement>(null), keep = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -33,13 +34,7 @@ export function EditWindow({ id }: { id: string }) {
     if (e.key === "Escape" && !asking) {
       e.preventDefault();
       close();
-    } else if (e.key === "Tab") {       // focus stays in the window
-      const all = [...box.current!.querySelectorAll<HTMLElement>("button:not([disabled]), [href], input:not([disabled]), textarea, select, [tabindex='0']")]
-        .filter((el) => el.offsetParent !== null);
-      const [first, last] = [all[0], all[all.length - 1]];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-    }
+    } else keepFocus(e, box.current!);
   };
   const tabKeys = (e: KeyboardEvent, at: number) => {
     const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
