@@ -1,6 +1,6 @@
 # Main image: Intel GPU or CPU.   docker build -t panelglide .
 # NVIDIA image:                   docker build -t panelglide:cuda --build-arg GPU=nvidia .
-FROM node:24-slim AS web
+FROM node:25-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-fund --no-audit
