@@ -23,6 +23,26 @@ function Tags({ ids }: { ids: string[] }) {
   return <>{data.filter((t) => ids.includes(t.id)).map((t, i) => [i > 0 && ", ", <a key={t.id} href={to("library", "tag", t.id)}>{t.name}</a>])}</>;
 }
 
+const ROLES: [string, string][] = [["Writer", "Writer"], ["Penciller", "Pencils"], ["Inker", "Inks"], ["Colorist", "Colors"],
+  ["Letterer", "Letters"], ["CoverArtist", "Cover"], ["Editor", "Editor"]];
+
+/** Who made it: by what each did when the file says, the others as plain authors. */
+function Credits({ authors, roles }: { authors: string[]; roles: Record<string, string[]> }) {
+  const plain = authors.filter((name) => !roles[name]);
+  const done = ROLES.map(([role, label]) => [label, authors.filter((name) => roles[name]?.includes(role))] as const)
+    .filter(([, names]) => names.length);
+  return (
+    <>
+      {!!done.length && (
+        <dl class="credits">
+          {done.map(([label, names]) => [<dt key={label}>{label}</dt>, <dd key={`${label}:`}><Links kind="author" names={names} /></dd>])}
+        </dl>
+      )}
+      {!!plain.length && <p>by <Links kind="author" names={plain} /></p>}
+    </>
+  );
+}
+
 export function ComicPage({ id }: { id: string }) {
   const { data: c, error, reload } = useLoad<OpenComic>(`comics/${encodeURIComponent(id)}`);
   const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false);
@@ -62,7 +82,7 @@ export function ComicPage({ id }: { id: string }) {
       <div>
         <h1>{c.title}</h1>
         {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` #${c.series_index}`}</p>}
-        {!!c.authors.length && <p>by <Links kind="author" names={c.authors} /></p>}
+        <Credits authors={c.authors} roles={c.roles} />
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
         <div class="actions">
           {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}

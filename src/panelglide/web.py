@@ -21,7 +21,7 @@ from .archive import ArchiveError
 from .details import FIELDS
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
-from .scan import scan
+from .scan import CREATORS, scan
 from .shelves import entries, following, home, series_key, series_name
 from .stats import stats
 from .store import Replaced
@@ -648,7 +648,12 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         entry = next((e for e in everything if e["id"] == comic["id"]), None)
         if not entry:       # hidden a moment ago
             raise HTTPException(404, "No such comic")
-        return {**entry, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
+        roles = {}
+        with store.db() as db:
+            for name, role in db.execute("SELECT name, role FROM comic_roles WHERE comic_id=?", (comic["id"],)):
+                roles.setdefault(name, []).append(role)
+        roles = {name: sorted(roles[name], key=CREATORS.index) for name in entry["authors"] if name in roles}
+        return {**entry, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
                 "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)

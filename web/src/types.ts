@@ -14,7 +14,7 @@ export type Stop = { page: number; width: number | null; height: number | null; 
 export type Shelf = { name: string; comics: (Comic & { stop?: Stop })[] };
 /** A page of a comic that is not processed yet has only a name. */
 export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[]; corrected?: boolean };
-export type OpenComic = Comic & { /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; pages: Page[]; next: string | null };
+export type OpenComic = Comic & { /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; /** What each author did, by name, from ComicInfo.xml. */ roles: Record<string, string[]>; pages: Page[]; next: string | null };
 
 export type Values = {
   title: string; authors: string[]; series: string; series_index: number | null; publisher: string; year: number | null; genres: string[]; description: string;

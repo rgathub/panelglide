@@ -337,3 +337,17 @@ def test_a_long_title_without_spaces_on_a_phone(page, server):
     box(page, "Publisher").fill(long + "x")
     fits("the form for several")
     page.problems.clear()       # its file is not in that library, so there is no cover
+
+
+def test_the_comic_page_says_what_each_creator_did(page, server):
+    key = row(server, "West 1")["id"]
+    with server.store.db() as db:
+        db.executemany("INSERT INTO comic_roles VALUES (?,?,?)", [(key, "Zoë Kravić", "Writer"), (key, "Zoë Kravić", "Penciller")])
+    page.goto(f"{server.url}/#/comic/{key}")
+    credits = page.locator("dl.credits")
+    expect(credits).to_contain_text("Writer")
+    expect(credits).to_contain_text("Pencils")
+    expect(credits.get_by_role("link", name="Zoë Kravić")).to_have_count(2)
+    expect(page.get_by_text("by Zoë Kravić")).to_have_count(0)
+    with server.store.db() as db:
+        db.execute("DELETE FROM comic_roles")
