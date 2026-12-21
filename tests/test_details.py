@@ -90,6 +90,7 @@ def test_cover_file_then_first_page(client, store, library):
 def test_looking_at_a_cover_does_not_change_the_queue(client, store):
     sign_in(client)
     assert cover(client, store, "Other Vol. 3").status_code == 200
+    store.set_finding(True)
     assert store.claim()["title"] == "Good, Vol. 1"
 
 

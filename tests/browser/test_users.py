@@ -396,3 +396,31 @@ def test_a_library_in_a_new_folder(page, server):
     page.get_by_role("button", name="Add library").click()
     expect(page.get_by_role("alert")).to_have_text("There is already something with that name in the comics folder")
     page.problems.clear()       # the browser logs the refusal
+
+
+def test_the_panel_finder_of_one_library(page, server):
+    (server.library.parent / "manga").mkdir(exist_ok=True)
+    key = server.store.name_library("Manga", folder="manga")
+    server.store.set_finding(False)
+    page.goto(server.url + "/#/settings")
+    row = page.get_by_role("group", name="Manga")
+    expect(row.get_by_text("No comics yet.")).to_be_visible()
+    page.get_by_role("button", name="Start Manga").click()
+    expect(page.get_by_role("button", name="Pause Manga")).to_be_visible()
+    assert server.store.finding(key) and not server.store.finding("main")
+    page.get_by_role("button", name="Pause Manga").click()
+    expect(page.get_by_role("button", name="Start Manga")).to_be_visible()
+    assert not server.store.finding()
+    with page.expect_response(lambda r: r.url.endswith(f"/api/libraries/{key}/scan")) as asked:
+        page.get_by_role("button", name="Scan Manga").click()
+    assert asked.value.status == 202
+    page.set_viewport_size({"width": 375, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+
+
+def test_the_panel_finder_when_every_file_is_missing(page, server):
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET missing=1")
+    page.goto(server.url + "/#/settings")
+    expect(page.get_by_role("group", name="Comics", exact=True).locator("small").first).to_have_text("No comics here now. 5 files missing.")
+    page.problems.clear()       # Home was still asking for their covers

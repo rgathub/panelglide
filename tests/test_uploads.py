@@ -322,7 +322,7 @@ def test_deleting(client, store, folders, library):
     assert not ((folders.mount / "uploads") / "One.cbz").exists() and titles(client) == []
     assert client.get(f"/api/comics/{key}").status_code == client.delete(f"/api/comics/{key}/file").status_code == 404
     assert client.get("/api/stats").json()["days"][0]["seconds"] == 90      # it was still read
-    assert client.get("/api/status").json()["missing"] == 0
+    assert all(one["missing"] == 0 for one in client.get("/api/status").json()["libraries"])
     scan(store, folders, "uploads")
     assert titles(client) == []
     # Another file under that name is another comic

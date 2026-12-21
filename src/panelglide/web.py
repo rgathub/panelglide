@@ -290,23 +290,35 @@ class SeveralDetails(Shared):
 
 class Scanner:
     def __init__(self, store, library):
-        self.store, self.folders, self.lock, self.wanted = store, Folders.of(library), threading.Lock(), threading.Event()
+        self.store, self.folders, self.lock, self.wanted = store, Folders.of(library), threading.Lock(), set()
+        self.asking = threading.Lock()
 
-    def run(self):
-        """Scans every library. If that is going on already, it is done once more afterwards."""
-        self.wanted.set()
-        while self.wanted.is_set() and self.lock.acquire(blocking=False):
+    def run(self, library=None):
+        """Scans this library, or every one. If a scan is going on already, it is done afterwards."""
+        with self.asking:
+            self.wanted.add(library)
+        while self.wanted and self.lock.acquire(blocking=False):
             try:
-                self.wanted.clear()
-                self._scan()
+                with self.asking:
+                    wanted, self.wanted = self.wanted, set()
+                if wanted:
+                    self._scan(wanted)
             finally:
                 self.lock.release()
 
-    def _scan(self):
-        self.store.set("scan", {"active": True})
-        counts, errors = {}, {}
+    def waits(self, library):
+        """Whether a scan of this library was asked for and did not begin yet."""
+        return bool(self.wanted & {library, None})
+
+    def _scan(self, wanted):
         libraries = self.store.libraries()
-        for one in libraries:
+        chosen = [one for one in libraries if None in wanted or one["id"] in wanted]
+        # What was wrong in the others still is
+        errors = {key: error for key, error in ((self.store.get("scan") or {}).get("errors") or {}).items()
+                  if any(one["id"] == key for one in libraries if one not in chosen)}
+        self.store.set("scan", {"active": True, "libraries": [one["id"] for one in chosen], "errors": errors})
+        counts = {}
+        for one in chosen:
             try:
                 for what, n in scan(self.store, self.folders, one["id"]).items():
                     counts[what] = counts.get(what, 0) + n
@@ -317,8 +329,8 @@ class Scanner:
         self.store.set("scan", {"active": False, "finished": time.time(), "counts": counts, "error": error, "errors": errors})
         print("scan:", error or counts, flush=True)
 
-    def start(self):
-        threading.Thread(target=self.run, daemon=True).start()
+    def start(self, library=None):
+        threading.Thread(target=self.run, args=(library,), daemon=True).start()
 
     def daily(self):
         def loop():
@@ -615,6 +627,15 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def rename_library(body: Named, key=Depends(shelf)):
         saved(store.name_library(body.name, key), "library")
 
+    @app.put("/api/libraries/{library_id}/finding", status_code=204, dependencies=admins)
+    def find_panels(body: Running, key=Depends(shelf)):
+        """Start or pause looking for panels in this library."""
+        store.set_finding(body.running, key)
+
+    @app.post("/api/libraries/{library_id}/scan", status_code=202, dependencies=admins)
+    def scan_library(key=Depends(shelf)):
+        scanner.start(key)
+
     @app.delete("/api/libraries/{library_id}", status_code=204, dependencies=admins)
     def remove_library(key=Depends(shelf)):
         store.remove_library(key)
@@ -624,17 +645,21 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def status(me=Depends(admin)):
         shown, values = rule(me)
         with store.db() as db:
-            counts = {r[0]: r[1] for r in db.execute(
-                f"SELECT c.state, count(*) FROM comics c WHERE c.missing=0 AND {shown} GROUP BY c.state", values)}
-            missing = db.execute(f"SELECT count(*) FROM comics c WHERE c.missing=1 AND {shown}", values).fetchone()[0]
+            counts, missing = {}, {}
+            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND {shown} "
+                                "GROUP BY c.library, c.state, c.missing", values):
+                if r[2]:
+                    missing[r[0]] = missing.get(r[0], 0) + r[3]
+                else:
+                    counts.setdefault(r[0], {})[r[1]] = r[3]
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
-        return {"running": store.get("running", False), "counts": counts, "missing": missing,
-                "current": {k: current[k] for k in PUBLIC} if current else None,
-                "pages_per_minute": store.get("speed"), "worker": store.get("worker"), "scan": store.get("scan")}
-
-    @app.post("/api/worker", status_code=204, dependencies=admins)
-    def worker(body: Running):
-        store.set("running", body.running)
+        scanned = store.get("scan") or {}
+        going = scanned.get("libraries", []) if scanned.get("active") else []
+        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "counts": counts.get(one["id"], {}),
+                               "missing": missing.get(one["id"], 0), "scanning": one["id"] in going or scanner.waits(one["id"]),
+                               "error": (scanned.get("errors") or {}).get(one["id"])} for one in store.libraries()],
+                "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,
+                "pages_per_minute": store.get("speed"), "worker": store.get("worker")}
 
     @app.post("/api/scan", status_code=202, dependencies=admins)
     def start_scan():
@@ -806,7 +831,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/uploads")
     def about_uploads(library: str, me=Depends(uploader)):
         """`problem` says why this library takes none. `paused` while panels are not being looked for, `hidden` if they may not see what they add."""
-        return {"problem": uploads.says(me, uploads.library(me, library)), "paused": not store.get("running", False),
+        return {"problem": uploads.says(me, uploads.library(me, library)), "paused": not store.finding(library),
                 "hidden": me["id"] != ADMIN and me["tag_access"] == "only"}
 
     @app.post("/api/uploads")

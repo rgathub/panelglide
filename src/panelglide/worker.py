@@ -56,7 +56,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         if not names:
             raise ArchiveError("no pages found")
         for name in names:
-            if stopping() or not store.get("running", False):
+            if stopping() or not store.finding(comic["library"]):
                 store.release(comic["id"])
                 return len(pages)
             pages.append(find_page(path, name, comic["direction"], detector))
@@ -97,7 +97,7 @@ def run(store, library, models, device="auto", threads=4):
     store.set("worker", {"device": None, "warning": None})
     detector, idle_since = None, time.monotonic()
     while not stop.is_set():
-        if not store.get("running", False):
+        if not store.finding():
             detector = None  # gives the GPU memory back
             stop.wait(1)
             continue
@@ -113,7 +113,7 @@ def run(store, library, models, device="auto", threads=4):
             except Exception as e:
                 store.release(comic["id"])
                 store.set("worker", {"device": None, "warning": str(e)})
-                store.set("running", False)
+                store.set_finding(False)
                 print(f"cannot load the models: {e}", flush=True)
                 continue
             store.set("worker", {"device": detector.device, "warning": "; ".join(dict.fromkeys(detector.warnings)) or None})

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Notice } from "../cards";
 import { choose } from "../edit";
+import { openEdit } from "../opened";
 import { beside, type Fields, type Found, fromNames, fromOpf, gather, type Group, isPicture, type Known, place, toSend, typed, wrong } from "../gather";
 import { useMe, within } from "../me";
 import { to, useScroll } from "../route";
@@ -285,7 +286,7 @@ function Uploading() {
             {!left && !!waiting.length && <button type="button" class="button main" disabled={waiting.some((c) => c.busy)} onClick={upload}>Upload</button>}
             {!held && !!seen.length && (
               <>
-                {me.edit && <button type="button" class="button main" onClick={() => choose(seen, "#/library")}>Edit details</button>}
+                {me.edit && <button type="button" class="button main" onClick={() => seen.length === 1 ? openEdit(seen[0]!, "#/library") : choose(seen, "#/library")}>Edit details</button>}
                 <a class="button" href="#/library">Show in the library</a>
               </>
             )}

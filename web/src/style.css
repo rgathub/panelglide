@@ -364,17 +364,18 @@ body.windowed { overflow: hidden; }
 
 /* Several comics as a grid; it scrolls sideways on its own, not the page */
 .grid-editing { max-width: none; }
+.settings.grid-editing form { display: block; }
 .grid-scroll { overflow-x: auto; margin: 12px 0; border: 1px solid var(--ledge); border-radius: 6px; }
-.grid { border-collapse: collapse; min-width: 100%; }
-.grid th, .grid td { padding: 4px; border-bottom: 1px solid var(--ledge); vertical-align: top; text-align: left; }
-.grid th { font-weight: 600; color: var(--soft); padding: 8px; white-space: nowrap; }
-.grid .field { min-width: 9rem; width: 100%; }
-.grid td:first-child .field { min-width: 14rem; }
-.grid .for-all td { background: rgb(255 255 255 / 0.03); }
-.grid .all { display: flex; gap: 4px; }
-.grid .all .field { min-width: 6rem; }
-.grid .all select { max-width: 6.5rem; }
-.grid td.wrong .field { border-color: var(--accent); outline: 2px solid var(--accent); }
+.batch { border-collapse: collapse; min-width: 100%; }
+.batch th, .batch td { padding: 4px; border-bottom: 1px solid var(--ledge); vertical-align: top; text-align: left; }
+.batch th { font-weight: 600; color: var(--soft); padding: 8px; white-space: nowrap; }
+.batch .field { min-width: 9rem; width: 100%; }
+.batch td:first-child .field { min-width: 14rem; }
+.batch .for-all td { background: rgb(255 255 255 / 0.03); }
+.batch .all { display: flex; gap: 4px; }
+.batch .all .field { min-width: 6rem; }
+.batch .all select { max-width: 6.5rem; }
+.batch td.wrong .field { border-color: var(--accent); outline: 2px solid var(--accent); }
 
 /* The Match tab */
 .matching .adding select { max-width: 11rem; }
@@ -416,3 +417,8 @@ body.windowed { overflow: hidden; }
 .upload-card p { margin: 6px 0; overflow-wrap: anywhere; }
 .upload-card progress { width: 100%; margin: 6px 0 0; }
 @media (max-width: 600px) { .upload-card .cells, .upload-card .card-body { grid-template-columns: minmax(0, 1fr); } .card-cover { width: 140px; } }
+
+/* Panel finder: a row for each library */
+.finder > li > span { flex: 1 1 260px; }
+.finder progress { width: 100%; margin: 6px 0 0; }
+.finder .failed { flex: 1 1 100%; padding-left: 16px; border-left: 2px solid var(--ledge); margin-bottom: 12px; }

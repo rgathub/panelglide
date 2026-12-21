@@ -23,14 +23,18 @@ def wait(what, check, seconds):
 assert c.get("status").status_code == 401, "status must need a login"
 assert c.post("login", json={"name": "admin", "password": "wrong"}).status_code == 401
 c.post("login", json={"name": "admin", "password": password}).raise_for_status()
-s = wait("the scan", lambda: (s := c.get("status").json())["scan"] and not s["scan"]["active"] and s, 600)
-print("scan:", s["scan"], s["counts"])
+c.post("scan").raise_for_status()
+time.sleep(1)       # it starts by itself
+s = wait("the scan", lambda: (s := c.get("status").json()) and not any(one["scanning"] for one in s["libraries"]) and s, 600)
+print("scan:", {one["name"]: one["error"] or one["counts"] for one in s["libraries"]})
 comics = c.get("comics").json()
 print("right-to-left:", sum(x["direction"] == "rtl" for x in comics), "with series:", sum(bool(x["series"]) for x in comics))
 picked = [next(x for x in comics if t.lower() in x["title"].lower()) for t in titles]
 for x in reversed(picked):  # the last one opened goes first
     c.post(f"comics/{x['id']}/process").raise_for_status()
-c.post("worker", json={"running": True}).raise_for_status()
+libraries = {x["library"] for x in picked}
+for key in libraries:
+    c.put(f"libraries/{key}/finding", json={"running": True}).raise_for_status()
 for x in picked:
     def finished():
         now = next(y for y in c.get("comics").json() if y["id"] == x["id"])
@@ -45,6 +49,7 @@ for x in picked:
     size = Image.open(io.BytesIO(r.content)).size
     print(f"{now['state']} {now['error']} {x['title']} [{x['direction']}]: {len(book['pages'])} pages, {split} split, "
           f"{now['unsure_pages']} unsure; page {size} in {fresh:.2f} s; {s['pages_per_minute']} pages/min on {s['worker']}")
-c.post("worker", json={"running": False}).raise_for_status()
+for key in libraries:
+    c.put(f"libraries/{key}/finding", json={"running": False}).raise_for_status()
 wait("the pause", lambda: not c.get("status").json()["current"], 60)
-print("paused:", c.get("status").json()["counts"])
+print("paused:", {one["name"]: one["counts"] for one in c.get("status").json()["libraries"]})

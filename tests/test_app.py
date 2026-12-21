@@ -74,7 +74,7 @@ def rows(store):
 
 
 def work(store, library, detector=None):
-    store.set("running", True)
+    store.set_finding(True)
     comic = store.claim()
     worker.process(store, library.parent, comic, detector or Detector())
     return store.comic(comic["id"])
@@ -188,7 +188,7 @@ def test_unreadable_comic_fails_with_a_reason_and_can_be_retried(store, tmp_path
 
 def test_pause_stops_after_the_current_page(store, library):
     scan(store, library.parent)
-    comic = work(store, library, Detector(lambda: store.set("running", False)))
+    comic = work(store, library, Detector(lambda: store.set_finding(False)))
     assert (comic["state"], comic["pages_done"], comic["attempts"]) == ("queued", 0, 0)
     assert store.read_panels(comic["id"]) is None
 
@@ -202,6 +202,7 @@ def test_file_replaced_during_processing_is_not_saved_as_done(store, library):
 
 def test_comic_that_keeps_crashing_the_worker_is_given_up(store, library):
     scan(store, library.parent)
+    store.set_finding(True)
     first = store.claim()
     for _ in range(MAX_ATTEMPTS - 1):
         store.recover()
@@ -243,6 +244,7 @@ def test_reading(client, store, library):
     assert [c["title"] for c in comics] == ["Good, Vol. 1", "Other Vol. 3"] and "path" not in comics[0]
     other = comics[1]["id"]
     assert client.get(f"/api/comics/{other}").json()["pages"] == [{"name": "0.png"}, {"name": "1.png"}]
+    store.set_finding(True)
     assert store.claim()["id"] == other  # opening it moved it to the front
     store.release(other)
     page = client.get(f"/api/comics/{other}/pages/1?width=500")
@@ -259,9 +261,9 @@ def test_reading(client, store, library):
 
 def test_worker_switch_is_remembered_and_starts_paused(client, store):
     sign_in(client)
-    assert client.get("/api/status").json()["running"] is False
-    client.post("/api/worker", json={"running": True})
-    assert Store(store.data).get("running") is True
+    assert client.get("/api/status").json()["libraries"][0]["running"] is False
+    client.put("/api/libraries/main/finding", json={"running": True})
+    assert client.get("/api/status").json()["libraries"][0]["running"] is Store(store.data).finding("main") is True
 
 
 def test_changing_direction_reorders_the_saved_panels(client, store, library):
@@ -297,8 +299,8 @@ def test_models_are_loaded_only_while_there_is_work(store, library, monkeypatch)
     class Stop(threading.Event):
         def wait(self, timeout=None):
             waits.append(bool(loaded and loaded[-1]()))
-            if store.get("running"):
-                store.set("running", False)
+            if store.finding():
+                store.set_finding(False)
             else:
                 self.set()
 
@@ -306,7 +308,7 @@ def test_models_are_loaded_only_while_there_is_work(store, library, monkeypatch)
     monkeypatch.setattr(worker, "Pair", Pair)
     monkeypatch.setattr(worker.threading, "Event", Stop)
     monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
-    store.set("running", True)
+    store.set_finding(True)
     scan(store, library.parent)
     worker.run(store, library.parent, None)
     assert {r["state"] for r in rows(store).values()} == {"done"}

@@ -397,3 +397,16 @@ def test_choosing_a_cover_on_the_card(page, server):
     data = page.request.get(f"{server.url}/api/comics/{key}/cover").body()
     red, green, _ = Image.open(io.BytesIO(data)).convert("RGB").getpixel((50, 50))
     assert red > 240 and green < 15
+
+
+def test_one_uploaded_comic_opens_in_the_edit_window(page, server):
+    to_uploads(page, server)
+    choose(page, file("Alone.cbz", comic(80)))
+    expect(page.get_by_role("heading", name="1 added")).to_be_visible()
+    page.get_by_role("button", name="Edit details").click()
+    expect(page.get_by_role("dialog", name="Edit details")).to_be_visible()
+    expect(page.get_by_role("tab", name="Cover")).to_be_visible()
+    expect(page.get_by_role("tab", name="Details")).to_be_focused()       # it listens for keys now
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog", name="Edit details")).to_have_count(0)
+    expect(page.get_by_role("link", name="Alone")).to_be_visible()
