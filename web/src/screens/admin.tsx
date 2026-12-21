@@ -285,7 +285,10 @@ function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise
   const picked = folder === NEW_FOLDER ? (data.writable ? NEW_FOLDER : null) : data.available.some((f) => f.folder === folder) ? folder : null;
   const chosen = picked ?? (data.available[0]?.folder ?? NEW_FOLDER);
   const shownName = name ?? (chosen === NEW_FOLDER ? made : chosen);       // the folder's, until they type one
-  const counted = (n: number | null) => n === null ? "many comics" : some(n);
+  // A folder chosen with a name typed for it went away: neither goes to another folder
+  const gone = folder !== null && picked === null;
+  useEffect(() => { if (gone) { setFolder(null); setName(null); } }, [gone]);
+  const counted = (f: Libraries["available"][number]) => f.counting ? "counting…" : f.comics === null ? "many comics" : some(f.comics);
   return (
     <section>
       <h2>Add a library</h2>
@@ -309,7 +312,7 @@ function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise
           {data.available.map((f) => (
             <label key={f.folder}>
               <input type="radio" name="folder" checked={chosen === f.folder} onChange={() => setFolder(f.folder)} />
-              <span>{f.folder}<small>{counted(f.comics)}</small></span>
+              <span>{f.folder}<small>{counted(f)}</small></span>
             </label>
           ))}
           <label>

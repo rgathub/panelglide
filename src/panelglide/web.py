@@ -1,4 +1,5 @@
 """The HTTP API, and the files of the web app."""
+import contextlib
 import hashlib
 import re
 import secrets
@@ -543,18 +544,37 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
                                "error": errors.get(one["id"])} for one in added],
-                "available": [{"folder": f, "comics": counted(f)} for f in folders.available([one["folder"] for one in added])],
+                "available": [{"folder": f, **counted(f)} for f in folders.available([one["folder"] for one in added])],
                 "writable": folders.writable()}
 
-    counts = {}
+    counts, counting, to_count = {}, threading.Lock(), []
 
     def counted(folder):
-        """Kept a minute: the page asks every few seconds."""
-        at, found = counts.get(folder, (0, None))
-        if time.monotonic() - at > 60:
-            found = folders.count(folder)
-            counts[folder] = time.monotonic(), found
-        return found
+        """The comics in a folder as last counted. Counted again after a minute, one folder after another
+        and never while the page waits, as a slow share could hold up the whole app."""
+        at, found = counts.get(folder, (None, None))
+        with counting:
+            if (at is None or time.monotonic() - at > 60) and folder not in to_count:
+                to_count.append(folder)
+                if len(to_count) == 1:
+                    threading.Thread(target=count_wanted, daemon=True).start()
+            busy = folder in to_count
+        return {"comics": found, "counting": busy and at is None}
+
+    def count_wanted():
+        while True:
+            with counting:
+                if not to_count:
+                    return
+                folder = to_count[0]
+            try:
+                found = folders.count(folder, budget=30)
+            except Exception as e:
+                print(f"cannot count the comics in {folder}: {e}", flush=True)
+                found = None
+            with counting:
+                counts[folder] = time.monotonic(), found
+                to_count.pop(0)
 
     @app.post("/api/libraries", dependencies=admins)
     def add_library(body: NewLibrary):
@@ -572,13 +592,16 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 raise HTTPException(409, "There is already something with that name in the comics folder")
             except OSError as e:
                 raise HTTPException(409, f"The folder could not be made: {e.strerror or e}")
-        if body.folder not in folders.available([one["folder"] for one in store.libraries()]):
-            raise HTTPException(409, "That folder cannot be added")
-        key = store.name_library(body.name, folder=body.folder)
-        if not key and made:
-            (made / ".panelglide").unlink(missing_ok=True)
-            made.rmdir()
-        key = saved(key, "library")
+        try:
+            if body.folder not in folders.available([one["folder"] for one in store.libraries()]):
+                raise HTTPException(409, "That folder cannot be added")
+            key = saved(store.name_library(body.name, folder=body.folder), "library")
+        except BaseException:
+            if made:        # not left behind, so that it can be tried again
+                (made / ".panelglide").unlink(missing_ok=True)
+                with contextlib.suppress(OSError):
+                    made.rmdir()
+            raise
         scanner.start()
         return {"id": key}
 

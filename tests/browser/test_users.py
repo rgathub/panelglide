@@ -228,7 +228,7 @@ def test_add_switch_and_remove_a_library(page, server):
     expect(page.get_by_label("Library", exact=True)).to_have_count(0)
     page.goto(server.url + "/#/settings/libraries")
     expect(page.get_by_role("radio", name="manga")).to_be_checked()      # the only folder
-    expect(page.get_by_role("radio", name="manga")).to_have_accessible_name("manga 1 comic")
+    expect(page.get_by_role("radio", name="manga")).to_have_accessible_name("manga 1 comic", timeout=12_000)       # counted while the page waits
     page.get_by_label("Name", exact=True).fill("Manga")
     page.get_by_role("button", name="Add library").click()
     expect(page.get_by_text("Folder manga, 1 comic")).to_be_visible(timeout=12_000)

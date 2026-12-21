@@ -1,4 +1,6 @@
 import shutil
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -42,10 +44,21 @@ def titles(c, library=None):
     return [x["title"] for x in c.get("/api/comics", params={"library": library} if library else {}).json()]
 
 
+def counted(client):
+    """The folders that can be added, once they are counted."""
+    for _ in range(100):
+        found = client.get("/api/libraries").json()
+        if not any(f["counting"] for f in found["available"]):
+            return found
+        time.sleep(.05)
+    raise AssertionError("still counting")
+
+
 def test_folders_that_can_be_added(client, folders, tmp_path):
-    assert client.get("/api/libraries").json() == {
+    assert counted(client) == {
         "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "error": None}],
-        "available": [{"folder": "data", "comics": 0}, {"folder": "empty", "comics": 0}, {"folder": "manga", "comics": 2}],
+        "available": [{"folder": "data", "comics": 0, "counting": False}, {"folder": "empty", "comics": 0, "counting": False},
+                      {"folder": "manga", "comics": 2, "counting": False}],
         "writable": True}
     for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path), "loose.cbz", "/uploads"):
         assert add(client, folder) == 409, folder
@@ -289,3 +302,24 @@ def test_the_version_is_that_of_the_web_app(store, folders, tmp_path):
     first = c.get("/api/health").json()["version"]
     (static / "index.html").write_text("two")
     assert first and c.get("/api/health").json()["version"] not in (None, first)
+
+
+def test_counting_never_holds_up_the_page(client, monkeypatch):
+    slow = threading.Event()
+    monkeypatch.setattr(Folders, "count", lambda self, folder, budget=1.0: slow.wait(10) and 7)
+    began = time.monotonic()
+    for _ in range(3):      # the page asks again while it is counted
+        found = client.get("/api/libraries").json()["available"]
+    assert time.monotonic() - began < 2
+    assert {f["folder"]: (f["comics"], f["counting"]) for f in found}["manga"] == (None, True)
+    slow.set()
+    assert {f["folder"]: f["comics"] for f in counted(client)["available"]}["manga"] == 7
+
+
+def test_a_new_folder_is_not_left_when_the_library_cannot_be_added(client, store, tmp_path, monkeypatch):
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+    monkeypatch.setattr(store, "name_library", broken)
+    with pytest.raises(OSError):
+        client.post("/api/libraries", json={"name": "Kids", "folder": "Kids", "new": True})
+    assert not (tmp_path / "Kids").exists()
