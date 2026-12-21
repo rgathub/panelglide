@@ -158,6 +158,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .rail .more { display: none; padding: 13px 0 11px; } .rail .more svg { fill: currentColor; stroke: none; }
 
 .switcher { flex: 0 1 180px; min-width: 0; text-overflow: ellipsis; }
+.switcher.one { overflow: hidden; white-space: nowrap; color: var(--soft); }
 
 /* Editing details */
 .settings.editing { padding-bottom: 0; }

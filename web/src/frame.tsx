@@ -92,7 +92,8 @@ function Search() {
 
 function Switcher({ place }: { place: string }) {
   const { me, library, pick, locked } = useMe();
-  if (me.libraries.length < 2 || place === "edit") return null;     // what is edited belongs to one library
+  if (!me.libraries.length || place === "edit") return null;     // what is edited belongs to one library
+  if (me.libraries.length === 1) return <span class="switcher one" title="Library">{me.libraries[0]!.name}</span>;
   return (
     <select class="switcher" aria-label="Library" value={library} disabled={locked} title={locked ? "Uploads are still going to this library" : undefined} onChange={(e) => {
       pick(e.currentTarget.value);

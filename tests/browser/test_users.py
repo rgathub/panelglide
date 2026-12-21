@@ -226,6 +226,7 @@ def test_add_switch_and_remove_a_library(page, server):
     server.store.remove_library("uploads")      # so that there is one library
     page.reload()
     expect(page.get_by_label("Library", exact=True)).to_have_count(0)
+    expect(page.get_by_title("Library", exact=True)).to_have_text("Comics")      # the only one, named in the top bar
     page.goto(server.url + "/#/settings/libraries")
     expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")      # the only folder
     page.get_by_label("Name", exact=True).fill("Manga")
