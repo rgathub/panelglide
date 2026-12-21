@@ -192,6 +192,7 @@ def test_read_close_and_continue_at_the_same_panel(page, server):
     assert "<img" not in page.locator(".about").inner_text() and not page.locator(".about img").count()
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    expect(page.locator(".message")).to_have_count(0)       # the page is drawn
     listening(page)
     seen = [middle(page)]
     for _ in range(3):
@@ -841,9 +842,12 @@ def test_read_from_beginning(page, server):
     page.goto(address)
     expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="Read from beginning")).to_have_count(0)      # not started yet
-    server.store.save_place("admin", key, 1, 2)
+    server.store.save_place("admin", key, 0, 0)
     page.reload()
     expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
+    expect(page.get_by_role("link", name="Read from beginning")).to_be_visible()       # the two go together, also on the first panel
+    server.store.save_place("admin", key, 1, 2)
+    page.reload()
     page.get_by_role("link", name="Read from beginning").click()
     where = page.locator(".where")
     expect(where).to_have_text("Page 1 of 3, panel 1 of 4")

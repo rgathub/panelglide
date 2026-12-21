@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- "Read from beginning" shows whenever "Continue reading" does, also on page 1.
 - Settings: a menu with a page for each part, instead of one long page.
 - Fixed: the page to edit several comics was squeezed together. One uploaded comic
   now opens in the full Edit details window.
