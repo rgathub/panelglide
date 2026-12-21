@@ -18,49 +18,57 @@ function PanelFinder() {
     const timer = setInterval(() => { if (!document.hidden && !busy.current) poll(); }, 3000);
     return () => clearInterval(timer);
   }, []);
-  const act = async (path: string, body?: unknown) => {
+  const act = async (path: string, method: "POST" | "PUT" = "POST", body?: unknown) => {
     try {
-      await api(path, { method: "POST", body });
+      await api(path, { method, body });
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);
     }
     await Promise.all([reload(), reloadComics()]);
   };
-  const total = Object.values(s?.counts ?? {}).reduce((a, b) => a + b, 0), done = s?.counts.done ?? 0;
-  const failed = comics.filter((c) => c.state === "failed" && !c.missing);
-  const doing = !s ? "" : s.current ? `${s.current.title}: page ${s.current.pages_done} of ${s.current.page_count || "?"}`
-    : total === done + (s.counts.failed ?? 0) ? "Nothing left to do" : s.running ? "Getting ready" : "Paused";
   const facts = s && [s.worker?.device && `Runs on ${s.worker.device}`,
-    s.current && s.pages_per_minute && `${Math.round(s.pages_per_minute)} pages a minute`,
-    s.missing && `${s.missing} files missing`].filter(Boolean).join(", ");
+    s.current && s.pages_per_minute && `${Math.round(s.pages_per_minute)} pages a minute`].filter(Boolean).join(", ");
   return (
     <section>
       <h2>Panel finder</h2>
-      {s && (
-        <>
-          <p aria-live="polite">{done} of {total} comics done. {doing}</p>
-          <progress max={total || 1} value={done} aria-label="Comics done" />
-          {facts && <p>{facts}</p>}
-          {(s.worker?.warning || s.scan?.error) && <p class="problem">{[s.worker?.warning, s.scan?.error].filter(Boolean).join(" ")}</p>}
-          <div class="actions">
-            <button class="button" onClick={() => act("worker", { running: !s.running })}>{s.running ? "Pause" : "Start"}</button>
-            <button class="button" disabled={s.scan?.active} onClick={() => act("scan")}>{s.scan?.active ? "Scanning" : "Scan library"}</button>
-          </div>
-        </>
-      )}
+      {facts && <p>{facts}</p>}
+      {s?.worker?.warning && <p class="problem">{s.worker.warning}</p>}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
-      {!!failed.length && (
-        <>
-          <h3>Failed comics</h3>
-          <ul>{failed.map((c) => (
-            <li key={c.id}>
-              <span><a href={to("comic", c.id)}>{c.title}</a><small>{c.error}</small></span>
-              <button class="button" onClick={() => act(`comics/${c.id}/process`)}>Try again</button>
+      {s && !s.libraries.length && <p>There is no library yet. <a href="#/settings/libraries">Add one</a>, then start looking for panels in it here.</p>}
+      <ul class="rows finder">
+        {s?.libraries.map((l) => {
+          const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, current = s.current?.library === l.id ? s.current : null;
+          const doing = current ? `${current.title}: page ${current.pages_done} of ${current.page_count || "?"}`
+            : total === done + (l.counts.failed ?? 0) ? (total ? "Nothing left to do" : "") : !l.running ? "Paused" : s.current ? "Waiting for another library" : "Getting ready";
+          const failed = comics.filter((c) => c.library === l.id && c.state === "failed" && !c.missing);
+          return (
+            <li key={l.id} role="group" aria-label={l.name}>
+              <span>
+                {l.name}
+                <small aria-live="polite">{total ? `${done} of ${total} comics done.` : "No comics yet."} {doing}{!!l.missing && `, ${l.missing} files missing`}</small>
+                {!!total && <progress max={total} value={done} aria-label={`Comics done in ${l.name}`} />}
+                {l.error && <small class="problem">{l.error}</small>}
+              </span>
+              <div>
+                <button type="button" class="button" aria-label={`${l.running ? "Pause" : "Start"} ${l.name}`} onClick={() => act(`libraries/${l.id}/finding`, "PUT", { running: !l.running })}>{l.running ? "Pause" : "Start"}</button>
+                <button type="button" class="button" aria-label={`Scan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Scanning" : "Scan"}</button>
+              </div>
+              {!!failed.length && (
+                <div class="failed">
+                  <h3>Failed comics</h3>
+                  <ul class="rows">{failed.map((c) => (
+                    <li key={c.id}>
+                      <span><a href={to("comic", c.id)}>{c.title}</a><small>{c.error}</small></span>
+                      <button type="button" class="button" aria-label={`Try ${c.title} again`} onClick={() => act(`comics/${c.id}/process`)}>Try again</button>
+                    </li>
+                  ))}</ul>
+                </div>
+              )}
             </li>
-          ))}</ul>
-        </>
-      )}
+          );
+        })}
+      </ul>
     </section>
   );
 }

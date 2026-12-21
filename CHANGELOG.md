@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Panel finder: start, pause and scan each library on its own. New libraries start
+  paused.
 - Uploads: a card for each comic to check before it is sent, whole folders, and
   the `cover.jpg` and `metadata.opf` that belong to a comic. Each comic gets its
   own folder, `Author/Series/Title`.

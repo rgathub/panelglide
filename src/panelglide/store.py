@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, passw
   all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only', edit INTEGER NOT NULL DEFAULT 0,
   whole_page INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
-  removed INTEGER NOT NULL DEFAULT 0);
+  removed INTEGER NOT NULL DEFAULT 0, finding INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tagged (comic_id TEXT, tag_id TEXT, PRIMARY KEY (comic_id, tag_id));
 CREATE TABLE IF NOT EXISTS user_tags (user_id TEXT, tag_id TEXT, PRIMARY KEY (user_id, tag_id));
@@ -59,10 +59,11 @@ CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NU
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 12    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 13    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
-                # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic
+                # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
+                # 13: panels are looked for by library
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -117,6 +118,12 @@ DELETE FROM comic_info;
 """
 # The cover and details that were uploaded with a comic, to delete them with it
 TO_VERSION_12 = "CREATE TABLE IF NOT EXISTS beside (comic_id TEXT, name TEXT, sum TEXT NOT NULL, PRIMARY KEY (comic_id, name));"
+# Each library starts with what the one switch for all said
+SWITCHES = """
+UPDATE libraries SET finding=1 WHERE removed=0 AND EXISTS (SELECT 1 FROM settings WHERE key='running' AND value='true');
+DELETE FROM settings WHERE key='running';
+"""
+TO_VERSION_13 = "ALTER TABLE libraries ADD COLUMN finding INTEGER NOT NULL DEFAULT 0;" + SWITCHES
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 
@@ -155,10 +162,10 @@ class Store:
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
-                         (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12))
+                         (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
-                                  BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12))
+                                  BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
             # executescript would end the transaction, so run the statements one by one
             for statement in filter(str.strip, script.split(";")):
                 db.execute(statement)
@@ -216,14 +223,24 @@ class Store:
             db.execute("UPDATE comics SET state='queued', pages_done=0 WHERE state='processing'")
 
     def claim(self, away=()):
-        """The next comic to process, but none from the libraries in `away`."""
+        """The next comic to process, from the libraries where panels are looked for, but not from those in `away`."""
         with self.db() as db:
             row = db.execute(
                 "UPDATE comics SET state='processing', attempts=attempts+1, pages_done=0, error='' WHERE id="
                 "(SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE c.state='queued' AND c.missing=0 "
-                f"AND l.removed=0 AND l.id NOT IN ({','.join('?' * len(away))}) "
+                f"AND l.removed=0 AND l.finding=1 AND l.id NOT IN ({','.join('?' * len(away))}) "
                 "ORDER BY c.priority DESC, c.path LIMIT 1) RETURNING id", tuple(away)).fetchone()
         return row and self.comic(row["id"])
+
+    def finding(self, library=None):
+        """Whether panels are looked for in this library, or in any."""
+        with self.db() as db:
+            return db.execute("SELECT 1 FROM libraries WHERE removed=0 AND finding=1 AND (id=? OR ? IS NULL)", (library, library)).fetchone() is not None
+
+    def set_finding(self, on, library=None):
+        """Start or pause in this library, or in all."""
+        with self.db() as db:
+            db.execute("UPDATE libraries SET finding=? WHERE id=? OR ? IS NULL", (bool(on), library, library))
 
     def release(self, comic_id):
         """Put a comic back because of a pause or shutdown, which is not its fault."""
@@ -596,7 +613,7 @@ class Store:
 
     def remove_library(self, key):
         with self.db() as db:
-            db.execute("UPDATE libraries SET removed=1 WHERE id=?", (key,))
+            db.execute("UPDATE libraries SET removed=1, finding=0 WHERE id=?", (key,))
 
     # --- panel files ---
 

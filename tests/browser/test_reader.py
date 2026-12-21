@@ -89,7 +89,7 @@ def server(tmp_path, request):
         db.execute("UPDATE libraries SET folder='comics', removed=0 WHERE id='main'")
         db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', 'uploads')")
     scan(store, library.parent)
-    store.set("running", True)
+    store.set_finding(True)
     with store.db() as db:
         db.execute("UPDATE comics SET state='failed' WHERE title='Waiting'")
     while comic := store.claim():

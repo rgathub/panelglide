@@ -52,8 +52,9 @@ export type Stats = {
 };
 
 export type Status = {
-  running: boolean; counts: Partial<Record<Comic["state"], number>>; missing: number;
-  current: Pick<Comic, "id" | "title" | "page_count" | "pages_done"> | null; pages_per_minute: number | null;
+  /** `running` while panels are looked for in it. */
+  libraries: { id: string; name: string; running: boolean; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; error: string | null }[];
+  /** The one comic that is worked on now, of all libraries. */
+  current: (Pick<Comic, "id" | "title" | "page_count" | "pages_done"> & { library: string }) | null; pages_per_minute: number | null;
   worker: { device?: string; warning?: string } | null;
-  scan: { active: boolean; error?: string | null } | null;
 };

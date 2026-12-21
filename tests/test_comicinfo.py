@@ -170,6 +170,7 @@ def test_comicinfo_read_before_roles_is_read_again(tmp_path):
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
         db.execute("INSERT INTO comic_info VALUES ('mark', '{}')")
         db.execute("DROP TABLE comic_roles")
+        db.execute("ALTER TABLE libraries DROP COLUMN finding")
         db.execute("PRAGMA user_version=10")
     Store(tmp_path)
     with sqlite3.connect(tmp_path / "panelglide.db") as db:

@@ -24,8 +24,9 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-SEVEN = ("ALTER TABLE users DROP COLUMN upload", "ALTER TABLE comics DROP COLUMN own_cover", "ALTER TABLE comics DROP COLUMN uploaded")
-COPY = "panelglide-before-v12.db"
+SEVEN = ("ALTER TABLE users DROP COLUMN upload", "ALTER TABLE comics DROP COLUMN own_cover", "ALTER TABLE comics DROP COLUMN uploaded",
+         "ALTER TABLE libraries DROP COLUMN finding")
+COPY = "panelglide-before-v13.db"
 
 
 @pytest.fixture
@@ -43,7 +44,7 @@ def check(store):
     assert store.comic("a")["state"] == "done" and store.comic("a")["description"] == ""
     with store.db() as db:
         row = db.execute("SELECT * FROM progress").fetchone()
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 13
     assert (row["page"], row["panel"], row["finished"]) == (7, 0, None)
     assert row["started"] == row["updated"] == 123.5
     assert store.read_panels("a") is not None
@@ -174,7 +175,7 @@ def test_upgrade_from_4_keeps_users_and_sessions(tmp_path):
     with store.db() as db:
         assert db.execute("SELECT user_id FROM sessions").fetchone()[0] == user
         assert db.execute("SELECT page FROM progress").fetchone()[0] == 3
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 13
     copy = sqlite3.connect(tmp_path / COPY)
     assert copy.execute("PRAGMA user_version").fetchone()[0] == 4
     copy.close()
@@ -241,7 +242,8 @@ def test_upgrade_from_7(tmp_path, monkeypatch):
     store = Store(tmp_path)
     with store.db() as db:
         db.execute("INSERT INTO comics (id, path, size, mtime, fingerprint, title, added) VALUES ('a','a.cbz',1,2,'f','A',5)")
-        db.execute(SEVEN[-1])
+        for change in SEVEN[-2:]:
+            db.execute(change)
         db.execute("PRAGMA user_version=7")
     monkeypatch.setattr("panelglide.store.TO_VERSION_8", TO_VERSION_8 + "INSERT INTO nothing VALUES (1);")
     with pytest.raises(sqlite3.Error):
@@ -257,6 +259,7 @@ def test_upgrade_from_8_leaves_no_library_of_the_whole_mount(tmp_path, monkeypat
     with store.db() as db:
         db.execute("UPDATE libraries SET removed=0")
         db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', '/uploads'), ('m', 'Manga', 'manga')")
+        db.execute("ALTER TABLE libraries DROP COLUMN finding")
         db.execute("PRAGMA user_version=8")
     monkeypatch.setattr("panelglide.store.TO_VERSION_9", TO_VERSION_9 + "INSERT INTO nothing VALUES (1);")
     with pytest.raises(sqlite3.Error):
@@ -267,3 +270,24 @@ def test_upgrade_from_8_leaves_no_library_of_the_whole_mount(tmp_path, monkeypat
 
 def test_a_new_install_has_no_library_yet(tmp_path):
     assert Store(tmp_path).libraries() == []
+
+
+@pytest.mark.parametrize("running", [True, False, None])
+def test_upgrade_from_12_gives_each_library_the_switch(tmp_path, running):
+    store = Store(tmp_path)
+    with store.db() as db:
+        db.execute("INSERT INTO libraries (id, name, folder) VALUES ('a', 'A', 'a'), ('b', 'B', 'b')")
+        db.execute("ALTER TABLE libraries DROP COLUMN finding")
+        db.execute("PRAGMA user_version=12")
+    if running is not None:
+        store.set("running", running)
+    store = Store(tmp_path)
+    assert store.finding("a") is store.finding("b") is store.finding() is bool(running)
+    assert store.get("running") is None
+
+
+def test_upgrade_from_an_old_version_starts_nothing(old_data):
+    with sqlite3.connect(old_data / "panelglide.db") as db:
+        db.execute("INSERT INTO settings VALUES ('running', 'true')")
+    store = Store(old_data)
+    assert not store.finding() and store.get("running") is None     # its library is gone, and new ones start paused

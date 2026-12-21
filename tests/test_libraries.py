@@ -95,8 +95,9 @@ def test_removing_hides_and_adding_again_brings_back(client, store, folders):
     client.put(f"/api/comics/{comic}/place", json={"page": 1})
     assert client.delete(f"/api/libraries/{key}").status_code == 204
     assert len(titles(client)) == 2 and client.get(f"/api/comics/{comic}").status_code == 404
-    assert client.get("/api/status").json()["counts"] == {"queued": 2}
+    assert {one["id"]: one["counts"] for one in client.get("/api/status").json()["libraries"]} == {"main": {"queued": 2}}
     assert len(client.get("/api/me").json()["libraries"]) == 1
+    store.set_finding(True)
     claimed = [store.claim()["library"], store.claim()["library"], store.claim()]
     assert claimed == ["main", "main", None]
     assert (folders.mount / "manga").is_dir()
@@ -112,7 +113,13 @@ def test_a_library_that_is_not_there_leaves_the_others_alone(client, store, fold
     assert len(titles(client, "main")) == 3 and not any(c["missing"] for c in client.get("/api/comics").json())
     found = {one["id"]: one["error"] for one in client.get("/api/libraries").json()["libraries"]}
     assert found == {"main": None, key: "The library folder is not there"}
-    assert client.get("/api/status").json()["scan"]["error"] == "Manga: The library folder is not there"
+    assert {one["id"]: one["error"] for one in client.get("/api/status").json()["libraries"]} == found
+    # A scan of one says nothing about the other
+    assert client.post("/api/libraries/main/scan").status_code == 202
+    assert {one["id"]: one["error"] for one in client.get("/api/status").json()["libraries"]} == found
+    shutil.move(tmp_path / "away", folders.mount / "manga")
+    client.post(f"/api/libraries/{key}/scan")
+    assert not any(one["error"] for one in client.get("/api/status").json()["libraries"])
 
 
 @pytest.mark.parametrize("first", ["main", "manga"])
@@ -141,7 +148,7 @@ def test_pages_and_panels_come_from_the_right_folder(client, store, folders):
     key = add(client)
     comic = client.get("/api/comics", params={"library": key}).json()[0]["id"]
     assert client.get(f"/api/comics/{comic}/pages/0").status_code == client.get(f"/api/comics/{comic}/cover").status_code == 200
-    store.set("running", True)
+    store.set_finding(True)
     store.bump(comic)
     worker.process(store, folders, store.claim(), Detector())
     assert store.comic(comic)["state"] == "done"
@@ -187,7 +194,7 @@ def test_comics_of_a_library_that_is_not_there_wait(client, store, folders, tmp_
     shutil.move(folders.mount / "manga", tmp_path / "away")
     if left == "empty":
         (folders.mount / "manga").mkdir()
-    store.set("running", True)
+    store.set_finding(True)
     claimed = []
     while comic := worker.take(store, folders):
         claimed.append(comic["library"])
@@ -349,3 +356,77 @@ def test_a_copy_in_a_library_removed_since_version_9_stays_apart(store, library,
     scan(store, Folders(tmp_path), key)
     with store.db() as db:
         assert [tuple(r) for r in db.execute("SELECT comic_id FROM progress")] == [("copy",)]
+
+
+# --- looking for panels, by library ---
+
+def finding(client):
+    return {one["id"]: one["running"] for one in client.get("/api/status").json()["libraries"]}
+
+
+def test_start_and_pause_one_library(client, store, folders):
+    key = add(client)
+    assert finding(client) == {"main": False, key: False}       # a new one waits for Start
+    assert worker.take(store, folders) is None
+    assert client.put(f"/api/libraries/{key}/finding", json={"running": True}).status_code == 204
+    assert finding(client) == {"main": False, key: True}
+    claimed = []
+    while comic := worker.take(store, folders):
+        claimed.append(comic["library"])
+    assert claimed == [key, key]
+    assert client.put("/api/libraries/nope/finding", json={"running": True}).status_code == 404
+
+
+def test_a_pause_stops_only_that_library(client, store, folders):
+    key = add(client)
+    store.set_finding(True)
+    comic = store.claim()
+    other = key if comic["library"] == "main" else "main"
+    store.set_finding(False, other)
+    worker.process(store, folders, comic, Detector())
+    assert store.comic(comic["id"])["state"] == "done"      # the other one was paused
+    store.set_finding(True)
+    comic = store.claim()
+    worker.process(store, folders, comic, Detector(lambda: store.set_finding(False, comic["library"])))
+    assert store.comic(comic["id"])["state"] == "queued"
+    assert store.finding() and store.claim()["library"] != comic["library"]
+
+
+def test_a_removed_library_keeps_nothing_running(client, store):
+    key = add(client)
+    store.set_finding(True, key)
+    client.delete(f"/api/libraries/{key}")
+    assert not store.finding() and not store.finding(key)
+    assert add(client) == key and not store.finding(key)
+
+
+def test_a_scan_of_one_library(client, folders):
+    key = add(client)
+    for name in ("comics", "manga"):
+        make_comic(folders.mount / name / "New (7)" / "new.cbz", colour=70 if name == "manga" else 71)
+    client.post(f"/api/libraries/{key}/scan")
+    assert (len(titles(client, "main")), len(titles(client, key))) == (2, 3)
+    client.post("/api/scan")
+    assert len(titles(client, "main")) == 3
+
+
+def test_scans_asked_for_during_a_scan(client, store, folders, monkeypatch):
+    key = add(client)
+    scanner, seen = Scanner(store, folders), []
+
+    def fake(_, __, library):
+        seen.append(library)
+        if len(seen) == 1:
+            scanner.run(key)
+            assert scanner.waits(key) and not scanner.waits("main")
+        return {}
+    monkeypatch.setattr("panelglide.web.scan", fake)
+    scanner.run("main")
+    assert seen == ["main", key] and not scanner.waits(key)
+
+
+def test_the_upload_page_asks_about_its_own_library(client, store):
+    key = add(client)
+    store.set_finding(True, key)
+    paused = {one: client.get("/api/uploads", params={"library": one}).json()["paused"] for one in ("main", key)}
+    assert paused == {"main": True, key: False}
