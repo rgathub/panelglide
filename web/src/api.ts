@@ -22,12 +22,12 @@ function askToSignIn() {
 
 /** The server's answer to something it did not do. */
 export class Refused extends Error {
-  constructor(message: string, readonly status: number, /** The one that is not right. */ readonly field?: string) { super(message); }
+  constructor(message: string, readonly status: number, /** The one that is not right. */ readonly field?: string, /** Of several sent at once. */ readonly row?: number) { super(message); }
 }
 
 async function problem(response: Response) {
-  const { detail, field } = (await response.json().catch(() => null)) ?? {};
-  return new Refused(typeof detail === "string" ? detail : `The server answered ${response.status}`, response.status, field);
+  const { detail, field, row } = (await response.json().catch(() => null)) ?? {};
+  return new Refused(typeof detail === "string" ? detail : `The server answered ${response.status}`, response.status, field, typeof row === "number" ? row : undefined);
 }
 
 const changes = new Set<Promise<unknown>>();

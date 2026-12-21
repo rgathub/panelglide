@@ -15,7 +15,7 @@ import { LibrariesPage, OneUser, Tags, Users } from "./screens/admin";
 import { Authors, OneAuthor } from "./screens/authors";
 import { Collections, OneCollection } from "./screens/collections";
 import { ComicPage } from "./screens/comic";
-import { EditSeveral } from "./screens/edit";
+import { EditSeveral } from "./screens/grid";
 import { EditWindow } from "./screens/window";
 import { openedFor } from "./opened";
 import { Home } from "./screens/home";

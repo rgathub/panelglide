@@ -16,6 +16,11 @@ def details(server, title):
     return server.store.details(row(server, title)["id"])[0]
 
 
+def for_all(page, column, value):
+    page.get_by_label(f"{column} for all").fill(value)
+    page.get_by_role("button", name=f"Apply {column.lower()} to all").click()
+
+
 def box(page, name):
     return page.locator(f'input[aria-label="{name}"]')
 
@@ -122,15 +127,16 @@ def test_rename_and_number_a_series(page, server):
     page.get_by_role("button", name="Edit details").click()
     expect(page.get_by_role("heading", name="Edit details of 2 comics")).to_be_visible()
     expect(page.get_by_text("Nothing changes yet")).to_be_visible()
-    page.get_by_label("Set the series").check()
-    box(page, "Series").fill("Out West")
-    page.get_by_label("Number them in this order").check()
-    box(page, "Number in the series").fill("5")
-    expect(page.get_by_text("Series becomes “Out West” on 2 comics")).to_be_visible()
-    expect(page.get_by_text("Numbers become 5 to 6")).to_be_visible()
+    for_all(page, "Series", "Out West")
+    page.get_by_label("Number from").fill("5")
+    page.get_by_role("button", name="Number them in this order").click()
+    expect(box(page, "Series of West 2")).to_have_value("Out West")
+    expect(box(page, "Number of West 1")).to_have_value("5")
+    expect(box(page, "Number of West 2")).to_have_value("6")
+    expect(page.get_by_text("2 comics change")).to_be_visible()
     page.reload()               # the choice survives, the form does not
-    page.get_by_label("Set the series").check()
-    box(page, "Series").fill("Out West")
+    expect(box(page, "Number of West 2")).to_have_value("2")
+    for_all(page, "Series", "Out West")
     page.get_by_role("button", name="Save 2 comics").click()
     expect(page.get_by_role("heading", name="Out West, 2 volumes")).to_be_visible()
     assert page.url.endswith("/#/series/out%20west")
@@ -144,11 +150,11 @@ def test_a_selection_at_phone_width(page, server):
     page.get_by_role("checkbox", name="East 1").check()
     page.get_by_role("checkbox", name="West 2").check()
     page.get_by_role("button", name="Edit details").click()
-    genres = page.get_by_role("group", name="Genres", exact=True)
-    genres.get_by_role("button", name="Add", exact=True).first.click()
-    genres.get_by_label("Add a genre").fill("Shared")
-    expect(page.get_by_text("Genres: “Shared” added on 2 comics")).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_label("How to change genres").select_option("Add")
+    for_all(page, "Genres", "Shared")
+    expect(box(page, "Genres of East 1")).to_have_value("Manga, Shared")
+    expect(page.get_by_text("2 comics change")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")      # the grid scrolls on its own
     page.get_by_role("button", name="Save 2 comics").click()
     expect(page.get_by_role("button", name="Select")).to_be_visible()
     assert details(server, "East 1")["genres"] == ["Manga", "Shared"] and details(server, "West 2")["genres"] == ["Comics", "Shared"]
@@ -164,8 +170,7 @@ def test_an_editor_with_limited_access(page, server):
     page.get_by_role("button", name="Edit details").click()
     expect(page.get_by_role("heading", name="Edit details of 1 comic")).to_be_visible()
     assert "West 2" not in page.content() and "East" not in page.content()
-    page.get_by_label("Set the publisher").check()
-    box(page, "Publisher").fill("Kid press")
+    for_all(page, "Publisher", "Kid press")
     page.get_by_role("button", name="Save 1 comic").click()
     expect(page.get_by_role("heading", name="West, 1 volume")).to_be_visible()
     assert [details(server, t)["publisher"] for t in ("West 1", "West 2")] == ["Kid press", "Press"]
@@ -252,10 +257,9 @@ def test_an_odd_number_that_was_found_does_not_block_the_rest(page, server):
 def test_enter_in_an_empty_box_saves_nothing(page, server):
     page.goto(server.url + "/#/series/west")
     page.get_by_role("button", name="Edit details").click()
-    genres = page.get_by_role("group", name="Genres", exact=True)
-    genres.get_by_role("button", name="Replace all").click()
-    expect(page.get_by_text("All genres are removed on 2 comics")).to_be_visible()
-    genres.get_by_label("Add a genre").press("Enter")
+    page.get_by_label("Genres for all").press("Enter")        # applies the empty box, and does not save
+    expect(box(page, "Genres of West 1")).to_have_value("")
+    expect(page.get_by_text("2 comics change")).to_be_visible()
     page.wait_for_timeout(300)
     assert details(server, "West 1")["genres"] == ["Comics"]
     expect(page.get_by_role("button", name="Save 2 comics")).to_be_visible()
@@ -337,8 +341,7 @@ def test_a_long_title_without_spaces_on_a_phone(page, server):
     page.goto(f"{server.url}/#/series/{long.lower()}s")
     page.get_by_role("button", name="Edit details").click()
     expect(page.get_by_role("heading", name="Edit details of 1 comic")).to_be_visible()
-    page.get_by_label("Set the publisher").check()
-    box(page, "Publisher").fill(long + "x")
+    for_all(page, "Publisher", long + "x")
     fits("the form for several")
     page.problems.clear()       # its file is not in that library, so there is no cover
 
@@ -474,3 +477,36 @@ def test_a_cover_from_a_link(page, server):
     assert sent == ["https://example.com/page.html", "https://example.com/cover.jpg"]
     assert server.store.details(key)[0] and list(server.store.covers.iterdir())
     page.problems.clear()       # the browser logs the refused link
+
+
+def choose_three(page, server):
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name="Select").click()
+    for title in ("East 1", "West 1", "West 2"):
+        page.get_by_role("checkbox", name=title).check()
+    page.get_by_role("button", name="Edit details").click()
+    expect(page.get_by_role("heading", name="Edit details of 3 comics")).to_be_visible()
+
+
+def test_the_grid_saves_a_column_and_a_cell(page, server):
+    choose_three(page, server)
+    for_all(page, "Publisher", "Big House")
+    box(page, "Title of West 2").fill("West Two")
+    page.get_by_role("button", name="Save 3 comics").click()
+    expect(page.get_by_role("button", name="Select")).to_be_visible()
+    assert [details(server, t)["publisher"] for t in ("East 1", "West 1", "West Two")] == ["Big House"] * 3
+    assert details(server, "West 1")["title"] == "West 1"
+
+
+def test_one_bad_cell_in_the_grid_saves_nothing(page, server):
+    choose_three(page, server)
+    for_all(page, "Publisher", "Big House")
+    box(page, "Year of West 1").fill("99999")
+    page.get_by_role("button", name="Save 3 comics").click()
+    expect(page.get_by_role("alert")).to_contain_text("West 1")
+    expect(box(page, "Year of West 1")).to_have_attribute("aria-invalid", "true")
+    expect(box(page, "Year of East 1")).not_to_have_attribute("aria-invalid", "true")
+    assert [details(server, t)["publisher"] for t in ("East 1", "West 1", "West 2")] != ["Big House"] * 3
+    box(page, "Year of West 1").fill("1999")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    page.problems.clear()       # the browser logs the refusal

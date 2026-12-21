@@ -1,13 +1,12 @@
-/** Correcting the details of one comic, or of several at once. */
+/** Correcting the details of one comic. Several at once are in grid.tsx. */
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
-import { Choose, Notice } from "../cards";
-import { changes, chosenComics, type Draft, draftOf, type How, NOTHING, plan, type Several, valuesOf } from "../edit";
+import { changes, type Draft, draftOf, valuesOf } from "../edit";
 import { Chips } from "../chips";
 import { compare } from "../library";
 import { useMe } from "../me";
-import { goTo, leaveGuarded, to, useGuard, useScroll } from "../route";
+import { goTo, leaveGuarded, useGuard } from "../route";
 import type { Comic, Details, Field } from "../types";
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort(compare);
@@ -54,7 +53,7 @@ export function Leaving({ changed, label = "Leave without saving?", text = "Your
 }
 
 /** Goes on after saving, unless the person has left the form meanwhile. */
-function useGoOn() {
+export function useGoOn() {
   const here = useRef(true);
   useEffect(() => () => { here.current = false; }, []);
   return (address: string) => { if (here.current) goTo(address); };
@@ -243,90 +242,3 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
   );
 }
 
-const HOWS: Record<How, string> = { "": "Leave as they are", add: "Add", remove: "Remove", replace: "Replace all" };
-
-export function EditSeveral() {
-  const { me } = useMe(), { data, error } = useLoad<Comic[]>("comics");
-  const [chosen] = useState(chosenComics);
-  if (!me.edit || !chosen?.ids.length) return <Notice title="No comics are chosen"><p>Choose them with Select in the library, or open a series.</p><a class="button" href="#/library">Library</a></Notice>;
-  if (!data) return error ? <Notice title="The comics did not load"><p>{error}</p></Notice> : null;
-  const known = new Map(data.map((c) => [c.id, c]));
-  return <SeveralForm comics={chosen.ids.flatMap((id) => known.get(id) ?? [])} from={chosen.from} />;
-}
-
-function SeveralForm({ comics, from }: { comics: Comic[]; from: string }) {
-  const [draft, setDraft] = useState(NOTHING), options = useSuggestions(), goOn = useGoOn();
-  const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
-  useScroll(true);
-  const set = (next: Partial<Several>) => { setDraft((d) => ({ ...d, ...next })); setProblem(null); };
-  const { body, says } = plan(comics, draft);
-  const count = `${comics.length} ${comics.length === 1 ? "comic" : "comics"}`;
-  if (!comics.length) return <Notice title="These comics are not available any more"><a class="button" href="#/library">Library</a></Notice>;
-
-  const submit = async (e: Event) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await api("details", { method: "PUT", body: { comics: comics.map((c) => c.id), ...body } });
-      let next = from;
-      if (from.startsWith("#/series/")) {     // which can have another name now
-        const key = (await api<Comic[]>("comics").catch(() => [])).find((c) => c.id === comics[0]!.id)?.series_key;
-        next = key ? to("series", key) : "#/library";
-      }
-      goOn(next);
-    } catch (x) {
-      setProblem(problemOf(x));
-      setSaving(false);
-    }
-  };
-  const single = (field: "series" | "publisher" | "year" | "number", name: string, change: string, more: Partial<TextProps>, hint = "") => (
-    <div class="detail" role="group" aria-label={name}>
-      <h2>{name}</h2>
-      <label class="switch"><input type="checkbox" checked={draft[field] !== null} onChange={(e) => set({ [field]: e.currentTarget.checked ? (field === "number" ? "1" : "") : null })} />{change}</label>
-      {draft[field] !== null && <Text label={name} value={draft[field]!} onValue={(v) => set({ [field]: v })} {...more} />}
-      {draft[field] !== null && hint && <p><small>{hint}</small></p>}
-      {problem?.field === (field === "number" ? "number_from" : field) && <Said problem={problem} />}
-    </div>
-  );
-  const list = (field: "authors" | "genres", one: string) => {
-    const names = draft[field], here = unique(comics.flatMap((c) => c[field]));
-    return (
-      <div class="detail" role="group" aria-label={NAMES[field]}>
-        <h2>{NAMES[field]}</h2>
-        <p><small>Now: {here.slice(0, 12).join(", ") || "none"}{here.length > 12 && `, and ${here.length - 12} more`}</small></p>
-        <Choose label={`Change ${field}`} value={names.how} choices={HOWS} onChange={(how) => set({ [field]: { ...names, how } })} />
-        {names.how && <Chips field={field} one={one} names={names} options={names.how === "remove" ? here : options[field]} onNames={(n) => set({ [field]: { ...n, how: names.how } })} />}
-        {names.how && names.how !== "remove" && field === "genres" && <p><small>{MANGA}</small></p>}
-      </div>
-    );
-  };
-  const problems = ["series", "publisher", "year", "number_from"];
-  return (
-    <div class="settings editing">
-      <a class="back" href={from}>Back</a>
-      <h1>Edit details of {count}</h1>
-      <p>Only what you switch on is changed. The rest stays as it is on each comic.</p>
-      <form class="profile" onSubmit={submit}>
-        {single("series", "Series", "Set the series", { options: options.series }, "Leave the box empty to take them out of their series.")}
-        {single("number", "Number in the series", "Number them in this order", { number: NUMBER, needed: true }, "The number of the first one. The order is the one of the list below. Only comics in a series get a number.")}
-        {list("authors", "an author")}
-        {list("genres", "a genre")}
-        {single("publisher", "Publisher", "Set the publisher", { options: options.publisher }, "Leave the box empty to remove it.")}
-        {single("year", "Year", "Set the year", { number: YEAR }, "Leave the box empty to remove it.")}
-        <details class="detail" open={comics.length <= 12}>
-          <summary>The {count}, in order</summary>
-          <ol>{comics.map((c) => <li key={c.id}>{c.title}</li>)}</ol>
-        </details>
-        <div class="detail" role="status">
-          {says.length ? <ul class="says">{says.map((s) => <li key={s}>{s}</li>)}</ul> : <p>Nothing changes yet.</p>}
-        </div>
-        {problem && !problems.includes(problem.field ?? "") && <Said problem={problem} />}
-        <Leaving changed={!!says.length} />
-        <div class="actions saving">
-          <button class="button main" disabled={saving || !says.length}>{problem ? "Try again" : `Save ${count}`}</button>
-          <a class="button" href={from} onClick={(e) => { if (!says.length) { e.preventDefault(); goTo(from); } }}>Cancel</a>
-        </div>
-      </form>
-    </div>
-  );
-}
