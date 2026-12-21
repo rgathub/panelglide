@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, signIn } from "./api";
 import { condition } from "./cards";
 import icon from "./icon.svg";
@@ -132,8 +132,11 @@ export function Frame({ place, children }: { place: string; children: ComponentC
 
 export function SignIn() {
   const [error, setError] = useState(""), [busy, setBusy] = useState(false);
-  const name = useRef<HTMLInputElement>(null), field = useRef<HTMLInputElement>(null);
-  useEffect(() => (settings.name ? field : name).current?.focus(), []);
+  const name = useRef<HTMLInputElement>(null), field = useRef<HTMLInputElement>(null), form = useRef<HTMLFormElement>(null);
+  // As it is drawn, before anyone can type: later it could move what they type into the other box
+  useLayoutEffect(() => {
+    if (!form.current?.contains(document.activeElement)) (settings.name ? field : name).current?.focus();
+  }, []);
   const submit = async (e: Event) => {
     e.preventDefault();
     setBusy(true);
@@ -146,7 +149,7 @@ export function SignIn() {
   };
   return (
     <div class="sign-in" role="dialog" aria-modal="true" aria-label="Sign in">
-      <form onSubmit={submit}>
+      <form ref={form} onSubmit={submit}>
         <h1><img src={icon} alt="" /> PanelGlide</h1>
         <label>Name<input ref={name} name="username" autocomplete="username" autocapitalize="none" defaultValue={settings.name} required /></label>
         <label>Password<input ref={field} type="password" name="password" autocomplete="current-password" required /></label>
