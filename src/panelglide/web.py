@@ -18,10 +18,10 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
-from .details import FIELDS
+from .details import CREATORS, FIELDS
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
-from .scan import CREATORS, scan
+from .scan import scan
 from .shelves import entries, following, home, series_key, series_name
 from .stats import stats
 from .store import Replaced
@@ -231,6 +231,7 @@ class Details(Shared):
     authors: Names = []
     series_index: Annotated[float | None, Number] = None
     genres: Names = []
+    roles: Annotated[list[tuple[Annotated[str, _line("name", 200)], Literal[CREATORS]]], Field(max_length=10_000)] = []
     description: Annotated[str, AfterValidator(_text)] = ""
     cover_page: int | None = None
     version: str = ""       # of the file the cover page was chosen from
@@ -693,6 +694,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/comics/{comic_id}/details", status_code=204, dependencies=editors)
     def edit(body: Details, comic=Depends(wanted), me=Depends(user)):
         changes = body.model_dump(exclude_unset=True, exclude={"version", "back"})
+        if "roles" in changes:
+            changes["roles"] = [list(p) for p in dict.fromkeys(changes["roles"])]
         if body.cover_page is not None:
             if body.version != comic["fingerprint"]:
                 raise HTTPException(409, FILE_CHANGED)

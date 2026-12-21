@@ -175,3 +175,23 @@ def test_comicinfo_read_before_roles_is_read_again(tmp_path):
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
         assert db.execute("SELECT count(*) FROM comic_info").fetchone()[0] == 0
         assert db.execute("SELECT count(*) FROM comic_roles").fetchone()[0] == 0
+
+
+def test_roles_are_corrected_and_survive_scans(client, store, folders):
+    with_info(folders.mount / "uploads" / "x.cbz", INFO)
+    scan(store, folders, "uploads")
+    key = rows(store)["The Long Night"]["id"]
+    put(client, key, roles=[["Ann One", "Penciller"]])
+    scan(store, folders, "uploads")
+    now = details(client, key)
+    assert now["values"]["roles"] == [["Ann One", "Penciller"]]
+    assert ["Ann One", "Writer"] in now["found"]["roles"]
+    assert client.get(f"/api/comics/{key}").json()["roles"] == {"Ann One": ["Penciller"]}
+    put(client, key, back=["roles"])
+    assert ["Cy Three", "Inker"] in details(client, key)["values"]["roles"]
+
+
+def test_a_role_that_is_not_known_is_refused(client, store, folders):
+    with_info(folders.mount / "uploads" / "x.cbz", INFO)
+    scan(store, folders, "uploads")
+    put(client, rows(store)["The Long Night"]["id"], status=422, roles=[["Ann One", "Chef"]])
