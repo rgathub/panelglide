@@ -13,3 +13,6 @@ node_modules/
 /src/panelglide/static/
 # Planning notes about the owner's own setup
 /docs/superpowers/
+
+# Local output of the modernize tool
+.github/modernize/

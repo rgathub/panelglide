@@ -1,0 +1,62 @@
+name: Bug report
+description: Something in PanelGlide doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Security problems should go through the repository's
+        **Security** tab instead, as described in SECURITY.md.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead? Steps to reproduce help a lot.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Image tag or version
+      description: The tag you pulled, or `version` in pyproject.toml if you run from source.
+      placeholder: e.g. ghcr.io/rgathub/panelglide:0.4.0-cuda
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How do you run PanelGlide?
+      options:
+        - docker run
+        - docker compose
+        - Unraid
+        - From source
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device for finding panels
+      options:
+        - NVIDIA GPU (cuda image)
+        - Intel GPU (latest image)
+        - CPU
+        - Not sure
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      description: Where you read, if the problem is in the app.
+      placeholder: e.g. Firefox 140 on Windows, Safari on iPhone 16
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output
+      description: The lines around the problem, from `docker logs panelglide`. Remove any private paths or names you don't want to share.
+      render: text
+  - type: textarea
+    id: comic
+    attributes:
+      label: Comic involved
+      description: If one comic causes it, describe it (CBZ or CBR, page count, whether it has ComicInfo.xml). Please don't attach comics.
