@@ -1,23 +1,29 @@
 /** Sends chosen files one after another, in pieces, and goes on by itself after a short break in the connection. */
 import { api, Refused } from "./api";
+import type { Sent } from "./gather";
 
 export const PIECE = 4 * 1024 * 1024;
 const WAITS = [2000, 4000, 8000, 16_000, 30_000];
 
 export type Answer = { name: string; /** Nothing if they may not see it. */ id: string | null; /** It was there before. */ known: boolean };
+/** A comic to send, with what is known about it and the files for its folder. */
+export type Entry = { file: File; details: Sent; beside: { name: "cover.jpg" | "metadata.opf"; file: File }[] };
 export type Item = {
-  key: number; file: File; state: "waiting" | "sending" | "checking" | "done" | "failed"; sent: number;
+  key: number; file: File; details: Sent; beside: Entry["beside"]; /** Files beside it that were refused, and why. */ notes: string[];
+  state: "waiting" | "sending" | "checking" | "done" | "failed"; sent: number;
   problem: string; /** Could work with another try. */ again: boolean; answer: Answer | null;
 };
 export type Send = {
-  start(library: string, name: string, size: number): Promise<{ id: string }>;
+  start(library: string, name: string, size: number, details: Sent): Promise<{ id: string }>;
+  beside(id: string, name: string, data: Blob): Promise<unknown>;
   piece(id: string, at: number, data: Blob): Promise<{ received: number }>;
   finish(id: string): Promise<Answer>;
   cancel(id: string): Promise<unknown>;
 };
 
 export const server: Send = {
-  start: (library, name, size) => api("uploads", { method: "POST", body: { library, name, size } }),
+  start: (library, name, size, details) => api("uploads", { method: "POST", body: { library, name, size, details } }),
+  beside: (id, name, data) => api(`uploads/${id}/files/${name}`, { method: "PUT", file: data }),
   piece: (id, at, data) => api(`uploads/${id}?at=${at}`, { method: "PUT", file: data }),
   finish: (id) => api(`uploads/${id}/finish`, { method: "POST" }),
   cancel: (id) => api(`uploads/${id}`, { method: "DELETE", keepalive: true }),
@@ -38,10 +44,13 @@ export class Queue {
 
   constructor(private library: string, private changed: () => void, private send: Send = server, private wait = pause) {}
 
-  add(files: Iterable<File>) {
-    for (const file of files) this.items.push({ key: this.keys++, file, state: "waiting", sent: 0, problem: "", again: false, answer: null });
+  /** Returns the key of each. */
+  add(entries: Iterable<Entry>): number[] {
+    const more = [...entries].map((e): Item => ({ ...e, key: this.keys++, notes: [], state: "waiting", sent: 0, problem: "", again: false, answer: null }));
+    this.items = [...this.items, ...more];
     this.changed();
     this.run();
+    return more.map((i) => i.key);
   }
 
   retry(key: number) {
@@ -84,12 +93,13 @@ export class Queue {
     this.busy = false;
   }
 
-  private async one({ key, file }: Item) {
+  private async one(item: Item) {
+    const { key, file } = item;
     this.set(key, { state: "sending" });
     try {
       for (let start = 0; ; start++) {
         try {
-          const answer = await this.sendFile(key, file);
+          const answer = await this.sendFile(item);
           if (!answer) return;
           this.open.delete(key);
           this.set(key, { state: "done", answer, sent: file.size });
@@ -108,14 +118,28 @@ export class Queue {
   }
 
   /** Nothing if it is not wanted any more. */
-  private async sendFile(key: number, file: File): Promise<Answer | null> {
+  private async sendFile({ key, file, details, beside }: Item): Promise<Answer | null> {
     let id = this.open.get(key)!, at = this.items.find((i) => i.key === key)!.sent;
     if (id === undefined) {
       at = 0;
       this.set(key, { sent: 0 });
-      ({ id } = await this.keepTrying(key, () => this.send.start(this.library, file.name, file.size)));
+      ({ id } = await this.keepTrying(key, () => this.send.start(this.library, file.name, file.size, details)));
       this.open.set(key, id);
       if (!this.wanted(key)) return this.forget(key), null;
+    }
+    if (!at) {      // else they are there already
+      const notes: string[] = [];
+      for (const each of beside) {
+        try {
+          await this.keepTrying(key, () => this.send.beside(id, each.name, each.file));
+        } catch (e) {
+          // The comic can do without. Not if the whole upload is gone, or the connection
+          if (!(e instanceof Refused) || (e.status !== 413 && e.status !== 422)) throw e;
+          notes.push(`${each.file.name} was not used: ${e.message}`);
+        }
+        if (!this.wanted(key)) return null;
+      }
+      this.set(key, { notes });
     }
     while (at < file.size) {
       const from = at;

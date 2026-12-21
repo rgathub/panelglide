@@ -134,12 +134,17 @@ Under Settings, Libraries, you choose a folder that is not a library yet, or mak
 
 ## Uploads
 
-Comics can be added from the browser, also from a phone, to any library whose folder the app may write to. Press Upload in the library: the files go to the library chosen at the top, straight into its folder.
+Comics can be added from the browser, also from a phone, to any library whose folder the app may write to. Press Upload in the library, then choose or drop files or whole folders. Each comic gets a card with its title, author, series and number, to check or change before you press Upload.
+
+- **Where it goes:** to the library chosen at the top, in a new folder `Author/Series/Title`.
+- **Cover and details:** a `cover.jpg` (or the only picture) and a `metadata.opf`, as Calibre writes them, go with the comic in the same folder. If a folder holds several comics they are not used, as nobody can tell whose they are.
+- **What counts:** what you type wins, then the `ComicInfo.xml` in the file, then `metadata.opf`, then what the names tell.
+- **Look up:** fills a card from a provider that is turned on under Settings, Match, for whoever may edit details.
 
 Mounted with `:ro`, as above, a folder can only be read, and the Upload page says so. To upload to it, mount it without `:ro` (Read/Write on Unraid), writable by the user the container runs as: 1000 unless you set one with `--user`. From then on the app's own rules protect your files, not Docker:
 
-- It only adds files. No file that is there is ever replaced, renamed or changed. If a name is taken, the new one becomes "Name (2)".
-- The admin can delete a comic on its page only if it was uploaded there. That deletes its file for good. A file that you moved or replaced since then counts as yours.
+- It only adds files. No file that is there is ever replaced, renamed or changed. If a folder is taken, the new one becomes "Title (2)".
+- The admin can delete a comic on its page only if it was uploaded there. That deletes its file for good, with the cover and `metadata.opf` that were uploaded with it and the folders that are empty then. Anything you put there or changed stays. A file that you moved or replaced since then counts as yours.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
 The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics` only into the folder of the library that takes the upload.
