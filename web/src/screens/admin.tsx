@@ -280,7 +280,7 @@ const NEW_FOLDER = "\0new";      // no folder has that name
 /** Picks a folder in the comics folder, or makes a new one, for a library. */
 function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise<unknown> }) {
   const [folder, setFolder] = useState<string | null>(null), [made, setMade] = useState(""), [name, setName] = useState<string | null>(null);
-  const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState("");
   // The folders change as libraries are added, and the page asks again every few seconds
   const picked = folder === NEW_FOLDER ? (data.writable ? NEW_FOLDER : null) : data.available.includes(folder ?? "") ? folder : null;
   const chosen = picked ?? (data.available[0] ?? NEW_FOLDER);
@@ -295,10 +295,12 @@ function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise
       <form class="add-library" onSubmit={async (e) => {
         e.preventDefault();
         const isNew = chosen === NEW_FOLDER, path = isNew ? made.trim() : chosen;
-        setBusy(true);
+        setBusy(true); setDone("");
         try {
           await api("libraries", { method: "POST", body: { name: shownName.trim(), folder: path, new: isNew } });
           setProblem(""); setMade(""); setFolder(null); setName(null);
+          setDone(isNew ? `Added ${shownName.trim()}, in the new folder ${path}. Put comics in it, or upload them.`
+            : `Added ${shownName.trim()}. Its comics appear as the folder is scanned.`);
           await onAdded();
         } catch (x) {
           setProblem((x as Error).message);
@@ -322,6 +324,7 @@ function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise
           onInput={(e) => setName(e.currentTarget.value)} /></label>
         {problem && <p class="problem" role="alert">{problem}</p>}
         <button class="button" disabled={busy || (chosen === NEW_FOLDER && !data.writable)}>Add library</button>
+        <p role="status">{done}</p>
       </form>
     </section>
   );

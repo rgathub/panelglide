@@ -230,6 +230,7 @@ def test_add_switch_and_remove_a_library(page, server):
     expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")      # the only folder
     page.get_by_label("Name", exact=True).fill("Manga")
     page.get_by_role("button", name="Add library").click()
+    expect(page.get_by_role("status")).to_have_text("Added Manga. Its comics appear as the folder is scanned.")
     expect(page.get_by_text("Folder manga, 1 comic")).to_be_visible(timeout=12_000)
     switch = page.get_by_role("combobox", name="Library")
     page.get_by_role("link", name="Library", exact=True).click()
@@ -384,6 +385,7 @@ def test_a_library_in_a_new_folder(page, server):
     page.get_by_label("Name", exact=True).fill("For the kids")
     page.get_by_role("button", name="Add library").click()
     expect(page.get_by_text("Folder Kids, 0 comics")).to_be_visible()
+    expect(page.get_by_role("status")).to_have_text("Added For the kids, in the new folder Kids. Put comics in it, or upload them.")
     assert (server.folders.mount / "Kids").is_dir()
     expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")      # the form starts again
     page.get_by_label("Folder", exact=True).select_option(label="New folder…")
