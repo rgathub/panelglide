@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { filterComics, groupSeries, progress, search, sortComics } from "./library";
+import { countGenres, filterComics, groupSeries, progress, search, sortComics } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
@@ -72,4 +72,9 @@ test("grouping keeps volume order, the place of the first, and comics without a 
   const list = [comic("s2", { series: "S", series_key: "s", position: 1 }), comic("x"),
     comic("s1", { series: "S", series_key: "s", position: 0 })];
   expect(groupSeries(list).map((g) => [g.name, ids(g.comics)])).toEqual([["S", ["s1", "s2"]], ["", ["x"]]]);
+});
+
+test("genres are counted once for each comic", () => {
+  const list = [{ genres: ["Manga", "Fantasy", "Manga"] }, { genres: ["Fantasy"] }, { genres: [] }] as unknown as Comic[];
+  expect(countGenres(list)).toEqual([["Fantasy", 2], ["Manga", 1]]);
 });

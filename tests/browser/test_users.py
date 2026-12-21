@@ -517,3 +517,42 @@ def test_a_short_part_of_settings_does_not_scroll(page, server):
     page.goto(server.url + "/#/settings/account")
     expect(page.locator("main h1")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollHeight") == 860
+
+
+def fact(page, name):
+    """What a comic's page says beside this name."""
+    return page.locator("dl dt", has_text=name).locator("xpath=following-sibling::dd[1]")
+
+
+def test_genres_are_tags_too(page, server):
+    key = make_kid(server, "Plain")
+    server.store.tag(server.store.save_tag("comics"), [row(server, "West 2")["id"]], True)       # its genre is Comics
+    west = f"{server.url}/#/comic/{row(server, 'West 1')['id']}"
+    page.goto(west)
+    expect(fact(page, "Tags")).to_have_text("Comics")
+    server.store.tag(server.store.tags()[1]["id"], [row(server, "West 1")["id"]], True)
+    page.reload()
+    expect(fact(page, "Tags")).to_have_text("Kid, Comics")
+    fact(page, "Tags").get_by_role("link", name="Comics").click()
+    expect(page.get_by_role("link", name="West 2").first).to_be_visible()
+    assert set(cards(page)) == {"West 1", "West 2"}
+    page.goto(f"{server.url}/#/comic/{row(server, 'West 2')['id']}")
+    expect(fact(page, "Tags")).to_have_text("comics")       # once, as the admin's own
+    # Beside the admin's own under Settings, and only those can be chosen for a user
+    page.goto(server.url + "/#/settings/tags")
+    found = page.get_by_role("region", name="From genres")
+    expect(found.get_by_role("listitem")).to_have_text(["Comics2 comics", "Manga1 comic"])
+    expect(found.get_by_role("button")).to_have_count(0)
+    page.goto(f"{server.url}/#/settings/users/{key}")
+    expect(page.get_by_role("group", name="Tags").get_by_label("Kid")).to_be_checked()
+    expect(page.get_by_role("group", name="Tags").get_by_label("Manga")).to_have_count(0)
+
+
+def test_a_genre_opens_nothing_to_a_child(page, server):
+    make_kid(server, "West 1")
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
+    expect(fact(page, "Tags")).to_have_text("Comics")       # not Kid: only the admin sees that
+    fact(page, "Tags").get_by_role("link", name="Comics").click()
+    expect(page.get_by_role("heading", name="1 of 1 comics")).to_be_visible()       # West 2 has the genre, and stays hidden

@@ -3,7 +3,8 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Choose, focused, focusTitle, NameForm, Notice, useReturn } from "../cards";
-import { useMe } from "../me";
+import { countGenres } from "../library";
+import { useComics, useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import type { Libraries, Tag, User } from "../types";
 import { createTag } from "./tags";
@@ -201,14 +202,15 @@ function Renamed({ name, onName }: { name: string; onName: (name: string) => Pro
 }
 
 export function Tags() {
-  const { data, error, reload } = useLoad<Tag[]>("tags");
-  useScroll(!!data);
+  const { data, error, reload } = useLoad<Tag[]>("tags"), { data: comics } = useComics(), { me, library } = useMe();
+  const genres = countGenres(comics ?? []), where = me.libraries.find((l) => l.id === library)?.name;
+  useScroll(!!data && !!comics);
   if (!data) return error ? <Notice title="The tags did not load"><p>{error}</p></Notice> : null;
   return (
     <div class="settings">
       <h1>Tags</h1>
       <section>
-        <p>Tags decide which comics a user sees. Only you see them. Put them on comics from a comic's or series' page, or with Select in the library.</p>
+        <p>Your own tags decide which comics a user sees. Only you see them. Put them on comics from a comic's or series' page, or with Select in the library.</p>
         <NameForm label="New tag" button="Create" onName={async (name) => { await createTag(name); await reload(); }} />
         <ul class="rows">
           {data.map((t) => (
@@ -225,6 +227,15 @@ export function Tags() {
           ))}
         </ul>
       </section>
+      {!!genres.length && (
+        <section aria-labelledby="from-genres">
+          <h2 id="from-genres">From genres</h2>
+          <p>The genres of the comics{where && ` in ${where}`} are tags too, to find related ones. They follow the genres by themselves, and never decide what a user sees.</p>
+          <ul class="rows">
+            {genres.map(([name, n]) => <li key={name}><span><a href={to("library", "genre", name)}>{name}</a><small>{some(n)}</small></span></li>)}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

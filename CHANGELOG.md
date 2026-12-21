@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Genres show among a comic's tags and under Settings, Tags. Only tags you make
+  yourself decide what a user sees.
 - "Read from beginning" shows whenever "Continue reading" does, also on page 1.
 - Settings: a menu with a page for each part, instead of one long page.
 - Fixed: the page to edit several comics was squeezed together. One uploaded comic
