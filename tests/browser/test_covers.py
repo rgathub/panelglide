@@ -116,10 +116,11 @@ def test_the_menu_starts_again_collects_tags_and_matches(page, server):
 
 
 def test_the_menu_by_keyboard(page, server):
+    cover(shelf(page, "Discover"), "Plain").hover()      # the mouse can rest on the same comic on another shelf
     shelf(page).get_by_role("link", name="Plain").focus()
     for _ in range(4):
         page.keyboard.press("Tab")
-    expect(button(page, "More for Plain")).to_be_focused()
+    expect(shelf(page).get_by_role("button", name="More for Plain")).to_be_focused()
     page.keyboard.press("Enter")
     expect(menu(page)).to_be_visible()
     assert page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)")
@@ -128,7 +129,7 @@ def test_the_menu_by_keyboard(page, server):
         assert page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)")
     page.keyboard.press("Escape")
     expect(menu(page)).to_have_count(0)
-    expect(button(page, "More for Plain")).to_be_focused()
+    expect(shelf(page).get_by_role("button", name="More for Plain")).to_be_focused()
 
 
 def test_select_on_home(page, server):
