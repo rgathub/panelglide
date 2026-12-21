@@ -1,0 +1,42 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+PanelGlide is a self-hosted comic reader that moves panel to panel. A Python server (FastAPI, SQLite) indexes CBZ and CBR files, and a background worker finds the panels on each page with ONNX models and classic gutter detection. A TypeScript and Preact web app reads them. It runs in one Docker container, with comics mounted read-only and its state in `/data`.
+
+## Commands
+
+```sh
+pip install -e ".[dev]"
+cd web && npm ci && npm run build && cd ..          # the server serves web/ from src/panelglide/static
+python -m pytest                                     # server tests
+python -m pytest tests/test_access.py -k name        # one test
+cd web && npx tsc --noEmit && npm test              # web type check and unit tests
+playwright install chromium && python -m pytest -m browser   # end to end, needs the built web app
+```
+
+CI (`.github/workflows/images.yml`) runs all of these, then builds both images and checks they start with `tools/check_image.sh`. Images are published only from a `v*.*.*` tag, which must match the version in `pyproject.toml`. RAR tests need 7-Zip.
+
+## Architecture
+
+`__main__.py` starts the web server and the worker process. Modules in `src/panelglide`:
+
+- **`web.py`**: the HTTP API and the web app's files.
+- **`access.py`**: which comics a user may see. Everything that shows comics to a person goes through `rule`; new endpoints must too.
+- **`accounts.py`**: passwords and the admin account.
+- **`store.py`**: the SQLite index, the worker queue, settings, and the panel JSON files.
+- **`scan.py`** and **`libraries.py`**: keep the index in step with the comics mount, where each top-level folder is a library.
+- **`archive.py`**: read-only page access in ZIP and RAR archives.
+- **`details.py`**: a comic's details from `ComicInfo.xml`, `metadata.opf` and the name, and corrections to them.
+- **`worker.py`**, **`model.py`**, **`detect.py`**, **`leftover.py`**, **`order.py`**: panel finding, one comic and page at a time, and reading order.
+- **`pages.py`**: resized pages, cached in `/data/cache`.
+- **`shelves.py`**, **`stats.py`**, **`uploads.py`**: Home shelves and series, figures, and uploads in pieces.
+
+## Rules
+
+- Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, and deleting a file that was uploaded through the app.
+- The panel models are not in the repository or the images, and must never be added (their licenses forbid it).
+- Settings in the README's table must stay in step with the code.
+- Pin GitHub Actions to commits.
