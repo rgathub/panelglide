@@ -37,6 +37,7 @@ OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http:
 <dc:description>&lt;p&gt;A &lt;img src=x onerror=alert(1)&gt; story.&lt;/p&gt;</dc:description>
 <meta name="calibre:series" content="{series}"/><meta name="calibre:series_index" content="{number}"/></metadata></package>"""
 ADMIN = {"id": "admin"}
+BESIDE = {"x": 20, "y": 110}      # on a cover, but not on its button to read
 
 
 def add_comic(root, title, pages=3, series=None, number=1, tag="Comics"):
@@ -187,7 +188,7 @@ def tap(page, across):
 
 def test_read_close_and_continue_at_the_same_panel(page, server):
     page.goto(server.url + "/#/library")
-    page.get_by_role("link", name="West 1").click()
+    page.get_by_role("link", name="West 1").click(position=BESIDE)
     expect(page.get_by_role("heading", name="West 1")).to_be_visible()
     assert "<img" not in page.locator(".about").inner_text() and not page.locator(".about img").count()
     page.get_by_role("link", name="Read", exact=True).click()
@@ -208,7 +209,7 @@ def test_read_close_and_continue_at_the_same_panel(page, server):
     expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
     wait_until(lambda: (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (1, 1))
     page.get_by_role("link", name="PanelGlide, home").click()
-    page.get_by_role("link", name="Continue reading West 1, page 2").click()
+    page.get_by_role("link", name="Continue reading West 1, page 2").click(position=BESIDE)
     expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 2 of 4")
     assert middle(page) == GREEN
 
@@ -265,7 +266,7 @@ def test_zoom_by_hand_ends_with_the_next_step(page, server):
 
 def test_last_panel_marks_finished_and_offers_the_next_volume(page, server):
     page.goto(server.url + "/#/library")
-    page.get_by_role("link", name="West 1").click()
+    page.get_by_role("link", name="West 1").click(position=BESIDE)
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
     listening(page)
@@ -361,7 +362,7 @@ def test_series_direction_finished_and_unread(page, server):
     page.goto(server.url + "/#/series/west")
     page.get_by_role("button", name="Right to left").click()
     wait_until(lambda: row(server, "West 1")["direction"] == row(server, "West 2")["direction"] == "rtl")
-    page.get_by_role("link", name="West 1").click()
+    page.get_by_role("link", name="West 1").click(position=BESIDE)
     page.get_by_role("button", name="Mark as finished").click()
     expect(page.get_by_role("link", name="Read again")).to_be_visible()
     page.get_by_role("button", name="Mark as unread").click()

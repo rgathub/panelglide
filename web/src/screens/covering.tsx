@@ -1,0 +1,150 @@
+/** Around a page with covers: which comics are selected, the bar for them, and the menu of one. */
+import type { ComponentChildren } from "preact";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { api } from "../api";
+import { focused, focusTitle, useReturn } from "../cards";
+import { choose } from "../edit";
+import { keepFocus } from "../focus";
+import { useMe } from "../me";
+import { openEdit } from "../opened";
+import { Covers, readable, touchOnly } from "../picking";
+import { dropPlace } from "../place";
+import { to } from "../route";
+import type { Comic } from "../types";
+import { Collect } from "./collections";
+import { TagPicker } from "./tags";
+
+const begun = (c: Comic) => !!(c.place || c.finished);
+const some = (n: number) => `${n} ${n === 1 ? "comic" : "comics"}`;
+
+/** Marks each, and says what went wrong with any. Goes on after one that failed. */
+async function mark(comics: Comic[], finished: boolean) {
+  let failed = 0, why = "";
+  for (const c of comics) {
+    dropPlace(c.id);
+    try {
+      await api(`comics/${c.id}/finished`, { method: "PUT", body: { finished } });
+    } catch (e) {
+      failed++;
+      why = (e as Error).message;
+    }
+  }
+  return failed ? `${some(failed)} could not be marked: ${why}` : "";
+}
+
+type Marking = { comics: Comic[]; reload: () => Promise<void>; onDone?: () => void };
+/** The buttons for finished and unread. Those that are so already are left alone, so that they keep their date. */
+function Marks({ comics, reload, onDone }: Marking) {
+  const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
+  const unread = useReturn(asking), open = comics.filter((c) => !c.finished), started = comics.filter(begun), one = !!onDone;
+  useEffect(() => { if (!started.length) setAsking(false); }, [!started.length]);
+  const go = async (list: Comic[], finished: boolean) => {
+    setAsking(false);
+    setBusy(true);
+    const wrong = await mark(list, finished);
+    setProblem(wrong);
+    if (!wrong) onDone?.();
+    await reload();       // first, or a second click would mark them again
+    setBusy(false);
+  };
+  return (
+    <>
+      {(!one || !!open.length) && <button type="button" class="button" disabled={busy || !open.length} onClick={() => go(open, true)}>Mark as finished</button>}
+      {(!one || !!started.length) && !asking && <button type="button" class="button" ref={unread} disabled={busy || !started.length} onClick={() => setAsking(true)}>Mark as unread</button>}
+      {asking && !!started.length && (
+        <p class="asking">
+          <span>This forgets your place{one ? "" : ` in ${some(started.length)}`}.</span>
+          <button type="button" class="button" onClick={() => go(started, false)}>Mark as unread</button>
+          <button type="button" class="button" ref={focused} onClick={() => setAsking(false)}>Keep it</button>
+        </p>
+      )}
+      {problem && <p class="problem" role="alert">{problem}</p>}
+    </>
+  );
+}
+
+function Menu({ comic: c, reload, onClose, onSelect }: { comic: Comic; reload: () => Promise<void>; onClose: () => void; onSelect: () => void }) {
+  const { me } = useMe(), box = useRef<HTMLElement>(null), touch = touchOnly();
+  useLayoutEffect(() => {       // before a key can be pressed
+    document.body.classList.add("windowed");
+    box.current?.querySelector<HTMLElement>("button, a")?.focus();
+    // On the document, as the focus is lost when what has it is disabled
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); onClose(); } else keepFocus(e, box.current!);
+    };
+    document.addEventListener("keydown", keys);
+    return () => { document.removeEventListener("keydown", keys); document.body.classList.remove("windowed"); };
+  }, []);
+  return (
+    <div class="shade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={`More for ${c.title}`}>
+        <header><h2>{c.title}</h2><button type="button" class="button icon" aria-label="Close" onClick={onClose}>×</button></header>
+        {touch && readable(c) && <a class="button" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
+        {readable(c) && !!c.place && !c.finished && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
+        {touch && me.edit && <button type="button" class="button" onClick={() => openEdit(c.id)}>Edit details</button>}
+        {touch && <button type="button" class="button" onClick={onSelect}>Select</button>}
+        <Marks comics={[c]} reload={reload} onDone={onClose} />
+        {me.edit && <button type="button" class="button" onClick={() => openEdit(c.id, undefined, "match")}>Match</button>}
+        <Collect comics={[c.id]} onChange={reload} />
+        {me.admin && <TagPicker comics={[c]} onChange={reload} />}
+      </section>
+    </div>
+  );
+}
+
+/** `comics` are those on the screen, in their order: only they can be changed, so that nothing is changed unseen. */
+export function Covering({ comics, reload, children }: { comics: Comic[]; reload: () => Promise<void>; children: ComponentChildren }) {
+  const { me } = useMe(), [picked, setPicked] = useState<Set<string> | null>(null), [menu, setMenu] = useState<string | null>(null);
+  const last = useRef<HTMLElement | null>(null), opener = useRef<HTMLElement | null>(null);
+  const select = (on: boolean) => { last.current = null; setPicked(on ? new Set() : null); };
+  const toggle = (holder: HTMLElement, through: boolean) => {
+    const own = holder.dataset.ids!.split(" ");
+    let ids = own, on = !(picked && own.every((id) => picked.has(id)));
+    if (through && picked && last.current?.isConnected) {
+      const all = [...document.querySelectorAll<HTMLElement>("main [data-ids]")];
+      const [from, to] = [all.indexOf(last.current), all.indexOf(holder)].sort((a, b) => a - b) as [number, number];
+      ids = all.slice(from, to + 1).flatMap((h) => h.dataset.ids!.split(" "));
+      on = true;
+    }
+    last.current = holder;
+    setPicked((before) => {
+      const next = new Set(before);
+      for (const id of ids) if (on) next.add(id); else next.delete(id);
+      return next;
+    });
+  };
+  const selecting = !!picked;
+  useEffect(() => {
+    if (!selecting) return;
+    const stop = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).closest?.("input:not([type=checkbox]), select, textarea")) return;
+      select(false);
+    };
+    document.addEventListener("keydown", stop);
+    return () => document.removeEventListener("keydown", stop);
+  }, [selecting]);
+
+  const unique = [...new Map(comics.map((c) => [c.id, c])).values()];       // Home can have one on two shelves
+  const chosen = picked ? unique.filter((c) => picked.has(c.id)) : [], more = unique.find((c) => c.id === menu);
+  // It can leave the page through its own menu, as from a collection
+  useEffect(() => { if (menu && !more) { setMenu(null); focusTitle(); } }, [menu, !more]);
+  const close = () => { if (opener.current?.isConnected) opener.current.focus(); setMenu(null); };
+  return (
+    <Covers.Provider value={{ picked, toggle, select, menu, openMenu: (id) => { opener.current = document.activeElement as HTMLElement | null; setMenu(id); } }}>
+      {children}
+      {picked && (
+        <div class="selecting" role="group" aria-label="Selected comics">
+          <p role="status">{chosen.length} selected</p>
+          <button type="button" class="button" disabled={!unique.length} onClick={() => setPicked(new Set(chosen.length < unique.length ? unique.map((c) => c.id) : []))}>
+            {chosen.length < unique.length ? `Select all ${unique.length}` : "Select none"}</button>
+          {me.edit && <button type="button" class="button" disabled={!chosen.length} onClick={() => choose(chosen.map((c) => c.id))}>Edit details</button>}
+          {me.admin && <TagPicker comics={chosen} onChange={reload} />}
+          <Collect comics={chosen.map((c) => c.id)} onChange={reload} />
+          <Marks comics={chosen} reload={reload} />
+          <button type="button" class="button" onClick={() => select(false)}>Done</button>
+        </div>
+      )}
+      {more && <Menu key={more.id} comic={more} reload={reload} onClose={close} onSelect={() => { setMenu(null); setPicked(new Set([more.id])); }} />}
+    </Covers.Provider>
+  );
+}

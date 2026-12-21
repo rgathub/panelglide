@@ -107,7 +107,7 @@ export function ComicPage({ id }: { id: string }) {
           </p>
         )}
         <div class="pickers">
-          <Collect comic={c.id} />
+          <Collect comics={[c.id]} />
           {me.admin && <TagPicker comics={[c]} onChange={reload} />}
         </div>
         {asking && (

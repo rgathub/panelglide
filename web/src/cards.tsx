@@ -3,6 +3,8 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl } from "./api";
 import { progress } from "./library";
 import { useMe } from "./me";
+import { listed } from "./opened";
+import { Holder } from "./picking";
 import { to } from "./route";
 import { imageWidth } from "./steps";
 import type { Comic, Direction as Reads, Shelf, Stop } from "./types";
@@ -34,18 +36,20 @@ export function Cover({ comic, width = 400, children }: { comic: Comic; width?: 
 export const condition = (c: Comic) =>
   c.missing ? "File missing" : c.state === "failed" ? "Failed" : c.state === "done" ? "" : "Not processed yet";
 
-export function Card({ comic: c, text }: { comic: Comic; text?: boolean }) {
+/** `plain` has no buttons, and cannot be selected. */
+export function Card({ comic: c, text, plain }: { comic: Comic; text?: boolean; plain?: boolean }) {
   const state = c.finished ? ", finished" : c.place ? `, ${Math.round(progress(c) * 100)}% read` : "";
-  return (
+  const card = (
     <a class="card" href={to("comic", c.id)} title={c.title} aria-label={c.title + state}>
       <Cover key={c.cover_version} comic={c}>{c.series_index !== null && <span class="number">#{c.series_index}</span>}</Cover>
       {text && <small>{c.title}</small>}
       {text && <small>{condition(c) || c.authors.join(", ")}</small>}
     </a>
   );
+  return plain ? card : <Holder ids={[c.id]} name={c.title} comic={c}>{card}</Holder>;
 }
 
-const WIDEST = 1.9;
+const WIDEST = 1.9, NARROWEST = 0.6;      // there is room for the buttons
 
 /** The panel where reading stopped. Opens the reader there. */
 export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
@@ -54,9 +58,12 @@ export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
   if (shown && shown.shape > WIDEST) {
     const w = (shown.w * WIDEST) / shown.shape;
     Object.assign(shown, { x: shown.x + (shown.w - w) / 2, w, shape: WIDEST });
+  } else if (shown && shown.shape < NARROWEST) {
+    const w = Math.min(1, (shown.w * NARROWEST) / shown.shape);
+    Object.assign(shown, { x: Math.min(1 - w, Math.max(0, shown.x + (shown.w - w) / 2)), w, shape: (shown.shape * w) / shown.w });
   }
   return (
-    <a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`Continue reading ${c.title}, page ${stop.page + 1}`}
+    <Holder ids={[c.id]} name={c.title} comic={c}><a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`Continue reading ${c.title}, page ${stop.page + 1}`}
       style={shown ? { aspectRatio: String(shown.shape) } : undefined}>
       {shown ? (
         <>
@@ -68,14 +75,20 @@ export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
           <Bar comic={c} />
         </>
       ) : <Cover comic={c}><span class="name">{c.title}</span></Cover>}
-    </a>
+    </a></Holder>
   );
 }
 
+/** How far each shelf was moved, so that it is there again after a comic or the edit window. */
+const moved = new Map<string, number>();
+
 export function ShelfRow({ shelf }: { shelf: Shelf }) {
+  const key = `${useMe().library}/${shelf.name}`, row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { row.current!.scrollLeft = moved.get(key) ?? 0; }, [key]);
   return (
     <section aria-label={shelf.name}>
-      <div class="row">
+      <div class="row" ref={row} onScroll={(e) => { moved.set(key, e.currentTarget.scrollLeft); }}
+        onClickCapture={() => listed(shelf.comics.map((c) => c.id))}>
         {shelf.comics.map((c) => c.stop ? <StopCard key={c.id} comic={c} stop={c.stop} /> : <Card key={c.id} comic={c} />)}
       </div>
       <div class="ledge"><h2>{shelf.name}</h2></div>

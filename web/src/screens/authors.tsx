@@ -2,7 +2,9 @@ import { Card, Fan, Notice } from "../cards";
 import { compare, groupSeries, sortComics } from "../library";
 import { useComics, useElsewhere } from "../me";
 import { to, useScroll } from "../route";
+import { listed } from "../opened";
 import type { Comic } from "../types";
+import { Covering } from "./covering";
 
 const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -25,7 +27,7 @@ export function Authors() {
 }
 
 export function OneAuthor({ name }: { name: string }) {
-  const list = useComics(), { data, error } = list;
+  const list = useComics(), { data, error, reload } = list;
   const looking = useElsewhere(list, (c) => c.authors.includes(name));
   useScroll(!!data && !looking);
   if (looking) return null;
@@ -33,8 +35,9 @@ export function OneAuthor({ name }: { name: string }) {
   const comics = sortComics(data.filter((c) => c.authors.includes(name)), "title", false);
   if (!comics.length) return <Notice title="There is no such author"><a class="button" href="#/authors">All authors</a></Notice>;
   const series = groupSeries(comics.filter((c) => c.series_key)), single = comics.filter((c) => !c.series_key);
+  listed(single.map((c) => c.id));      // for the edit window
   return (
-    <>
+    <Covering comics={single} reload={reload}>
       <div class="bar"><h1>{name}, {some(comics.length, "comic", "comics")}</h1></div>
       {!!series.length && (
         <section aria-label="Series">
@@ -48,6 +51,6 @@ export function OneAuthor({ name }: { name: string }) {
           <div class="grid">{single.map((c) => <Card key={c.id} comic={c} text />)}</div>
         </section>
       )}
-    </>
+    </Covering>
   );
 }

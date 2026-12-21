@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from test_reader import browser, page, row, server, sign_in, sync_api, wait_until  # noqa: F401 (fixtures)
+from test_reader import BESIDE, browser, page, row, server, sign_in, sync_api, wait_until  # noqa: F401 (fixtures)
 
 from panelglide.access import rule
 
@@ -83,7 +83,7 @@ def test_upload_several_then_edit_and_delete(page, server):
     expect(page.get_by_role("heading", name="1 added")).to_be_visible()
     page.get_by_role("link", name="Show in the library").click()
     expect(page.get_by_role("heading", name="3 comics")).to_be_visible()
-    page.get_by_role("link", name="Third").click()
+    page.get_by_role("link", name="Third").click(position=BESIDE)
     page.get_by_role("button", name="Delete").click()
     expect(page.get_by_text("deletes the file of Third")).to_be_visible()
     page.get_by_role("button", name="Keep it").click()
@@ -231,7 +231,7 @@ def test_into_the_library_chosen_at_the_top(page, server):
         expect(switch).to_be_enabled()
         assert (server.library / "Into comics/Into comics.cbz").read_bytes() == data and names(server) == []
         page.get_by_role("link", name="Show in the library").click()
-        page.get_by_role("link", name="Into comics").click()
+        page.get_by_role("link", name="Into comics").click(position=BESIDE)
         page.get_by_role("button", name="Delete").click()
         expect(page.get_by_text("from the folder of Comics")).to_be_visible()
         page.get_by_role("button", name="Delete the file").click()
