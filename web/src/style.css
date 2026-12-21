@@ -172,7 +172,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .detail h2 { font-size: 16px; }
 .was { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 .was small { min-width: 0; max-width: 60ch; max-height: 6em; overflow: auto; overflow-wrap: anywhere; }
-.editing .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.editing .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; padding: 0; list-style: none; }
 .editing .chips li { gap: 0; padding: 0 0 0 12px; border: 1px solid var(--ledge); border-radius: 4px; overflow-wrap: anywhere; }
 .chips button { width: 44px; min-height: 42px; border: 0; background: none; font-size: 20px; }
 .chips button:hover { color: var(--accent); }
@@ -424,7 +424,8 @@ body.windowed { overflow: hidden; }
 .finder .failed { flex: 1 1 100%; padding-left: 16px; border-left: 2px solid var(--ledge); margin-bottom: 12px; }
 
 /* Settings: a menu, and one section beside it */
-.sections { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; }
+.sections { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; margin-bottom: -40px; }
+.sections > div:focus { outline: none; }
 .sections > nav { position: sticky; top: var(--top); min-height: calc(100vh - var(--top)); padding: 28px 0; background: #1f252c; border-right: 1px solid var(--ledge); }
 .sections > nav h2 { padding: 0 23px 10px; font-size: 19px; }
 .sections > nav ul { margin: 0; padding: 0; list-style: none; }
@@ -435,8 +436,8 @@ body.windowed { overflow: hidden; }
 .sections .up { display: none; }
 .finder .failed h2 { font-size: 16px; }
 @media (max-width: 720px) {
-  .sections { display: block; }
-  .sections > nav, .sections.listed > div { display: none; }
+  .sections { display: block; margin-bottom: 0; }
+  .sections > nav { display: none; }
   .sections.listed > nav { display: block; position: static; min-height: 0; padding: 18px 0; background: none; border: 0; }
   .sections > nav h2 { padding: 0 16px 8px; font-size: 26px; }
   .sections > nav a, .sections > nav a[aria-current] { min-height: 52px; padding: 0 16px; border: 0; color: var(--text); background: none; }

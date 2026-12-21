@@ -4,7 +4,7 @@ import { api, useLoad } from "../api";
 import { Choose } from "../cards";
 import { PasswordForm } from "../frame";
 import { useMe } from "../me";
-import { to, useScroll } from "../route";
+import { replace, to, useScroll } from "../route";
 import { remember, settings, type Settings } from "../settings";
 import type { Comic, Provider, Status } from "../types";
 import { LibrariesPage, OneUser, Tags, Users } from "./admin";
@@ -20,26 +20,55 @@ const SECTIONS: Section[] = [
   { id: "tags", name: "Tags", admin: true, page: () => <Tags /> },
 ];
 
+const PHONE = matchMedia("(max-width: 720px)");       // as in style.css
+function usePhone() {
+  const [phone, setPhone] = useState(PHONE.matches);
+  useEffect(() => {
+    const changed = () => setPhone(PHONE.matches);
+    PHONE.addEventListener("change", changed);
+    return () => PHONE.removeEventListener("change", changed);
+  }, []);
+  return phone;
+}
+
 /** The menu, and beside it one section. On a phone the menu is a screen of its own. */
 export function SettingsPage({ section, value }: { section: string; value: string }) {
   const { me } = useMe();
   const seen = SECTIONS.filter((s) => me.admin || !s.admin), asked = seen.find((s) => s.id === section);
   const shown = asked ?? seen.find((s) => s.id === (me.admin ? "panels" : "reading"))!;
+  const phone = usePhone(), box = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null);
+  const here = to("settings", section, value), visit = useRef({ here, section, fromMenu: false });
+  if (visit.current.here !== here) visit.current = { ...visit.current, here, fromMenu: visit.current.here === to("settings", "", "") };
+  // What was tapped is gone, so the focus goes to what took its place
+  useEffect(() => {
+    const before = visit.current.section;
+    visit.current.section = section;
+    if (!phone || before === section) return;
+    (section ? page.current : box.current?.querySelector<HTMLElement>(`nav a[href="${to("settings", before)}"]`))?.focus({ preventScroll: true });
+  }, [section]);
+  /** Back to the menu if that is the step before, so that Back does not return here. */
+  const up = (e: Event) => {
+    e.preventDefault();
+    if (visit.current.fromMenu) history.back();
+    else replace("#/settings");
+  };
   const links = (some: Section[]) => (
     <ul>{some.map((s) => <li key={s.id}><a href={to("settings", s.id)} aria-current={s === shown ? "page" : undefined}>{s.name}</a></li>)}</ul>
   );
   return (
-    <div class={section ? "sections" : "sections listed"}>
+    <div ref={box} class={section ? "sections" : "sections listed"}>
       <nav aria-label="Settings">
         <h2>Settings</h2>
         {links(seen.filter((s) => !s.admin))}
         {me.admin && links(seen.filter((s) => s.admin))}
       </nav>
       {/* Not the section before, with what was typed into it */}
-      <div key={shown.id}>
-        {!value && <a class="back up" href="#/settings">Settings</a>}
-        {shown.page(asked ? value : "")}
-      </div>
+      {(section || !phone) && (
+        <div key={shown.id} ref={page} role="region" aria-label={shown.name} tabIndex={-1}>
+          {!(asked?.id === "users" && value) && <a class="back up" href="#/settings" onClick={up}>Settings</a>}
+          {shown.page(asked ? value : "")}
+        </div>
+      )}
     </div>
   );
 }

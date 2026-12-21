@@ -527,3 +527,9 @@ def test_the_batch_table_is_laid_out_as_one(page, server, width):
     first, second = page.get_by_label("Title of West 1").bounding_box(), page.get_by_label("Series of West 1").bounding_box()
     assert first["y"] == second["y"] and first["x"] + first["width"] <= second["x"]
     assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+def test_chips_have_no_dots(page, server):
+    open_form(page, server, "West 1")
+    chips = page.locator(".chips").first
+    expect(chips).to_be_visible()
+    assert chips.evaluate("(e) => getComputedStyle(e).listStyleType + getComputedStyle(e).paddingLeft") == "none0px"
