@@ -93,9 +93,10 @@ function Search() {
 function Switcher({ place }: { place: string }) {
   const { me, library, pick, locked } = useMe();
   if (!me.libraries.length || place === "edit") return null;     // what is edited belongs to one library
-  if (me.libraries.length === 1) return <span class="switcher one" title="Library">{me.libraries[0]!.name}</span>;
+  const mark = <Icon path={PLACES[1][2]} />;
+  if (me.libraries.length === 1) return <span class="shelf-pick" title="Library">{mark}<span>{me.libraries[0]!.name}</span></span>;
   return (
-    <select class="switcher" aria-label="Library" value={library} disabled={locked} title={locked ? "Uploads are still going to this library" : undefined} onChange={(e) => {
+    <label class="shelf-pick">{mark}<select aria-label="Library" value={library} disabled={locked} title={locked ? "Uploads are still going to this library" : undefined} onChange={(e) => {
       pick(e.currentTarget.value);
       // Settings are the same for every library, and a form may be half filled. Uploads go to the one just chosen
       if (place === "settings" || place === "upload") return;
@@ -103,7 +104,7 @@ function Switcher({ place }: { place: string }) {
       location.hash = ["library", "series", "authors", "stats"].includes(place) ? to(place) : "#/";
     }}>
       {me.libraries.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-    </select>
+    </select></label>
   );
 }
 
