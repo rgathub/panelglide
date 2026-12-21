@@ -5,7 +5,7 @@
 - Covers have buttons on every page: select, edit, read, and a menu to read from the
   beginning, mark, collect, tag and match. On a phone the menu has them all, and
   pressing and holding a cover starts selecting.
-- Select works on Home, series, authors and collections too, and for everyone: mark
+- Select works on Home and on the pages of a series, an author and a collection too, and for everyone: mark
   several comics as finished or unread, or add them to a collection.
 - Fixed in Match and covers from a link: IPv6 addresses that hold a private IPv4
   address are refused, a site's other addresses are tried when the first does not

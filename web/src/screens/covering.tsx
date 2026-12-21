@@ -2,7 +2,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
-import { focused, useReturn } from "../cards";
+import { focused, focusTitle, useReturn } from "../cards";
 import { choose } from "../edit";
 import { keepFocus } from "../focus";
 import { useMe } from "../me";
@@ -37,14 +37,15 @@ type Marking = { comics: Comic[]; reload: () => Promise<void>; onDone?: () => vo
 function Marks({ comics, reload, onDone }: Marking) {
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   const unread = useReturn(asking), open = comics.filter((c) => !c.finished), started = comics.filter(begun), one = !!onDone;
+  useEffect(() => { if (!started.length) setAsking(false); }, [!started.length]);
   const go = async (list: Comic[], finished: boolean) => {
     setAsking(false);
     setBusy(true);
     const wrong = await mark(list, finished);
     setProblem(wrong);
-    setBusy(false);
     if (!wrong) onDone?.();
-    await reload();
+    await reload();       // first, or a second click would mark them again
+    setBusy(false);
   };
   return (
     <>
@@ -67,13 +68,16 @@ function Menu({ comic: c, reload, onClose, onSelect }: { comic: Comic; reload: (
   useLayoutEffect(() => {       // before a key can be pressed
     document.body.classList.add("windowed");
     box.current?.querySelector<HTMLElement>("button, a")?.focus();
-    return () => document.body.classList.remove("windowed");
+    // On the document, as the focus is lost when what has it is disabled
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); onClose(); } else keepFocus(e, box.current!);
+    };
+    document.addEventListener("keydown", keys);
+    return () => { document.removeEventListener("keydown", keys); document.body.classList.remove("windowed"); };
   }, []);
   return (
     <div class="shade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={`More for ${c.title}`} onKeyDown={(e) => {
-        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } else keepFocus(e, box.current!);
-      }}>
+      <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={`More for ${c.title}`}>
         <header><h2>{c.title}</h2><button type="button" class="button icon" aria-label="Close" onClick={onClose}>×</button></header>
         {touch && readable(c) && <a class="button" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
         {readable(c) && !!c.place && !c.finished && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
@@ -122,6 +126,8 @@ export function Covering({ comics, reload, children }: { comics: Comic[]; reload
 
   const unique = [...new Map(comics.map((c) => [c.id, c])).values()];       // Home can have one on two shelves
   const chosen = picked ? unique.filter((c) => picked.has(c.id)) : [], more = unique.find((c) => c.id === menu);
+  // It can leave the page through its own menu, as from a collection
+  useEffect(() => { if (menu && !more) { setMenu(null); focusTitle(); } }, [menu, !more]);
   const close = () => { if (opener.current?.isConnected) opener.current.focus(); setMenu(null); };
   return (
     <Covers.Provider value={{ picked, toggle, select, menu, openMenu: (id) => { opener.current = document.activeElement as HTMLElement | null; setMenu(id); } }}>

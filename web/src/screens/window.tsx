@@ -1,5 +1,5 @@
 /** Edit details as a window over the page it was opened from, with tabs, and previous and next through that page's list. */
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { keepFocus } from "../focus";
 import { firstTab, neighbours, openedFor } from "../opened";
 import { dropGuard, goTo, replace, to } from "../route";
@@ -16,7 +16,7 @@ export function EditWindow({ id }: { id: string }) {
     document.body.classList.add("windowed");
     return () => document.body.classList.remove("windowed");
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {       // before a key can be pressed
     changed.current = false;       // until the next comic's form says otherwise
     box.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
   }, [id]);

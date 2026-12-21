@@ -1,6 +1,6 @@
 /** What every cover can do besides opening its comic: its buttons, and being selected. The page around it is a `Covering`. */
 import { createContext, type ComponentChildren } from "preact";
-import { useContext, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useMe } from "./me";
 import { openEdit } from "./opened";
 import { to } from "./route";
@@ -26,7 +26,8 @@ const PLAY = "M8 5v14l11-7z", PENCIL = "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", DOTS
 /** Around a cover, or several as one when there is no `comic`: those can only be selected. */
 export function Holder({ ids, name, comic: c, children }: { ids: string[]; name: string; comic?: Comic; children: ComponentChildren }) {
   const covers = useContext(Covers), { me } = useMe(), [near, setNear] = useState(false);
-  const box = useRef<HTMLDivElement>(null), press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null), held = useRef(false);
+  const box = useRef<HTMLDivElement>(null), press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null), held = useRef(false), tapping = useRef(false);
+  useEffect(() => () => clearTimeout(press.current?.timer), []);
   if (!covers) return <div class="holder">{children}</div>;
   const { picked, toggle, menu, openMenu } = covers, selecting = !!picked, on = selecting && ids.every((id) => picked.has(id));
   const release = () => { if (press.current) clearTimeout(press.current.timer); press.current = null; };
@@ -35,19 +36,22 @@ export function Holder({ ids, name, comic: c, children }: { ids: string[]; name:
     <div ref={box} class={`holder${c ? " one" : ""}${selecting ? " selecting-it" : ""}${on ? " on" : ""}`} data-ids={ids.join(" ")}
       onPointerEnter={(e) => { if (e.pointerType === "mouse") setNear(true); }}
       onPointerLeave={() => { release(); if (!box.current?.querySelector(":focus-visible")) setNear(false); }}
-      onFocusIn={() => setNear(true)}
+      // Not during a tap: the buttons would come between the finger and the link
+      onFocusIn={() => { if (!tapping.current) setNear(true); }}
       onFocusOut={(e) => { if (!box.current?.contains(e.relatedTarget as Node | null) && !box.current?.matches(":hover")) setNear(false); }}
       onPointerDown={(e) => {
         held.current = false;
+        tapping.current = e.pointerType !== "mouse";
         release();
         if (e.pointerType === "mouse" || selecting || (e.target as Element).closest("button")) return;
         press.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { press.current = null; held.current = true; toggle(box.current!, false); }, HOLD) };
       }}
       onPointerMove={(e) => { if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > MOVED) release(); }}
-      onPointerUp={release} onPointerCancel={release}
+      onPointerUp={release} onPointerCancel={() => { release(); tapping.current = false; }}
       onContextMenu={(e) => { if (held.current || press.current) e.preventDefault(); }}
       onDragStart={(e) => { if (held.current || press.current) e.preventDefault(); }}
       onClick={(e) => {
+        tapping.current = false;
         if (held.current) {       // the finger that started the selecting comes up
           held.current = false;
           e.preventDefault();

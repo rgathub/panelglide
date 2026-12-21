@@ -1,5 +1,8 @@
 """The buttons on covers, and selecting comics."""
+import io
+
 import pytest
+from PIL import Image
 
 from test_reader import BESIDE, browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
 from test_users import NEW, make_kid, sign_out
@@ -239,3 +242,84 @@ def test_on_a_phone(browser, server):
     button(page, "Done").tap()
     expect(page.locator(".selecting")).to_have_count(0)
     context.close()
+
+
+def test_the_first_tap_opens_a_comic_on_a_laptop_with_a_touchscreen(browser, server):
+    context = browser.new_context(viewport={"width": 1200, "height": 800}, has_touch=True, reduced_motion="reduce")
+    page = context.new_page()
+    page.add_init_script("const real = matchMedia; window.matchMedia = (q) => q === '(hover: none)' ? { matches: false } : real(q);")
+    page.goto(server.url + "/#/library")
+    sign_in(page)
+    page.get_by_role("link", name="Plain").tap()
+    expect(page.get_by_role("heading", name="Plain")).to_be_visible()
+    context.close()
+
+
+def test_marking_twice_counts_once(page, server):
+    page.goto(server.url + "/#/library")
+    button(page, "Select").click()
+    page.get_by_role("checkbox", name="Plain").check()
+    page.route("**/api/comics?library=*", lambda route: (page.wait_for_timeout(800), route.continue_()))
+    button(page, "Mark as finished").click()
+    page.wait_for_timeout(300)
+    button(page, "Mark as finished").click(force=True)
+    expect(button(page, "Mark as unread")).to_be_enabled()
+    page.unroute_all(behavior="wait")
+    with server.store.db() as db:
+        assert db.execute("SELECT count(*) FROM finishes").fetchone()[0] == 1
+
+
+def test_the_question_goes_with_what_it_is_about(page, server):
+    server.store.set_finished("admin", row(server, "Plain")["id"], True)
+    page.goto(server.url + "/#/library")
+    button(page, "Select").click()
+    page.get_by_role("checkbox", name="Plain").check()
+    page.get_by_role("checkbox", name="East 1").check()
+    button(page, "Mark as unread").click()
+    page.get_by_role("checkbox", name="Plain").uncheck()
+    expect(button(page, "Mark as unread")).to_be_disabled()
+    page.get_by_role("checkbox", name="Plain").check()
+    expect(button(page, "Mark as unread")).to_be_enabled()
+    expect(page.locator(".selecting .asking")).to_have_count(0)
+
+
+def test_a_cover_that_goes_while_it_is_held(page, server):
+    page.goto(server.url + "/#/library")
+    spot = cover(page.locator("main"), "Plain")
+    spot.dispatch_event("pointerdown", {"pointerType": "touch", "clientX": 200, "clientY": 200, "bubbles": True})
+    page.evaluate("location.hash = '#/stats'")
+    expect(page.locator(".holder")).to_have_count(0)
+    page.wait_for_timeout(600)       # the page fixture fails on an error
+
+
+def test_the_menu_after_a_collection(page, server):
+    key = server.store.name_collection("admin", "Best")
+    page.goto(server.url + "/#/library")
+    more(page, "Plain", page.locator("main"))
+    button(page, "Collections").click()
+    page.get_by_role("group", name="Collections").get_by_label("Best").press("Space")
+    expect(button(page, "Collections (1)")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu(page)).to_have_count(0)
+    page.goto(f"{server.url}/#/collections/{key}")
+    more(page, "Plain", page.locator("main"))
+    button(page, "Collections (1)").click()
+    page.get_by_role("group", name="Collections").get_by_label("Best").click()       # it leaves the page
+    expect(menu(page)).to_have_count(0)
+    expect(page.get_by_text("Nothing here yet")).to_be_visible()
+    server.store.collect(key, row(server, "Plain")["id"], True)
+    page.evaluate("location.hash = '#/'")
+    expect(shelf(page)).to_be_visible()
+    page.evaluate(f"location.hash = '#/collections/{key}'")
+    expect(page.locator(".holder")).to_have_count(1)
+    expect(menu(page)).to_have_count(0)
+
+
+def test_a_selected_cover_is_marked_all_around(page, server):
+    page.goto(server.url + "/#/library")
+    button(page, "Select").click()
+    page.get_by_role("checkbox", name="Plain").check()
+    page.mouse.move(2, 400)
+    b = cover(page.locator("main"), "Plain").locator(".cover").bounding_box()
+    shot = page.screenshot(clip={"x": b["x"], "y": b["y"] + 100, "width": 3, "height": 3})
+    assert Image.open(io.BytesIO(shot)).convert("RGB").getpixel((1, 1)) == (143, 208, 234)

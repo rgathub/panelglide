@@ -120,8 +120,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .holder > input { appearance: none; position: absolute; top: 8px; left: 8px; z-index: 10; width: 26px; height: 26px; margin: 0; display: grid; place-items: center; background: #12151ad0; border: 2px solid #fff; border-radius: 50%; cursor: pointer; }
 .holder > input:checked { background: var(--accent); border-color: var(--accent); }
 .holder > input:checked::before { content: ""; width: 12px; height: 6px; margin-top: -4px; border: solid var(--on-accent); border-width: 0 0 3px 3px; transform: rotate(-45deg); }
-.holder.on .cover, .holder.on .fan, .holder.on .stop { outline: 3px solid var(--accent); outline-offset: 2px; }
-.holder.on .fan .cover { outline: 0; }
+.holder.on .card .cover::after, .holder.on .fan::after, .holder.on .stop::after { content: ""; position: absolute; inset: 0; z-index: 9; border: 4px solid var(--accent); border-radius: 2px; }
 .cover-buttons { position: absolute; inset: 0 0 auto; aspect-ratio: 2 / 3; z-index: 9; pointer-events: none; }
 .holder:has(.stop) .cover-buttons { inset: 0; aspect-ratio: auto; }
 .cover-buttons:has(.read) { background: #0006; }

@@ -49,7 +49,7 @@ export function Card({ comic: c, text, plain }: { comic: Comic; text?: boolean; 
   return plain ? card : <Holder ids={[c.id]} name={c.title} comic={c}>{card}</Holder>;
 }
 
-const WIDEST = 1.9;
+const WIDEST = 1.9, NARROWEST = 0.6;      // there is room for the buttons
 
 /** The panel where reading stopped. Opens the reader there. */
 export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
@@ -58,6 +58,9 @@ export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
   if (shown && shown.shape > WIDEST) {
     const w = (shown.w * WIDEST) / shown.shape;
     Object.assign(shown, { x: shown.x + (shown.w - w) / 2, w, shape: WIDEST });
+  } else if (shown && shown.shape < NARROWEST) {
+    const w = Math.min(1, (shown.w * NARROWEST) / shown.shape);
+    Object.assign(shown, { x: Math.min(1 - w, Math.max(0, shown.x + (shown.w - w) / 2)), w, shape: (shown.shape * w) / shown.w });
   }
   return (
     <Holder ids={[c.id]} name={c.title} comic={c}><a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`Continue reading ${c.title}, page ${stop.page + 1}`}
