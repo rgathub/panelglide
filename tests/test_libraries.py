@@ -45,7 +45,8 @@ def titles(c, library=None):
 def test_folders_that_can_be_added(client, folders, tmp_path):
     assert client.get("/api/libraries").json() == {
         "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "error": None}],
-        "available": ["data", "empty", "manga"]}
+        "available": ["data", "empty", "manga"],
+        "writable": True}
     for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path), "loose.cbz", "/uploads"):
         assert add(client, folder) == 409, folder
     key = add(client)
@@ -253,3 +254,44 @@ def test_a_folder_that_leads_out_of_the_mount_is_no_library(tmp_path):
     assert folders.available([]) == ["real"]
     assert folders.root("out") == folders.root("") and folders.root("real") == mount / "real"
     assert folders.root("C:x") == folders.root("")
+
+
+def test_a_new_folder_becomes_a_library(client, tmp_path):
+    r = client.post("/api/libraries", json={"name": "For the kids", "folder": "Kids", "new": True})
+    assert r.status_code == 200 and (tmp_path / "Kids").is_dir()
+    assert [one["name"] for one in client.get("/api/me").json()["libraries"]] == ["Comics", "For the kids"]
+    assert titles(client, r.json()["id"]) == []
+    (tmp_path / "loose.txt").write_text("x")
+    for folder in ("", ".x", "a/b", "a\\b", "c:x", "..", "comics", "Kids", "loose.cbz", "loose.txt", "x" * 101):
+        r = client.post("/api/libraries", json={"name": f"N {folder[:20]}", "folder": folder, "new": True})
+        assert r.status_code in (409, 422), folder
+    assert sorted(p.name for p in tmp_path.iterdir() if p.is_dir() and not p.name.startswith(".")) == [
+        "Kids", "comics", "data", "empty", "manga"]
+
+
+def test_no_new_folder_in_a_mount_the_app_may_only_read(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(Folders, "writable", lambda self: False)
+    assert client.get("/api/libraries").json()["writable"] is False
+    assert client.post("/api/libraries", json={"name": "Kids", "folder": "Kids", "new": True}).status_code == 409
+    assert not (tmp_path / "Kids").exists()
+
+
+
+def test_the_version_is_that_of_the_web_app(store, folders, tmp_path):
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("one")
+    c = TestClient(create_app(store, folders, "secret", static=static))
+    first = c.get("/api/health").json()["version"]
+    (static / "index.html").write_text("two")
+    assert first and c.get("/api/health").json()["version"] not in (None, first)
+
+
+
+def test_a_new_folder_is_not_left_when_the_library_cannot_be_added(client, store, tmp_path, monkeypatch):
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+    monkeypatch.setattr(store, "name_library", broken)
+    with pytest.raises(OSError):
+        client.post("/api/libraries", json={"name": "Kids", "folder": "Kids", "new": True})
+    assert not (tmp_path / "Kids").exists()

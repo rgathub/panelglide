@@ -1,4 +1,5 @@
 """Where the libraries are. Each folder directly in the mount is one; files beside them belong to none."""
+import os
 from pathlib import Path
 
 MARKER = ".panelglide"      # in that folder, to tell an empty one from one that is not mounted
@@ -14,11 +15,28 @@ class Folders:
     def of(cls, value):
         return value if isinstance(value, cls) else cls(value)
 
+    @staticmethod
+    def _name(folder):
+        return bool(folder) and not any(c in folder for c in "/\\:") and not folder.startswith(".")
+
     def root(self, folder):
         """`folder` as it is stored: the name of a folder in the mount. Never one that leads out of it, through a link."""
-        if not folder or any(c in folder for c in "/\\:") or folder.startswith(".") or not self._inside(self.mount / folder):
+        if not self._name(folder) or not self._inside(self.mount / folder):
             return NOWHERE
         return self.mount / folder
+
+    def writable(self):
+        """Whether the app may make folders in the mount."""
+        return self.mount.is_dir() and os.access(self.mount, os.W_OK | os.X_OK)
+
+    def make(self, folder):
+        """Makes a new folder for a library. ValueError for a name that cannot be one, FileExistsError for one that is taken."""
+        if not self._name(folder) or len(folder) > 100 or folder.strip() != folder:
+            raise ValueError(folder)
+        path = self.mount / folder
+        path.mkdir()
+        (path / MARKER).touch()     # so that it is not taken for a folder that is not mounted
+        return path
 
     def _inside(self, path):
         try:

@@ -32,6 +32,9 @@ export function useGuard(on: boolean, ask: () => void) {
   }, [on]);
 }
 
+/** A screen has changes that are not saved. */
+export const isGuarded = () => guard !== null;
+
 /** Goes where the guard stopped the way. */
 export function leaveGuarded() {
   guard = null;
