@@ -1,16 +1,83 @@
+import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Choose } from "../cards";
 import { PasswordForm } from "../frame";
 import { useMe } from "../me";
-import { to } from "../route";
+import { replace, to, useScroll } from "../route";
 import { remember, settings, type Settings } from "../settings";
 import type { Comic, Provider, Status } from "../types";
+import { LibrariesPage, OneUser, Tags, Users } from "./admin";
+
+type Section = { id: string; name: string; admin?: boolean; page: (value: string) => JSX.Element };
+const SECTIONS: Section[] = [
+  { id: "reading", name: "Reading", page: () => <Reading /> },
+  { id: "account", name: "Account", page: () => <Account /> },
+  { id: "libraries", name: "Libraries", admin: true, page: () => <LibrariesPage /> },
+  { id: "panels", name: "Panel finder", admin: true, page: () => <PanelFinder /> },
+  { id: "match", name: "Match", admin: true, page: () => <MatchProviders /> },
+  { id: "users", name: "Users", admin: true, page: (value) => (value ? <OneUser key={value} id={value} /> : <Users />) },
+  { id: "tags", name: "Tags", admin: true, page: () => <Tags /> },
+];
+
+const PHONE = matchMedia("(max-width: 720px)");       // as in style.css
+function usePhone() {
+  const [phone, setPhone] = useState(PHONE.matches);
+  useEffect(() => {
+    const changed = () => setPhone(PHONE.matches);
+    PHONE.addEventListener("change", changed);
+    return () => PHONE.removeEventListener("change", changed);
+  }, []);
+  return phone;
+}
+
+/** The menu, and beside it one section. On a phone the menu is a screen of its own. */
+export function SettingsPage({ section, value }: { section: string; value: string }) {
+  const { me } = useMe();
+  const seen = SECTIONS.filter((s) => me.admin || !s.admin), asked = seen.find((s) => s.id === section);
+  const shown = asked ?? seen.find((s) => s.id === (me.admin ? "panels" : "reading"))!;
+  const phone = usePhone(), box = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null);
+  const here = to("settings", section, value), visit = useRef({ here, section, fromMenu: false });
+  if (visit.current.here !== here) visit.current = { ...visit.current, here, fromMenu: visit.current.here === to("settings", "", "") };
+  // What was tapped is gone, so the focus goes to what took its place
+  useEffect(() => {
+    const before = visit.current.section;
+    visit.current.section = section;
+    if (!phone || before === section) return;
+    (section ? page.current : box.current?.querySelector<HTMLElement>(`nav a[href="${to("settings", before)}"]`))?.focus({ preventScroll: true });
+  }, [section]);
+  /** Back to the menu if that is the step before, so that Back does not return here. */
+  const up = (e: Event) => {
+    e.preventDefault();
+    if (visit.current.fromMenu) history.back();
+    else replace("#/settings");
+  };
+  const links = (some: Section[]) => (
+    <ul>{some.map((s) => <li key={s.id}><a href={to("settings", s.id)} aria-current={s === shown ? "page" : undefined}>{s.name}</a></li>)}</ul>
+  );
+  return (
+    <div ref={box} class={section ? "sections" : "sections listed"}>
+      <nav aria-label="Settings">
+        <h2>Settings</h2>
+        {links(seen.filter((s) => !s.admin))}
+        {me.admin && links(seen.filter((s) => s.admin))}
+      </nav>
+      {/* Not the section before, with what was typed into it */}
+      {(section || !phone) && (
+        <div key={shown.id} ref={page} role="region" aria-label={shown.name} tabIndex={-1}>
+          {!(asked?.id === "users" && value) && <a class="back up" href="#/settings" onClick={up}>Settings</a>}
+          {shown.page(asked ? value : "")}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function PanelFinder() {
   const { data: s, error, reload } = useLoad<Status>("status");
   const { data: comics = [], reload: reloadComics } = useLoad<Comic[]>("comics");
   const [problem, setProblem] = useState("");
+  useScroll(!!s);
   // One at a time: while signed out, each one waits for the sign-in
   const busy = useRef(false);
   const poll = async () => { busy.current = true; await reload(); busy.current = false; };
@@ -30,8 +97,9 @@ function PanelFinder() {
   const facts = s && [s.worker?.device && `Runs on ${s.worker.device}`,
     s.current && s.pages_per_minute && `${Math.round(s.pages_per_minute)} pages a minute`].filter(Boolean).join(", ");
   return (
-    <section>
-      <h2>Panel finder</h2>
+    <div class="settings">
+      <h1>Panel finder</h1>
+      <section>
       {facts && <p>{facts}</p>}
       {s?.worker?.warning && <p class="problem">{s.worker.warning}</p>}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
@@ -56,7 +124,7 @@ function PanelFinder() {
               </div>
               {!!failed.length && (
                 <div class="failed">
-                  <h3>Failed comics</h3>
+                  <h2>Failed comics</h2>
                   <ul class="rows">{failed.map((c) => (
                     <li key={c.id}>
                       <span><a href={to("comic", c.id)}>{c.title}</a><small>{c.error}</small></span>
@@ -69,13 +137,15 @@ function PanelFinder() {
           );
         })}
       </ul>
-    </section>
+      </section>
+    </div>
   );
 }
 
 /** Where Match looks for details. The secrets are container settings, so this only turns providers on and off. */
 function MatchProviders() {
   const { data, reload } = useLoad<Provider[]>("match/providers"), [problem, setProblem] = useState("");
+  useScroll(!!data);
   const turn = async (p: Provider, on: boolean) => {
     try {
       await api(`match/providers/${p.id}`, { method: "PUT", body: { on } });
@@ -86,8 +156,9 @@ function MatchProviders() {
     await reload();
   };
   return (
-    <section>
-      <h2>Match</h2>
+    <div class="settings">
+      <h1>Match</h1>
+      <section>
       <p>Where Edit details can look for a comic’s details. Keys and passwords go in the container’s settings.</p>
       <ul class="rows">
         {(data ?? []).map((p) => (
@@ -98,19 +169,21 @@ function MatchProviders() {
         ))}
       </ul>
       {problem && <p class="problem" role="alert">{problem}</p>}
-    </section>
+      </section>
+    </div>
   );
 }
 
-export function SettingsPage() {
+/** How comics look and open, for this person or on this device. */
+function Reading() {
   const { me, refresh } = useMe();
-  const [, redraw] = useState(settings), [problem, setProblem] = useState(""), [changed, setChanged] = useState(false);
+  const [, redraw] = useState(settings), [whole, setWhole] = useState(me.whole_page), [unsaved, setUnsaved] = useState("");
+  useScroll(true);
   const change = (next: Partial<Settings>) => {
     remember(next);
     document.body.dataset.shelves = settings.shelves;
     redraw(settings);
   };
-  const [whole, setWhole] = useState(me.whole_page), [unsaved, setUnsaved] = useState("");
   const showWhole = async (whole_page: boolean) => {
     setWhole(whole_page);
     try {
@@ -122,6 +195,32 @@ export function SettingsPage() {
       setUnsaved((e as Error).message);
     }
   };
+  return (
+    <div class="settings">
+      <h1>Reading</h1>
+      <section>
+        <h2>Pages</h2>
+        <p>How a comic opens on this device.</p>
+        <Choose label="Open comics in" value={settings.view} choices={{ panels: "Panels", full: "Full pages" }} onChange={(view) => change({ view })} />
+        <div class="boxes">
+          <label><input type="checkbox" checked={whole} onChange={(e) => showWhole(e.currentTarget.checked)} />Show the whole page after its last panel</label>
+        </div>
+        <p><small>For you, on every device. When you read by panel, each page is shown whole before the next one.</small></p>
+        {unsaved && <p class="problem" role="alert">{unsaved}</p>}
+      </section>
+      <section>
+        <h2>Shelves</h2>
+        <p>The look of the shelves on Home, on this device.</p>
+        <Choose label="Shelves" value={settings.shelves} choices={{ slate: "Slate", wood: "Wood" }} onChange={(shelves) => change({ shelves })} />
+      </section>
+    </div>
+  );
+}
+
+function Account() {
+  const { me } = useMe();
+  const [problem, setProblem] = useState(""), [changed, setChanged] = useState(false);
+  useScroll(true);
   const signOut = async () => {
     try {
       await api("logout", { method: "POST" });
@@ -133,36 +232,8 @@ export function SettingsPage() {
   };
   return (
     <div class="settings">
-      <h1>Settings</h1>
-      {me.admin && <PanelFinder />}
-      {me.admin && <MatchProviders />}
-      {me.admin && (
-        <section>
-          <h2>People and comics</h2>
-          <ul class="rows">
-            <li><span><a href="#/settings/users">Users</a><small>Who can sign in, and what they see</small></span></li>
-            <li><span><a href="#/settings/tags">Tags</a><small>Mark comics, to show or hide them</small></span></li>
-            <li><span><a href="#/settings/libraries">Libraries</a><small>The folders with comics</small></span></li>
-          </ul>
-        </section>
-      )}
+      <h1>Account</h1>
       <section>
-        <h2>Reading</h2>
-        <p>How a comic opens on this device.</p>
-        <Choose label="Open comics in" value={settings.view} choices={{ panels: "Panels", full: "Full pages" }} onChange={(view) => change({ view })} />
-        <div class="boxes">
-          <label><input type="checkbox" checked={whole} onChange={(e) => showWhole(e.currentTarget.checked)} />Show the whole page after its last panel</label>
-        </div>
-        <p><small>For you, on every device. When you read by panel, each page is shown whole before the next one.</small></p>
-        {unsaved && <p class="problem" role="alert">{unsaved}</p>}
-      </section>
-      <section>
-        <h2>Shelves</h2>
-        <p>The look of the shelves on Home.</p>
-        <Choose label="Shelves" value={settings.shelves} choices={{ slate: "Slate", wood: "Wood" }} onChange={(shelves) => change({ shelves })} />
-      </section>
-      <section>
-        <h2>Account</h2>
         <p>You are signed in as {me.name}.</p>
         {problem && <p class="problem" role="alert">{problem}</p>}
         <button class="button" onClick={signOut}>Sign out</button>

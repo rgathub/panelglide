@@ -11,7 +11,6 @@ import { Reader } from "./reader/reader";
 import { freshness } from "./fresh";
 import { anyUnsaved } from "./place";
 import { isGuarded, routeOf, useRoute } from "./route";
-import { LibrariesPage, OneUser, Tags, Users } from "./screens/admin";
 import { Authors, OneAuthor } from "./screens/authors";
 import { Collections, OneCollection } from "./screens/collections";
 import { ComicPage } from "./screens/comic";
@@ -28,14 +27,7 @@ import { remember, settings } from "./settings";
 import type { Me } from "./types";
 
 function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] }) {
-  const { me, library } = useMe();
-  if (place === "settings" && id && me.admin) {
-    switch (id) {
-      case "users": return value ? <OneUser key={value} id={value} /> : <Users />;
-      case "tags": return <Tags />;
-      case "libraries": return <LibrariesPage />;
-    }
-  }
+  const { library } = useMe();
   switch (place) {
     case "": return <Home />;
     case "library": return <Library key={`${library}/${id}/${value}`} kind={id} value={value} />;
@@ -56,7 +48,7 @@ function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] 
       );
     }
     case "upload": return <Upload key={library} />;
-    case "settings": return <SettingsPage />;
+    case "settings": return <SettingsPage section={id} value={value} />;
     default: return <Notice title="There is nothing here"><a class="button" href="#/">Home</a></Notice>;
   }
 }

@@ -192,6 +192,7 @@ def test_read_close_and_continue_at_the_same_panel(page, server):
     assert "<img" not in page.locator(".about").inner_text() and not page.locator(".about img").count()
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    expect(page.locator(".message")).to_have_count(0)       # the page is drawn
     listening(page)
     seen = [middle(page)]
     for _ in range(3):
@@ -728,9 +729,10 @@ def test_close_after_the_next_volume_in_a_fresh_tab(page, server):
 
 
 def test_sign_out(page, server):
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/reading")
     page.get_by_role("button", name="Wood").click()
     assert page.evaluate("document.body.dataset.shelves") == "wood"
+    page.get_by_role("link", name="Account").click()
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
 
@@ -798,7 +800,7 @@ def test_controls_stay_while_in_use_from_the_start(page, server):
 
 
 def test_search_works_after_signing_in_again(page, server):
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/account")
     page.get_by_role("button", name="Sign out").click()
     sign_in(page, "secret")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
@@ -840,9 +842,12 @@ def test_read_from_beginning(page, server):
     page.goto(address)
     expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="Read from beginning")).to_have_count(0)      # not started yet
-    server.store.save_place("admin", key, 1, 2)
+    server.store.save_place("admin", key, 0, 0)
     page.reload()
     expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
+    expect(page.get_by_role("link", name="Read from beginning")).to_be_visible()       # the two go together, also on the first panel
+    server.store.save_place("admin", key, 1, 2)
+    page.reload()
     page.get_by_role("link", name="Read from beginning").click()
     where = page.locator(".where")
     expect(where).to_have_text("Page 1 of 3, panel 1 of 4")
@@ -865,7 +870,7 @@ def test_read_from_beginning(page, server):
 
 
 def test_whole_page_after_its_panels(page, server):
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/reading")
     page.get_by_label("Show the whole page after its last panel").check()
     wait_until(lambda: server.store.user("admin")["whole_page"])
     read(page, server, "West 1")
@@ -889,7 +894,7 @@ def test_whole_page_after_its_panels(page, server):
     page.keyboard.press("ArrowLeft")
     expect(where).to_have_text("Page 1 of 3, panel 4 of 4")
     page.keyboard.press("Escape")
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/reading")
     switch = page.get_by_label("Show the whole page after its last panel")
     expect(switch).to_be_checked()
     switch.uncheck()

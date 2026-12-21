@@ -184,6 +184,7 @@ def test_someone_else_signing_in_over_unsaved_changes(page, server):
     make_kid(server, "West 1")
     open_form(page, server, "West 1")
     box(page, "Title").fill("Half")
+    page.wait_for_load_state("networkidle")      # so that only saving finds out
     with server.store.db() as db:
         db.execute("DELETE FROM sessions")
     page.get_by_role("button", name=SAVE).click()
@@ -527,3 +528,9 @@ def test_the_batch_table_is_laid_out_as_one(page, server, width):
     first, second = page.get_by_label("Title of West 1").bounding_box(), page.get_by_label("Series of West 1").bounding_box()
     assert first["y"] == second["y"] and first["x"] + first["width"] <= second["x"]
     assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+def test_chips_have_no_dots(page, server):
+    open_form(page, server, "West 1")
+    chips = page.locator(".chips").first
+    expect(chips).to_be_visible()
+    assert chips.evaluate("(e) => getComputedStyle(e).listStyleType + getComputedStyle(e).paddingLeft") == "none0px"

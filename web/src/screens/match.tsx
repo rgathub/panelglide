@@ -58,7 +58,7 @@ export function MatchTab({ id, draft, onApply }: Props) {
     return (
       <div class="detail matching">
         <p>No provider is turned on, so there is nothing to search.</p>
-        {me.admin ? <p><a class="button" href="#/settings">Turn one on in Settings</a></p> : <p>The admin can turn one on in Settings.</p>}
+        {me.admin ? <p><a class="button" href="#/settings/match">Turn one on in Settings</a></p> : <p>The admin can turn one on in Settings.</p>}
       </div>
     );
   }

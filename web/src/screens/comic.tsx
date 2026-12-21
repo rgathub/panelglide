@@ -87,7 +87,7 @@ export function ComicPage({ id }: { id: string }) {
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
         <div class="actions">
           {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
-          {readable && !c.finished && !!c.place && (c.place.page > 0 || c.place.panel > 0) && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
+          {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
           {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
           {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
           {c.place && !asking && <button class="button" ref={unread} onClick={() => setAsking(true)}>Mark as unread</button>}

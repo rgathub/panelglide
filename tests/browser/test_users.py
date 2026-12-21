@@ -17,7 +17,7 @@ def make_kid(server, *titles, **more):
 
 
 def sign_out(page, server):
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/account")
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
 
@@ -64,11 +64,12 @@ def test_tag_a_series_and_make_a_child_profile(page, server):
     page.goto(server.url + "/#/stats")
     expect(page.locator(".figures").nth(1)).to_contain_text("Comics")
     assert page.locator(".figures").nth(1).locator("dd").first.inner_text() == "2"
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/account")
     expect(page.get_by_text("You are signed in as Kid")).to_be_visible()
     expect(page.get_by_role("heading", name="Panel finder")).to_have_count(0)
     page.goto(server.url + "/#/settings/users")
-    expect(page.get_by_text("You are signed in as Kid")).to_be_visible()
+    expect(page.get_by_role("heading", name="Reading")).to_be_visible()
+    assert page.get_by_role("navigation", name="Settings").get_by_role("link").all_text_contents() == ["Reading", "Account"]
 
 
 def test_a_child_reads_without_the_buttons_of_the_admin(page, server):
@@ -152,7 +153,7 @@ def test_the_standard_password_must_be_replaced(page, server):
 
 
 def test_change_the_password_in_settings(page, server):
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/account")
     page.get_by_text("Change password").first.click()
     page.get_by_label("Current password").fill("secret")
     page.get_by_label("New password", exact=True).fill(NEW)
@@ -257,9 +258,9 @@ def test_nothing_sticks_out(page, server, width, tmp_path):
     page.set_viewport_size({"width": width, "height": 812})
     page.reload()
     kid = server.store.user_named("Kid")["id"]
-    for name in ("library", "series/west", "settings", "settings/users", f"settings/users/{kid}", "settings/users/new", "settings/tags", "settings/libraries"):
+    for name in ("library", "series/west", "settings", "settings/reading", "settings/account", "settings/panels", "settings/match", "settings/users", f"settings/users/{kid}", "settings/users/new", "settings/tags", "settings/libraries"):
         page.goto(f"{server.url}/#/{name}")
-        expect(page.locator("main h1")).to_be_visible()
+        expect(page.locator("main nav h2" if width < 720 and name == "settings" else "main h1")).to_be_visible()       # on a phone, Settings is its menu
         if name == "library":
             page.get_by_role("button", name="Select").click()
         page.wait_for_timeout(300)
@@ -369,9 +370,9 @@ def test_long_names_on_a_phone(page, server):
     with server.store.db() as db:
         db.execute("UPDATE comics SET title=?, series_index=NULL, state='failed' WHERE title='West 1'", (long,))
     page.set_viewport_size({"width": 375, "height": 667})
-    for place, button in (("settings/tags", "Delete"), ("settings/libraries", "Remove"), ("settings", None), ("series/west", None)):
+    for place, button in (("settings/tags", "Delete"), ("settings/libraries", "Remove"), ("settings", None), ("settings/panels", None), ("series/west", None)):
         page.goto(f"{server.url}/#/{place}")
-        expect(page.locator("main h1")).to_be_visible()
+        expect(page.locator("main nav h2" if place == "settings" else "main h1")).to_be_visible()
         if button:
             page.get_by_role("button", name=f"{button} {long}").click()
             expect(page.get_by_role("button", name="Cancel")).to_be_visible()
@@ -402,7 +403,7 @@ def test_the_panel_finder_of_one_library(page, server):
     (server.library.parent / "manga").mkdir(exist_ok=True)
     key = server.store.name_library("Manga", folder="manga")
     server.store.set_finding(False)
-    page.goto(server.url + "/#/settings")
+    page.goto(server.url + "/#/settings/panels")
     row = page.get_by_role("group", name="Manga")
     expect(row.get_by_text("No comics yet.")).to_be_visible()
     page.get_by_role("button", name="Start Manga").click()
@@ -424,3 +425,95 @@ def test_the_panel_finder_when_every_file_is_missing(page, server):
     page.goto(server.url + "/#/settings")
     expect(page.get_by_role("group", name="Comics", exact=True).locator("small").first).to_have_text("No comics here now. 5 files missing.")
     page.problems.clear()       # Home was still asking for their covers
+
+
+ALL = {"Reading": "reading", "Account": "account", "Libraries": "libraries", "Panel finder": "panels", "Match": "match", "Users": "users", "Tags": "tags"}
+
+
+def test_the_settings_menu(page, server):
+    page.goto(server.url + "/#/settings")
+    menu = page.get_by_role("navigation", name="Settings")
+    expect(page.get_by_role("heading", name="Panel finder")).to_be_visible()
+    assert menu.get_by_role("link").all_text_contents() == list(ALL)
+    for name, place in ALL.items():
+        menu.get_by_role("link", name=name).click()
+        expect(page.locator("main h1")).to_have_text(name)
+        expect(menu.locator("[aria-current]")).to_have_text(name)
+        assert page.url.endswith(f"/#/settings/{place}")
+        expect(page.get_by_role("link", name="Settings", exact=True)).to_have_count(1)      # the one at the top
+    page.go_back()
+    expect(page.locator("main h1")).to_have_text("Users")
+    page.reload()
+    expect(page.locator("main h1")).to_have_text("Users")
+    page.get_by_role("link", name="Add a user").click()
+    expect(menu.locator("[aria-current]")).to_have_text("Users")
+    expect(page.locator("main h1")).to_have_text("Add a user")
+
+
+def test_the_settings_menu_on_a_phone(page, server):
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.goto(server.url + "/#/more")
+    page.get_by_role("link", name="Settings").click()
+    menu = page.get_by_role("navigation", name="Settings")
+    expect(menu).to_be_visible()
+    expect(page.get_by_role("heading", name="Panel finder")).to_be_hidden()
+    for name in ALL:
+        menu.get_by_role("link", name=name).click()
+        expect(page.get_by_role("heading", name=name, exact=True)).to_be_visible()
+        expect(menu).to_be_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth") <= 375
+        page.locator("main").get_by_role("link", name="Settings", exact=True).click()
+        expect(menu).to_be_visible()
+
+
+def phone_menu(page, server):
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.goto(server.url + "/#/more")
+    page.locator("main").get_by_role("link", name="Settings").click()
+    menu = page.get_by_role("navigation", name="Settings")
+    expect(menu).to_be_visible()
+    return menu
+
+
+def test_back_from_a_part_of_settings_on_a_phone(page, server):
+    menu, up = phone_menu(page, server), page.locator("main").get_by_role("link", name="Settings", exact=True)
+    menu.get_by_role("link", name="Reading").click()
+    expect(page.get_by_role("region", name="Reading")).to_be_focused()
+    up.click()
+    expect(menu.get_by_role("link", name="Reading")).to_be_focused()
+    page.go_back()
+    expect(page.get_by_role("navigation", name="More")).to_be_visible()       # not Reading again
+    # From elsewhere, there is no menu behind it
+    page.goto(server.url + "/#/library")
+    page.goto(server.url + "/#/settings/users")
+    page.get_by_role("link", name="Add a user").click()
+    page.get_by_role("link", name="Users", exact=True).click()
+    up.click()
+    expect(menu).to_be_visible()
+
+
+def test_the_menu_on_a_phone_asks_for_nothing(page, server):
+    menu, asked = phone_menu(page, server), []
+    page.on("request", lambda r: asked.append(r.url) if r.url.endswith("/api/status") else None)
+    page.wait_for_timeout(3500)
+    assert not asked
+    with page.expect_request("**/api/status"):
+        menu.get_by_role("link", name="Panel finder").click()
+
+
+def test_a_way_back_from_an_address_that_is_not_for_them(page, server):
+    make_kid(server, "West 1")
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.goto(server.url + "/#/settings/users/new")
+    expect(page.get_by_role("heading", name="Reading")).to_be_visible()
+    page.locator("main").get_by_role("link", name="Settings", exact=True).click()
+    expect(page.get_by_role("navigation", name="Settings")).to_be_visible()
+
+
+def test_a_short_part_of_settings_does_not_scroll(page, server):
+    page.set_viewport_size({"width": 1280, "height": 860})
+    page.goto(server.url + "/#/settings/account")
+    expect(page.locator("main h1")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollHeight") == 860
