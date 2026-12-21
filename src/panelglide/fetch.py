@@ -6,6 +6,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import threading
 import time
 from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import urljoin, urlsplit
@@ -29,25 +30,34 @@ class FetchError(Exception):
         self.status = status
 
 
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+INSIDE = [ipaddress.ip_network(n) for n in ("::/96", "::ffff:0:0:0/96", "64:ff9b:1::/48", "fec0::/10")]
+"""IPv4 addresses in old or local forms, and the addresses that home networks had before fc00::."""
+
+
 def _public(address):
     ip = ipaddress.ip_address(address.split("%")[0])
-    if ip.version == 6 and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
+    if ip.version == 6:
+        if any(ip in network for network in INSIDE):
+            return False
+        # A gateway can turn these into the IPv4 address they hold, so that one counts
+        held = ip.ipv4_mapped or ip.sixtofour or (ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF) if ip in NAT64 else None)
+        ip = held or ip
     return ip.is_global and not ip.is_multicast
 
 
-def _address(host, port, resolve, allow):
+def _addresses(host, port, resolve, allow):
     try:
         found = resolve(host, port, type=socket.SOCK_STREAM)
     except (OSError, UnicodeError) as e:
         raise FetchError(f"{host} could not be found") from e
-    addresses = [info[4][0] for info in found]
+    addresses = list(dict.fromkeys(info[4][0] for info in found))
     if not addresses:
         raise FetchError(f"{host} could not be found")
     for address in addresses:
         if address not in allow and not _public(address):
             raise FetchError(f"{host} is not on the internet, so it is not fetched")
-    return addresses[0]
+    return addresses
 
 
 class _Pinned(http.client.HTTPSConnection):
@@ -58,8 +68,44 @@ class _Pinned(http.client.HTTPSConnection):
         self.address = address
 
     def connect(self):
+        end = time.monotonic() + self.timeout
         sock = socket.create_connection((self.address, self.port), self.timeout)
+        sock.settimeout(max(.001, end - time.monotonic()))
         self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+def _connected(parts, port, addresses, deadline):
+    """A connection to the first address that answers. Each gets its share of the time that is left."""
+    context = ssl.create_default_context() if parts.scheme == "https" else None
+    for i, address in enumerate(addresses):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        share = left / (len(addresses) - i)
+        if context:
+            connection = _Pinned(parts.hostname, address, port=port, timeout=share, context=context)
+        else:
+            connection = http.client.HTTPConnection(address, port, timeout=share)
+        try:
+            connection.connect()
+        except OSError as e:
+            connection.close()
+            problem = e
+            continue
+        connection.sock.settimeout(max(.001, deadline - time.monotonic()))
+        return connection
+    else:
+        raise FetchError(f"{parts.hostname} could not be reached") from problem
+    raise FetchError(f"{parts.hostname} took too long")
+
+
+def _cut(sock, late):
+    """Ends the connection under whoever still waits for it."""
+    late.set()
+    try:
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)       # not the one of SSLSocket, which is not for another thread
+    except OSError:
+        pass
 
 
 def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinfo, allow=frozenset()):
@@ -84,16 +130,15 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise FetchError("Only http and https addresses can be fetched")
         port = parts.port or (443 if parts.scheme == "https" else 80)
-        address = _address(parts.hostname, port, resolve, allow)
-        if parts.scheme == "https":
-            connection = _Pinned(parts.hostname, address, port=port, timeout=timeout, context=ssl.create_default_context())
-        else:
-            connection = http.client.HTTPConnection(address, port, timeout=timeout)
+        addresses = _addresses(parts.hostname, port, resolve, allow)
         path = parts.path or "/"
         if parts.query:
             path += "?" + parts.query
-        if time.monotonic() > deadline:
-            raise FetchError(f"{parts.hostname} took too long")
+        connection = _connected(parts, port, addresses, deadline)
+        late = threading.Event()
+        cut = threading.Timer(max(0, deadline - time.monotonic()), _cut, [connection.sock, late])      # for headers that never end
+        cut.daemon = True
+        cut.start()
         try:
             host = parts.hostname if ":" not in parts.hostname else f"[{parts.hostname}]"
             if parts.port:
@@ -113,13 +158,16 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
                     break
                 if time.monotonic() > deadline:
                     raise FetchError(f"{parts.hostname} took too long")
+            if late.is_set():       # cut, so there can be more
+                raise FetchError(f"{parts.hostname} took too long")
             body = b"".join(chunks)
             if len(body) > limit:
                 raise FetchError(f"This is larger than {limit // 1024 ** 2} MB")
             return body, answer.getheader("Content-Type", "")
         except (OSError, http.client.HTTPException) as e:
-            raise FetchError(f"{parts.hostname} could not be reached") from e
+            raise FetchError(f"{parts.hostname} {'took too long' if late.is_set() or isinstance(e, TimeoutError) else 'could not be reached'}") from e
         finally:
+            cut.cancel()
             connection.close()
     raise FetchError("Too many redirects")
 

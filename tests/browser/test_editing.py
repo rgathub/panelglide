@@ -499,6 +499,17 @@ def test_the_grid_saves_a_column_and_a_cell(page, server):
     assert details(server, "West 1")["title"] == "West 1"
 
 
+def test_a_name_with_a_comma_stays_one_name_in_the_grid(page, server):
+    server.store.edit({"id": "admin", "all_libraries": 1, "tag_access": "all"}, [row(server, "West 1")["id"]], lambda i, now: {"authors": ["Moore, Alan", "Bo"]})
+    choose_three(page, server)
+    expect(box(page, "Authors of West 1")).to_have_value('"Moore, Alan", Bo')
+    page.get_by_label("How to change authors").select_option("Add")
+    for_all(page, "Authors", "Cy")
+    page.get_by_role("button", name="Save 3 comics").click()
+    expect(page.get_by_role("button", name="Select")).to_be_visible()
+    assert details(server, "West 1")["authors"] == ["Moore, Alan", "Bo", "Cy"]
+
+
 def test_one_bad_cell_in_the_grid_saves_nothing(page, server):
     choose_three(page, server)
     for_all(page, "Publisher", "Big House")

@@ -20,7 +20,7 @@ from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
 from . import fetch
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
-from .details import CREATORS, FIELDS
+from .details import CREATORS, FIELDS, with_authors
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
 from .scan import scan
@@ -707,8 +707,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             raise HTTPException(404, "No such comic")
         roles = {}
         with store.db() as db:
-            for name, role in db.execute("SELECT name, role FROM comic_roles WHERE comic_id=?", (comic["id"],)):
-                roles.setdefault(name, []).append(role)
+            pairs = db.execute("SELECT name, role FROM comic_roles WHERE comic_id=?", (comic["id"],)).fetchall()
+        for name, role in with_authors(entry["authors"], pairs):
+            roles.setdefault(name, []).append(role)
         roles = {name: sorted(roles[name], key=CREATORS.index) for name in entry["authors"] if name in roles}
         return {**entry, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
                 "next": following(everything, comic["id"])}

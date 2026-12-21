@@ -37,3 +37,9 @@ test("an author removed takes its roles away", () => {
 test("the roles have short labels in order", () => {
   expect(ROLES.map(([, label]) => label)).toEqual(["Writer", "Pencils", "Inks", "Colors", "Letters", "Cover", "Editor"]);
 });
+
+
+test("a role goes with its author whatever the case", () => {
+  const draft = draftOf({ ...VALUES, authors: ["John Smith"], roles: [["john smith", "Writer"], ["John Smith", "Writer"], ["JOHN SMITH", "Inker"]] } as Values);
+  expect(valuesOf(draft).roles).toEqual([["John Smith", "Writer"], ["John Smith", "Inker"]]);
+});

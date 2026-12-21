@@ -205,3 +205,10 @@ def test_roles_of_an_author_who_is_gone_are_not_shown(client, store, folders):
     put(client, key, authors=["Ann One", "Bo Two"], roles=[["Ann One", "Writer"], ["Bo Two", "Inker"]])
     put(client, key, authors=["Ann One"])
     assert details(client, key)["values"]["roles"] == [["Ann One", "Writer"]]
+
+
+def test_a_role_finds_its_author_whatever_the_case(client, store, folders):
+    key = next(iter(rows(store).values()))["id"]
+    put(client, key, authors=["John Smith"], roles=[["john smith", "Writer"], ["JOHN SMITH", "Writer"], ["John smith", "Inker"]])
+    assert details(client, key)["values"]["roles"] == [["John Smith", "Writer"], ["John Smith", "Inker"]]
+    assert client.get(f"/api/comics/{key}").json()["roles"] == {"John Smith": ["Writer", "Inker"]}

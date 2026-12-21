@@ -1,6 +1,8 @@
 """Matching a comic against Google Books, Comic Vine and Metron. No request leaves the computer: answers are canned."""
 import base64
 import json
+import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,7 +10,7 @@ from test_app import library, make_comic, rows  # noqa: F401 (fixtures)
 from test_uploads import NEW, folders, person, sign_in, store  # noqa: F401
 
 from panelglide.fetch import FetchError
-from panelglide.match import MatchError, Providers
+from panelglide.match import CACHE_MOST, CACHE_SECONDS, MatchError, Providers
 from panelglide.scan import scan
 from panelglide.web import Scanner, create_app
 
@@ -172,3 +174,43 @@ def test_a_refusal_says_what_to_do(status, says):
     web = Web({"https://": FetchError(f"www.googleapis.com answered {status}", status)})
     with pytest.raises(MatchError, match=says):
         providers(web).search(Settings(match_google=True), "google", "x")
+
+
+def test_the_cache_does_not_keep_growing():
+    web = everything()
+    p, on = providers(web), Settings(match_google=True)
+    for n in range(CACHE_MOST + 30):
+        p.search(on, "google", f"comic {n}")
+    assert len(p._cache) <= CACHE_MOST
+    asked = len(web.asked)
+    p.search(on, "google", f"comic {CACHE_MOST + 29}")       # the newest is still there
+    assert len(web.asked) == asked
+
+
+def test_old_answers_are_dropped(monkeypatch):
+    p, on = providers(everything()), Settings(match_google=True)
+    p.search(on, "google", "one")
+    later = time.monotonic() + CACHE_SECONDS + 1
+    monkeypatch.setattr("panelglide.match.time.monotonic", lambda: later)
+    p.search(on, "google", "two")
+    assert len(p._cache) == 1
+
+
+def test_metrons_pause_holds_up_nobody_else():
+    p = Providers(get=everything(), wait=3, google_key="g", metron_user="u", metron_password="p")
+    on = Settings(match_google=True, match_metron=True)
+    p.search(on, "metron", "Night Watch")
+    second = threading.Thread(target=p.search, args=(on, "metron", "Another"))
+    second.start()       # waits for its turn
+    time.sleep(.3)
+    start = time.monotonic()
+    p.search(on, "google", "The Long Night")
+    assert time.monotonic() - start < 1 and second.is_alive()
+    second.join()
+
+
+def test_a_long_error_of_comic_vine_is_cut():
+    web = Web({"https://comicvine.gamespot.com/": {"status_code": 100, "error": "Very\n bad " * 5000}})
+    with pytest.raises(MatchError) as e:
+        providers(web, comicvine_key="v").search(Settings(match_comicvine=True), "comicvine", "x")
+    assert str(e.value).startswith("Comic Vine said: Very bad Very bad") and len(str(e.value)) < 250

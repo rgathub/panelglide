@@ -2,6 +2,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import type { Draft } from "../edit";
+import { limited } from "../limited";
 import { apply, differing } from "../match";
 import { useMe } from "../me";
 import type { Field, Provider, Result } from "../types";
@@ -11,16 +12,18 @@ const NAMES: Partial<Record<Field, string>> = {
 };
 const shown = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === null || v === undefined ? "" : String(v));
 
+const fewAtOnce = limited(3);
+
 /** A picture from the internet, through PanelGlide, so the browser only shows what it checked. */
 function usePicture(url: string | null) {
   const [file, setFile] = useState<File | null>(null), [src, setSrc] = useState("");
   useEffect(() => {
     setFile(null);
     if (!url) return;
-    let gone = false;
-    api<Blob>("pictures", { method: "POST", body: { url }, bytes: true })
-      .then((b) => { if (!gone) setFile(new File([b], "picture.jpg", { type: "image/jpeg" })); }, () => {});
-    return () => { gone = true; };
+    const gone = new AbortController();
+    fewAtOnce(() => api<Blob>("pictures", { method: "POST", body: { url }, bytes: true, signal: gone.signal }), gone.signal)
+      .then((b) => { if (!gone.signal.aborted) setFile(new File([b], "picture.jpg", { type: "image/jpeg" })); }, () => {});
+    return () => gone.abort();
   }, [url]);
   useEffect(() => {
     if (!file) return setSrc("");
