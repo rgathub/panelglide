@@ -1,0 +1,67 @@
+# Contributing to PanelGlide
+
+Thanks for helping. Bug reports, fixes and small improvements are all welcome.
+Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Reporting a bug
+
+Open an issue with the bug report form. The most useful things to include are:
+
+- the image tag (`latest`, `cuda` or a version) and how you run it (`docker run`, Compose, Unraid);
+- the GPU in use, or CPU;
+- the browser and device, if the problem is in the reader;
+- the log lines around the problem (`docker logs panelglide`).
+
+Please don't attach comics. A description of the file (CBZ or CBR, page count,
+whether it has `ComicInfo.xml`) is enough. For wrong panels, a screenshot of one
+page is fine if you're happy for it to be public.
+
+Security problems go through [SECURITY.md](SECURITY.md), not public issues.
+
+## Setting up
+
+You need Python 3.11 or later, Node.js 24 and, for RAR files, 7-Zip.
+
+```sh
+pip install -e ".[dev]"
+cd web && npm ci && npm run build && cd ..
+```
+
+Finding panels needs the models described in the README under *Panel models*.
+The tests don't.
+
+## Making a change
+
+1. Fork the repository and create a branch from `main`.
+2. Write a test that fails without your change, where that's practical.
+3. Run the same checks as CI:
+
+   ```sh
+   python -m pytest
+   cd web && npx tsc --noEmit && npm test && npm run build && cd ..
+   playwright install chromium && python -m pytest -m browser
+   ```
+
+4. If your change affects the Docker image, build it and check that it starts:
+
+   ```sh
+   docker build -t panelglide:check .
+   sh tools/check_image.sh panelglide:check OpenVINOExecutionProvider
+   ```
+
+5. Update `README.md` when you add or change a setting, and add a line to
+   `CHANGELOG.md`.
+6. Open a pull request against `main`. CI must pass before it can be merged.
+
+## Guidelines
+
+- **Your files stay yours:** PanelGlide never changes comic files. Corrections
+  and details go in `/data`, never into the CBZ or CBR.
+- **Access:** every new endpoint must check the user's rights and tags, the same
+  way the existing ones do, and have a test that a user without them is refused.
+- **Models:** never add the panel models to the repository or an image; their
+  licenses don't allow it.
+- **Dependencies:** keep them few, and pin GitHub Actions to commits.
+
+By contributing, you agree that your contributions are licensed under the
+[MIT License](LICENSE).
