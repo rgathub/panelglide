@@ -29,7 +29,8 @@ test("files of the system are not mentioned", () => {
 test("names", () => {
   expect(fromNames("", "Saga_v02.cbz")).toEqual({ title: "Saga v02", authors: [], series: "Saga", series_index: 2 });
   expect(fromNames("Alan Moore/Lost Girls, Vol 1 (12)/", "Lost Girls - Alan Moore.cbr")).toEqual({ title: "Lost Girls, Vol 1", authors: ["Alan Moore"], series: "Lost Girls", series_index: 1 });
-  expect(fromNames("Lost Girls (12)/", "Lost Girls - Alan Moore.cbr").authors).toEqual(["Alan Moore"]);
+  expect(fromNames("Batman (2016)/", "Batman - Year One.cbr")).toMatchObject({ title: "Batman - Year One", authors: [] });
+  expect(fromNames("Comics/Batman (2016)/", "Batman 001.cbz")).toMatchObject({ title: "Batman 001", authors: [] });
   expect(fromNames("Downloads/Mine/", "A - B.cbz")).toEqual({ title: "A - B", authors: [], series: "", series_index: null });
 });
 test("only what was typed counts as typed", () => {

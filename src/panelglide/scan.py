@@ -14,7 +14,7 @@ from pathlib import Path
 from .access import rule
 from .archive import ArchiveError, read_comicinfo
 from .accounts import ADMIN
-from .details import CREATORS, FIELDS, SCANNED, change, found as corrected, keep, write
+from .details import CREATORS, FIELDS, SCANNED, change, found as corrected, keep, no_author, write
 from .libraries import MAIN, MARKER, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
@@ -144,6 +144,7 @@ def metadata(path, relative, info=None):
     """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then its name."""
     found = _calibre(path, relative)
     found.update(info or {})
+    found["from_folder"] = found["from_folder"] and "creators" not in (info or {})
     found["authors"] = ", ".join(found["creators"])
     found.setdefault("roles", [])
     return found
@@ -157,13 +158,20 @@ def _calibre(path, relative):
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
     except OSError:
         pass
-    found.update(_opf(path))
+    known = _opf(path.with_name("metadata.opf"))
+    found["from_folder"] = bool(found["creators"]) and "creators" not in known
+    found.update(known)
     return found
 
 
-def _opf(path):
-    """The details in the metadata.opf beside a comic, only those it has."""
-    opf, found = path.with_name("metadata.opf"), {}
+def told(store, path, mark, opf):
+    """What the files say themselves: the ComicInfo.xml in the comic, then this metadata.opf."""
+    return {**_opf(opf), **_info(store, path, mark)}
+
+
+def _opf(opf):
+    """The details in a metadata.opf, only those it has."""
+    found = {}
     try:
         if opf.stat().st_size > MAX_OPF:
             return found
@@ -281,11 +289,11 @@ def _take_twins(db, comic_id, before):
             db.execute(f"DELETE FROM {table} WHERE comic_id=?", (twin,))
 
 
-def _place(store, library, entry, before, stale=None):
+def _place(store, library, entry, before, stale=None, after=lambda db, comic_id: None):
     """Add a file that is not known yet, or move the comic `before` to it. Returns its id, and whether that was needed.
 
     With `stale`, this file was uploaded and just took its name, so any other comic there is gone. So are those with these ids, even if
-    they are the same file."""
+    they are the same file. `after` is called before all this is saved, so that it is saved with it or not at all."""
     comic_id = before["id"] if before else uuid.uuid4().hex
     with store.db() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -295,6 +303,7 @@ def _place(store, library, entry, before, stale=None):
         if there and not there["missing"] and not other:    # an upload or another scan was faster
             if stale is not None:
                 db.execute("UPDATE comics SET uploaded=1 WHERE id=?", (there["id"],))
+                after(db, there["id"])
             return there["id"], False
         if there and there["id"] != comic_id:   # one that is gone leaves its name to this one
             db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE id=?", (there["id"],))
@@ -314,6 +323,7 @@ def _place(store, library, entry, before, stale=None):
                        ":added, :description, :publisher, :year, :cover, :cover_page, :uploaded)",
                        {**values, "added": values["added"] or time.time()})
         _save_lists(db, comic_id, entry)
+        after(db, comic_id)
     return comic_id, True
 
 
@@ -340,28 +350,36 @@ def add(store, folders, library, relative, user, stale=(), named=None, sent=None
         before, left = _elsewhere(store, folders, library, same, lambda r: r["id"] in known)
         if not left:
             before = None       # its library is not there now, so nobody can tell whether it moved
-    comic_id = _place(store, library, entry, before, stale)[0]
+    after = lambda db, comic_id: None
+    if sent:
+        if entry["from_folder"]:
+            entry = no_author(entry)
+        # A scan can have seen this file a moment ago. That is no comic from before
+        back = before and not (before["library"] == library and before["path"] == relative and before["id"] not in stale)
+        trusted = not back or user["id"] == ADMIN or bool(user["edit"])
+        known = {**_opf(path.with_name("metadata.opf")), **info}
+        after = lambda db, comic_id: _keep_details(db, comic_id, known, sent, trusted)
+    comic_id = _place(store, library, entry, before, stale, after)[0]
     if named:
         _keep_sent(store, comic_id, metadata(path, relative, info), entry)
-    if sent:
-        _keep_details(store, comic_id, {**_opf(path), **info}, sent, not before or user["id"] == ADMIN or bool(user["edit"]))
     return comic_id
 
 
-def _keep_details(store, comic_id, known, sent, trusted):
+def _keep_details(db, comic_id, known, sent, trusted):
     """Save details that came with an upload as corrections. Guesses only where neither the files nor a correction say anything.
 
     All count as guesses for a comic that came back, if this user may not edit."""
-    with store.db() as db:
-        db.execute("BEGIN IMMEDIATE")
-        fixed, values = corrected(db, comic_id), {}
-        for field, value in sent["values"].items():
-            if trusted and field not in sent["guessed"] or \
-                    field not in fixed and known.get(SCANNED.get(field, field)) in (None, "", []):
-                values[field] = value
-        change(db, comic_id, values)
-        db.execute("DELETE FROM beside WHERE comic_id=?", (comic_id,))
-        db.executemany("INSERT INTO beside VALUES (?,?,?)", [(comic_id, *each) for each in sent["beside"].items()])
+    fixed, values = corrected(db, comic_id), {}
+    for field, value in sent["values"].items():
+        if trusted and field not in sent["guessed"] or field not in fixed and unknown(known, field):
+            values[field] = value
+    change(db, comic_id, values)
+    db.execute("DELETE FROM beside WHERE comic_id=?", (comic_id,))
+    db.executemany("INSERT INTO beside VALUES (?,?,?)", [(comic_id, *each) for each in sent["beside"].items()])
+
+
+def unknown(known, field):
+    return known.get(SCANNED.get(field, field)) in (None, "", [])
 
 
 def _keep_sent(store, comic_id, on_disk, sent):

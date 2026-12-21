@@ -274,7 +274,10 @@ def test_a_comic_with_its_cover_and_details(page, server):
     card = page.get_by_role("group", name="Lost Girls, Book 1 - Alan Moore.cbz")
     for label, value in (("Title", "Lost Girls, Book 1"), ("Author", "Alan Moore"), ("Series", "Lost Girls"), ("Number", "1")):
         expect(card.get_by_label(label, exact=True)).to_have_value(value)
-    expect(card.get_by_text("cover.jpg, metadata.opf")).to_be_visible()
+    expect(card.get_by_text("with metadata.opf")).to_be_visible()
+    shown = card.get_by_alt_text("Cover of Lost Girls, Book 1 - Alan Moore.cbz")
+    expect(shown).to_be_visible()
+    assert shown.evaluate("(e) => e.decode().then(() => e.naturalWidth)") == 300
     expect(page.get_by_text("notes.txt")).to_be_visible()
     assert names(server) == []      # nothing is sent yet
     card.get_by_label("Title", exact=True).fill(" ")
@@ -372,3 +375,25 @@ def test_looking_up(page, server):
     send(page)
     expect(page.get_by_role("heading", name="2 added")).to_be_visible()
     assert names(server) == ["A, B/Saga/Found/Any.cbz", "Nothing/Nothing.cbz"]
+
+
+def test_choosing_a_cover_on_the_card(page, server):
+    to_uploads(page, server)
+    add(page, file("One.cbz", comic(76)))
+    card = page.get_by_role("group", name="One.cbz")
+    expect(card.get_by_text("The first page will be the cover")).to_be_visible()
+    chosen, cover = card.get_by_label("Cover picture of One.cbz"), card.get_by_alt_text("Cover of One.cbz")
+    chosen.set_input_files([file("notes.txt", b"x")])
+    expect(card.get_by_text("must be a JPEG, PNG or WebP")).to_be_visible()
+    chosen.set_input_files([{"name": "front.png", "mimeType": "image/png", "buffer": picture()}])
+    expect(cover).to_be_visible()
+    card.get_by_role("button", name="No cover").click()
+    expect(cover).to_have_count(0)
+    chosen.set_input_files([{"name": "front.png", "mimeType": "image/png", "buffer": picture()}])
+    send(page)
+    expect(card.get_by_text("Added to One/")).to_be_visible()
+    assert names(server) == ["One/One.cbz", "One/cover.jpg"]
+    key = row(server, "One")["id"]
+    data = page.request.get(f"{server.url}/api/comics/{key}/cover").body()
+    red, green, _ = Image.open(io.BytesIO(data)).convert("RGB").getpixel((50, 50))
+    assert red > 240 and green < 15

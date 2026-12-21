@@ -37,6 +37,9 @@ export function gather(found: Found[]): { groups: Group[]; unused: Found[] } {
   return { groups, unused };
 }
 
+/** A picture that can be a cover. */
+export const isPicture = (file: File) => KINDS.picture.test(file.name) || /^image\/(jpeg|png|webp)$/.test(file.type);
+
 /** The cover and metadata.opf among files without a comic, for the only comic there is. */
 export const beside = (files: File[]) => besideOf(files);
 
@@ -44,10 +47,10 @@ const clean = (s: string) => s.replace(/_/g, " ").replace(/\s+/g, " ").trim();
 
 /** What the names tell, as the server reads them. Calibre's folders are "Author/Title (12)/Title - Author.cbz". */
 export function fromNames(folder: string, name: string): Known {
-  const parts = folder.split("/").filter(Boolean), calibre = /^(.+) \(\d+\)$/.exec(parts.at(-1) ?? "");
+  const parts = folder.split("/").filter(Boolean), calibre = /^(.+) \(\d+\)$/.exec(parts.at(-1) ?? ""), above = clean(parts.at(-2) ?? "");
   let title = clean(name.replace(KINDS.comic, "")), author = "";
-  if (calibre) {
-    author = parts.length > 1 ? clean(parts.at(-2)!) : / - ([^-]+)$/.exec(title)?.[1]!.trim() ?? "";
+  if (calibre && above && title.endsWith(` - ${above}`)) {       // not "Batman (2016)/Batman 001.cbz"
+    author = above;
     title = clean(calibre[1]!);
   }
   const number = /^(.+?)[\s,:-]+(?:v|vol\.?|volume|#)\s*(\d+(?:\.\d+)?)\b/i.exec(title);

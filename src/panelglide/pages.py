@@ -17,8 +17,16 @@ PICTURE_WIDTH = 1600
 TOO_LARGE = f"This picture has more than {MAX_PIXELS // 1_000_000} megapixels. Choose a smaller one"
 
 
+DECODING = threading.Semaphore(2)       # a large one takes some hundred MB
+
+
 def picture(data):
     """A picture someone chose as a cover, as a JPEG the right way up."""
+    with DECODING:
+        return _picture(data)
+
+
+def _picture(data):
     try:
         with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as im:
             if im.width * im.height > MAX_PIXELS:

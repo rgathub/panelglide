@@ -19,7 +19,8 @@ from .accounts import ADMIN
 from .archive import ArchiveError, decode, list_pages, read_page
 from .libraries import MARKER
 from .pages import picture
-from .scan import MAX_OPF, OPF, add, fingerprint
+from .details import SCANNED
+from .scan import MAX_OPF, OPF, add, fingerprint, told, unknown
 
 PIECES = ".panelglide-incoming"
 KEY = re.compile("[0-9a-f]{32}")
@@ -387,7 +388,9 @@ class Uploads:
             details, made, sums = about.get("details"), [], {}
             try:
                 if details:
-                    folder = self._folder(root, details["values"], made)
+                    known = told(self.store, file, mark, pieces / f"{key}.opf")
+                    folder = self._folder(root, {field: value if field not in details["guessed"] or unknown(known, field) else known[SCANNED.get(field, field)]
+                                                 for field, value in details["values"].items()}, made)
                     sums = self._bring(pieces, key, folder)
                     self._link(file, folder / about["name"])
                     name = (folder / about["name"]).relative_to(root).as_posix()
@@ -406,7 +409,14 @@ class Uploads:
                 raise
             self._drop(pieces, key)
         # "Name (2)" would tell them that there is another, which they may not see
-        return {"name": name if user["id"] == ADMIN and not details else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False}
+        return {"name": name if user["id"] == ADMIN and not details else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False,
+                "place": self._shown(folder, root, user) if details else None}
+
+    @staticmethod
+    def _shown(folder, root, user):
+        """The folder it went to. "Title (2)" only for the admin, as above."""
+        place = folder.relative_to(root).as_posix() + "/"
+        return place if user["id"] == ADMIN else re.sub(r" \(\d+\)/$", "/", place)
 
     @staticmethod
     def _folder(root, values, made):
@@ -417,8 +427,8 @@ class Uploads:
             try:
                 folder.mkdir()
                 made.append(folder)
-            except FileExistsError:
-                if not folder.is_dir() or not folder.resolve().is_relative_to(root.resolve()):      # also a link that leads elsewhere
+            except FileExistsError:     # scans follow no links
+                if not folder.is_dir() or folder.is_symlink() or not folder.resolve().is_relative_to(root.resolve()):      # nor out of the library
                     raise Problem(409, f"{part} in this library is not a folder that can be used") from None
         title, n = _clean(values["title"]) or "Comic", 1
         while True:
@@ -462,7 +472,7 @@ class Uploads:
         with self.store.db() as db:
             sums = dict(db.execute("SELECT name, sum FROM beside WHERE comic_id=?", (comic["id"],)).fetchall())
         try:
-            if folder != root and all(p.name in sums for p in folder.iterdir()):
+            if folder != root and all(p.name in sums or p.is_dir() for p in folder.iterdir()):      # its title can be a series too
                 for name, known in sums.items():
                     file = folder / name
                     if file.is_file() and hashlib.sha256(file.read_bytes()).hexdigest() == known:

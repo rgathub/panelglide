@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Notice } from "../cards";
 import { choose } from "../edit";
-import { beside, type Fields, type Found, fromNames, fromOpf, gather, type Group, type Known, place, toSend, typed, wrong } from "../gather";
+import { beside, type Fields, type Found, fromNames, fromOpf, gather, type Group, isPicture, type Known, place, toSend, typed, wrong } from "../gather";
 import { useMe, within } from "../me";
 import { to, useScroll } from "../route";
 import type { Provider, Result } from "../types";
@@ -51,13 +51,41 @@ async function dropped(data: DataTransfer): Promise<Found[]> {
 
 const LABELS: [keyof Fields, string, number][] = [["title", "Title", 500], ["authors", "Author", 2000], ["series", "Series", 500], ["series_index", "Number", 20]];
 
+/** The picture that goes with a comic, and the way to choose another. */
+function Cover({ file, name, choose }: { file: File | null; name: string; choose: (file: File | null) => void }) {
+  const [src, setSrc] = useState(""), [broken, setBroken] = useState(false), input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setBroken(false);
+    if (!file) return setSrc("");
+    const address = URL.createObjectURL(file);
+    setSrc(address);
+    return () => URL.revokeObjectURL(address);
+  }, [file]);
+  return (
+    <div class="card-cover">
+      {src && !broken ? <img src={src} alt={`Cover of ${name}`} onError={() => setBroken(true)} />
+        : <span class="empty"><small>{broken ? "This picture cannot be shown" : "The first page will be the cover"}</small></span>}
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label={`Cover picture of ${name}`} onChange={(e) => {
+        const chosen = e.currentTarget.files?.[0];
+        e.currentTarget.value = "";
+        if (chosen) choose(chosen);
+      }} />
+      <button type="button" class="button" onClick={() => input.current!.click()}>{file ? "Change cover" : "Choose a cover"}</button>
+      {file && <button type="button" class="button" onClick={() => choose(null)}>No cover</button>}
+    </div>
+  );
+}
+
 function Waiting({ card: c, lookUp, change, remove }: { card: Card; lookUp: (() => void) | null; change: (next: Partial<Card>) => void; remove: () => void }) {
   return (
     <>
       <div class="card-head">
-        <small>{[`${c.file.name}, ${size(c.file.size)}`, c.cover?.name, c.opf?.name].filter(Boolean).join(", ")}</small>
+        <small>{c.file.name}, {size(c.file.size)}{c.opf && `, with ${c.opf.name}`}</small>
         <button type="button" class="button" aria-label={`Remove ${c.file.name}`} onClick={remove}>Remove</button>
       </div>
+      <div class="card-body">
+      <Cover file={c.cover} name={c.file.name} choose={(cover) => change(cover && !isPicture(cover) ? { problem: "The cover must be a JPEG, PNG or WebP picture" } : { cover, problem: "" })} />
+      <div>
       <div class="cells">
         {LABELS.map(([key, label, longest]) => (
           <label key={key}>{label}<input class="field" value={c.fields[key]} maxLength={longest} disabled={c.busy} autocomplete="off" inputMode={key === "series_index" ? "decimal" : undefined}
@@ -67,6 +95,8 @@ function Waiting({ card: c, lookUp, change, remove }: { card: Card; lookUp: (() 
       <p><small>Goes to {place(c.fields)}</small></p>
       {c.problem && <p class="problem" role="alert">{c.problem}</p>}
       {lookUp && <button type="button" class="button" disabled={c.busy || !c.fields.title.trim()} onClick={lookUp}>{c.busy ? "Looking up…" : "Look up"}</button>}
+      </div>
+      </div>
     </>
   );
 }
@@ -85,7 +115,7 @@ function Sending({ item: i, title, queue, remove }: { item: Item; title: string;
       {i.state === "waiting" && <small>Waiting, {size(i.file.size)}</small>}
       {i.state === "sending" && <small>{size(i.sent)} of {size(i.file.size)}</small>}
       {i.state === "checking" && <small>Checking</small>}
-      {i.state === "done" && <small>{answer!.known ? "You already have this comic, so it was not added again" : answer!.id ? "Added" : "Added. You will see it once the admin has tagged it"}</small>}
+      {i.state === "done" && <small>{answer!.known ? "You already have this comic, so it was not added again" : answer!.id ? `Added${answer!.place ? ` to ${answer!.place}` : ""}` : "Added. You will see it once the admin has tagged it"}</small>}
       {i.state === "failed" && <small class="problem">{i.problem}</small>}
       {i.state === "sending" && <progress max={i.file.size || 1} value={i.sent} aria-label={`Sent of ${i.file.name}`} />}
       {!answer?.known && i.notes.map((n) => <p key={n}><small class="problem">{n}</small></p>)}
@@ -100,7 +130,7 @@ function Uploading() {
   const [queue] = useState(() => new Queue(library, () => redraw((n) => n + 1)));
   const [cards, setCards] = useState<Card[]>([]), [unused, setUnused] = useState<string[]>([]), [problem, setProblem] = useState("");
   const [auto, setAuto] = useState(false), [picked, setPicked] = useState("");
-  const keys = useRef(0), here = useRef(true), now = useRef(cards), looking = useRef<Promise<void>>(Promise.resolve());
+  const keys = useRef(0), removed = useRef(new Set<number>()), here = useRef(true), now = useRef(cards), looking = useRef<Promise<void>>(Promise.resolve());
   now.current = cards;
   useScroll(true);
   useEffect(() => () => { here.current = false; queue.stop(); }, []);
@@ -115,20 +145,23 @@ function Uploading() {
   const change = (key: number, next: Partial<Card>) => setCards((all) => all.map((c) => (c.key === key ? { ...c, ...next } : c)));
 
   /** The best result fills the fields. One after the other: providers do not like many questions at once. */
-  const lookUp = (card: Card) => {
+  const lookUp = (card: Card, asked = true) => {
     if (!provider) return;
     change(card.key, { busy: true, problem: "" });
     looking.current = looking.current.then(async () => {
       const c = now.current.find((x) => x.key === card.key) ?? card;
-      if (!here.current) return;
+      if (!here.current || removed.current.has(card.key)) return;
       try {
         const q = new URLSearchParams({ provider: provider.id, q: c.fields.title.trim(), series: c.fields.series.trim(), number: c.fields.series_index.trim() });
         let [best] = await api<Result[]>(`match/search?${q}`);
         if (best && !best.full) best = await api<Result>(`match/results/${best.provider}/${encodeURIComponent(best.id)}`);
         if (!best) return change(card.key, { busy: false, problem: `${provider.name} found nothing. Try another title` });
-        const found = typed(best);
-        change(card.key, { busy: false, fields: { title: found.title || c.fields.title, authors: found.authors || c.fields.authors,
-          ...(found.series ? { series: found.series, series_index: found.series_index } : { series: c.fields.series, series_index: c.fields.series_index }) } });
+        const found = typed(best), fields: Fields = { title: found.title || c.fields.title, authors: found.authors || c.fields.authors,
+          series: found.series || c.fields.series, series_index: (found.series && found.series_index) || c.fields.series_index };
+        // One that nobody asked for on this card counts as a guess, so what the comic itself says comes first
+        const known: Known = asked ? c.known : { title: fields.title, authors: best.authors.length ? best.authors : c.known.authors, series: fields.series,
+          series_index: fields.series_index.trim() ? Number(fields.series_index) : null };
+        change(card.key, { busy: false, fields, known });
       } catch (e) {
         change(card.key, { busy: false, problem: (e as Error).message });
       }
@@ -157,7 +190,7 @@ function Uploading() {
     setCards((all) => [...all, ...made]);
     setUnused((all) => [...all, ...extra.map((r) => r.folder + r.file.name)]);
     if (!found.length) setProblem("There are no files in it");
-    if (auto) made.filter((c) => !c.opf).forEach(lookUp);
+    if (auto) made.filter((c) => !c.opf).forEach((c) => lookUp(c, false));
   };
   const chosen = (e: { currentTarget: HTMLInputElement }) => {
     const list = [...(e.currentTarget.files ?? [])];
@@ -170,6 +203,7 @@ function Uploading() {
     if (e.dataTransfer) dropped(e.dataTransfer).then(take, () => setProblem("Some of these files could not be read, so nothing was added"));
   };
   const remove = (card: Card) => {
+    removed.current.add(card.key);
     if (card.sent !== null) queue.remove(card.sent);
     setCards((all) => all.filter((c) => c.key !== card.key));
   };
@@ -183,6 +217,7 @@ function Uploading() {
     setCards((all) => all.map((c) => { const at = waiting.findIndex((w) => w.key === c.key); return at < 0 ? c : { ...c, sent: sent[at]!, problem: "" }; }));
   };
   const reset = () => {
+    for (const c of cards) removed.current.add(c.key);
     for (const i of items) queue.remove(i.key);
     setCards([]);
     setUnused([]);
@@ -200,7 +235,7 @@ function Uploading() {
         </section>
       ) : !left && (
         <section class={over ? "drop over" : "drop"} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
-          <p>CBZ and CBR files, up to 4 GB each, with their cover picture and metadata.opf if you have them. <span class="mouse">You can also drop files or folders here.</span></p>
+          <p>CBZ and CBR files, up to 4 GB each, with a cover picture (JPEG, PNG or WebP) and metadata.opf if you have them. <span class="mouse">You can also drop files or folders here.</span></p>
           {/* Without `accept`: phones do not know these kinds of files, and would not let them be chosen */}
           <input ref={files} type="file" multiple hidden aria-label="Files" onChange={chosen} />
           <input ref={folder} type="file" {...{ webkitdirectory: true }} multiple hidden aria-label="Folder" onChange={chosen} />

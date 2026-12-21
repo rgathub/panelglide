@@ -229,7 +229,7 @@ def test_an_uploader_who_sees_only_tags(client):
     ann = person(client, tag_access="only")
     assert ann.get("/api/uploads", params={"library": "uploads"}).json() == {"problem": None, "paused": True, "hidden": True}
     assert client.get("/api/uploads", params={"library": "uploads"}).json()["hidden"] is False
-    assert send(ann, "x.cbz", comic()).json() == {"name": "x.cbz", "id": None, "known": False}
+    assert send(ann, "x.cbz", comic()).json() == {"name": "x.cbz", "id": None, "known": False, "place": None}
     assert titles(ann) == [] and titles(client) == ["x"]
 
 
@@ -895,14 +895,17 @@ def shown(c, key):
     return v["title"], v["authors"], v["series"], v["series_index"]
 
 
-BOTH = {"cover.jpg": image(), "metadata.opf": OPF}
+SAME = OPF.replace(b"Lost Girls, Book 1", b"Lost Girls 1").replace(b"<dc:creator>Melinda Gebbie</dc:creator>", b"")
+BOTH = {"cover.jpg": image(), "metadata.opf": SAME}      # says what the fields say
+OTHER = {**BOTH, "metadata.opf": OPF}
 
 
 def test_a_folder_with_its_cover_and_details(client, store, folders):
+    place = "Alan Moore, Melinda Gebbie/Lost Girls/Lost Girls, Book 1"
     root = folders.mount / "uploads"
-    key = card(client, files=BOTH).json()["id"]
-    assert inside(root) == [f"{PLACE}/{n}" for n in ("cover.jpg", "lost.cbz", "metadata.opf")]
-    assert (root / PLACE / "metadata.opf").read_bytes() == OPF
+    key = card(client, files=OTHER).json()["id"]
+    assert inside(root) == [f"{place}/{n}" for n in ("cover.jpg", "lost.cbz", "metadata.opf")]
+    assert (root / place / "metadata.opf").read_bytes() == OPF
     # Guesses give way to the file
     expected = ("Lost Girls, Book 1", ["Alan Moore", "Melinda Gebbie"], "Lost Girls", 1)
     assert shown(client, key) == expected
@@ -912,7 +915,7 @@ def test_a_folder_with_its_cover_and_details(client, store, folders):
 
 
 def test_what_was_typed_wins_and_guesses_fill_the_gaps(client, store, folders):
-    key = card(client, files=BOTH, title="Mine", guessed=["authors", "series", "series_index"]).json()["id"]
+    key = card(client, files=OTHER, title="Mine", guessed=["authors", "series", "series_index"]).json()["id"]
     other = card(client, "b.cbz", comic(5), title="Alone", authors=[], series="", series_index=None).json()["id"]
     third = card(client, "c.cbz", comic(6), title="In a series", authors=[], series="Saga", series_index=2).json()["id"]
     for _ in range(2):
@@ -985,7 +988,7 @@ def test_leftover_covers_go_too(client, store, folders):
 def test_deleting_takes_its_files_and_empty_folders(client, folders):
     root = folders.mount / "uploads"
     first = card(client, files=BOTH).json()["id"]
-    second = card(client, "b.cbz", comic(5), files=BOTH, title="Second").json()["id"]
+    second = card(client, "b.cbz", comic(5), files=BOTH, title="Second", guessed=[]).json()["id"]
     assert client.delete(f"/api/comics/{first}/file").status_code == 204
     assert inside(root) == [f"Alan Moore/Lost Girls/Second/{n}" for n in ("b.cbz", "cover.jpg", "metadata.opf")]
     assert not (root / PLACE).exists()
@@ -1007,7 +1010,7 @@ def test_deleted_and_sent_again_with_its_files(client, folders):
     """As one does with a comic that was added without them."""
     key = send(client, "lost.cbz", comic()).json()["id"]
     assert client.delete(f"/api/comics/{key}/file").status_code == 204
-    assert card(client, files=BOTH).json()["id"] == key
+    assert card(client, files=OTHER).json()["id"] == key
     assert shown(client, key)[0] == "Lost Girls, Book 1"
 
 
@@ -1053,3 +1056,79 @@ def test_a_folder_after_a_failure(client, folders, monkeypatch, links):
     key = next((root / PIECES).glob("*.json")).stem
     assert client.post(f"/api/uploads/{key}/finish").status_code == 200
     assert inside(root) == [f"{PLACE}/{n}" for n in ("cover.jpg", "lost.cbz", "metadata.opf")]
+
+
+def with_info(colour, **values):
+    """A comic with a ComicInfo.xml."""
+    out = io.BytesIO(comic(colour))
+    with zipfile.ZipFile(out, "a") as z:
+        z.writestr("ComicInfo.xml", "<ComicInfo>" + "".join(f"<{k}>{v}</{k}>" for k, v in values.items()) + "</ComicInfo>")
+    return out.getvalue()
+
+
+def test_the_folder_follows_what_the_files_say(client, folders):
+    data = with_info(90, Title="Told", Series="Saga", Number="2", Writer="Ann One")
+    r = card(client, "x.cbz", data, title="x", authors=[], series="", series_index=None).json()
+    assert inside(folders.mount / "uploads") == ["Ann One/Saga/Told/x.cbz"] and r["place"] == "Ann One/Saga/Told/"
+    other = with_info(91, Title="Told", Series="Saga", Writer="Ann One")
+    card(client, "y.cbz", other, title="Typed", authors=[], series="", series_index=None, guessed=["authors", "series", "series_index"])
+    assert "Ann One/Saga/Typed/y.cbz" in inside(folders.mount / "uploads")
+    card(client, "z.cbz", comic(92), {"metadata.opf": OPF}, title="z", authors=[], series="", series_index=None)
+    assert "Alan Moore, Melinda Gebbie/Lost Girls/Lost Girls, Book 1/z.cbz" in inside(folders.mount / "uploads")
+
+
+def test_not_through_a_link_inside_the_library(client, folders):
+    root = folders.mount / "uploads"
+    (root / "real").mkdir()
+    try:
+        (root / "Alan Moore").symlink_to(root / "real", target_is_directory=True)
+    except OSError:
+        pytest.skip("no links here")
+    assert card(client).status_code == 409      # scans do not follow links
+    assert list((root / "real").iterdir()) == []
+
+
+@pytest.mark.parametrize("faster", [False, True])
+def test_typed_details_of_someone_who_may_not_edit_survive(client, store, folders, monkeypatch, faster):
+    """Also when saving them failed at first, or a scan saw the file before."""
+    ann, real, calls = person(client), scanning.change if not faster else module.add, []
+
+    def first(*args, **more):
+        calls.append(1)
+        if faster:
+            scan(store, folders, "uploads")
+        elif len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **more)
+    monkeypatch.setattr(module if faster else scanning, "add" if faster else "change", first)
+    data = with_info(93, Title="FromFile")
+    if faster:
+        key = card(ann, data=data, title="Typed", guessed=[]).json()["id"]
+    else:
+        with pytest.raises(sqlite3.OperationalError):
+            card(ann, data=data, title="Typed", guessed=[])
+        assert titles(client) == []
+        upload = next((folders.mount / "uploads" / PIECES).glob("*.json")).stem
+        key = ann.post(f"/api/uploads/{upload}/finish").json()["id"]
+    assert shown(client, key)[0] == "Typed"
+
+
+def test_a_taken_folder_tells_nothing(client, store, folders):
+    card(client, "a.cbz", comic(94), title="Kinbaku", authors=[], series="", series_index=None)
+    ann = person(client, edit=True)
+    r = card(ann, "b.cbz", comic(95), title="Kinbaku", authors=[], series="", series_index=None).json()
+    assert "(2)" not in str(r)
+    for _ in range(2):
+        assert "(2)" not in ann.get(f"/api/comics/{r['id']}/details").text
+        scan(store, folders, "uploads")
+    assert client.get(f"/api/comics/{r['id']}/details").json()["values"]["authors"] == []
+
+
+def test_a_title_that_is_also_a_series(client, folders):
+    root = folders.mount / "uploads"
+    first = card(client, files=BOTH, title="Saga", authors=["A"], series="", guessed=[]).json()["id"]
+    second = card(client, "b.cbz", comic(96), files=BOTH, title="Two", authors=["A"], series="Saga", guessed=[]).json()["id"]
+    assert client.delete(f"/api/comics/{first}/file").status_code == 204
+    assert inside(root) == [f"A/Saga/Two/{n}" for n in ("b.cbz", "cover.jpg", "metadata.opf")]
+    assert client.delete(f"/api/comics/{second}/file").status_code == 204
+    assert inside(root) == [] and not (root / "A").exists()
