@@ -177,6 +177,27 @@ def _elsewhere(store, folders, library, same, known=lambda comic: True):
     return (rows[0], False) if rows else (None, False)
 
 
+def _take_twins(db, comic_id, before):
+    """What was read of the same file in other libraries that were removed comes along: before version 9, a folder could be
+    a library of its own and also a folder of the whole mount, so one file could be two comics."""
+    twins = [r[0] for r in db.execute(
+        "SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE l.removed=1 AND c.id<>? AND c.size=? AND c.fingerprint=?",
+        (comic_id, before["size"], before["fingerprint"]))]
+    for twin in twins:
+        db.execute("INSERT INTO progress (user_id, comic_id, page, updated, panel, started, finished) "
+                   "SELECT user_id, ?, page, updated, panel, started, finished FROM progress WHERE comic_id=? "
+                   "AND true ON CONFLICT (user_id, comic_id) DO UPDATE SET page=excluded.page, updated=excluded.updated, "
+                   "panel=excluded.panel, started=min(coalesce(started, excluded.started), coalesce(excluded.started, started)), "
+                   "finished=coalesce(excluded.finished, finished) WHERE excluded.updated > progress.updated", (comic_id, twin))
+        db.execute("INSERT INTO reading (user_id, comic_id, day, seconds, pages) SELECT user_id, ?, day, seconds, pages FROM reading WHERE comic_id=? AND true "
+                   "ON CONFLICT (user_id, comic_id, day) DO UPDATE SET seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
+                   (comic_id, twin))
+        for table in ("finishes", "tagged", "collection_comics"):
+            db.execute(f"UPDATE OR IGNORE {table} SET comic_id=? WHERE comic_id=?", (comic_id, twin))
+        for table in ("progress", "reading", "finishes", "tagged", "collection_comics"):
+            db.execute(f"DELETE FROM {table} WHERE comic_id=?", (twin,))
+
+
 def _place(store, library, entry, before, stale=None):
     """Add a file that is not known yet, or move the comic `before` to it. Returns its id, and whether that was needed.
 
@@ -199,6 +220,8 @@ def _place(store, library, entry, before, stale=None):
         if before and before["library"] != library:     # who could see it in a library that was removed may see its new one
             db.execute("INSERT OR IGNORE INTO user_libraries SELECT u.user_id, ? FROM user_libraries u JOIN libraries l "
                        "ON l.id=u.library_id WHERE l.id=? AND l.removed=1", (library, before["library"]))
+        if before and before["library"] != library:
+            _take_twins(db, comic_id, before)
         if before:
             db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
         else:
