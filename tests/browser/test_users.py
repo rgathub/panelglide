@@ -556,3 +556,41 @@ def test_a_genre_opens_nothing_to_a_child(page, server):
     expect(fact(page, "Tags")).to_have_text("Comics")       # not Kid: only the admin sees that
     fact(page, "Tags").get_by_role("link", name="Comics").click()
     expect(page.get_by_role("heading", name="1 of 1 comics")).to_be_visible()       # West 2 has the genre, and stays hidden
+
+
+def test_from_genres_is_about_the_library_in_the_top_bar(page, server):
+    page.goto(server.url + "/#/settings/tags")
+    found = page.get_by_role("region", name="From genres")
+    expect(found.get_by_text("in Comics are tags too")).to_be_visible()
+    found.get_by_role("link", name="Comics").click()
+    expect(page.get_by_role("link", name="West 2").first).to_be_visible()
+    assert set(cards(page)) == {"West 1", "West 2"}       # as many as it said
+    page.go_back()
+    expect(found).to_be_visible()
+    page.get_by_label("Library", exact=True).select_option(label="Uploads")
+    page.goto(server.url + "/#/settings/tags")
+    expect(page.get_by_role("heading", name="Tags", exact=True)).to_be_visible()
+    expect(found).to_have_count(0)       # it has no comics
+
+
+def test_genres_that_do_not_load_say_so(page, server):
+    page.route("**/api/comics*", lambda route: route.fulfill(status=500, json={"detail": "Broken"}))
+    page.goto(server.url + "/#/settings/tags")
+    page.reload()       # Home had them already
+    expect(page.get_by_role("region", name="From genres").get_by_role("alert")).to_be_visible()
+    page.problems.clear()       # the browser logs the refused request
+
+
+def test_the_tags_line_follows_the_picker(page, server):
+    server.store.tag(server.store.save_tag("Kid"), [row(server, "West 1")["id"]], True)
+    page.goto(f"{server.url}/#/comic/{row(server, 'West 2')['id']}")
+    expect(fact(page, "Tags")).to_have_text("Comics")
+    page.get_by_role("button", name="Tags").click()
+    page.get_by_role("group", name="Tags").get_by_label("Kid").check()       # its first
+    expect(fact(page, "Tags")).to_have_text("Kid, Comics")
+    slow = []
+    page.route("**/api/tags", lambda route: (slow.append(1), page.wait_for_timeout(600), route.continue_()) if route.request.method == "GET" else route.continue_())
+    page.get_by_label("New tag").fill("Later")
+    page.get_by_role("button", name="Create and add").click()
+    expect(fact(page, "Tags")).to_have_text("Kid, Later, Comics")
+    assert slow

@@ -109,7 +109,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 | All comics | Everything in their libraries |
 
 - Put tags on a comic's page, on a series' page for all its volumes, or with Select in the library. Only the admin sees them.
-- A comic's genres, from Calibre or `ComicInfo.xml`, show among its tags for everyone, to find related comics. They never decide what someone sees: only tags the admin made do.
+- A comic's genres, from Calibre or `ComicInfo.xml`, show among its tags for everyone, to find related comics. They never decide what someone sees; of the tags, only the admin's own do.
 - A new volume of a tagged series has no tag yet, so someone on Only these tags does not see it until you add one.
 - Hidden comics do not show up anywhere: not in search, stats or as the next volume, nor by their address.
 - Panels and reading directions are the same for everyone. A profile says whether that person may change them.

@@ -11,7 +11,8 @@ export function TagPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ta
   const [open, setOpen] = useState(false), [problem, setProblem] = useState("");
   const put = async (tag: string, tagged: boolean) => {
     await api(`tags/${tag}/comics`, { method: "PUT", body: { comics: comics.map((c) => c.id), tagged } });
-    await Promise.all([reload(), onChange()]);
+    await reload();        // first, as the comic's page shows the names from it
+    await onChange();
   };
   const having = (tag: string) => comics.filter((c) => c.tags.includes(tag)).length;
   const used = data.filter((t) => having(t.id)).length;

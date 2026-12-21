@@ -202,9 +202,9 @@ function Renamed({ name, onName }: { name: string; onName: (name: string) => Pro
 }
 
 export function Tags() {
-  const { data, error, reload } = useLoad<Tag[]>("tags"), { data: comics } = useComics(), { me, library } = useMe();
+  const { data, error, reload } = useLoad<Tag[]>("tags"), { data: comics, error: unread } = useComics(), { me, library } = useMe();
   const genres = countGenres(comics ?? []), where = me.libraries.find((l) => l.id === library)?.name;
-  useScroll(!!data && !!comics);
+  useScroll(!!data && !!(comics || unread));
   if (!data) return error ? <Notice title="The tags did not load"><p>{error}</p></Notice> : null;
   return (
     <div class="settings">
@@ -227,9 +227,10 @@ export function Tags() {
           ))}
         </ul>
       </section>
-      {!!genres.length && (
+      {!!(genres.length || (unread && !comics)) && (
         <section aria-labelledby="from-genres">
           <h2 id="from-genres">From genres</h2>
+          {unread && !comics && <p class="problem" role="alert">The genres did not load: {unread}</p>}
           <p>The genres of the comics{where && ` in ${where}`} are tags too, to find related ones. They follow the genres by themselves, and never decide what a user sees.</p>
           <ul class="rows">
             {genres.map(([name, n]) => <li key={name}><span><a href={to("library", "genre", name)}>{name}</a><small>{some(n)}</small></span></li>)}
