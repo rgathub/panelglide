@@ -10,6 +10,7 @@ import uvicorn
 from . import worker
 from .accounts import ADMIN, STANDARD
 from .libraries import Folders
+from .match import Providers
 from .store import Store
 from .web import Scanner, create_app
 
@@ -58,7 +59,8 @@ def main():
     scanner = Scanner(store, library)
     # Only for the first start or the upgrade. After that its file may be gone
     password = None if store.user(ADMIN)["password"] else setting("PASSWORD")
-    app = create_app(store, library, password, int(float(setting("CACHE_GB", "5")) * 1024 ** 3), scanner)
+    providers = Providers(setting("GOOGLE_KEY"), setting("COMICVINE_KEY"), setting("METRON_USER"), setting("METRON_PASSWORD"))
+    app = create_app(store, library, password, int(float(setting("CACHE_GB", "5")) * 1024 ** 3), scanner, match=providers)
     stopping = threading.Event()
     args = (store, library, Path(setting("MODELS", str(data / "models"))), device, int(setting("THREADS", "4")))
     keeper = threading.Thread(target=keep_alive, args=(multiprocessing.get_context("spawn"), args, stopping))

@@ -89,6 +89,9 @@ They are not part of the image, so do not publish an image that contains them.
 | `PANELGLIDE_DEVICE` | `auto` | `auto`, `nvidia`, `intel` or `cpu` |
 | `PANELGLIDE_THREADS` | `4` | CPU threads for detection |
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
+| `PANELGLIDE_COMICVINE_KEY` | none | Your Comic Vine API key, for Match |
+| `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD` | none | Your Metron account, for Match |
+| `PANELGLIDE_GOOGLE_KEY` | none | A Google Books API key, only for more searches a day |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
 An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v9.db`.
@@ -155,6 +158,16 @@ Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the a
 ## Upgrade from 0.3
 
 Nobody has to sign in again, but `/comics` is no longer one library: each folder in it is one. Until you move your comics into folders there, the library is empty and they wait, with all that was read, their tags and panels. Then add each folder under Settings, Libraries, and every comic comes back as it was. Someone who could see only some libraries gets the new one that their comics move to. A library that was mounted under `/libraries`, such as `/libraries/manga`, is now the folder `manga` in `/comics`: move its files there. One at `/uploads` is gone: move its files into a folder in `/comics` and add that. To go back to 0.3, do the same with the `panelglide-before-v9.db` (or a later number) that the upgrade made.
+
+## Match
+
+On a comic's Edit details, Match looks the comic up online and fills in what you tick. Nothing is saved until you press Save, and what you take stays a correction, as if you had typed it.
+
+- **Google Books** needs nothing. It knows collected editions and graphic novels best.
+- **Comic Vine** needs a free API key from [comicvine.gamespot.com/api](https://comicvine.gamespot.com/api), in `PANELGLIDE_COMICVINE_KEY`. It knows single issues and series.
+- **Metron** needs a free account at [metron.cloud](https://metron.cloud), in `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD`. It knows single issues, with what each creator did.
+
+Each can also be given as a file, with `_FILE` at the end of the name, as the password can. The keys stay in the container's settings: PanelGlide keeps them only in memory, never in its database, and never shows them. Every provider starts off; the admin turns them on under Settings. A search sends the comic's title, series and number to that provider.
 
 ## Details of a comic
 

@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
@@ -19,6 +19,7 @@ from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
 from . import fetch
+from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
@@ -248,6 +249,10 @@ class Rows(BaseModel):
     rows: list[Row] = Field(min_length=1, max_length=100_000)
 
 
+class Switch(BaseModel):
+    on: bool
+
+
 class Link(BaseModel):
     url: str = Field(max_length=4000)
 
@@ -313,7 +318,7 @@ class Scanner:
         threading.Thread(target=loop, daemon=True).start()
 
 
-def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC):
+def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC, match=None):
     """`password` is for the admin, and only used if there is none yet."""
     store.first_password(password)
     folders = Folders.of(library)
@@ -733,6 +738,37 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         except ArchiveError as e:
             raise HTTPException(422, str(e)) from e
         await run_in_threadpool(store.set_own_cover, comic["id"], data)
+
+    providers = match or Providers()
+
+    @app.get("/api/match/providers", dependencies=editors)
+    def match_providers():
+        return providers.list(store)
+
+    @app.put("/api/match/providers/{provider}", status_code=204, dependencies=admins)
+    def switch_provider(provider: str, body: Switch):
+        if provider not in PROVIDERS:
+            raise HTTPException(404, "There is no such provider")
+        if body.on and (needs := providers.needs(provider)):
+            raise HTTPException(409, f"{PROVIDERS[provider]} needs {' and '.join(needs)} in the container's settings")
+        store.set(f"match_{provider}", body.on)
+
+    def matched(call):
+        try:
+            return call()
+        except NotReady as e:
+            raise HTTPException(409, str(e)) from e
+        except MatchError as e:
+            raise HTTPException(502, str(e)) from e
+
+    @app.get("/api/comics/{comic_id}/match", dependencies=editors)
+    def match_comic(provider: str, q: str = Query("", max_length=500), series: str = Query("", max_length=500),
+                    number: str = Query("", max_length=20), comic=Depends(wanted)):
+        return matched(lambda: providers.search(store, provider, q, series, number))
+
+    @app.get("/api/comics/{comic_id}/match/{provider}/{key}", dependencies=editors)
+    def match_one(provider: str, key: str, comic=Depends(wanted)):
+        return matched(lambda: providers.one(store, provider, key))
 
     @app.post("/api/pictures", dependencies=editors)
     def internet_picture(body: Link):
