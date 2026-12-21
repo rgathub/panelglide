@@ -18,7 +18,7 @@ body:
     id: version
     attributes:
       label: Image tag or version
-      description: Shown in Settings, or the tag you pulled.
+      description: The tag you pulled, or `version` in pyproject.toml if you run from source.
       placeholder: e.g. ghcr.io/rgathub/panelglide:0.4.0-cuda
     validations:
       required: true

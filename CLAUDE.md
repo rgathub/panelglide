@@ -36,7 +36,7 @@ CI (`.github/workflows/images.yml`) runs all of these, then builds both images a
 
 ## Rules
 
-- Comic files are never written. Corrections live in the database or `/data/corrections`.
+- Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, and deleting a file that was uploaded through the app.
 - The panel models are not in the repository or the images, and must never be added (their licenses forbid it).
 - Settings in the README's table must stay in step with the code.
 - Pin GitHub Actions to commits.

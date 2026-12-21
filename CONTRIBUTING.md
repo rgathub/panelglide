@@ -55,8 +55,10 @@ The tests don't.
 
 ## Guidelines
 
-- **Your files stay yours:** PanelGlide never changes comic files. Corrections
-  and details go in `/data`, never into the CBZ or CBR.
+- **Your files stay yours:** PanelGlide never changes, replaces or renames an
+  existing comic file. Corrections and details go in `/data`, never into the CBZ
+  or CBR. The only writes to the comics mount are new uploads, and deleting a
+  file that was uploaded through the app.
 - **Access:** every new endpoint must check the user's rights and tags, the same
   way the existing ones do, and have a test that a user without them is refused.
 - **Models:** never add the panel models to the repository or an image; their
