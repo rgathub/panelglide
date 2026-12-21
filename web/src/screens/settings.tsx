@@ -46,7 +46,7 @@ function PanelFinder() {
             <li key={l.id} role="group" aria-label={l.name}>
               <span>
                 {l.name}
-                <small aria-live="polite">{total ? `${done} of ${total} comics done.` : "No comics yet."} {doing}{!!l.missing && `, ${l.missing} files missing`}</small>
+                <small aria-live="polite">{[total ? `${done} of ${total} comics done.` : l.missing ? "No comics here now." : "No comics yet.", doing && `${doing}.`, l.missing && `${l.missing} ${l.missing === 1 ? "file" : "files"} missing.`].filter(Boolean).join(" ")}</small>
                 {!!total && <progress max={total} value={done} aria-label={`Comics done in ${l.name}`} />}
                 {l.error && <small class="problem">{l.error}</small>}
               </span>

@@ -240,7 +240,7 @@ class Store:
     def set_finding(self, on, library=None):
         """Start or pause in this library, or in all."""
         with self.db() as db:
-            db.execute("UPDATE libraries SET finding=? WHERE id=? OR ? IS NULL", (bool(on), library, library))
+            db.execute("UPDATE libraries SET finding=? WHERE removed=0 AND (id=? OR ? IS NULL)", (bool(on), library, library))
 
     def release(self, comic_id):
         """Put a comic back because of a pause or shutdown, which is not its fault."""

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fixed: the page to edit several comics was squeezed together. One uploaded comic
+  now opens in the full Edit details window.
 - Panel finder: start, pause and scan each library on its own. New libraries start
   paused.
 - Uploads: a card for each comic to check before it is sent, whole folders, and

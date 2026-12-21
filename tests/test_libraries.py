@@ -1,4 +1,5 @@
 import shutil
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
@@ -430,3 +431,39 @@ def test_the_upload_page_asks_about_its_own_library(client, store):
     store.set_finding(True, key)
     paused = {one: client.get("/api/uploads", params={"library": one}).json()["paused"] for one in ("main", key)}
     assert paused == {"main": True, key: False}
+
+
+def test_starting_a_library_that_was_just_removed(client, store):
+    key = add(client)
+    client.delete(f"/api/libraries/{key}")
+    store.set_finding(True, key)        # asked for before it went
+    store.set_finding(True)
+    assert add(client) == key and not store.finding(key)
+
+
+def test_an_old_error_goes_when_the_library_is_scanned_again(client, store, folders, monkeypatch):
+    key = add(client)
+    store.set("scan", {"active": False, "errors": {key: "old", "main": "other"}})
+    seen = []
+    monkeypatch.setattr("panelglide.web.scan", lambda *_: seen.append(store.get("scan")["errors"]) or {})
+    Scanner(store, folders).run(key)
+    assert seen == [{"main": "other"}] and store.get("scan")["errors"] == {"main": "other"}
+
+
+def test_models_that_do_not_load_pause_every_library(client, store, folders, monkeypatch):
+    add(client)
+
+    class Stop(threading.Event):
+        def wait(self, timeout=None):
+            self.set()
+
+    def broken(*_):
+        raise RuntimeError("no models")
+    monkeypatch.setattr(worker, "Pair", broken)
+    monkeypatch.setattr(worker.threading, "Event", Stop)
+    monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
+    store.set_finding(True)
+    worker.run(store, folders, None)
+    status = client.get("/api/status").json()
+    assert not any(one["running"] for one in status["libraries"]) and status["worker"]["warning"] == "no models"
+    assert {c["state"] for c in client.get("/api/comics").json()} == {"queued"}

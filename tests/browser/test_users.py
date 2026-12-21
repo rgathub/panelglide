@@ -414,7 +414,12 @@ def test_the_panel_finder_of_one_library(page, server):
     with page.expect_response(lambda r: r.url.endswith(f"/api/libraries/{key}/scan")) as asked:
         page.get_by_role("button", name="Scan Manga").click()
     assert asked.value.status == 202
-    page.screenshot(path="run/finder.png")
     page.set_viewport_size({"width": 375, "height": 900})
-    page.screenshot(path="run/finder-phone.png")
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
+
+
+def test_the_panel_finder_when_every_file_is_missing(page, server):
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET missing=1")
+    page.goto(server.url + "/#/settings")
+    expect(page.get_by_role("group", name="Comics", exact=True).locator("small").first).to_have_text("No comics here now. 5 files missing.")

@@ -65,7 +65,7 @@ function Grid({ comics, from }: { comics: Comic[]; from: string }) {
       <p>Change any cell, or give a whole column one value. Names are told apart by commas.</p>
       <form onSubmit={submit}>
         <div class="grid-scroll">
-          <table class="grid">
+          <table class="batch">
             <thead>
               <tr>{COLUMNS.map(([c, name]) => <th key={c} scope="col">{name}</th>)}</tr>
               <tr class="for-all">

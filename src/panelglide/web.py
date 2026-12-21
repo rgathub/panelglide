@@ -315,11 +315,10 @@ class Scanner:
         chosen = [one for one in libraries if None in wanted or one["id"] in wanted]
         # What was wrong in the others still is
         errors = {key: error for key, error in ((self.store.get("scan") or {}).get("errors") or {}).items()
-                  if any(one["id"] == key for one in libraries)}
+                  if any(one["id"] == key for one in libraries if one not in chosen)}
         self.store.set("scan", {"active": True, "libraries": [one["id"] for one in chosen], "errors": errors})
         counts = {}
         for one in chosen:
-            errors.pop(one["id"], None)
             try:
                 for what, n in scan(self.store, self.folders, one["id"]).items():
                     counts[what] = counts.get(what, 0) + n

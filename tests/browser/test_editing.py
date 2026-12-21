@@ -510,3 +510,20 @@ def test_one_bad_cell_in_the_grid_saves_nothing(page, server):
     box(page, "Year of West 1").fill("1999")
     expect(page.get_by_role("alert")).to_have_count(0)
     page.problems.clear()       # the browser logs the refusal
+
+
+@pytest.mark.parametrize("width", [1400, 375])
+def test_the_batch_table_is_laid_out_as_one(page, server, width):
+    page.set_viewport_size({"width": width, "height": 900})
+    page.goto(server.url + "/#/series/west")
+    page.get_by_role("button", name="Edit details").click()
+    table = page.get_by_role("table")
+    expect(table).to_be_visible()
+    assert table.evaluate("(e) => getComputedStyle(e).display") == "table"
+    around, note, save = (page.locator(".grid-scroll").bounding_box(), page.get_by_text("Nothing changes yet").bounding_box(),
+                          page.get_by_role("button", name="Save 2 comics").bounding_box())
+    assert around["width"] > width * .8
+    assert around["y"] + around["height"] <= note["y"] and note["y"] + note["height"] <= save["y"]
+    first, second = page.get_by_label("Title of West 1").bounding_box(), page.get_by_label("Series of West 1").bounding_box()
+    assert first["y"] == second["y"] and first["x"] + first["width"] <= second["x"]
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
