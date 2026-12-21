@@ -1,6 +1,5 @@
 """Where the libraries are. Each folder directly in the mount is one; files beside them belong to none."""
 import os
-import time
 from pathlib import Path
 
 MARKER = ".panelglide"      # in that folder, to tell an empty one from one that is not mounted
@@ -38,16 +37,6 @@ class Folders:
         path.mkdir()
         (path / MARKER).touch()     # so that it is not taken for a folder that is not mounted
         return path
-
-    def count(self, folder, budget=1.0):
-        """How many comics are in a folder, or None when counting takes longer than `budget` seconds."""
-        end, found = time.monotonic() + budget, 0
-        for top, dirs, files in os.walk(self.root(folder)):
-            if time.monotonic() >= end:
-                return None
-            dirs[:] = [d for d in dirs if not d.startswith(".")]
-            found += sum(1 for f in files if f.lower().endswith((".cbz", ".cbr")) and not f.startswith("."))
-        return found
 
     def _inside(self, path):
         try:

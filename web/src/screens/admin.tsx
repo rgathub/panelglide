@@ -282,13 +282,12 @@ function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise
   const [folder, setFolder] = useState<string | null>(null), [made, setMade] = useState(""), [name, setName] = useState<string | null>(null);
   const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
   // The folders change as libraries are added, and the page asks again every few seconds
-  const picked = folder === NEW_FOLDER ? (data.writable ? NEW_FOLDER : null) : data.available.some((f) => f.folder === folder) ? folder : null;
-  const chosen = picked ?? (data.available[0]?.folder ?? NEW_FOLDER);
+  const picked = folder === NEW_FOLDER ? (data.writable ? NEW_FOLDER : null) : data.available.includes(folder ?? "") ? folder : null;
+  const chosen = picked ?? (data.available[0] ?? NEW_FOLDER);
   const shownName = name ?? (chosen === NEW_FOLDER ? made : chosen);       // the folder's, until they type one
   // A folder chosen with a name typed for it went away: neither goes to another folder
   const gone = folder !== null && picked === null;
   useEffect(() => { if (gone) { setFolder(null); setName(null); } }, [gone]);
-  const counted = (f: Libraries["available"][number]) => f.counting ? "counting…" : f.comics === null ? "many comics" : some(f.comics);
   return (
     <section>
       <h2>Add a library</h2>
@@ -307,23 +306,18 @@ function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise
           setBusy(false);
         }
       }}>
-        <fieldset class="boxes">
-          <legend>Folder</legend>
-          {data.available.map((f) => (
-            <label key={f.folder}>
-              <input type="radio" name="folder" checked={chosen === f.folder} onChange={() => setFolder(f.folder)} />
-              <span>{f.folder}<small>{counted(f)}</small></span>
-            </label>
-          ))}
-          <label>
-            <input type="radio" name="folder" checked={chosen === NEW_FOLDER} disabled={!data.writable} onChange={() => setFolder(NEW_FOLDER)} />
-            <span>New folder{!data.writable && <small>The app may only read the comics folder. To make folders here, mount it without :ro, or as Read/Write on Unraid, and start the container again.</small>}</span>
+        <label>Folder
+          <select class="field" aria-label="Folder" value={chosen} onChange={(e) => setFolder(e.currentTarget.value)}>
+            {data.available.map((f) => <option key={f} value={f}>{f}</option>)}
+            <option value={NEW_FOLDER} disabled={!data.writable}>New folder…</option>
+          </select>
+        </label>
+        {!data.writable && <p>To make a new folder from here, let the app write to the comics folder: mount it without :ro, or as Read/Write on Unraid, and start the container again.</p>}
+        {chosen === NEW_FOLDER && data.writable && (
+          <label>Name of the new folder
+            <input class="field" value={made} maxLength={100} required onInput={(e) => setMade(e.currentTarget.value)} />
           </label>
-          {chosen === NEW_FOLDER && data.writable && (
-            <input class="field" aria-label="Name of the new folder" placeholder="Name of the new folder" value={made} maxLength={100} required
-              onInput={(e) => { const typed = e.currentTarget.value; setMade(typed); }} />
-          )}
-        </fieldset>
+        )}
         <label>Name<input class="field" value={shownName} maxLength={100} required
           onInput={(e) => setName(e.currentTarget.value)} /></label>
         {problem && <p class="problem" role="alert">{problem}</p>}

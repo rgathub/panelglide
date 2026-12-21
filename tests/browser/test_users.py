@@ -227,8 +227,7 @@ def test_add_switch_and_remove_a_library(page, server):
     page.reload()
     expect(page.get_by_label("Library", exact=True)).to_have_count(0)
     page.goto(server.url + "/#/settings/libraries")
-    expect(page.get_by_role("radio", name="manga")).to_be_checked()      # the only folder
-    expect(page.get_by_role("radio", name="manga")).to_have_accessible_name("manga 1 comic", timeout=12_000)       # counted while the page waits
+    expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")      # the only folder
     page.get_by_label("Name", exact=True).fill("Manga")
     page.get_by_role("button", name="Add library").click()
     expect(page.get_by_text("Folder manga, 1 comic")).to_be_visible(timeout=12_000)
@@ -245,7 +244,7 @@ def test_add_switch_and_remove_a_library(page, server):
     page.get_by_role("button", name="Remove").nth(1).click()
     page.get_by_role("button", name="Remove Manga").click()
     expect(switch).to_have_count(0)
-    expect(page.get_by_role("radio", name="manga")).to_be_visible()
+    expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")
 
 
 @pytest.mark.parametrize("width", [375, 1440])
@@ -379,15 +378,15 @@ def test_long_names_on_a_phone(page, server):
 
 def test_a_library_in_a_new_folder(page, server):
     page.goto(server.url + "/#/settings/libraries")
-    page.get_by_role("radio", name="New folder").check()
+    page.get_by_label("Folder", exact=True).select_option(label="New folder…")
     page.get_by_label("Name of the new folder").fill("Kids")
     expect(page.get_by_label("Name", exact=True)).to_have_value("Kids")       # the folder's, until another is typed
     page.get_by_label("Name", exact=True).fill("For the kids")
     page.get_by_role("button", name="Add library").click()
     expect(page.get_by_text("Folder Kids, 0 comics")).to_be_visible()
     assert (server.folders.mount / "Kids").is_dir()
-    expect(page.get_by_role("radio", name="manga")).to_be_checked()      # the form starts again
-    page.get_by_role("radio", name="New folder").check()
+    expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")      # the form starts again
+    page.get_by_label("Folder", exact=True).select_option(label="New folder…")
     page.get_by_label("Name of the new folder").fill("comics")
     page.get_by_label("Name", exact=True).fill("Old ones")
     page.get_by_role("button", name="Add library").click()

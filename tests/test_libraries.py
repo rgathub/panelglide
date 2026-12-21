@@ -1,6 +1,4 @@
 import shutil
-import threading
-import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -44,27 +42,16 @@ def titles(c, library=None):
     return [x["title"] for x in c.get("/api/comics", params={"library": library} if library else {}).json()]
 
 
-def counted(client):
-    """The folders that can be added, once they are counted."""
-    for _ in range(100):
-        found = client.get("/api/libraries").json()
-        if not any(f["counting"] for f in found["available"]):
-            return found
-        time.sleep(.05)
-    raise AssertionError("still counting")
-
-
 def test_folders_that_can_be_added(client, folders, tmp_path):
-    assert counted(client) == {
+    assert client.get("/api/libraries").json() == {
         "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "error": None}],
-        "available": [{"folder": "data", "comics": 0, "counting": False}, {"folder": "empty", "comics": 0, "counting": False},
-                      {"folder": "manga", "comics": 2, "counting": False}],
+        "available": ["data", "empty", "manga"],
         "writable": True}
     for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path), "loose.cbz", "/uploads"):
         assert add(client, folder) == 409, folder
     key = add(client)
     assert len(titles(client, key)) == 2 and len(titles(client, "main")) == 2 and len(titles(client)) == 4
-    assert [f["folder"] for f in client.get("/api/libraries").json()["available"]] == ["data", "empty"]
+    assert client.get("/api/libraries").json()["available"] == ["data", "empty"]
     assert add(client, "empty", "MANGA") == 409
     assert client.put(f"/api/libraries/{key}", json={"name": "Comics"}).status_code == 409
     assert client.put(f"/api/libraries/{key}", json={"name": "Mangas"}).status_code == 204
@@ -246,7 +233,7 @@ def test_after_the_upgrade_comics_moved_into_a_folder_keep_everything(store, lib
         db.execute("INSERT INTO user_libraries VALUES ('kid', 'main')")
     c = TestClient(create_app(store, Folders(tmp_path), "secret"))
     sign_in(c)
-    assert [f["folder"] for f in c.get("/api/libraries").json()["available"]] == ["comics", "data"]
+    assert c.get("/api/libraries").json()["available"] == ["comics", "data"]
     key = c.post("/api/libraries", json={"name": "Comics", "folder": "comics"}).json()["id"]
     scan(store, Folders(tmp_path), key)
     moved = store.comic(comic["id"])
@@ -289,10 +276,6 @@ def test_no_new_folder_in_a_mount_the_app_may_only_read(client, tmp_path, monkey
     assert not (tmp_path / "Kids").exists()
 
 
-def test_counting_gives_up_on_a_slow_folder(folders):
-    assert folders.count("manga") == 2 and folders.count("empty") == 0
-    assert folders.count("manga", budget=0) is None
-
 
 def test_the_version_is_that_of_the_web_app(store, folders, tmp_path):
     static = tmp_path / "static"
@@ -303,17 +286,6 @@ def test_the_version_is_that_of_the_web_app(store, folders, tmp_path):
     (static / "index.html").write_text("two")
     assert first and c.get("/api/health").json()["version"] not in (None, first)
 
-
-def test_counting_never_holds_up_the_page(client, monkeypatch):
-    slow = threading.Event()
-    monkeypatch.setattr(Folders, "count", lambda self, folder, budget=1.0: slow.wait(10) and 7)
-    began = time.monotonic()
-    for _ in range(3):      # the page asks again while it is counted
-        found = client.get("/api/libraries").json()["available"]
-    assert time.monotonic() - began < 2
-    assert {f["folder"]: (f["comics"], f["counting"]) for f in found}["manga"] == (None, True)
-    slow.set()
-    assert {f["folder"]: f["comics"] for f in counted(client)["available"]}["manga"] == 7
 
 
 def test_a_new_folder_is_not_left_when_the_library_cannot_be_added(client, store, tmp_path, monkeypatch):

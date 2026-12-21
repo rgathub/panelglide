@@ -284,7 +284,7 @@ def test_the_library_can_be_removed_and_added_again(client):
     key = send(client, "One.cbz", comic()).json()["id"]
     assert client.delete("/api/libraries/uploads").status_code == 204
     assert not takes(client)
-    assert [f["folder"] for f in client.get("/api/libraries").json()["available"]] == ["data", "uploads"]
+    assert client.get("/api/libraries").json()["available"] == ["data", "uploads"]
     assert client.post("/api/libraries", json={"name": "Mine", "folder": "uploads"}).json() == {"id": "uploads"}
     assert takes(client) and client.get(f"/api/comics/{key}").status_code == 200
 

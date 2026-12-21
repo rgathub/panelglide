@@ -544,37 +544,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
                                "error": errors.get(one["id"])} for one in added],
-                "available": [{"folder": f, **counted(f)} for f in folders.available([one["folder"] for one in added])],
+                "available": folders.available([one["folder"] for one in added]),
                 "writable": folders.writable()}
 
-    counts, counting, to_count = {}, threading.Lock(), []
-
-    def counted(folder):
-        """The comics in a folder as last counted. Counted again after a minute, one folder after another
-        and never while the page waits, as a slow share could hold up the whole app."""
-        at, found = counts.get(folder, (None, None))
-        with counting:
-            if (at is None or time.monotonic() - at > 60) and folder not in to_count:
-                to_count.append(folder)
-                if len(to_count) == 1:
-                    threading.Thread(target=count_wanted, daemon=True).start()
-            busy = folder in to_count
-        return {"comics": found, "counting": busy and at is None}
-
-    def count_wanted():
-        while True:
-            with counting:
-                if not to_count:
-                    return
-                folder = to_count[0]
-            try:
-                found = folders.count(folder, budget=30)
-            except Exception as e:
-                print(f"cannot count the comics in {folder}: {e}", flush=True)
-                found = None
-            with counting:
-                counts[folder] = time.monotonic(), found
-                to_count.pop(0)
 
     @app.post("/api/libraries", dependencies=admins)
     def add_library(body: NewLibrary):

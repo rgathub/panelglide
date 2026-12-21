@@ -127,7 +127,7 @@ Each folder directly in `/comics` is a library, with every comic in it and in it
 └── loose.cbz   in no library: files beside the folders are left out
 ```
 
-Under Settings, Libraries, you choose a folder that is not a library yet, each shown with how many comics it has, or make a new folder there (the comics folder must then be writable), and give the library a name; a new install has no library until then. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. A comic you move to another library keeps its tags and places there. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep them too.
+Under Settings, Libraries, you choose a folder that is not a library yet, or make a new folder there (the comics folder must then be writable), and give the library a name; a new install has no library until then. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. A comic you move to another library keeps its tags and places there. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep them too.
 
 ## Uploads
 
