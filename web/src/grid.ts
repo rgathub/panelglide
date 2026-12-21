@@ -28,7 +28,11 @@ export const rowOf = (c: Comic): Row => ({
 /** What a cell means to the server. */
 function value(column: Column, text: string): unknown {
   if (column === "authors" || column === "genres") return namesIn(text);
-  if (column === "series_index" || column === "year") return text.trim() ? Number(text) : null;
+  if (column === "series_index" || column === "year") {
+    if (!text.trim()) return null;
+    const n = Number(text);
+    return Number.isFinite(n) ? n : text;      // as typed, so the server refuses it and the cell is marked
+  }
   return text.trim().replace(/\s+/g, " ");
 }
 

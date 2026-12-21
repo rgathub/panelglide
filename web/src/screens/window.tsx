@@ -16,6 +16,7 @@ export function EditWindow({ id }: { id: string }) {
     return () => document.body.classList.remove("windowed");
   }, []);
   useEffect(() => {
+    changed.current = false;       // until the next comic's form says otherwise
     box.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
   }, [id]);
   useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);

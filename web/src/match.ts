@@ -16,7 +16,7 @@ export function differing(draft: Draft, result: Result): Field[] {
 /** The draft with the ticked fields from the result. A number needs its series, and authors bring what each did. */
 export function apply(draft: Draft, result: Result, ticked: Field[]): Draft {
   const fields = new Set(ticked);
-  if (fields.has("series_index")) fields.add("series");
+  if (fields.has("series_index") && result.series) fields.add("series");
   if (fields.has("authors")) fields.add("roles");
   const found = draftOf({ ...valuesOf(draft), ...result });
   return { ...draft, ...Object.fromEntries([...fields].map((f) => [f, found[f]])) };

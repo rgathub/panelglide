@@ -154,3 +154,9 @@ def test_a_slow_answer_is_given_up_on_as_a_whole(site):
     with pytest.raises(FetchError, match="too long"):
         local(f"{site}/slow", timeout=1)
     assert time.monotonic() - start < 3
+
+
+@pytest.mark.parametrize("url", ["http://pictures.test:abc/", "http://[::1/", "https://exa mple.com/", "http://pictures.test/é"])
+def test_a_malformed_address_is_a_plain_refusal(url):
+    with pytest.raises(FetchError):
+        local(url)

@@ -195,3 +195,12 @@ def test_a_role_that_is_not_known_is_refused(client, store, folders):
     with_info(folders.mount / "uploads" / "x.cbz", INFO)
     scan(store, folders, "uploads")
     put(client, rows(store)["The Long Night"]["id"], status=422, roles=[["Ann One", "Chef"]])
+
+
+def test_roles_of_an_author_who_is_gone_are_not_shown(client, store, folders):
+    with_info(folders.mount / "uploads" / "x.cbz", INFO)
+    scan(store, folders, "uploads")
+    key = rows(store)["The Long Night"]["id"]
+    put(client, key, authors=["Ann One", "Bo Two"], roles=[["Ann One", "Writer"], ["Bo Two", "Inker"]])
+    put(client, key, authors=["Ann One"])
+    assert details(client, key)["values"]["roles"] == [["Ann One", "Writer"]]

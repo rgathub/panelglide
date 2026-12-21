@@ -30,3 +30,9 @@ test("a value for all, and names added, replaced or removed", () => {
 test("numbers go on in order, only where there is a series", () => {
   expect(numberFrom(rows, 5).map((r) => r.series_index)).toEqual(["5", "", "6"]);
 });
+
+test("a number that is not one is sent as typed, so the server marks it", () => {
+  const now = rows.map((r) => ({ ...r }));
+  now[0]!.year = "199x";
+  expect(rowsToSave(rows, now)).toEqual([{ id: "a", year: "199x" }]);
+});

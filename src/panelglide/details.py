@@ -20,9 +20,11 @@ def read(db, comic_id):
     for name, (table, column) in LISTS.items():
         values[name] = [r[0] for r in db.execute(f"SELECT {column} FROM {table} WHERE comic_id=? ORDER BY position", (comic_id,))]
     pairs = [list(r) for r in db.execute("SELECT name, role FROM comic_roles WHERE comic_id=? ORDER BY rowid", (comic_id,))]
-    values["roles"] = sorted(pairs, key=lambda p: CREATORS.index(p[1]) if p[1] in CREATORS else len(CREATORS))
     if not values["authors"] and row["authors"]:    # not scanned since an old version
         values["authors"] = [row["authors"]]
+    shown = {name.lower() for name in values["authors"]}
+    pairs = [p for p in pairs if p[0].lower() in shown]       # an author who is gone takes the roles along
+    values["roles"] = sorted(pairs, key=lambda p: CREATORS.index(p[1]) if p[1] in CREATORS else len(CREATORS))
     return values
 
 

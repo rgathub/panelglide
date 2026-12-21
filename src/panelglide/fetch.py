@@ -65,8 +65,14 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
     deadline = time.monotonic() + timeout
     origin = None
     for _ in range(REDIRECTS + 1):
-        parts = urlsplit(url)
-        here = (parts.scheme, parts.hostname, parts.port)
+        try:
+            parts = urlsplit(url)
+            here = (parts.scheme, parts.hostname, parts.port)
+            url.encode("ascii")
+            if any(c.isspace() for c in url):
+                raise ValueError("a space")
+        except (ValueError, UnicodeError) as e:
+            raise FetchError("This is not a web address that can be fetched") from e
         if origin is None:
             origin = here
         elif here != origin:
@@ -85,7 +91,10 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
         if time.monotonic() > deadline:
             raise FetchError(f"{parts.hostname} took too long")
         try:
-            connection.request("GET", path, headers={"Host": parts.netloc, "User-Agent": AGENT, **(headers or {})})
+            host = parts.hostname if ":" not in parts.hostname else f"[{parts.hostname}]"
+            if parts.port:
+                host += f":{parts.port}"
+            connection.request("GET", path, headers={"Host": host, "User-Agent": AGENT, **(headers or {})})
             answer = connection.getresponse()
             if answer.status in (301, 302, 303, 307, 308) and answer.getheader("Location"):
                 url = urljoin(url, answer.getheader("Location"))

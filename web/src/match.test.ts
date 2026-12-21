@@ -29,3 +29,8 @@ test("a number brings its series, and authors bring their roles", () => {
   expect(now.authors).toEqual({ list: ["Ann One", "Bo Two"], text: "" });
   expect(now.roles).toEqual([["Ann One", "Writer"], ["Bo Two", "Penciller"]]);
 });
+
+test("a number found without a series keeps the series", () => {
+  const now = apply(draftOf({ ...VALUES, series: "Mine" }), { ...RESULT, series: "" }, ["series_index"]);
+  expect([now.series, now.series_index]).toEqual(["Mine", "4"]);
+});
