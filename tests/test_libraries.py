@@ -14,12 +14,13 @@ NEW = "a longer one"
 
 @pytest.fixture
 def folders(library, tmp_path):
-    more = tmp_path / "libraries"
-    make_comic(more / "manga" / "S" / "Saga Vol. 1 (5)" / "saga.cbz", colour=50)
-    make_comic(more / "manga" / "O" / "Other Vol. 3 (2)" / "copy.cbz", colour=51)
-    (more / ".hidden").mkdir()
-    (more / "empty").mkdir()
-    return Folders(library, more)
+    """The mount: the folder `comics` is a library already, `manga` and `empty` can be added."""
+    make_comic(tmp_path / "manga" / "S" / "Saga Vol. 1 (5)" / "saga.cbz", colour=50)
+    make_comic(tmp_path / "manga" / "O" / "Other Vol. 3 (2)" / "copy.cbz", colour=51)
+    (tmp_path / ".hidden").mkdir()
+    (tmp_path / "empty").mkdir()
+    make_comic(tmp_path / "loose.cbz", colour=52)     # beside the folders: in no library
+    return Folders(tmp_path)
 
 
 @pytest.fixture
@@ -43,26 +44,26 @@ def titles(c, library=None):
 
 def test_folders_that_can_be_added(client, folders, tmp_path):
     assert client.get("/api/libraries").json() == {
-        "libraries": [{"id": "main", "name": "Comics", "folder": "", "comics": 2, "upload": True, "error": None}],
-        "available": ["empty", "manga"]}
-    for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path)):
+        "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "error": None}],
+        "available": ["data", "empty", "manga"]}
+    for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path), "loose.cbz", "/uploads"):
         assert add(client, folder) == 409, folder
     key = add(client)
     assert len(titles(client, key)) == 2 and len(titles(client, "main")) == 2 and len(titles(client)) == 4
-    assert client.get("/api/libraries").json()["available"] == ["empty"]
+    assert client.get("/api/libraries").json()["available"] == ["data", "empty"]
     assert add(client, "empty", "MANGA") == 409
     assert client.put(f"/api/libraries/{key}", json={"name": "Comics"}).status_code == 409
     assert client.put(f"/api/libraries/{key}", json={"name": "Mangas"}).status_code == 204
     assert [one["name"] for one in client.get("/api/me").json()["libraries"]] == ["Comics", "Mangas"]
 
 
-def test_a_folder_that_holds_the_first_library_cannot_be_added(store, library, tmp_path):
-    assert Folders(tmp_path / "comics" / "A", tmp_path).available([""]) == ["data"]
+def test_files_beside_the_folders_are_in_no_library(client):
+    assert "loose" not in {c["title"] for c in client.get("/api/comics").json()}
 
 
-def test_without_a_folder_for_more(store, library):
-    assert Folders(library).available([]) == [""]
-    assert Folders(library, library / "none").available([""]) == []
+def test_without_a_mount(tmp_path):
+    assert Folders(tmp_path / "none").available([]) == []
+    assert not Folders(tmp_path).there("") and not Folders(tmp_path).there("/uploads")
 
 
 def test_the_same_series_in_two_libraries_is_two_series(client):
@@ -97,15 +98,15 @@ def test_removing_hides_and_adding_again_brings_back(client, store, folders):
     assert len(client.get("/api/me").json()["libraries"]) == 1
     claimed = [store.claim()["library"], store.claim()["library"], store.claim()]
     assert claimed == ["main", "main", None]
-    assert (folders.more / "manga").is_dir()
+    assert (folders.mount / "manga").is_dir()
     assert add(client, name="Again") == key
     assert client.get(f"/api/comics/{comic}").json()["place"]["page"] == 1
 
 
 def test_a_library_that_is_not_there_leaves_the_others_alone(client, store, folders, tmp_path):
     key = add(client)
-    shutil.move(folders.more / "manga", tmp_path / "away")
-    make_comic(folders.main / "New (7)" / "new.cbz", colour=70)
+    shutil.move(folders.mount / "manga", tmp_path / "away")
+    make_comic(folders.mount / "comics" / "New (7)" / "new.cbz", colour=70)
     client.post("/api/scan")
     assert len(titles(client, "main")) == 3 and not any(c["missing"] for c in client.get("/api/comics").json())
     found = {one["id"]: one["error"] for one in client.get("/api/libraries").json()["libraries"]}
@@ -120,7 +121,7 @@ def test_a_file_moved_to_another_library_keeps_everything(client, store, folders
     tag = client.post("/api/tags", json={"name": "Kid"}).json()["id"]
     client.put(f"/api/tags/{tag}/comics", json={"comics": [comic], "tagged": True})
     client.put(f"/api/comics/{comic}/place", json={"page": 1})
-    shutil.move(folders.main / "A" / "Good (1)", folders.more / "manga" / "Good (1)")
+    shutil.move(folders.mount / "comics" / "A" / "Good (1)", folders.mount / "manga" / "Good (1)")
     for one in ("main", key) if first == "main" else (key, "main"):
         scan(store, folders, one)
     moved = client.get(f"/api/comics/{comic}").json()
@@ -130,7 +131,7 @@ def test_a_file_moved_to_another_library_keeps_everything(client, store, folders
 
 def test_a_copy_in_another_library_is_another_comic(client, store, folders):
     key = add(client)
-    shutil.copytree(folders.main / "A" / "Good (1)", folders.more / "manga" / "Good (1)")
+    shutil.copytree(folders.mount / "comics" / "A" / "Good (1)", folders.mount / "manga" / "Good (1)")
     scan(store, folders, key)
     assert titles(client).count("Good, Vol. 1") == 2
 
@@ -146,7 +147,7 @@ def test_pages_and_panels_come_from_the_right_folder(client, store, folders):
 
 
 def test_a_scan_asked_for_during_a_scan_follows_it(store, library, monkeypatch):
-    scanner, seen = Scanner(store, library), []
+    scanner, seen = Scanner(store, library.parent), []
 
     def fake(*_):
         seen.append(1)
@@ -165,8 +166,8 @@ def test_everything_moved_out_of_a_library_waits_until_that_one_is_removed(clien
     tag = client.post("/api/tags", json={"name": "Adult"}).json()["id"]
     client.put(f"/api/tags/{tag}/comics", json={"comics": [good], "tagged": True})
     client.put(f"/api/comics/{good}/place", json={"page": 1})
-    for one in list(folders.main.iterdir()):
-        shutil.move(one, folders.more / "manga" / one.name)
+    for one in list((folders.mount / "comics").iterdir()):
+        shutil.move(one, folders.mount / "manga" / one.name)
     for _ in range(2):
         client.post("/api/scan")
         assert len(titles(client, key)) == 2 and len(titles(client)) == 4
@@ -182,9 +183,9 @@ def test_everything_moved_out_of_a_library_waits_until_that_one_is_removed(clien
 @pytest.mark.parametrize("left", ["nothing", "empty"])
 def test_comics_of_a_library_that_is_not_there_wait(client, store, folders, tmp_path, left):
     key = add(client)
-    shutil.move(folders.more / "manga", tmp_path / "away")
+    shutil.move(folders.mount / "manga", tmp_path / "away")
     if left == "empty":
-        (folders.more / "manga").mkdir()
+        (folders.mount / "manga").mkdir()
     store.set("running", True)
     claimed = []
     while comic := worker.take(store, folders):
@@ -196,8 +197,8 @@ def test_comics_of_a_library_that_is_not_there_wait(client, store, folders, tmp_
     worker.process(store, folders, comic, Detector())
     assert store.comic(comic["id"])["state"] == "queued"
     if left == "empty":
-        (folders.more / "manga").rmdir()
-    shutil.move(tmp_path / "away", folders.more / "manga")
+        (folders.mount / "manga").rmdir()
+    shutil.move(tmp_path / "away", folders.mount / "manga")
     assert worker.take(store, folders)["library"] == key
 
 
@@ -218,3 +219,20 @@ def test_the_name_of_a_library_with_only_hidden_comics_is_not_told(client, store
     store.save_user(store.user_named("Kid")["id"], tag_access="all")
     add(client, "empty", "Empty")
     assert names() == ["Comics", "Empty", "Manga"]
+
+
+def test_after_the_upgrade_comics_moved_into_a_folder_keep_everything(store, library, tmp_path):
+    """Before version 9 the whole mount was one library. Its comics come over when they are moved into a folder of it."""
+    scan(store, library.parent)
+    comic = next(iter(rows(store).values()))
+    with store.db() as db:
+        db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated) VALUES ('admin', ?, 4, 1, 9)", (comic["id"],))
+        db.execute("UPDATE libraries SET folder='', removed=1 WHERE id='main'")     # as the upgrade leaves it
+    c = TestClient(create_app(store, Folders(tmp_path), "secret"))
+    sign_in(c)
+    assert c.get("/api/libraries").json()["available"] == ["comics", "data"]
+    key = c.post("/api/libraries", json={"name": "Comics", "folder": "comics"}).json()["id"]
+    scan(store, Folders(tmp_path), key)
+    moved = store.comic(comic["id"])
+    assert moved["library"] == key and moved["path"] == comic["path"]
+    assert next(x for x in c.get("/api/comics").json() if x["id"] == comic["id"])["place"]["page"] == 4

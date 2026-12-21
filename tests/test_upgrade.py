@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from panelglide.store import AFTER_VERSION_4, TO_VERSION_5, TO_VERSION_6, TO_VERSION_7, TO_VERSION_8, Store
+from panelglide.store import AFTER_VERSION_4, TO_VERSION_5, TO_VERSION_6, TO_VERSION_7, TO_VERSION_8, TO_VERSION_9, Store
 
 ADMIN = {"id": "admin"}
 # The schema as it was before the reader
@@ -25,7 +25,7 @@ INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VAL
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
 SEVEN = ("ALTER TABLE users DROP COLUMN upload", "ALTER TABLE comics DROP COLUMN own_cover", "ALTER TABLE comics DROP COLUMN uploaded")
-COPY = "panelglide-before-v8.db"
+COPY = "panelglide-before-v9.db"
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def check(store):
     assert store.comic("a")["state"] == "done" and store.comic("a")["description"] == ""
     with store.db() as db:
         row = db.execute("SELECT * FROM progress").fetchone()
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 9
     assert (row["page"], row["panel"], row["finished"]) == (7, 0, None)
     assert row["started"] == row["updated"] == 123.5
     assert store.read_panels("a") is not None
@@ -131,8 +131,9 @@ def test_upgrade_gives_everything_to_the_admin(tmp_path, version):
             assert not db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'old_%'").fetchall()
         a = store.comic("a")
         assert (a["library"], a["path"], a["state"], a["year"], a["series_index"], a["added"]) == ("main", "a.cbz", "done", 1990, 1.5, 5)
-        assert store.collections({"id": "admin"}) == ([{"id": "k", "name": "Best", "comics": ["b", "a"]}] if version > 1 else [])
-        assert [(one["id"], one["name"], one["folder"]) for one in store.libraries()] == [("main", "Comics", "")]
+        with store.db() as db:      # the comics wait, in no library, until they are found in a folder of the mount
+            assert [r[0] for r in db.execute("SELECT comic_id FROM collection_comics ORDER BY position")] == (["b", "a"] if version > 1 else [])
+        assert store.libraries() == [] and [(one["id"], one["folder"]) for one in store.libraries(removed=True)] == [("main", "")]
     assert (tmp_path / COPY).is_file()
 
 
@@ -173,7 +174,7 @@ def test_upgrade_from_4_keeps_users_and_sessions(tmp_path):
     with store.db() as db:
         assert db.execute("SELECT user_id FROM sessions").fetchone()[0] == user
         assert db.execute("SELECT page FROM progress").fetchone()[0] == 3
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 9
     copy = sqlite3.connect(tmp_path / COPY)
     assert copy.execute("PRAGMA user_version").fetchone()[0] == 4
     copy.close()
@@ -249,3 +250,20 @@ def test_upgrade_from_7(tmp_path, monkeypatch):
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(lambda _: Store(tmp_path), range(4)))
     assert Store(tmp_path).comic("a")["uploaded"] == 0 and (tmp_path / COPY).is_file()
+
+
+def test_upgrade_from_8_leaves_no_library_of_the_whole_mount(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    with store.db() as db:
+        db.execute("UPDATE libraries SET removed=0")
+        db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', '/uploads'), ('m', 'Manga', 'manga')")
+        db.execute("PRAGMA user_version=8")
+    monkeypatch.setattr("panelglide.store.TO_VERSION_9", TO_VERSION_9 + "INSERT INTO nothing VALUES (1);")
+    with pytest.raises(sqlite3.Error):
+        Store(tmp_path)
+    monkeypatch.undo()
+    assert [one["id"] for one in Store(tmp_path).libraries()] == ["m"] and (tmp_path / COPY).is_file()
+
+
+def test_a_new_install_has_no_library_yet(tmp_path):
+    assert Store(tmp_path).libraries() == []

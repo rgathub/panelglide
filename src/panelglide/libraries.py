@@ -1,27 +1,24 @@
-"""Where the libraries are. Only folders that were given to the container can become one."""
+"""Where the libraries are. Each folder directly in the mount is one; files beside them belong to none."""
 from pathlib import Path
 
-UPLOADS = "/uploads"        # stored as the folder of the library for uploads. Other folders are names, without a slash
 MARKER = ".panelglide"      # in that folder, to tell an empty one from one that is not mounted
-MAIN = "main"       # the library at PANELGLIDE_LIBRARY. Its folder is stored empty, because the setting decides
+MAIN = "main"       # the library of the whole mount before version 9. It stays, removed, so its comics can move to the new ones
+NOWHERE = Path("/nowhere")      # never made: the folder of a library from before version 9
 
 
 class Folders:
-    def __init__(self, main, more=None, uploads=None):
-        self.main, self.more = Path(main), Path(more) if more else None
-        self.uploads = Path(uploads) if uploads else None
+    def __init__(self, mount):
+        self.mount = Path(mount)
 
     @classmethod
     def of(cls, value):
         return value if isinstance(value, cls) else cls(value)
 
     def root(self, folder):
-        """`folder` as it is stored: empty for the main one, else a name inside the folder with more libraries."""
-        if not folder:
-            return self.main
-        if folder == UPLOADS:
-            return self.uploads or Path("/nowhere")
-        return self.more / folder if self.more else Path("/nowhere")
+        """`folder` as it is stored: the name of a folder in the mount."""
+        if not folder or "/" in folder or "\\" in folder or folder.startswith("."):
+            return NOWHERE
+        return self.mount / folder
 
     def there(self, folder):
         """A folder that is not mounted is missing, or empty."""
@@ -35,17 +32,9 @@ class Folders:
         return self.root(comic["folder"]) / comic["path"]
 
     def available(self, used):
-        """Stored names of the folders that could be added, without those in `used`."""
-        found = [""] if self.main.is_dir() else []
+        """Names of the folders that could be added, without those in `used`."""
         try:
-            found += sorted(f.name for f in self.more.iterdir() if f.is_dir() and not f.name.startswith(".")
-                            and not self._overlaps(f)) if self.more else []
+            found = sorted(f.name for f in self.mount.iterdir() if f.is_dir() and not f.name.startswith("."))
         except OSError:
-            pass
-        if self.uploads and self.uploads.is_dir():
-            found.append(UPLOADS)
+            return []
         return [f for f in found if f not in used]
-
-    def _overlaps(self, folder):
-        a, b = folder.resolve(), self.main.resolve()
-        return a == b or a in b.parents or b in a.parents

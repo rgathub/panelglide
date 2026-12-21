@@ -11,7 +11,7 @@ def make(client, name):
 def test_make_fill_reorder_and_delete_a_collection(client, store, library):
     make_comic(library / "B/Two.cbz")
     sign_in(client)
-    scan(store, library)
+    scan(store, library.parent)
     one, two, *_ = [r["id"] for r in rows(store).values()]
     key = make(client, "  Best  ")
     assert client.put(f"/api/collections/{key}/comics/{one}").status_code == 204
@@ -40,7 +40,7 @@ def test_collection_names(client):
 
 def test_what_is_not_there(client, store, library):
     sign_in(client)
-    scan(store, library)
+    scan(store, library.parent)
     comic = next(iter(rows(store).values()))["id"]
     assert client.put("/api/collections/none", json={"name": "a"}).status_code == 404
     assert client.delete("/api/collections/none").status_code == 404

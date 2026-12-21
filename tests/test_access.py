@@ -165,7 +165,7 @@ def test_tag_names(client, kid):
 def test_tags_are_for_the_admin_and_survive_a_scan(client, store, library, kid):
     good = rows(store)["Good, Vol. 1"]["id"]
     give(client, kid, good)
-    scan(store, library)
+    scan(store, library.parent)
     assert {c["title"]: c["tags"] for c in client.get("/api/comics").json()} == {"Good, Vol. 1": [kid.tag], "Other Vol. 3": []}
     assert kid.get("/api/comics").json()[0]["tags"] == [] and kid.get(f"/api/comics/{good}").json()["tags"] == []
     assert kid.get("/api/comics").json()[0]["genres"] == ["Manga"]
@@ -181,7 +181,7 @@ def test_the_profile_lists_what_the_user_sees(client, store, kid):
 def test_series_next_stats_and_home_leave_hidden_volumes_out(client, store, library, kid):
     for n in (1, 2, 3):
         make_comic(library / f"S/Saga Vol. {n} (9)/{n}.cbz", colour=20 + n)
-    scan(store, library)
+    scan(store, library.parent)
     ids = {r["title"]: r["id"] for r in rows(store).values()}
     one, two, three = (ids[f"Saga Vol. {n}"] for n in (1, 2, 3))
     give(client, kid, one, three)
@@ -223,7 +223,7 @@ def test_direction_goes_back_to_the_start_of_the_page_for_everyone(client, store
 
 
 def test_a_new_start_of_the_app_keeps_the_access(client, store, library, kid):
-    again = TestClient(create_app(store, library))
+    again = TestClient(create_app(store, library.parent))
     sign_in(again, NEW, "Kid")
     assert again.get("/api/comics").json() == []
 

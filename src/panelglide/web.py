@@ -18,7 +18,7 @@ from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
 from .details import FIELDS
-from .libraries import UPLOADS, Folders
+from .libraries import Folders
 from .pages import PageCache, page_names, picture
 from .scan import scan
 from .shelves import entries, following, home, series_key, series_name
@@ -305,7 +305,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     uploads = Uploads(store, folders)
     uploads.open()
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.library = folders.main
+    app.state.library = folders.mount
     failures, failures_lock = {}, threading.Lock()
 
     def session_key(token):
@@ -531,7 +531,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         errors = (store.get("scan") or {}).get("errors") or {}
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
-                               "error": (uploads.problem(one) if one["folder"] == UPLOADS else None) or errors.get(one["id"])} for one in added],
+                               "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added])}
 
     @app.post("/api/libraries", dependencies=admins)
@@ -594,7 +594,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return found
 
     def deletable(comic):
-        return bool(comic["uploaded"]) or comic["folder"] == UPLOADS
+        return bool(comic["uploaded"])
 
     @app.get("/api/comics/{comic_id}")
     def open_comic(comic=Depends(readable), me=Depends(user)):

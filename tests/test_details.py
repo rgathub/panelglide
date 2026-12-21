@@ -27,7 +27,7 @@ def write(library, text):
 
 def test_scan_reads_the_details(store, library):
     write(library, OPF)
-    scan(store, library)
+    scan(store, library.parent)
     comic, tags, names = details(store, "Good, Vol. 1")
     assert comic["description"] == "One\n\nTwo & three"
     assert (comic["publisher"], comic["year"]) == ("Del Rey", 2006)
@@ -36,27 +36,27 @@ def test_scan_reads_the_details(store, library):
 
 
 def test_next_scan_fills_in_existing_comics_and_drops_old_tags(store, library):
-    scan(store, library)
+    scan(store, library.parent)
     done = work(store, library)
     write(library, OPF)
-    scan(store, library)
+    scan(store, library.parent)
     comic, tags, _ = details(store, done["title"])
     assert comic["state"] == "done" and comic["publisher"] == "Del Rey" and len(tags) == 3
     write(library, OPF.replace("<dc:subject>Horror</dc:subject>", "").replace("<dc:creator>Bo B</dc:creator>", ""))
-    scan(store, library)
+    scan(store, library.parent)
     _, tags, names = details(store, done["title"])
     assert tags == ["Manga", "Fantasy"] and names == ["Ann A"]
 
 
 def test_unknown_or_odd_dates(store, library):
     write(library, OPF.replace("2006-11-28", "0101-01-01").replace("2022-01-31T09:00:00+00:00", "nonsense"))
-    scan(store, library)
+    scan(store, library.parent)
     comic, _, _ = details(store, "Good, Vol. 1")
     assert comic["year"] is None and comic["added"] > 1_700_000_000
 
 
 def test_comic_without_details_has_its_folder_as_the_author(store, library):
-    scan(store, library)
+    scan(store, library.parent)
     comic, tags, names = details(store, "Other Vol. 3")
     assert names == ["B"] and tags == [] and comic["description"] == "" and comic["publisher"] == ""
 
@@ -95,14 +95,14 @@ def test_looking_at_a_cover_does_not_change_the_queue(client, store):
 
 def test_cover_of_an_unreadable_comic(client, store, library):
     (library / "bad.cbz").write_bytes(b"nothing")
-    scan(store, library)
+    scan(store, library.parent)
     sign_in(client)
     assert cover(client, store, "bad").status_code == 422
 
 
 def test_calibres_unknown_author_is_no_author(store, library):
     write(library, OPF.replace("<dc:creator>Ann A</dc:creator><dc:creator>Bo B</dc:creator>", "<dc:creator>Unknown</dc:creator>"))
-    scan(store, library)
+    scan(store, library.parent)
     comic, _, names = details(store, "Good, Vol. 1")
     assert names == [] and comic["authors"] == ""
 
@@ -110,7 +110,7 @@ def test_calibres_unknown_author_is_no_author(store, library):
 def test_a_series_number_must_be_a_number(client, store, library):
     write(library, OPF.replace('<meta name="calibre:timestamp"', '<meta name="calibre:series" content="S"/>'
                                '<meta name="calibre:series_index" content="inf"/><meta name="calibre:timestamp"'))
-    scan(store, library)
+    scan(store, library.parent)
     assert rows(store)["Good, Vol. 1"]["series_index"] is None
     sign_in(client)
     assert client.get("/api/comics").status_code == 200

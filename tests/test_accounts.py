@@ -15,7 +15,7 @@ SRC = str(Path(__file__).parents[1] / "src")
 
 
 def start(store, library, password=None):
-    return TestClient(create_app(store, library, password))
+    return TestClient(create_app(store, library.parent, password))
 
 
 def own(client, password, old=""):

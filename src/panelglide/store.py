@@ -12,7 +12,6 @@ from pathlib import Path
 from . import details
 from .access import rule
 from .accounts import ADMIN, STANDARD, hashed
-from .libraries import MAIN, UPLOADS
 from .order import order
 
 SCHEMA = """
@@ -55,11 +54,11 @@ CREATE TABLE IF NOT EXISTS finishes (user_id TEXT, comic_id TEXT, finished REAL 
   PRIMARY KEY (user_id, comic_id, finished));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
-INSERT INTO libraries (id, name, folder) VALUES ('main', 'Comics', '');
+INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 8     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 9     # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
-                # 8: which comics were uploaded
+                # 8: which comics were uploaded. 9: each folder in the mount is a library
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -103,6 +102,8 @@ ALTER TABLE users ADD COLUMN upload INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE comics ADD COLUMN own_cover TEXT NOT NULL DEFAULT '';
 """
 TO_VERSION_8 = "ALTER TABLE comics ADD COLUMN uploaded INTEGER NOT NULL DEFAULT 0;"
+# The whole mount and /uploads are no libraries now. Their comics move to the new ones when they are found there
+TO_VERSION_9 = "UPDATE libraries SET removed=1 WHERE folder='' OR folder LIKE '/%';"
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 
@@ -140,10 +141,10 @@ class Store:
             script = SCHEMA
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
-                later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8))
+                later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
-                                  BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4))
+                                  BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9))
             # executescript would end the transaction, so run the statements one by one
             for statement in filter(str.strip, script.split(";")):
                 db.execute(statement)
@@ -531,7 +532,7 @@ class Store:
             mine = {r[0] for r in db.execute("SELECT library_id FROM user_libraries WHERE user_id=?", (user["id"],))} if user else ()
         every = not user or user["id"] == ADMIN or user["all_libraries"]
         return sorted((r for r in rows if (removed or not r["removed"]) and (every or r["id"] in mine)),
-                      key=lambda r: (r["id"] != MAIN, r["name"].casefold()))
+                      key=lambda r: r["name"].casefold())
 
     def name_library(self, name, key=None, folder=None):
         """Rename a library, or add the one in `folder`. One that was removed comes back with all it had."""
@@ -547,17 +548,6 @@ class Store:
                 db.execute("INSERT INTO libraries (id, name, folder) VALUES (?,?,?)", (key, name, folder))
             db.execute("UPDATE libraries SET name=?, removed=0 WHERE id=?", (name, key))
             return key
-
-    def open_uploads(self):
-        """The library for uploads, made the first time. The admin may have removed it since."""
-        with self.db() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if not db.execute("SELECT 1 FROM libraries WHERE folder=?", (UPLOADS,)).fetchone():
-                name, n = "Uploads", 1
-                while self._taken(db, "libraries", name, None):
-                    n += 1
-                    name = f"Uploads {n}"
-                db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', ?, ?)", (name, UPLOADS))
 
     def delete_comic(self, comic_id):
         """Its file is gone for good. What was read stays, and comes back with the same file."""

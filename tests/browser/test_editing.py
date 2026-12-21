@@ -310,7 +310,7 @@ def test_the_found_cover_is_the_one_there_is_now(page, server):
 def test_a_long_title_without_spaces_on_a_phone(page, server):
     key, long = row(server, "West 1")["id"], "Longtitle" * 30
     with server.store.db() as db:
-        db.execute("UPDATE comics SET title=?, series=?, publisher=?, library='uploads' WHERE id=?", (long, long + "s", long, key))
+        db.execute("UPDATE comics SET title=?, series=?, publisher=?, library='uploads', uploaded=1 WHERE id=?", (long, long + "s", long, key))
         db.execute("UPDATE comic_authors SET name=? WHERE comic_id=?", (long, key))
         db.execute("UPDATE comic_tags SET tag=? WHERE comic_id=?", (long, key))
     page.set_viewport_size({"width": 375, "height": 667})

@@ -67,14 +67,14 @@ def test_values_out_of_range(client, comic):
 
 def test_place_is_saved_for_a_missing_file(client, store, library, comic):
     (library / "A/Good (1)/good.cbz").unlink()
-    scan(store, library)
+    scan(store, library.parent)
     assert put(client, comic + "/place", page=1) == 204
 
 
 def test_direction_for_a_series(client, store, library):
     make_comic(library / "Good v02.cbz", colour=5)
     make_comic(library / "GOOD v03.cbz", colour=6)
-    scan(store, library)
+    scan(store, library.parent)
     sign_in(client)
     assert put(client, "/api/series/direction", library="main", key="good", direction="ltr") == 204
     assert {r["direction"] for r in rows(store).values()} == {"ltr"}
@@ -96,7 +96,7 @@ def test_new_calls_need_a_session(client, store):
 
 def test_list_and_opened_comic(client, store, library):
     make_comic(library / "good v02.cbz", colour=5)
-    scan(store, library)
+    scan(store, library.parent)
     sign_in(client)
     listed = {c["title"]: c for c in client.get("/api/comics").json()}
     good, second, other = listed["Good, Vol. 1"], listed["good v02"], listed["Other Vol. 3"]
@@ -117,7 +117,7 @@ def test_home_shows_the_panel_where_reading_stopped(client, store, comic):
         return shelves["Continue reading"][0]["stop"]
     put(client, comic + "/place", page=1, panel=1)
     assert stop() == {"page": 1, "width": None, "height": None, "box": None}        # not processed yet
-    work(store, client.app.state.library)
+    work(store, client.app.state.library / "comics")
     assert stop() == {"page": 1, "width": 900, "height": 1200, "box": {"x": 0, "y": 0, "w": .5, "h": 1}}   # right to left
     put(client, comic + "/place", page=1, panel=9)
     assert stop()["box"] is None

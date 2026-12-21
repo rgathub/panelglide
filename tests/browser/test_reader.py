@@ -72,41 +72,45 @@ def sums(root):
 def server(tmp_path):
     if not (STATIC / "index.html").is_file():
         pytest.skip("the web app is not built")
-    library = tmp_path / "comics"
+    mount = tmp_path / "mount"      # each folder in it is a library
+    library = mount / "comics"
     add_comic(library, "West 1", series="West", number=1)
     add_comic(library, "West 2", series="West", number=2)
     add_comic(library, "East 1", series="East", number=1, tag="Manga")
     add_comic(library, "Plain")
     add_comic(library, "Waiting")
-    more = tmp_path / "libraries"
+    more = mount       # `manga` can be added
     add_comic(more / "manga", "Far 1", series="Far", number=1, tag="Manga")
-    uploads = tmp_path / "uploads"
+    uploads = mount / "uploads"
     uploads.mkdir()
-    before = sums(library), sums(more)
+    before = sums(library), sums(more / "manga")
     store = Store(tmp_path / "data")
-    scan(store, library)
+    with store.db() as db:
+        db.execute("UPDATE libraries SET folder='comics', removed=0 WHERE id='main'")
+        db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', 'uploads')")
+    scan(store, library.parent)
     store.set("running", True)
     with store.db() as db:
         db.execute("UPDATE comics SET state='failed' WHERE title='Waiting'")
     while comic := store.claim():
-        worker.process(store, library, comic, Detector())
+        worker.process(store, library.parent, comic, Detector())
     with store.db() as db:
         db.execute("UPDATE comics SET state='queued' WHERE title='Waiting'")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(library, more, uploads), "secret"), port=port, log_level="warning"))
+    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(mount), "secret"), port=port, log_level="warning"))
     thread = threading.Thread(target=running.run)
     thread.start()
     while not running.started:
         assert thread.is_alive()
         time.sleep(.02)
-    running.library, running.uploads, running.folders = library, uploads, Folders(library, more, uploads)
+    running.library, running.uploads, running.folders = library, uploads, Folders(mount)
     running.store, running.url = store, f"http://127.0.0.1:{port}"
     yield running
     running.should_exit = True
     thread.join(10)
-    assert (sums(library), sums(more)) == before, "the library changed"
+    assert (sums(library), sums(more / "manga")) == before, "the library changed"
 
 
 @pytest.fixture(scope="module")

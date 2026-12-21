@@ -13,7 +13,7 @@ from pathlib import Path
 from .access import rule
 from .accounts import ADMIN
 from .details import keep, write
-from .libraries import MAIN, MARKER, UPLOADS, Folders
+from .libraries import MAIN, MARKER, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
@@ -281,8 +281,8 @@ def scan(store, folders, library=MAIN):
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=NULL "
                            "WHERE id=?", (old["id"],))
     # With the marker the folder is there. But others inside it, with files of the owner, can be mounted one by one
-    if known and not found and not ((library / MARKER).exists() and (
-            folder == UPLOADS or all(r["uploaded"] for r in known.values() if not r["missing"]))):
+    if known and not found and not ((library / MARKER).exists() and
+                                    all(r["uploaded"] for r in known.values() if not r["missing"])):
         raise LibraryUnavailable("The library folder is empty, so nothing was changed. Is it mounted?")
     gone = [r for p, r in known.items() if p not in found]
     held = []
