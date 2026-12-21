@@ -295,3 +295,57 @@ def test_a_new_folder_is_not_left_when_the_library_cannot_be_added(client, store
     with pytest.raises(OSError):
         client.post("/api/libraries", json={"name": "Kids", "folder": "Kids", "new": True})
     assert not (tmp_path / "Kids").exists()
+
+
+def test_a_folder_name_too_long_for_the_disk(client, tmp_path):
+    r = client.post("/api/libraries", json={"name": "Long", "folder": "漫画" * 50, "new": True})
+    assert r.status_code == 409 and r.json()["detail"] == "That folder name is too long"
+    assert not any(p.name.startswith("漫画") for p in tmp_path.iterdir())
+
+
+def test_the_same_file_in_two_old_libraries_keeps_all_that_was_read(store, library, tmp_path):
+    """Before version 9 a folder could be its own library and a folder of the whole mount: two comics of one file."""
+    scan(store, library.parent)
+    comic = next(iter(rows(store).values()))
+    twin = {**comic, "id": "twin", "library": "old", "path": comic["path"].split("/", 1)[-1]}
+    with store.db() as db:
+        db.execute("UPDATE libraries SET folder='', removed=1 WHERE id='main'")
+        db.execute("INSERT INTO libraries (id, name, folder, removed) VALUES ('old', 'Old', '/libraries/comics', 1)")
+        db.execute(f"INSERT INTO comics ({', '.join(twin)}) VALUES ({', '.join('?' * len(twin))})", list(twin.values()))
+        db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated) VALUES ('admin', ?, 2, 0, 5)", (comic["id"],))
+        db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated) VALUES ('admin', 'twin', 7, 1, 8)")
+        db.execute("INSERT INTO reading VALUES ('admin', ?, '2026-01-01', 60, 3)", (comic["id"],))
+        db.execute("INSERT INTO reading VALUES ('admin', 'twin', '2026-01-01', 30, 2)")
+        db.execute("INSERT INTO reading VALUES ('admin', 'twin', '2026-01-02', 10, 1)")
+        db.execute("INSERT INTO finishes VALUES ('admin', 'twin', 7)")
+        db.execute("INSERT INTO tags (id, name) VALUES ('t', 'T')")
+        db.execute("INSERT INTO tagged VALUES ('twin', 't')")
+    c = TestClient(create_app(store, Folders(tmp_path), "secret"))
+    sign_in(c)
+    key = c.post("/api/libraries", json={"name": "Comics", "folder": "comics"}).json()["id"]
+    scan(store, Folders(tmp_path), key)
+    moved = next(x for x in c.get("/api/comics").json() if x["id"] in (comic["id"], "twin"))
+    assert moved["place"]["page"] == 7        # the newer place
+    with store.db() as db:
+        mine = moved["id"]
+        assert [tuple(r) for r in db.execute("SELECT day, seconds, pages FROM reading WHERE comic_id=? ORDER BY day", (mine,))] == [
+            ("2026-01-01", 90, 5), ("2026-01-02", 10, 1)]
+        assert db.execute("SELECT count(*) FROM finishes WHERE comic_id=?", (mine,)).fetchone()[0] == 1
+        assert [tuple(r) for r in db.execute("SELECT tag_id FROM tagged WHERE comic_id=?", (mine,))] == [("t",)]
+        other = ({comic["id"], "twin"} - {mine}).pop()
+        assert not db.execute("SELECT 1 FROM progress WHERE comic_id=? UNION ALL SELECT 1 FROM reading WHERE comic_id=?", (other, other)).fetchall()
+
+
+def test_a_copy_in_a_library_removed_since_version_9_stays_apart(store, library, tmp_path):
+    scan(store, library.parent)
+    comic = next(iter(rows(store).values()))
+    twin = {**comic, "id": "copy", "library": "gone"}
+    with store.db() as db:
+        db.execute("UPDATE libraries SET folder='', removed=1 WHERE id='main'")
+        db.execute("INSERT INTO libraries (id, name, folder, removed) VALUES ('gone', 'Gone', 'gone', 1)")
+        db.execute(f"INSERT INTO comics ({', '.join(twin)}) VALUES ({', '.join('?' * len(twin))})", list(twin.values()))
+        db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated) VALUES ('admin', 'copy', 7, 1, 8)")
+    key = store.name_library("Comics", folder="comics")
+    scan(store, Folders(tmp_path), key)
+    with store.db() as db:
+        assert [tuple(r) for r in db.execute("SELECT comic_id FROM progress")] == [("copy",)]

@@ -7,6 +7,10 @@ MAIN = "main"       # the library of the whole mount before version 9. It stays,
 NOWHERE = Path("/nowhere")      # never made: the folder of a library from before version 9
 
 
+class NameTooLong(ValueError):
+    pass
+
+
 class Folders:
     def __init__(self, mount):
         self.mount = Path(mount)
@@ -31,8 +35,10 @@ class Folders:
 
     def make(self, folder):
         """Makes a new folder for a library. ValueError for a name that cannot be one, FileExistsError for one that is taken."""
-        if not self._name(folder) or len(folder) > 100 or folder.strip() != folder:
+        if not self._name(folder) or folder.strip() != folder:
             raise ValueError(folder)
+        if len(folder) > 100 or len(folder.encode()) > 255:       # what Linux takes, in bytes
+            raise NameTooLong(folder)
         path = self.mount / folder
         path.mkdir()
         (path / MARKER).touch()     # so that it is not taken for a folder that is not mounted

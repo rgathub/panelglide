@@ -1,5 +1,6 @@
 """Keep the index in step with the library folder, which is only ever read."""
 import hashlib
+import json
 import os
 import math
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 
 from .access import rule
 from .accounts import ADMIN
-from .details import keep, write
+from .details import FIELDS, SCANNED, keep, write
 from .libraries import MAIN, MARKER, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
@@ -177,6 +178,28 @@ def _elsewhere(store, folders, library, same, known=lambda comic: True):
     return (rows[0], False) if rows else (None, False)
 
 
+def _take_twins(db, comic_id, before):
+    """What was read of the same file in other libraries that were removed comes along: before version 9, a folder could be
+    a library of its own and also a folder of the whole mount, so one file could be two comics."""
+    twins = [r[0] for r in db.execute(
+        "SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE l.removed=1 AND (l.folder='' OR l.folder LIKE '/%') "
+        "AND c.id<>? AND c.size=? AND c.fingerprint=?",       # only libraries from before version 9: others are copies
+        (comic_id, before["size"], before["fingerprint"]))]
+    for twin in twins:
+        db.execute("INSERT INTO progress (user_id, comic_id, page, updated, panel, started, finished) "
+                   "SELECT user_id, ?, page, updated, panel, started, finished FROM progress WHERE comic_id=? "
+                   "AND true ON CONFLICT (user_id, comic_id) DO UPDATE SET page=excluded.page, updated=excluded.updated, "
+                   "panel=excluded.panel, started=min(coalesce(started, excluded.started), coalesce(excluded.started, started)), "
+                   "finished=coalesce(excluded.finished, finished) WHERE excluded.updated > progress.updated", (comic_id, twin))
+        db.execute("INSERT INTO reading (user_id, comic_id, day, seconds, pages) SELECT user_id, ?, day, seconds, pages FROM reading WHERE comic_id=? AND true "
+                   "ON CONFLICT (user_id, comic_id, day) DO UPDATE SET seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
+                   (comic_id, twin))
+        for table in ("finishes", "tagged", "collection_comics"):
+            db.execute(f"UPDATE OR IGNORE {table} SET comic_id=? WHERE comic_id=?", (comic_id, twin))
+        for table in ("progress", "reading", "finishes", "tagged", "collection_comics"):
+            db.execute(f"DELETE FROM {table} WHERE comic_id=?", (twin,))
+
+
 def _place(store, library, entry, before, stale=None):
     """Add a file that is not known yet, or move the comic `before` to it. Returns its id, and whether that was needed.
 
@@ -199,6 +222,8 @@ def _place(store, library, entry, before, stale=None):
         if before and before["library"] != library:     # who could see it in a library that was removed may see its new one
             db.execute("INSERT OR IGNORE INTO user_libraries SELECT u.user_id, ? FROM user_libraries u JOIN libraries l "
                        "ON l.id=u.library_id WHERE l.id=? AND l.removed=1", (library, before["library"]))
+        if before and before["library"] != library:
+            _take_twins(db, comic_id, before)
         if before:
             db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
         else:
@@ -211,11 +236,12 @@ def _place(store, library, entry, before, stale=None):
     return comic_id, True
 
 
-def add(store, folders, library, relative, user, stale=()):
+def add(store, folders, library, relative, user, stale=(), named=None):
     """Add one file that was just put in a library, without a scan. Returns its id.
 
     It can be a comic that was missing or deleted, which then comes back with all it had. Not one that is
-    hidden from this user: it would give them its details, or tell them that there is something hidden."""
+    hidden from this user: it would give them its details, or tell them that there is something hidden.
+    `named` is the name it was sent with, if it had to get another: its details come from that one."""
     allowed, values = ("1", []) if user["id"] == ADMIN else rule(user, deleted=True)
     with store.db() as db:
         root = folders.root(db.execute("SELECT folder FROM libraries WHERE id=?", (library,)).fetchone()[0])
@@ -225,13 +251,26 @@ def add(store, folders, library, relative, user, stale=()):
         known = {r["id"] for r in db.execute(f"SELECT c.id FROM comics c WHERE c.size=? AND c.fingerprint=? AND {allowed}", (*same, *values))}
         gone = db.execute("SELECT * FROM comics WHERE library=? AND size=? AND fingerprint=? ORDER BY path<>?",
                           (library, *same, relative)).fetchall()
-    entry = {"path": relative, "size": same[0], "mtime": int(stat.st_mtime), "fingerprint": same[1], **metadata(path, relative)}
+    entry = {"path": relative, "size": same[0], "mtime": int(stat.st_mtime), "fingerprint": same[1], **metadata(path, named or relative)}
     before = next((r for r in gone if r["id"] in known and (r["path"] == relative or not (root / r["path"]).exists())), None)
     if not before:
         before, left = _elsewhere(store, folders, library, same, lambda r: r["id"] in known)
         if not left:
             before = None       # its library is not there now, so nobody can tell whether it moved
-    return _place(store, library, entry, before, stale)[0]
+    comic_id = _place(store, library, entry, before, stale)[0]
+    if named:
+        _keep_sent(store, comic_id, metadata(path, relative), entry)
+    return comic_id
+
+
+def _keep_sent(store, comic_id, on_disk, sent):
+    """Details that came from the name it was sent with stay through scans, as corrections: the name on disk,
+    such as "Name (2)", would tell that there is another file, which the uploader may not see."""
+    with store.db() as db:
+        for field in FIELDS:
+            key = SCANNED.get(field, field)
+            if on_disk[key] != sent[key]:
+                db.execute("INSERT OR IGNORE INTO corrected VALUES (?,?,?)", (comic_id, field, json.dumps(on_disk[key])))
 
 
 def scan(store, folders, library=MAIN):

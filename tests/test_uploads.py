@@ -462,7 +462,7 @@ def test_a_failure_at_the_very_end_leaves_no_second_copy(client, store, folders,
     client.put(f"/api/uploads/{key}", params={"at": 0}, content=data)
     real = module.add
 
-    def fail(*_):
+    def fail(*_, **__):
         raise sqlite3.OperationalError("database is locked")
     for link in (os.link, lambda *_: (_ for _ in ()).throw(OSError(1, "no links"))):
         monkeypatch.setattr(os, "link", link)
@@ -688,9 +688,9 @@ def test_a_file_put_there_by_hand_is_not_ours(shelf, store, library, how):
 def test_a_scan_that_was_faster(shelf, store, library, monkeypatch):
     real = module.add
 
-    def scanned_first(*given):
+    def scanned_first(*given, **named):
         scan(store, library.parent)
-        return real(*given)
+        return real(*given, **named)
     monkeypatch.setattr(module, "add", scanned_first)
     key = send(shelf, "One.cbz", comic(), library="main").json()["id"]
     assert store.comic(key)["uploaded"] and drop(shelf, key) == 204
@@ -766,7 +766,7 @@ def test_a_library_emptied_after_an_upload_is_not_taken_for_unmounted(store, tmp
 
 @pytest.mark.parametrize("links", [True, False])
 def test_a_failure_at_the_end_leaves_a_file_that_took_the_name(shelf, library, monkeypatch, links):
-    def fail(*_):
+    def fail(*_, **__):
         (library / "One.cbz").unlink()
         (library / "One.cbz").write_bytes(b"of the owner")
         raise sqlite3.OperationalError("database is locked")
@@ -846,3 +846,18 @@ def test_comics_that_are_away_after_an_upload(shelf, store, library):
     finally:
         for here, there in away:
             there.rename(here)
+
+
+def test_a_name_taken_by_a_hidden_comic_tells_nothing(client, store, folders):
+    hidden = send(client, "Kinbaku.cbz", comic(1)).json()["id"]
+    tag = client.post("/api/tags", json={"name": "T"}).json()["id"]
+    client.put(f"/api/tags/{tag}/comics", json={"comics": [hidden], "tagged": True})
+    ann = person(client, tag_access="except", tags=[tag])
+    mine = send(ann, "Kinbaku.cbz", comic(2)).json()
+    assert mine["name"] == "Kinbaku.cbz"        # its file is "Kinbaku (2).cbz", which only tells that there is another
+    found = ann.get(f"/api/comics/{mine['id']}").json()
+    assert (found["title"], found["series_index"]) == ("Kinbaku", None)
+    scan(store, folders, "uploads")       # and the file's name does not come back later
+    found = ann.get(f"/api/comics/{mine['id']}").json()
+    assert (found["title"], found["series_index"]) == ("Kinbaku", None)
+    assert send(client, "Kinbaku.cbz", comic(3)).json()["name"] == "Kinbaku (3).cbz"        # the admin sees all there is
