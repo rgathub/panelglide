@@ -18,6 +18,8 @@ export type OpenComic = Comic & { /** Of the file. */ version: string; /** Its f
 
 export type Values = {
   title: string; authors: string[]; series: string; series_index: number | null; publisher: string; year: number | null; genres: string[]; description: string;
+  /** What each author did: pairs of name and role. */
+  roles: [string, string][];
 };
 export type Field = keyof Values;
 /** `found` is what the scan found for the fields that were corrected. `version` is of the file. */

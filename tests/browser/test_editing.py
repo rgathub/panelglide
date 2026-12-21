@@ -2,6 +2,7 @@
 import re
 
 import pytest
+from panelglide.details import change
 from test_reader import add_comic, browser, page, row, server, sign_in  # noqa: F401 (fixtures)
 from test_users import NEW, make_kid, sign_out
 
@@ -417,3 +418,25 @@ def test_escape_closes_and_asks_first_when_changed(page, server):
     open_form(page, server, "West 1")
     page.keyboard.press("Escape")
     expect(window(page)).to_have_count(0)
+
+
+def test_an_author_from_a_suggestion_keeps_a_role(page, server):
+    key = row(server, "West 1")["id"]
+    with server.store.db() as db:      # a name used on another comic, to be suggested
+        other = db.execute("SELECT id FROM comics WHERE id<>? LIMIT 1", (key,)).fetchone()[0]
+        change(db, other, {"authors": ["Cy Three"]})
+    open_form(page, server, "West 1")
+    authors = page.get_by_role("group", name="Authors")
+    authors.get_by_label("Add an author").fill("cy t")
+    authors.get_by_role("option", name="Cy Three").click()
+    authors.get_by_role("button", name="Roles of Cy Three").click()
+    authors.get_by_role("checkbox", name="Inks").check()
+    page.get_by_role("button", name=SAVE).click()
+    expect(window(page)).to_have_count(0)
+    expect(page.get_by_text("Inks")).to_be_visible()
+    assert ["Cy Three", "Inker"] in details(server, "West 1")["roles"]
+    page.get_by_role("link", name="Edit details").click()
+    authors.get_by_role("button", name="Remove Cy Three").click()
+    page.get_by_role("button", name=SAVE).click()
+    expect(window(page)).to_have_count(0)
+    assert details(server, "West 1")["roles"] == []

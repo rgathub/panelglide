@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import { all, changes, draftOf, NOTHING, plan, valuesOf } from "./edit";
+import { all, changes, draftOf, NOTHING, plan, ROLES, toggled, valuesOf } from "./edit";
 import type { Comic, Values } from "./types";
 
 const VALUES: Values = {
-  title: "A", authors: ["Ann"], series: "S", series_index: 1, publisher: "P", year: null, genres: ["Horror"], description: "",
+  title: "A", authors: ["Ann"], series: "S", series_index: 1, publisher: "P", year: null, genres: ["Horror"], description: "", roles: [],
 };
 const comic = (more: Partial<Comic>) => ({ series: "S", series_spelled: more.series ?? "S", publisher: "P", year: 2000, authors: ["Ann"], genres: ["Horror"], ...more }) as Comic;
 const two = [comic({}), comic({ series: "T", genres: [] })];
@@ -56,4 +56,23 @@ test("only comics in a series get a number", () => {
     body: { number_from: 3 }, says: ["Numbers become 3 to 4, in the order below, but not on 1 comic without a series"],
   });
   expect(plan([none, two[0]!], { ...NOTHING, number: "3" }).says).toEqual(["Number becomes 4, but not on 1 comic without a series"]);
+});
+
+test("a ticked role is a change of roles only", () => {
+  const before = { ...VALUES, authors: ["Ann", "Cy"], roles: [["Ann", "Writer"]] } as Values;
+  const draft = draftOf(before);
+  const now = valuesOf({ ...draft, roles: toggled(draft.roles, "Cy", "Inker") });
+  expect(changes(before, now)).toEqual({ roles: [["Ann", "Writer"], ["Cy", "Inker"]] });
+  expect(valuesOf({ ...draft, roles: toggled(draft.roles, "Ann", "Writer") }).roles).toEqual([]);
+});
+
+test("an author removed takes its roles away", () => {
+  const before = { ...VALUES, authors: ["Ann", "Cy"], roles: [["Ann", "Writer"], ["Cy", "Inker"]] } as Values;
+  const draft = draftOf(before);
+  const now = valuesOf({ ...draft, authors: { list: ["Ann"], text: "" } });
+  expect(changes(before, now)).toEqual({ authors: ["Ann"], roles: [["Ann", "Writer"]] });
+});
+
+test("the roles have short labels in order", () => {
+  expect(ROLES.map(([, label]) => label)).toEqual(["Writer", "Pencils", "Inks", "Colors", "Letters", "Cover", "Editor"]);
 });

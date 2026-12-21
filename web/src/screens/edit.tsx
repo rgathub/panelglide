@@ -3,7 +3,8 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { Choose, Notice } from "../cards";
-import { all, changes, chosenComics, type Draft, draftOf, type How, type Names, NOTHING, plan, type Several, valuesOf } from "../edit";
+import { changes, chosenComics, type Draft, draftOf, type How, NOTHING, plan, type Several, valuesOf } from "../edit";
+import { Chips } from "../chips";
 import { compare } from "../library";
 import { useMe } from "../me";
 import { goTo, leaveGuarded, to, useGuard, useScroll } from "../route";
@@ -31,36 +32,6 @@ function Text({ label, value, onValue, options, number, needed, disabled }: Text
         {...(number ? { type: "number", step: "any", inputMode: "decimal", ...number } : { maxLength: 500 })}
         onInput={(e) => onValue(e.currentTarget.value)} />
       {options && <Options id={id} values={options} />}
-    </>
-  );
-}
-
-/** A list of names, and a box to add to it. What is left in the box counts too. */
-function NamesField({ field, one, names, options, onNames }: { field: "authors" | "genres"; one: string; names: Names; options: string[]; onNames: (names: Names) => void }) {
-  const id = useId();
-  const box = useRef<HTMLInputElement>(null), add = () => onNames({ list: all(field, names), text: "" });
-  const remove = (name: string, item: Element) => {
-    // The button goes, so the one beside it gets the focus
-    const beside = (item.nextElementSibling ?? item.previousElementSibling)?.querySelector("button");
-    (beside ?? box.current)?.focus();
-    onNames({ ...names, list: names.list.filter((x) => x !== name) });
-  };
-  return (
-    <>
-      {!!names.list.length && (
-        <ul class="chips">
-          {names.list.map((n) => (
-            <li key={n}>{n}<button type="button" aria-label={`Remove ${n}`} onClick={(e) => remove(n, e.currentTarget.parentElement!)}>×</button></li>
-          ))}
-        </ul>
-      )}
-      <div class="adding">
-        <input ref={box} class="field" aria-label={`Add ${one}`} placeholder={`Add ${one}`} value={names.text} maxLength={field === "genres" ? 20_000 : 200 /* many can be pasted */} autocomplete="off" list={id}
-          onInput={(e) => onNames({ ...names, text: e.currentTarget.value })}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
-        <button type="button" class="button" disabled={!names.text.trim()} onClick={add}>Add</button>
-      </div>
-      <Options id={id} values={options.filter((o) => !names.list.includes(o))} />
     </>
   );
 }
@@ -94,7 +65,7 @@ const problemOf = (e: unknown): Problem => ({ text: (e as Error).message, field:
 const Said = ({ problem }: { problem: Problem }) => (problem ? <p class="problem" role="alert">{problem.text}</p> : null);
 
 const NAMES: Record<Field, string> = {
-  title: "Title", authors: "Authors", series: "Series", series_index: "Number in the series", publisher: "Publisher", year: "Year", genres: "Genres", description: "Description",
+  title: "Title", authors: "Authors", series: "Series", series_index: "Number in the series", publisher: "Publisher", year: "Year", genres: "Genres", description: "Description", roles: "Roles",
 };
 const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
 const MANGA = "Adding Manga does not turn the reading direction. That has its own button on the comic’s page.";
@@ -155,15 +126,17 @@ function OneForm({ id, details, tab, from, changed: report, onSaved }: { id: str
     }
   };
   const row = (field: Field, children: ComponentChildren) => {
-    const found = details.found[field];
+    // Authors and their roles are found, and used again, together
+    const both: Field[] = field === "authors" ? ["authors", "roles"] : [field];
+    const found = details.found[field] ?? (field === "authors" && details.found.roles ? before.authors : undefined);
     return (
       <div class="detail" role="group" aria-label={NAMES[field]}>
         <h2>{NAMES[field]}</h2>
         {children}
-        {corrected.includes(field) && (
+        {both.some((f) => corrected.includes(f)) && (
           <p class="was">
             <small>Corrected. Found: {(Array.isArray(found) ? found.join(", ") : String(found ?? "")) || "nothing"}</small>
-            <button type="button" class="button" aria-label={`Use the found ${NAMES[field].toLowerCase()}`} onClick={() => useFound([field])}>Use what was found</button>
+            <button type="button" class="button" aria-label={`Use the found ${NAMES[field].toLowerCase()}`} onClick={() => useFound(both)}>Use what was found</button>
           </p>
         )}
         {problem?.field === field && <Said problem={problem} />}
@@ -174,8 +147,9 @@ function OneForm({ id, details, tab, from, changed: report, onSaved }: { id: str
     row(field, <Text label={NAMES[field]} value={draft[field]} onValue={(v) => set(field, v)} {...more} />);
   // A found number that was not touched must not stop the rest from being saved
   const limits = (field: "year" | "series_index", range: { min: number; max: number; step?: number }) => (draft[field] === String(before[field] ?? "") ? {} : range);
-  const names = (field: "authors" | "genres", one: string) =>
-    <NamesField field={field} one={one} names={draft[field]} options={options[field]} onNames={(n) => set(field, n)} />;
+  const names = (field: "authors" | "genres", one: string) => (field === "authors"
+    ? <Chips field={field} one={one} names={draft.authors} options={options.authors} onNames={(n) => set("authors", n)} roles={draft.roles} onRoles={(r) => set("roles", r)} />
+    : <Chips field={field} one={one} names={draft.genres} options={options.genres} onNames={(n) => set("genres", n)} />);
   return (
     <form class="profile editing" onSubmit={submit}>
       <div hidden={tab !== "details"}>
@@ -299,7 +273,7 @@ function SeveralForm({ comics, from }: { comics: Comic[]; from: string }) {
         <h2>{NAMES[field]}</h2>
         <p><small>Now: {here.slice(0, 12).join(", ") || "none"}{here.length > 12 && `, and ${here.length - 12} more`}</small></p>
         <Choose label={`Change ${field}`} value={names.how} choices={HOWS} onChange={(how) => set({ [field]: { ...names, how } })} />
-        {names.how && <NamesField field={field} one={one} names={names} options={names.how === "remove" ? here : options[field]} onNames={(n) => set({ [field]: { ...n, how: names.how } })} />}
+        {names.how && <Chips field={field} one={one} names={names} options={names.how === "remove" ? here : options[field]} onNames={(n) => set({ [field]: { ...n, how: names.how } })} />}
         {names.how && names.how !== "remove" && field === "genres" && <p><small>{MANGA}</small></p>}
       </div>
     );

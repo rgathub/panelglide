@@ -6,8 +6,20 @@ export type Names = { list: string[]; text: string };
 /** Numbers stay as typed, so that "1.0" can become "1.05". */
 export type Draft = {
   title: string; authors: Names; series: string; series_index: string; publisher: string; year: string; genres: Names; description: string;
+  roles: [string, string][];
 };
-export const FIELDS: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description"];
+export const FIELDS: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description", "roles"];
+
+/** What an author can have done, as the server names it and as it is shown. */
+export const ROLES: [string, string][] = [["Writer", "Writer"], ["Penciller", "Pencils"], ["Inker", "Inks"], ["Colorist", "Colors"],
+  ["Letterer", "Letters"], ["CoverArtist", "Cover"], ["Editor", "Editor"]];
+const order = (role: string) => ROLES.findIndex(([r]) => r === role);
+
+/** The roles with this one ticked or unticked, in the order of ROLES. */
+export function toggled(roles: [string, string][], name: string, role: string): [string, string][] {
+  const has = roles.some(([n, r]) => n === name && r === role);
+  return has ? roles.filter(([n, r]) => !(n === name && r === role)) : [...roles, [name, role]];
+}
 
 const fold = (name: string) => name.toLowerCase();
 /** Genres are told apart by commas. A name can have one in it. */
@@ -29,9 +41,12 @@ const number = (text: string) => (text.trim() ? Number(text) : null);
 export const draftOf = (v: Values): Draft => ({
   ...v, authors: { list: v.authors, text: "" }, genres: { list: v.genres, text: "" }, series_index: typed(v.series_index), year: typed(v.year),
 });
-export const valuesOf = (d: Draft): Values => ({
-  ...d, authors: all("authors", d.authors), genres: all("genres", d.genres), series_index: number(d.series_index), year: number(d.year),
-});
+export function valuesOf(d: Draft): Values {
+  const authors = all("authors", d.authors);
+  // Roles go with their author, and are kept in one order so that the same ones are no change
+  const roles = d.roles.filter(([name]) => authors.includes(name)).sort((a, b) => order(a[1]) - order(b[1]));      // as the server keeps them
+  return { ...d, authors, roles, genres: all("genres", d.genres), series_index: number(d.series_index), year: number(d.year) };
+}
 
 /** Only the fields that differ, so that nobody else's change to another field is undone. */
 export function changes(before: Values, now: Values): Partial<Values> {
