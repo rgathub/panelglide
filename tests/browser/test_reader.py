@@ -937,8 +937,9 @@ def test_an_open_app_gets_the_new_one_after_an_update(page, server):
     expect(page.get_by_role("heading", name="Settings")).to_be_visible()
     page.evaluate("window.old = true")
     version["now"] = "two"
-    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")      # back to the tab
-    wait_until(lambda: not page.evaluate("window.old"))
+    with page.expect_event("load"):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")      # back to the tab
+    assert not page.evaluate("window.old")
     expect(page.get_by_role("heading", name="Settings")).to_be_visible()
     page.evaluate("window.old = true")
     read(page, server, "West 1")        # nothing reloads while reading, even when it is newer again
@@ -946,3 +947,15 @@ def test_an_open_app_gets_the_new_one_after_an_update(page, server):
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     page.wait_for_timeout(500)
     assert page.evaluate("window.old")
+
+
+def test_an_address_opened_while_the_app_is_first_drawn(page, server):
+    key = row(server, "West 1")["id"]
+    page.goto(server.url + "/#/library")
+    page.add_init_script("""new MutationObserver((_, seen) => {
+        if (!document.querySelector("#app > *")) return;
+        seen.disconnect();
+        location.hash = "#/comic/KEY";
+    }).observe(document, { childList: true, subtree: true })""".replace("KEY", key))
+    page.reload()
+    expect(page.get_by_role("heading", name="West 1")).to_be_visible()
