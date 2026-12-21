@@ -24,7 +24,7 @@ WHO = {
     "PUT /api/comics/{comic_id}/direction": FIXER, "PUT /api/series/direction": FIXER,
     "PUT /api/comics/{comic_id}/pages/{number}/panels": FIXER, "DELETE /api/comics/{comic_id}/pages/{number}/panels": FIXER,
     "GET /api/comics/{comic_id}/details": EDITOR, "PUT /api/comics/{comic_id}/details": EDITOR, "PUT /api/details": EDITOR,
-    "PUT /api/comics/{comic_id}/cover": EDITOR, "POST /api/pictures": EDITOR, "DELETE /api/comics/{comic_id}/file": ADMIN,
+    "PUT /api/comics/{comic_id}/cover": EDITOR, "POST /api/pictures": EDITOR, "PUT /api/details/rows": EDITOR, "DELETE /api/comics/{comic_id}/file": ADMIN,
     "GET /api/uploads": UPLOADER, "POST /api/uploads": UPLOADER, "PUT /api/uploads/{upload_id}": UPLOADER,
     "POST /api/uploads/{upload_id}/finish": UPLOADER, "DELETE /api/uploads/{upload_id}": UPLOADER,
     "GET /api/status": ADMIN, "POST /api/worker": ADMIN, "POST /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": ADMIN,

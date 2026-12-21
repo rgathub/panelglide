@@ -239,6 +239,15 @@ class Details(Shared):
     back: list[Literal[FIELDS]] = []        # to what was found
 
 
+class Row(Details):
+    id: str
+    cover_page: None = None
+
+
+class Rows(BaseModel):
+    rows: list[Row] = Field(min_length=1, max_length=100_000)
+
+
 class Link(BaseModel):
     url: str = Field(max_length=4000)
 
@@ -419,7 +428,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         # One sentence for the screen. Leaves out the input, which can hold numbers that JSON does not know
         first = error.errors()[0]
         field = next((part for part in reversed(first["loc"]) if isinstance(part, str)), None)
-        return JSONResponse({"detail": first["msg"].removeprefix("Value error, "), "field": field}, 422)
+        row = next((part for a, part in zip(first["loc"], first["loc"][1:]) if a == "rows" and isinstance(part, int)), None)
+        return JSONResponse({"detail": first["msg"].removeprefix("Value error, "), "field": field,
+                             **({"row": row} if row is not None else {})}, 422)
 
     @app.exception_handler(Problem)
     async def refused(_, problem):
@@ -771,6 +782,20 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             numbered = body.number_from is not None and same.get("series", now["series"])      # a number is one in a series
             return {**same, **lists, **({"series_index": body.number_from + i} if numbered else {})}
         if not store.edit(me, body.comics, changes):
+            raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
+
+    @app.put("/api/details/rows", status_code=204)
+    def edit_rows(body: Rows, me=Depends(editor)):
+        """Each comic its own changes: all of them, or none."""
+        rows = []
+        for row in body.rows:
+            changes = row.model_dump(exclude_unset=True, exclude={"id", "version", "back", "cover_page"})
+            if "roles" in changes:
+                changes["roles"] = [list(p) for p in dict.fromkeys(changes["roles"])]
+            rows.append(changes)
+        if len({r.id for r in body.rows}) != len(body.rows):
+            raise HTTPException(422, "A comic is in more than one row")
+        if not store.edit(me, [r.id for r in body.rows], lambda i, now: rows[i]):
             raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
 
     @app.put("/api/comics/{comic_id}/place", status_code=204)
