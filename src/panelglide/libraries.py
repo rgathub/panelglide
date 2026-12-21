@@ -15,10 +15,16 @@ class Folders:
         return value if isinstance(value, cls) else cls(value)
 
     def root(self, folder):
-        """`folder` as it is stored: the name of a folder in the mount."""
-        if not folder or "/" in folder or "\\" in folder or folder.startswith("."):
+        """`folder` as it is stored: the name of a folder in the mount. Never one that leads out of it, through a link."""
+        if not folder or any(c in folder for c in "/\\:") or folder.startswith(".") or not self._inside(self.mount / folder):
             return NOWHERE
         return self.mount / folder
+
+    def _inside(self, path):
+        try:
+            return path.resolve().parent == self.mount.resolve()
+        except OSError:
+            return False
 
     def there(self, folder):
         """A folder that is not mounted is missing, or empty."""
@@ -34,7 +40,7 @@ class Folders:
     def available(self, used):
         """Names of the folders that could be added, without those in `used`."""
         try:
-            found = sorted(f.name for f in self.mount.iterdir() if f.is_dir() and not f.name.startswith("."))
+            found = sorted(f.name for f in self.mount.iterdir() if f.is_dir() and not f.name.startswith(".") and self._inside(f))
         except OSError:
             return []
         return [f for f in found if f not in used]

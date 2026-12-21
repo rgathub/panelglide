@@ -150,11 +150,11 @@ A picture of your own can be the cover of any comic, under Edit details. It is k
 
 ## Upgrade from 0.2
 
-Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v9.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`.
+Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v9.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`. Then move your comics into folders, as for 0.3 below.
 
 ## Upgrade from 0.3
 
-Nobody has to sign in again, but `/comics` is no longer one library: each folder in it is one. Until you move your comics into folders there, the library is empty and they wait, with all that was read, their tags and panels. Then add each folder under Settings, Libraries, and every comic comes back as it was. A library that was mounted under `/libraries`, such as `/libraries/manga`, is now the folder `manga` in `/comics`: move its files there. One at `/uploads` is gone: move its files into a folder in `/comics` and add that. To go back to 0.3, do the same with `panelglide-before-v9.db`.
+Nobody has to sign in again, but `/comics` is no longer one library: each folder in it is one. Until you move your comics into folders there, the library is empty and they wait, with all that was read, their tags and panels. Then add each folder under Settings, Libraries, and every comic comes back as it was. Someone who could see only some libraries gets the new one that their comics move to. A library that was mounted under `/libraries`, such as `/libraries/manga`, is now the folder `manga` in `/comics`: move its files there. One at `/uploads` is gone: move its files into a folder in `/comics` and add that. To go back to 0.3, do the same with `panelglide-before-v9.db`.
 
 ## Reading direction
 

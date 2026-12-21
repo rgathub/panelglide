@@ -196,6 +196,9 @@ def _place(store, library, entry, before, stale=None):
             db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE id=?", (there["id"],))
         entry = keep(db, comic_id, entry)
         values = {**_values(entry), "id": comic_id, "library": library, "uploaded": stale is not None}
+        if before and before["library"] != library:     # who could see it in a library that was removed may see its new one
+            db.execute("INSERT OR IGNORE INTO user_libraries SELECT u.user_id, ? FROM user_libraries u JOIN libraries l "
+                       "ON l.id=u.library_id WHERE l.id=? AND l.removed=1", (library, before["library"]))
         if before:
             db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
         else:

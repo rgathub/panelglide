@@ -228,6 +228,8 @@ def test_after_the_upgrade_comics_moved_into_a_folder_keep_everything(store, lib
     with store.db() as db:
         db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated) VALUES ('admin', ?, 4, 1, 9)", (comic["id"],))
         db.execute("UPDATE libraries SET folder='', removed=1 WHERE id='main'")     # as the upgrade leaves it
+        db.execute("INSERT INTO users (id, name, all_libraries, tag_access) VALUES ('kid', 'Kid', 0, 'all')")
+        db.execute("INSERT INTO user_libraries VALUES ('kid', 'main')")
     c = TestClient(create_app(store, Folders(tmp_path), "secret"))
     sign_in(c)
     assert c.get("/api/libraries").json()["available"] == ["comics", "data"]
@@ -236,3 +238,18 @@ def test_after_the_upgrade_comics_moved_into_a_folder_keep_everything(store, lib
     moved = store.comic(comic["id"])
     assert moved["library"] == key and moved["path"] == comic["path"]
     assert next(x for x in c.get("/api/comics").json() if x["id"] == comic["id"])["place"]["page"] == 4
+    assert [one["id"] for one in store.libraries(store.user("kid"))] == [key]     # who had the old library has the new one
+
+
+def test_a_folder_that_leads_out_of_the_mount_is_no_library(tmp_path):
+    mount, outside = tmp_path / "mount", tmp_path / "outside"
+    (mount / "real").mkdir(parents=True)
+    outside.mkdir()
+    try:
+        (mount / "out").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("links cannot be made here")
+    folders = Folders(mount)
+    assert folders.available([]) == ["real"]
+    assert folders.root("out") == folders.root("") and folders.root("real") == mount / "real"
+    assert folders.root("C:x") == folders.root("")
