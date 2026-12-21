@@ -1,7 +1,7 @@
 /** Several comics as rows of a grid: what each cell holds, and what is sent. */
 import type { Comic } from "./types";
 
-/** A row as typed: numbers stay text, names are told apart by commas. */
+/** A row as typed: numbers stay text, names are told apart by commas. One with a comma in it is in quotes, as in CSV. */
 export type Row = { id: string; title: string; series: string; series_index: string; year: string; publisher: string; authors: string; genres: string };
 export type Column = Exclude<keyof Row, "id">;
 export const COLUMNS: [Column, string][] = [["title", "Title"], ["series", "Series"], ["series_index", "Number"], ["year", "Year"],
@@ -13,16 +13,19 @@ const fold = (s: string) => s.toLowerCase();
 /** The names in a cell, each once. */
 export function namesIn(text: string) {
   const found: string[] = [];
-  for (const part of text.split(",")) {
-    const name = part.trim().replace(/\s+/g, " ");
+  for (const [, quoted, bare] of text.matchAll(/\s*(?:"((?:[^"]|"")*)"\s*(?=,|$)|([^,]*))(?:,|$)/g)) {
+    const name = (quoted?.replaceAll('""', '"') ?? bare ?? "").trim().replace(/\s+/g, " ");
     if (name && !found.some((n) => fold(n) === fold(name))) found.push(name);
   }
   return found;
 }
 
+const quoted = (name: string) => (name.includes(",") || /^".*"$/.test(name) ? `"${name.replaceAll('"', '""')}"` : name);
+export const namesAs = (names: string[]) => names.map(quoted).join(", ");
+
 export const rowOf = (c: Comic): Row => ({
   id: c.id, title: c.title, series: c.series_spelled, series_index: typed(c.series_index), year: typed(c.year), publisher: c.publisher,
-  authors: c.authors.join(", "), genres: c.genres.join(", "),
+  authors: namesAs(c.authors), genres: namesAs(c.genres),
 });
 
 /** What a cell means to the server. */
@@ -54,10 +57,10 @@ export function rowsToSave(before: Row[], now: Row[]) {
 export function applyAll(rows: Row[], column: Column, text: string, how: How = "replace"): Row[] {
   const names = namesIn(text), has = (list: string[], name: string) => list.some((n) => fold(n) === fold(name));
   return rows.map((row) => {
-    if ((column !== "authors" && column !== "genres") || how === "replace") return { ...row, [column]: column === "authors" || column === "genres" ? names.join(", ") : text };
+    if ((column !== "authors" && column !== "genres") || how === "replace") return { ...row, [column]: column === "authors" || column === "genres" ? namesAs(names) : text };
     const now = namesIn(row[column]);
     const next = how === "add" ? [...now, ...names.filter((n) => !has(now, n))] : now.filter((n) => !has(names, n));
-    return { ...row, [column]: next.join(", ") };
+    return { ...row, [column]: namesAs(next) };
   });
 }
 

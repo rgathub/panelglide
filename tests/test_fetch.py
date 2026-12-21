@@ -18,7 +18,10 @@ def resolving(address):
 
 
 @pytest.mark.parametrize("address", ["127.0.0.1", "10.1.2.3", "192.168.1.5", "172.16.0.9", "169.254.169.254", "::1",
-                                     "fe80::1", "::ffff:10.0.0.1", "0.0.0.0", "224.0.0.1", "100.64.0.1", "fc00::1"])
+                                     "fe80::1", "::ffff:10.0.0.1", "0.0.0.0", "224.0.0.1", "100.64.0.1", "fc00::1",
+                                     # An IPv4 address inside an IPv6 one
+                                     "64:ff9b::a00:1", "64:ff9b::c0a8:105", "64:ff9b:1::a00:1", "2002:a00:1::1", "::a00:1", "::7f00:1",
+                                     "2001:0:4136:e378:8000:63bf:3fff:fdd2"])
 def test_private_addresses_are_refused(address):
     with pytest.raises(FetchError, match="not on the internet"):
         get("http://example.com/x.png", resolve=resolving(address))
@@ -166,3 +169,38 @@ def test_a_slow_answer_is_given_up_on_as_a_whole(site):
 def test_a_malformed_address_is_a_plain_refusal(url):
     with pytest.raises(FetchError):
         local(url)
+
+
+@pytest.mark.parametrize("address", ["93.184.215.14", "2606:4700::1111", "64:ff9b::808:808", "2002:808:808::1", "::ffff:8.8.8.8"])
+def test_public_addresses_are_not_refused(address):
+    assert fetch._public(address)
+
+
+def several(*addresses):
+    return lambda *a, **k: [(None, None, None, "", (address, 80)) for address in addresses]
+
+
+def test_the_next_address_is_tried_when_one_does_not_answer(site):
+    # Nothing listens on 127.0.0.2
+    data, _ = get(f"{site}/pic.png", resolve=several("127.0.0.2", "127.0.0.1"), allow={"127.0.0.1", "127.0.0.2"})
+    assert data == png()
+
+
+def test_one_private_address_among_several_refuses_them_all(site):
+    with pytest.raises(FetchError, match="not on the internet"):
+        get(f"{site}/pic.png", resolve=several("127.0.0.1", "10.0.0.1"), allow={"127.0.0.1"})
+
+
+def test_addresses_that_hang_share_the_time(site, monkeypatch):
+    waits = []
+
+    def hang(address, timeout=None, *a, **k):
+        waits.append(timeout)
+        time.sleep(timeout)
+        raise TimeoutError
+    monkeypatch.setattr(fetch.socket, "create_connection", hang)
+    start = time.monotonic()
+    with pytest.raises(FetchError, match="could not be reached"):
+        get(f"{site}/pic.png", resolve=several("127.0.0.1", "127.0.0.2", "127.0.0.3"),
+            allow={"127.0.0.1", "127.0.0.2", "127.0.0.3"}, timeout=.9)
+    assert len(waits) == 3 and time.monotonic() - start < 1.5

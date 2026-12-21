@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyAll, numberFrom, rowOf, rowsToSave } from "./grid";
+import { applyAll, namesIn, numberFrom, rowOf, rowsToSave } from "./grid";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}) => ({
@@ -35,4 +35,20 @@ test("a number that is not one is sent as typed, so the server marks it", () => 
   const now = rows.map((r) => ({ ...r }));
   now[0]!.year = "199x";
   expect(rowsToSave(rows, now)).toEqual([{ id: "a", year: "199x" }]);
+});
+
+
+test("a name with a comma is in quotes, and stays one name", () => {
+  const authors = ["Moore, Alan", "Dave Gibbons", 'Frank "Spig" Wead', '"Q"', 'Al "X", Jr'];
+  const row = rowOf(comic("a", { authors }));
+  expect(row.authors).toBe('"Moore, Alan", Dave Gibbons, Frank "Spig" Wead, """Q""", "Al ""X"", Jr"');
+  expect(namesIn(row.authors)).toEqual(authors);
+  expect(applyAll([row], "authors", "Bo", "add")[0]!.authors).toBe(`${row.authors}, Bo`);
+  expect(applyAll([row], "authors", '"moore, alan"', "remove")[0]!.authors.startsWith("Dave Gibbons")).toBe(true);
+  expect(applyAll([row], "authors", '"Moore, Alan"')[0]!.authors).toBe('"Moore, Alan"');
+  expect(rowsToSave([row], [{ ...row, authors: `${row.authors}, Bo` }])).toEqual([{ id: "a", authors: [...authors, "Bo"] }]);
+});
+
+test("a quote that is not closed is part of the name", () => {
+  expect(namesIn('"Weird Al" Yankovic, "Open, Bo')).toEqual(['"Weird Al" Yankovic', '"Open', "Bo"]);
 });

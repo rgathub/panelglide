@@ -21,6 +21,9 @@ GOOGLE = {"items": [{"id": "g1", "volumeInfo": {
 def canned(url, headers=None, **_):
     if "broken" in url:
         raise FetchError("the provider did not answer")
+    if "q=many" in url:
+        return json.dumps({"items": [{"id": f"m{i}", "volumeInfo": {"title": f"Book {i}", "imageLinks": {
+            "thumbnail": f"https://books.google.com/books/content?id=m{i}"}}} for i in range(10)]}).encode(), "application/json"
     if url.startswith("https://www.googleapis.com/books/v1/volumes"):
         return json.dumps(GOOGLE).encode(), "application/json"
     raise FetchError("nothing canned for " + url)
@@ -96,3 +99,26 @@ def test_a_provider_that_is_on_but_has_no_key_says_which(page, server, monkeypat
     open_form(page, server, "West 1")
     window(page).get_by_role("tab", name="Match").click()
     expect(window(page).get_by_text("Google Books needs PANELGLIDE_GOOGLE_KEY in the container")).to_be_visible()
+
+
+def test_few_covers_load_at_once_and_none_after_leaving(page, server):
+    held, seen = [], []
+    page.route("**/api/pictures", lambda r: (held.append(r), seen.append(r.request.post_data_json["url"])))
+    turn_google_on(page, server)
+    open_form(page, server, "West 1")
+    edit = window(page)
+    edit.get_by_role("tab", name="Match").click()
+    edit.get_by_label("Search for").fill("many")
+    edit.get_by_role("button", name="Search").click()
+    expect(edit.locator(".results li")).to_have_count(10)
+    page.wait_for_timeout(500)
+    assert len(seen) == 3
+    held.pop(0).fulfill(status=200, content_type="image/jpeg", body=blue())
+    expect(edit.locator(".results img")).to_have_count(1)
+    page.wait_for_timeout(300)
+    assert len(seen) == 4
+    # A picked one does not wait behind the others, which are given up
+    edit.get_by_role("button", name="Pick Book 9").click()
+    expect(edit.get_by_text("Fetching")).to_be_visible()
+    page.wait_for_timeout(500)
+    assert len(seen) == 5 and seen[-1].endswith("m9")

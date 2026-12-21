@@ -44,7 +44,12 @@ export const draftOf = (v: Values): Draft => ({
 export function valuesOf(d: Draft): Values {
   const authors = all("authors", d.authors);
   // Roles go with their author, and are kept in one order so that the same ones are no change
-  const roles = d.roles.filter(([name]) => authors.includes(name)).sort((a, b) => order(a[1]) - order(b[1]));      // as the server keeps them
+  const roles: [string, string][] = [];
+  for (const [name, role] of d.roles) {
+    const author = authors.find((a) => fold(a) === fold(name));       // spelled as the author is
+    if (author !== undefined && !roles.some(([n, r]) => n === author && r === role)) roles.push([author, role]);
+  }
+  roles.sort((a, b) => order(a[1]) - order(b[1]));      // as the server keeps them
   return { ...d, authors, roles, genres: all("genres", d.genres), series_index: number(d.series_index), year: number(d.year) };
 }
 

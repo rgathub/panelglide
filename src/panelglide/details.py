@@ -13,6 +13,14 @@ FIELDS = (*COLUMNS, *LISTS, "roles")    # roles: [name, role] pairs, a role one 
 SCANNED = {"authors": "creators", "genres": "tags"}     # what the scan calls them
 
 
+def with_authors(authors, pairs):
+    """The [name, role] pairs of these authors, each once and with the name as the author is spelled.
+
+    An author who is gone takes the roles along."""
+    spelled = {name.lower(): name for name in reversed(authors)}
+    return [list(p) for p in dict.fromkeys((spelled[n.lower()], role) for n, role in pairs if n.lower() in spelled)]
+
+
 def read(db, comic_id):
     """The details in use, as they are stored."""
     row = db.execute(f"SELECT {', '.join(COLUMNS)}, authors FROM comics WHERE id=?", (comic_id,)).fetchone()
@@ -22,8 +30,7 @@ def read(db, comic_id):
     pairs = [list(r) for r in db.execute("SELECT name, role FROM comic_roles WHERE comic_id=? ORDER BY rowid", (comic_id,))]
     if not values["authors"] and row["authors"]:    # not scanned since an old version
         values["authors"] = [row["authors"]]
-    shown = {name.lower() for name in values["authors"]}
-    pairs = [p for p in pairs if p[0].lower() in shown]       # an author who is gone takes the roles along
+    pairs = with_authors(values["authors"], pairs)
     values["roles"] = sorted(pairs, key=lambda p: CREATORS.index(p[1]) if p[1] in CREATORS else len(CREATORS))
     return values
 

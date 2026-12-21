@@ -19,6 +19,7 @@ ROLES = {"writer": "Writer", "script": "Writer", "story": "Writer", "plot": "Wri
 NAMES = {"google": "Google Books", "comicvine": "Comic Vine", "metron": "Metron"}
 HOSTS = {"www.googleapis.com": "Google Books", "comicvine.gamespot.com": "Comic Vine", "metron.cloud": "Metron"}
 CACHE_SECONDS = 600
+CACHE_MOST = 100      # answers
 
 
 class MatchError(Exception):
@@ -68,7 +69,8 @@ class Providers:
     def __init__(self, google_key=None, comicvine_key=None, metron_user=None, metron_password=None, get=None, wait=1.0):
         self._keys = {"google": google_key, "comicvine": comicvine_key, "metron": (metron_user, metron_password)}
         self._get, self._wait = get, wait
-        self._cache, self._lock, self._last = {}, threading.Lock(), 0.0
+        self._cache, self._lock = {}, threading.Lock()
+        self._turn, self._last = threading.Lock(), 0.0      # Metron's
 
     def needs(self, provider):
         if provider == "google" and not self._keys["google"]:       # without one, Google allows no searches a day
@@ -95,9 +97,10 @@ class Providers:
         """The answer at `url`, from the cache for a while. Metron asks to be called slowly."""
         with self._lock:
             hit = self._cache.get(url)
-            if hit and hit[0] > time.monotonic():
-                return hit[1]
-            if url.startswith("https://metron.cloud/"):
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+        if url.startswith("https://metron.cloud/"):
+            with self._turn:       # of its own, so that the others do not wait
                 time.sleep(max(0.0, self._last + self._wait - time.monotonic()))
                 self._last = time.monotonic()
         try:
@@ -112,8 +115,12 @@ class Providers:
             raise MatchError(f"The search did not work: {e}") from e
         except ValueError as e:
             raise MatchError("The answer could not be read") from e
+        now = time.monotonic()
         with self._lock:
-            self._cache[url] = (time.monotonic() + CACHE_SECONDS, answer)
+            self._cache.pop(url, None)       # so that the order stays that of the ends
+            self._cache[url] = (now + CACHE_SECONDS, answer)
+            kept = [(u, hit) for u, hit in self._cache.items() if hit[0] > now]
+            self._cache = dict(kept[-CACHE_MOST:])
         return answer
 
     def search(self, store, provider, query, series="", number=""):
@@ -161,7 +168,8 @@ class Providers:
         url = f"https://comicvine.gamespot.com/api/{path}?" + urlencode({"api_key": self._keys["comicvine"], "format": "json", **values})
         answer = self._json(url)
         if answer.get("status_code") != 1:
-            raise MatchError(f"Comic Vine said: {answer.get('error') or 'no'}")
+            said = " ".join(str(answer.get("error") or "no").split())
+            raise MatchError(f"Comic Vine said: {said if len(said) <= 200 else said[:200] + '…'}")
         return answer["results"]
 
     def _search_vine_one(self, issue, full):
