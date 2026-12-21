@@ -471,3 +471,46 @@ body.windowed { overflow: hidden; }
   .sections .up { display: inline-flex; margin: 18px 16px 0; }
   .sections .up + .settings { padding-top: 0; }
 }
+
+/* A phone on its side, or a very low window: height is what is missing. Last, as it also changes what is for narrow screens.
+   An upright phone with its keyboard open is as low, but not as wide. */
+.here { display: none; }
+@media (max-height: 480px) and (min-width: 560px) {
+  :root { --cover: 104px; --top: 48px; --side: 16px; --rail: calc(56px + env(safe-area-inset-left)); }
+  .top { gap: 12px; padding: 0 max(12px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); }
+  .top .shelf-pick, .search input { min-height: 38px; } .top .shelf-pick select { min-height: 36px; }
+  .brand b, .gear b { display: none; }
+  .gear { display: flex; margin-left: auto; }
+  #found { left: 0; width: max(100%, 320px); max-height: calc(100dvh - 60px); }
+  .rail { top: var(--top); right: auto; bottom: 0; width: var(--rail); display: flex; flex-direction: column; padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left); overflow-y: auto; scrollbar-width: none; box-shadow: none; }
+  .rail a, .rail .authors, .rail .stats { display: flex; flex: 1 0 36px; justify-content: center; max-height: 60px; padding: 0; border-width: 0 0 0 3px; font-size: 0; gap: 0; }
+  .rail .more { display: none; }
+  main { padding-right: env(safe-area-inset-right); padding-bottom: 24px; }
+  .row { gap: 12px; padding-top: 12px; }
+  .grid { grid-template-columns: repeat(auto-fill, var(--cover)); gap: 16px 14px; padding: 14px var(--side); }
+  .grid .card, .grid .holder.one { width: var(--cover); }
+  .bar { position: static; gap: 8px; padding: 8px var(--side); }
+  .bar h1, .bar:has(.choose) h1 { flex: 0 1 auto; font-size: 16px; }
+  .bar .button, .bar select, .bar .choose, .selecting .button { flex: none; min-height: 38px; padding: 6px 10px; font-size: 15px; }
+  .bar select { max-width: 128px; } .bar .choose { padding: 0; } .bar .choose button { min-height: 36px; padding: 6px 10px; }
+  .bar .button.icon { flex: none; width: 38px; padding: 0; }
+  .selecting { bottom: 0; gap: 8px; max-height: calc(100dvh - var(--top)); padding: 6px var(--side); overflow-y: auto; } .selecting p { min-width: 0; line-height: 38px; }
+  .editing .saving { bottom: 0; } .leaving { bottom: 69px; } .settings:not(.editing) > .leaving { bottom: 0; }
+  .item { flex-direction: row; gap: 24px; padding: 18px var(--side); } .item > .cover { width: 150px; } .item h1 { font-size: 24px; }
+  .sections > nav { max-height: calc(100dvh - var(--top)); min-height: 0; height: calc(100dvh - var(--top)); padding: 12px 0; overflow-y: auto; }
+  .sections.listed > nav { height: auto; max-height: none; }
+  .sign-in { overflow-y: auto; align-content: safe center; } .sign-in form { gap: 10px; }
+  .shade { padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
+  .edit-window { height: auto; max-height: calc(100dvh - 16px); } .edit-window header { padding: 6px 1.25rem 0; }
+  .cover-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(560px, 100%); max-height: calc(100dvh - 16px); margin: 0; padding: 12px; }
+  .cover-menu header, .cover-menu .asking, .cover-menu .problem, .cover-menu .collect:has(fieldset) { grid-column: 1 / -1; }
+  .cover-menu header .button { min-height: 36px; height: 36px; }
+
+  .controls { gap: 8px; padding: 4px max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left)); }
+  .controls.upper { padding-top: max(4px, env(safe-area-inset-top)); }
+  .controls.lower { flex-wrap: nowrap; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  .controls .button, .controls .choose button { min-height: 38px; padding: 4px 9px; font-size: 14px; } .controls .choose { min-height: 40px; } .controls > span:has(.choose) { flex: none; }
+  .controls input { order: 0; flex: 1 1 60px; min-width: 60px; height: 40px; }
+  .controls .where { display: none; }
+  .here { display: block; flex: none; margin-left: auto; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+}
