@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Comic } from "./types";
 
-type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; /** Sent as it is, instead of a body. */ file?: Blob; keepalive?: boolean };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; /** Sent as it is, instead of a body. */ file?: Blob; keepalive?: boolean; /** The answer as bytes. */ bytes?: boolean };
 
 let who = "", leaving = false;
 /** The page is about to load again for someone else, so nothing may hold it. */
@@ -51,7 +51,7 @@ export function api<T = null>(path: string, options: Options = {}): Promise<T> {
   return answer;
 }
 
-async function call<T>(path: string, { method = "GET", body, file, keepalive }: Options): Promise<T> {
+async function call<T>(path: string, { method = "GET", body, file, keepalive, bytes }: Options): Promise<T> {
   for (;;) {
     if (leaving) return new Promise(() => {});
     const content = typeof body === "function" ? body() : body;
@@ -61,6 +61,7 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive }: 
     });
     if (response.status === 401) await askToSignIn();
     else if (!response.ok) throw await problem(response);
+    else if (bytes) return response.blob() as Promise<T>;
     else return response.status === 200 ? response.json() : (null as T);
   }
 }

@@ -182,6 +182,21 @@ type Cover = null | number | "own" | File;
 
 function CoverPicker({ id, details, cover, onCover }: { id: string; details: Details; cover: Cover; onCover: (cover: Cover) => void }) {
   const [open, setOpen] = useState(false), input = useRef<HTMLInputElement>(null), [preview, setPreview] = useState(""), [opened] = useState(Date.now);
+  const [link, setLink] = useState(""), [fetching, setFetching] = useState(false), [refused, setRefused] = useState("");
+  /** PanelGlide fetches it, so the browser only ever sees a picture it checked. */
+  const fromLink = async () => {
+    setFetching(true);
+    setRefused("");
+    try {
+      const picture = await api<Blob>("pictures", { method: "POST", body: { url: link.trim() }, bytes: true });
+      onCover(new File([picture], "picture.jpg", { type: "image/jpeg" }));
+      setLink("");
+    } catch (x) {
+      setRefused((x as Error).message);
+    } finally {
+      setFetching(false);
+    }
+  };
   useEffect(() => {
     if (!(cover instanceof File)) return setPreview("");
     const address = URL.createObjectURL(cover);
@@ -198,7 +213,7 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
   return (
     <div class="detail" role="group" aria-label="Cover">
       <h2>Cover</h2>
-      <p>{cover === null ? "The one that was found." : cover === "own" ? "Your own picture." : cover instanceof File ? `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
+      <p>{cover === null ? "The one that was found." : cover === "own" ? "Your own picture." : cover instanceof File ? cover.name === "picture.jpg" ? "A picture from a link." : `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
       {preview && <img class="preview" src={preview} alt="The new cover" />}
       <div class="actions">
         {details.pages > 0 && <button type="button" class="button" aria-expanded={open} onClick={() => setOpen(!open)}>Choose a page</button>}
@@ -210,6 +225,13 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
         <button type="button" class="button" onClick={() => input.current!.click()}>Upload a picture</button>
         {cover !== null && !open && <button type="button" class="button" onClick={() => onCover(null)}>Use the found cover</button>}
       </div>
+      <div class="adding">
+        <input class="field" type="url" aria-label="Picture from a link" placeholder="Picture from a link" value={link} maxLength={2000}
+          onInput={(e) => { setLink(e.currentTarget.value); setRefused(""); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (link.trim()) void fromLink(); } }} />
+        <button type="button" class="button" disabled={!link.trim() || fetching} onClick={fromLink}>{fetching ? "Fetching…" : "Use the link"}</button>
+      </div>
+      {refused && <p class="problem" role="alert">{refused}</p>}
       {open && (
         <div class="pages">
           {details.own_cover && choice("own", "Your picture", `/api/comics/${id}/cover?width=200&v=own-${opened}`)}

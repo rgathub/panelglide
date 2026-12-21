@@ -440,3 +440,37 @@ def test_an_author_from_a_suggestion_keeps_a_role(page, server):
     page.get_by_role("button", name=SAVE).click()
     expect(window(page)).to_have_count(0)
     assert details(server, "West 1")["roles"] == []
+
+
+def test_a_cover_from_a_link(page, server):
+    import io
+
+    from PIL import Image
+    shot = io.BytesIO()
+    Image.new("RGB", (300, 450), (0, 0, 250)).save(shot, "JPEG")
+    sent = []
+
+    def pictures(route):
+        url = route.request.post_data_json["url"]
+        sent.append(url)
+        if url.endswith(".jpg"):
+            route.fulfill(status=200, content_type="image/jpeg", body=shot.getvalue())
+        else:
+            route.fulfill(status=422, content_type="application/json", json={"detail": "That link is not to a picture."})
+    page.route("**/api/pictures", pictures)
+    key = open_form(page, server, "West 1")
+    page.get_by_role("tab", name="Cover").click()
+    cover = page.get_by_role("group", name="Cover")
+    cover.get_by_label("Picture from a link").fill("https://example.com/page.html")
+    cover.get_by_role("button", name="Use the link").click()
+    expect(cover.get_by_role("alert")).to_have_text("That link is not to a picture.")
+    expect(page.get_by_alt_text("The new cover")).to_have_count(0)
+    cover.get_by_label("Picture from a link").fill("https://example.com/cover.jpg")
+    cover.get_by_role("button", name="Use the link").click()
+    expect(page.get_by_alt_text("The new cover")).to_be_visible()
+    expect(cover.get_by_role("alert")).to_have_count(0)
+    page.get_by_role("button", name=SAVE).click()
+    expect(window(page)).to_have_count(0)
+    assert sent == ["https://example.com/page.html", "https://example.com/cover.jpg"]
+    assert server.store.details(key)[0] and list(server.store.covers.iterdir())
+    page.problems.clear()       # the browser logs the refused link
