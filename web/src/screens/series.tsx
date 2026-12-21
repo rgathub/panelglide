@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { listed } from "../opened";
 import { api } from "../api";
 import { Card, Direction, Fan, Notice } from "../cards";
 import { choose } from "../edit";
@@ -34,6 +35,7 @@ export function OneSeries({ series }: { series: string }) {
   if (!data) return error ? <Notice title="The series did not load"><p>{error}</p></Notice> : null;
   if (!first) return <Notice title="There is no such series"><a class="button" href="#/series">All series</a></Notice>;
   const here = volumes.filter((c) => !c.missing);
+  listed(volumes.map((c) => c.id));      // for the edit window
   const next = here.find((c) => c.place && !c.finished) ?? here.find((c) => !c.finished);
   const turn = async (direction: Comic["direction"]) => {
     try {

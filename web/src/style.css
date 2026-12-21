@@ -327,3 +327,24 @@ dt:has(+ dd .choose) { align-self: center; }
 .credits { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.9rem; margin: 0.4rem 0 0.8rem; }
 .credits dt { color: var(--soft); }
 .credits dd { margin: 0; }
+
+/* The edit window, over the page it was opened from */
+body.windowed { overflow: hidden; }
+.shade { position: fixed; inset: 0; z-index: 50; background: rgb(10 12 16 / 0.72); display: grid; place-items: center; padding: 1.5rem; }
+.edit-window { background: var(--bg); border: 1px solid var(--ledge); border-radius: 10px; width: min(880px, 100%);
+  max-height: calc(100dvh - 3rem); display: flex; flex-direction: column; box-shadow: 0 20px 60px rgb(0 0 0 / 0.5); }
+.edit-window header { display: flex; align-items: center; gap: 0.5rem; padding: 1rem 1.25rem 0.5rem; }
+.edit-window header > div { flex: 1; min-width: 0; }
+.edit-window h1 { margin: 0; font-size: 1.3rem; }
+.edit-window .which { margin: 0.1rem 0 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edit-window .step { min-width: 2.5rem; font-size: 1.3rem; line-height: 1; }
+.edit-window .tabs { display: flex; gap: 0.25rem; padding: 0 1.25rem; border-bottom: 1px solid var(--ledge); }
+.edit-window [role=tab] { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--soft); padding: 0.6rem 0.9rem;
+  font: inherit; cursor: pointer; }
+.edit-window [role=tab][aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); }
+.edit-window .pane { overflow-y: auto; padding: 1rem 1.25rem 1.25rem; }
+.edit-window .saving { position: sticky; bottom: -1.25rem; background: var(--bg); padding: 0.75rem 0; margin-bottom: -0.5rem; }
+@media (max-width: 640px) {
+  .shade { padding: 0; }
+  .edit-window { width: 100%; height: 100dvh; max-height: none; border-radius: 0; border: 0; }
+}

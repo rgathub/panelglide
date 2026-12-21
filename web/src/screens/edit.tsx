@@ -99,23 +99,28 @@ const NAMES: Record<Field, string> = {
 const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
 const MANGA = "Adding Manga does not turn the reading direction. That has its own button on the comic’s page.";
 
-export function EditComic({ id }: { id: string }) {
-  const [details, setDetails] = useState<Details | null>(null), [error, setError] = useState("");
+export type Tab = "details" | "cover" | "match";
+/** `changed` is set as the form is drawn, so a key pressed right after typing already knows. */
+export type Shown = { tab: Tab; from: string; changed: { current: boolean }; onTitle: (title: string) => void };
+
+/** The details of one comic, in the edit window. */
+export function EditComic({ id, ...shown }: { id: string } & Shown) {
+  const [details, setDetails] = useState<Details | null>(null), [error, setError] = useState(""), [loaded, setLoaded] = useState(0);
   const { me } = useMe();
   useEffect(() => {
     // Not from the last visit: the form must start from what is saved now
-    if (me.edit) api<Details>(`comics/${encodeURIComponent(id)}/details`).then(setDetails, (e: Error) => setError(e.message));
-  }, [id]);
-  if (!me.edit || error) return <Notice title="The details did not open"><p>{error || "Only the admin can give you the right to edit details."}</p><a class="button" href={to("comic", id)}>Back to the comic</a></Notice>;
-  return details && <OneForm id={id} details={details} />;
+    if (me.edit) api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => { setDetails(d); shown.onTitle(d.values.title); }, (e: Error) => setError(e.message));
+  }, [id, loaded]);
+  if (!me.edit) return <p class="problem">Only the admin can give you the right to edit details.</p>;
+  if (error) return <p class="problem" role="alert">{/^No such|not available|missing/i.test(error) ? "This comic is not available any more." : error}</p>;
+  return details && <OneForm key={loaded} id={id} details={details} onSaved={() => { setDetails(null); setLoaded((n) => n + 1); }} {...shown} />;
 }
 
-function OneForm({ id, details }: { id: string; details: Details }) {
+function OneForm({ id, details, tab, from, changed: report, onSaved }: { id: string; details: Details; onSaved: () => void } & Shown) {
   const before = details.values, options = useSuggestions();
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
   const [cover, setCover] = useState<Cover>(details.own_cover ? "own" : details.cover_page), goOn = useGoOn();
   const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
-  useScroll(true);
   const set = <K extends Field>(field: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [field]: value }));
     setBack((b) => b.filter((f) => f !== field));
@@ -131,15 +136,19 @@ function OneForm({ id, details }: { id: string; details: Details }) {
   const corrected = (Object.keys(details.found) as Field[]).filter((f) => !back.includes(f));
   const changed = Object.fromEntries(Object.entries(changes(before, valuesOf(draft))).filter(([f]) => !back.includes(f as Field)));
   const any = !!Object.keys(changed).length || !!back.length || cover !== first;
+  report.current = any;
+  const closing = useRef(false);
 
   const submit = async (e: Event) => {
     e.preventDefault();
+    closing.current = (e as SubmitEvent).submitter?.dataset.close === "yes";
     setSaving(true);
     try {
       if (cover instanceof File) await api(`comics/${id}/cover`, { method: "PUT", file: cover });      // first, as it is the likeliest to be refused
       const page = cover !== first && !(cover instanceof File) && cover !== "own" && { cover_page: cover, version: details.version };
       if (Object.keys(changed).length || back.length || page) await api(`comics/${id}/details`, { method: "PUT", body: { ...changed, back, ...page } });
-      goOn(to("comic", id));
+      if (closing.current) goOn(from);
+      else onSaved();
     } catch (x) {
       setProblem(problemOf(x));
       setSaving(false);
@@ -168,11 +177,9 @@ function OneForm({ id, details }: { id: string; details: Details }) {
   const names = (field: "authors" | "genres", one: string) =>
     <NamesField field={field} one={one} names={draft[field]} options={options[field]} onNames={(n) => set(field, n)} />;
   return (
-    <div class="settings editing">
-      <a class="back" href={to("comic", id)}>{before.title}</a>
-      <h1>Edit details</h1>
-      <p>Corrections are kept apart from your files, and a scan does not undo them.</p>
-      <form class="profile" onSubmit={submit}>
+    <form class="profile editing" onSubmit={submit}>
+      <div hidden={tab !== "details"}>
+        <p>Corrections are kept apart from your files, and a scan does not undo them.</p>
         {text("title", { needed: true })}
         {row("authors", names("authors", "an author"))}
         {text("series", { options: options.series })}
@@ -181,16 +188,18 @@ function OneForm({ id, details }: { id: string; details: Details }) {
         {text("year", { number: limits("year", YEAR) })}
         {row("genres", <>{names("genres", "a genre")}<p><small>{MANGA}</small></p></>)}
         {row("description", <textarea class="field" aria-label="Description" rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
+      </div>
+      <div hidden={tab !== "cover"}>
         <CoverPicker id={id} details={details} cover={cover} onCover={(next) => { setCover(next); setProblem(null); }} />
-        {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
-        <Leaving changed={any} />
-        <div class="actions saving">
-          <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
-          <a class="button" href={to("comic", id)} onClick={(e) => { if (!any) { e.preventDefault(); goTo(to("comic", id)); } }}>Cancel</a>
-          {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
-        </div>
-      </form>
-    </div>
+      </div>
+      {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
+      <Leaving changed={any} />
+      <div class="actions saving">
+        <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
+        <button class="button" data-close="yes" disabled={saving}>Save and close</button>
+        {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
+      </div>
+    </form>
   );
 }
 
