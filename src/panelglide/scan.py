@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from .access import rule
+from .archive import ArchiveError, read_comicinfo
 from .accounts import ADMIN
 from .details import FIELDS, SCANNED, keep, write
 from .libraries import MAIN, MARKER, Folders
@@ -90,11 +91,66 @@ def from_names(relative):
             "series_index": float(number[2]) if number else None, "direction": "ltr"}
 
 
-def metadata(path, relative):
-    """What is known about a comic from its name and the files Calibre wrote beside it."""
+CREATORS = ("Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor")
+
+
+def comicinfo(data):
+    """The details in a ComicInfo.xml, only those it has. Empty when it is broken, or could be an attack with entities."""
+    if not data or re.search(rb"<!(DOCTYPE|ENTITY)", data, re.I):
+        return {}
+    try:
+        root = ET.fromstring(data)
+    except (ET.ParseError, ValueError):
+        return {}
+    if root.tag.rsplit("}", 1)[-1] != "ComicInfo":
+        return {}
+    values = {e.tag.rsplit("}", 1)[-1]: (e.text or "").strip() for e in root}
+
+    def split(*names):
+        return list(dict.fromkeys(p.strip() for n in names for p in values.get(n, "").split(",") if p.strip()))
+
+    found = {}
+    for key, name in (("title", "Title"), ("series", "Series"), ("publisher", "Publisher")):
+        if values.get(name):
+            found[key] = values[name]
+    if "publisher" not in found and values.get("Imprint"):
+        found["publisher"] = values["Imprint"]
+    try:
+        number = float(values.get("Number", ""))
+        if math.isfinite(number):
+            found["series_index"] = number
+    except ValueError:
+        pass
+    if values.get("Summary"):
+        found["description"] = plain(values["Summary"])
+    if re.fullmatch(r"\d{4}", values.get("Year", "")) and int(values["Year"]) >= 1000:
+        found["year"] = int(values["Year"])
+    if creators := split(*CREATORS):
+        found["creators"] = creators
+    if tags := split("Genre", "Tags"):
+        found["tags"] = tags
+    if values.get("Manga") == "YesAndRightToLeft":
+        found["direction"] = "rtl"
+    for page in root.iter():
+        if page.tag.rsplit("}", 1)[-1] == "Page" and "FrontCover" in (page.get("Type") or "").split():
+            if (page.get("Image") or "").isdigit():
+                found["cover_page"] = int(page.get("Image"))
+            break
+    return found
+
+
+def metadata(path, relative, info=None):
+    """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then its name."""
+    found = _calibre(path, relative)
+    found.update(info or {})
+    found["authors"] = ", ".join(found["creators"])
+    return found
+
+
+def _calibre(path, relative):
     found = from_names(relative)
     found.update(creators=[found["authors"]] if found["authors"] else [], tags=[], description="", publisher="",
-                 year=None, added=None, cover=0)
+                 year=None, added=None, cover=0, cover_page=None)
     try:
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
     except OSError:
@@ -132,6 +188,22 @@ def metadata(path, relative):
             found["series_index"] = None
     if any("manga" in s.lower() for s in texts("subject")):
         found["direction"] = "rtl"
+    return found
+
+
+def _info(store, path, mark):
+    """The ComicInfo.xml details of this file. The archive is only opened for a file not seen before, or changed."""
+    with store.db() as db:
+        row = db.execute("SELECT found FROM comic_info WHERE fingerprint=?", (mark,)).fetchone()
+    if row:
+        return json.loads(row[0])
+    try:
+        found = comicinfo(read_comicinfo(path))
+    except (ArchiveError, OSError) as e:
+        print(f"no ComicInfo.xml read from {path.name}: {e}", flush=True)
+        return {}       # not kept, so it is tried again
+    with store.db() as db:
+        db.execute("INSERT OR REPLACE INTO comic_info VALUES (?,?)", (mark, json.dumps(found)))
     return found
 
 
@@ -228,9 +300,9 @@ def _place(store, library, entry, before, stale=None):
             db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
         else:
             db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, series, "
-                       "series_index, direction, added, description, publisher, year, cover, uploaded) VALUES (:id, :library, :path, "
-                       ":size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
-                       ":added, :description, :publisher, :year, :cover, :uploaded)",
+                       "series_index, direction, added, description, publisher, year, cover, cover_page, uploaded) VALUES (:id, :library, "
+                       ":path, :size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
+                       ":added, :description, :publisher, :year, :cover, :cover_page, :uploaded)",
                        {**values, "added": values["added"] or time.time()})
         _save_lists(db, comic_id, entry)
     return comic_id, True
@@ -251,7 +323,8 @@ def add(store, folders, library, relative, user, stale=(), named=None):
         known = {r["id"] for r in db.execute(f"SELECT c.id FROM comics c WHERE c.size=? AND c.fingerprint=? AND {allowed}", (*same, *values))}
         gone = db.execute("SELECT * FROM comics WHERE library=? AND size=? AND fingerprint=? ORDER BY path<>?",
                           (library, *same, relative)).fetchall()
-    entry = {"path": relative, "size": same[0], "mtime": int(stat.st_mtime), "fingerprint": same[1], **metadata(path, named or relative)}
+    info = _info(store, path, same[1])
+    entry = {"path": relative, "size": same[0], "mtime": int(stat.st_mtime), "fingerprint": same[1], **metadata(path, named or relative, info)}
     before = next((r for r in gone if r["id"] in known and (r["path"] == relative or not (root / r["path"]).exists())), None)
     if not before:
         before, left = _elsewhere(store, folders, library, same, lambda r: r["id"] in known)
@@ -259,7 +332,7 @@ def add(store, folders, library, relative, user, stale=(), named=None):
             before = None       # its library is not there now, so nobody can tell whether it moved
     comic_id = _place(store, library, entry, before, stale)[0]
     if named:
-        _keep_sent(store, comic_id, metadata(path, relative), entry)
+        _keep_sent(store, comic_id, metadata(path, relative, info), entry)
     return comic_id
 
 
@@ -303,7 +376,7 @@ def scan(store, folders, library=MAIN):
         found.add(relative)
         if not size:
             continue    # an upload takes its name just before its file is there
-        entry = {"path": relative, "size": size, "mtime": mtime, "fingerprint": mark, **metadata(path, relative)}
+        entry = {"path": relative, "size": size, "mtime": mtime, "fingerprint": mark, **metadata(path, relative, _info(store, path, mark))}
         if not old or (old["missing"] == 2 and old["fingerprint"] != mark):     # another file than the one that was deleted
             new.append(entry)
             continue
@@ -320,8 +393,8 @@ def scan(store, folders, library=MAIN):
             _save_lists(db, old["id"], entry)
             if old["fingerprint"] != mark:
                 counts["changed"] += 1
-                db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=NULL "
-                           "WHERE id=?", (old["id"],))
+                db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=? "
+                           "WHERE id=?", (entry["cover_page"], old["id"]))
     # With the marker the folder is there. But others inside it, with files of the owner, can be mounted one by one
     if known and not found and not ((library / MARKER).exists() and
                                     all(r["uploaded"] for r in known.values() if not r["missing"])):
@@ -343,6 +416,7 @@ def scan(store, folders, library=MAIN):
         if _place(store, key, entry, before)[1]:
             counts["moved" if before else "added"] += 1
     with store.db() as db:
+        db.execute("DELETE FROM comic_info WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")
         for r in gone:
             counts["missing"] += not r["missing"]
             # Not one that was deleted, or that moved or came back since this scan began

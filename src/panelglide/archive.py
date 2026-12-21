@@ -123,3 +123,28 @@ def decode(data):
         raise ArchiveError(f"cannot decode page: {e}") from e
     white = Image.new("RGBA", rgba.size, "white")
     return np.asarray(Image.alpha_composite(white, rgba).convert("RGB"))
+
+
+MAX_INFO_BYTES = 1024 * 1024
+
+
+def read_comicinfo(path):
+    """The bytes of the ComicInfo.xml at the root of the archive, or None. Too large ones are left unread."""
+    if _is_zip(path):
+        with _zip(path) as z:
+            found = next((i for i in z.infolist() if i.filename.lower() == "comicinfo.xml"), None)
+            if not found or found.file_size > MAX_INFO_BYTES:
+                return None
+            with z.open(found) as f:
+                data = f.read(MAX_INFO_BYTES + 1)
+            return data if len(data) <= MAX_INFO_BYTES else None
+    out = _run_7z("l", "-slt", "-ba", "-sccUTF-8", "--", str(path)).decode("utf-8", "replace")
+    for block in out.replace("\r", "").split("\n\n"):
+        fields = dict(line.split(" = ", 1) for line in block.splitlines() if " = " in line)
+        name, size = fields.get("Path", ""), fields.get("Size", "")
+        if name.lower() == "comicinfo.xml":
+            if not size.isdigit() or int(size) > MAX_INFO_BYTES:
+                return None
+            data = _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name)
+            return data if len(data) <= MAX_INFO_BYTES else None
+    return None

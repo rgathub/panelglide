@@ -9,7 +9,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Several libraries
 - Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
-- Titles, series, authors and covers from Calibre's `metadata.opf` and `cover.jpg`, when they are there
+- Titles, series, authors and covers from the `ComicInfo.xml` inside a CBZ or CBR, and from Calibre's `metadata.opf` and `cover.jpg`, when they are there
 
 Panel finding is not perfect. Pages where the panels are unsure are shown whole, and you can correct any page in the reader.
 
@@ -154,11 +154,22 @@ Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the a
 
 ## Upgrade from 0.3
 
-Nobody has to sign in again, but `/comics` is no longer one library: each folder in it is one. Until you move your comics into folders there, the library is empty and they wait, with all that was read, their tags and panels. Then add each folder under Settings, Libraries, and every comic comes back as it was. Someone who could see only some libraries gets the new one that their comics move to. A library that was mounted under `/libraries`, such as `/libraries/manga`, is now the folder `manga` in `/comics`: move its files there. One at `/uploads` is gone: move its files into a folder in `/comics` and add that. To go back to 0.3, do the same with `panelglide-before-v9.db`.
+Nobody has to sign in again, but `/comics` is no longer one library: each folder in it is one. Until you move your comics into folders there, the library is empty and they wait, with all that was read, their tags and panels. Then add each folder under Settings, Libraries, and every comic comes back as it was. Someone who could see only some libraries gets the new one that their comics move to. A library that was mounted under `/libraries`, such as `/libraries/manga`, is now the folder `manga` in `/comics`: move its files there. One at `/uploads` is gone: move its files into a folder in `/comics` and add that. To go back to 0.3, do the same with the `panelglide-before-v9.db` (or a later number) that the upgrade made.
+
+## Details of a comic
+
+Each detail, such as the title, series, number, authors, publisher, year, description or genres, comes from the first of these that has it:
+
+1. What you typed on the comic's page. It stays through scans, until you go back to what was found.
+2. The `ComicInfo.xml` inside the CBZ or CBR. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, its Genre and Tags the genres, and a page with the type FrontCover the cover.
+3. Calibre's `metadata.opf` beside the file.
+4. The file and folder names, such as `Author/Series v03.cbz`.
+
+The comic files are only read, never changed. A scan opens a file for its `ComicInfo.xml` only when the file is new or changed; the first scan after an upgrade opens each one once.
 
 ## Reading direction
 
-Comics with a "Manga" subject in Calibre start as right-to-left, the rest as left-to-right. The tag is often wrong, so check a new manga series. Change it for one comic on its page or in the reader, or for a whole series on the series page. This re-sorts the saved panels without finding them again.
+Comics with "YesAndRightToLeft" as Manga in their `ComicInfo.xml`, or a "Manga" subject in Calibre, start as right-to-left, the rest as left-to-right. The tag is often wrong, so check a new manga series. Change it for one comic on its page or in the reader, or for a whole series on the series page. This re-sorts the saved panels without finding them again.
 
 ## Develop
 
