@@ -14,7 +14,7 @@ from pathlib import Path
 from .access import rule
 from .archive import ArchiveError, read_comicinfo
 from .accounts import ADMIN
-from .details import FIELDS, SCANNED, keep, write
+from .details import CREATORS, FIELDS, SCANNED, keep, write
 from .libraries import MAIN, MARKER, Folders
 
 DC = "{http://purl.org/dc/elements/1.1/}"
@@ -91,7 +91,6 @@ def from_names(relative):
             "series_index": float(number[2]) if number else None, "direction": "ltr"}
 
 
-CREATORS = ("Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor")
 
 
 def comicinfo(data):
@@ -220,8 +219,7 @@ def _values(entry):
 def _save_lists(db, comic_id, entry):
     write(db, comic_id, "genres", entry["tags"])
     write(db, comic_id, "authors", entry["creators"])
-    db.execute("DELETE FROM comic_roles WHERE comic_id=?", (comic_id,))
-    db.executemany("INSERT OR IGNORE INTO comic_roles VALUES (?,?,?)", [(comic_id, *pair) for pair in entry.get("roles", ())])
+    write(db, comic_id, "roles", entry.get("roles", ()))
 
 
 class LibraryUnavailable(Exception):

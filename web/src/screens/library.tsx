@@ -1,4 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
+import { listed } from "../opened";
 import { useLoad } from "../api";
 import type { ComponentChildren } from "preact";
 import { Card, Empty, Fan, Notice } from "../cards";
@@ -68,6 +69,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
   };
   const heading = kind === "search" ? `${shown.length} for “${value}”`
     : filter ? `${shown.length} of ${data.length} comics` : `${data.length} comics`;
+  listed((group ? groupSeries(shown).flatMap((g) => g.comics) : shown).map((c) => c.id));      // for the edit window
   return (
     <>
       <div class="bar">

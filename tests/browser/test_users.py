@@ -354,7 +354,7 @@ def test_a_series_renamed_to_one_that_another_library_has_too(page, server):
     page.get_by_role("link", name="West 1").click()
     page.get_by_role("link", name="Edit details").click()
     page.locator('input[aria-label="Series"]').fill("Far")
-    page.get_by_role("button", name="Save").click()
+    page.get_by_role("button", name="Save and close").click()
     page.locator(".item").get_by_role("link", name="Far", exact=True).click()
     expect(page.get_by_role("heading", name="Far, 1 volume")).to_be_visible()
     page.wait_for_load_state("networkidle")

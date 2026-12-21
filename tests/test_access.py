@@ -24,7 +24,7 @@ WHO = {
     "PUT /api/comics/{comic_id}/direction": FIXER, "PUT /api/series/direction": FIXER,
     "PUT /api/comics/{comic_id}/pages/{number}/panels": FIXER, "DELETE /api/comics/{comic_id}/pages/{number}/panels": FIXER,
     "GET /api/comics/{comic_id}/details": EDITOR, "PUT /api/comics/{comic_id}/details": EDITOR, "PUT /api/details": EDITOR,
-    "PUT /api/comics/{comic_id}/cover": EDITOR, "DELETE /api/comics/{comic_id}/file": ADMIN,
+    "PUT /api/comics/{comic_id}/cover": EDITOR, "POST /api/pictures": EDITOR, "PUT /api/details/rows": EDITOR, "GET /api/match/providers": EDITOR, "PUT /api/match/providers/{provider}": ADMIN, "GET /api/comics/{comic_id}/match": EDITOR, "GET /api/comics/{comic_id}/match/{provider}/{key}": EDITOR, "DELETE /api/comics/{comic_id}/file": ADMIN,
     "GET /api/uploads": UPLOADER, "POST /api/uploads": UPLOADER, "PUT /api/uploads/{upload_id}": UPLOADER,
     "POST /api/uploads/{upload_id}/finish": UPLOADER, "DELETE /api/uploads/{upload_id}": UPLOADER,
     "GET /api/status": ADMIN, "POST /api/worker": ADMIN, "POST /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": ADMIN,
@@ -70,7 +70,7 @@ def titles(c, library=None):
 
 def ask(c, name, comic, collection="none"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x")
+    url = path.format(comic_id=comic, number=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", provider="google", key="1")
     return c.request(method, url, params={"version": "x", "at": 0}, json=BODY.get(name))
 
 

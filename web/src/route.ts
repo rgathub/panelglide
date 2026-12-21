@@ -1,13 +1,15 @@
 import { useEffect, useState } from "preact/hooks";
 import { isLeaving } from "./api";
 
-const parse = () => {
+/** The parts of an address inside the app. */
+export const routeOf = (hash: string) => {
   try {
-    return location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+    return hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   } catch {
     return [""];
   }
 };
+const parse = () => routeOf(location.hash);
 /** An address inside the app, from its parts. */
 export const to = (...parts: string[]) => `#/${parts.map(encodeURIComponent).join("/")}`;
 
@@ -34,6 +36,11 @@ export function useGuard(on: boolean, ask: () => void) {
 
 /** A screen has changes that are not saved. */
 export const isGuarded = () => guard !== null;
+
+/** The person chose to lose the changes: the next step goes without asking. */
+export function dropGuard() {
+  guard = null;
+}
 
 /** Goes where the guard stopped the way. */
 export function leaveGuarded() {

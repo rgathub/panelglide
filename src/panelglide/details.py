@@ -8,7 +8,8 @@ from .shelves import series_name
 
 COLUMNS = ("title", "series", "series_index", "publisher", "year", "description")
 LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag")}
-FIELDS = (*COLUMNS, *LISTS)
+CREATORS = ("Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor")
+FIELDS = (*COLUMNS, *LISTS, "roles")    # roles: [name, role] pairs, a role one of CREATORS
 SCANNED = {"authors": "creators", "genres": "tags"}     # what the scan calls them
 
 
@@ -18,8 +19,12 @@ def read(db, comic_id):
     values = {name: row[name] for name in COLUMNS}
     for name, (table, column) in LISTS.items():
         values[name] = [r[0] for r in db.execute(f"SELECT {column} FROM {table} WHERE comic_id=? ORDER BY position", (comic_id,))]
+    pairs = [list(r) for r in db.execute("SELECT name, role FROM comic_roles WHERE comic_id=? ORDER BY rowid", (comic_id,))]
     if not values["authors"] and row["authors"]:    # not scanned since an old version
         values["authors"] = [row["authors"]]
+    shown = {name.lower() for name in values["authors"]}
+    pairs = [p for p in pairs if p[0].lower() in shown]       # an author who is gone takes the roles along
+    values["roles"] = sorted(pairs, key=lambda p: CREATORS.index(p[1]) if p[1] in CREATORS else len(CREATORS))
     return values
 
 
@@ -29,6 +34,10 @@ def found(db, comic_id):
 
 
 def write(db, comic_id, field, value):
+    if field == "roles":
+        db.execute("DELETE FROM comic_roles WHERE comic_id=?", (comic_id,))
+        db.executemany("INSERT OR IGNORE INTO comic_roles VALUES (?,?,?)", [(comic_id, n, r) for n, r in value])
+        return
     if field not in LISTS:
         db.execute(f"UPDATE comics SET {field}=? WHERE id=?", (value, comic_id))
         return

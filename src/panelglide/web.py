@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
@@ -18,10 +18,12 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
-from .details import FIELDS
+from . import fetch
+from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
+from .details import CREATORS, FIELDS
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
-from .scan import CREATORS, scan
+from .scan import scan
 from .shelves import entries, following, home, series_key, series_name
 from .stats import stats
 from .store import Replaced
@@ -231,10 +233,28 @@ class Details(Shared):
     authors: Names = []
     series_index: Annotated[float | None, Number] = None
     genres: Names = []
+    roles: Annotated[list[tuple[Annotated[str, _line("name", 200)], Literal[CREATORS]]], Field(max_length=10_000)] = []
     description: Annotated[str, AfterValidator(_text)] = ""
     cover_page: int | None = None
     version: str = ""       # of the file the cover page was chosen from
     back: list[Literal[FIELDS]] = []        # to what was found
+
+
+class Row(Details):
+    id: str
+    cover_page: None = None
+
+
+class Rows(BaseModel):
+    rows: list[Row] = Field(min_length=1, max_length=100_000)
+
+
+class Switch(BaseModel):
+    on: bool
+
+
+class Link(BaseModel):
+    url: str = Field(max_length=4000)
 
 
 class NamesChange(BaseModel):
@@ -298,7 +318,7 @@ class Scanner:
         threading.Thread(target=loop, daemon=True).start()
 
 
-def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC):
+def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC, match=None):
     """`password` is for the admin, and only used if there is none yet."""
     store.first_password(password)
     folders = Folders.of(library)
@@ -413,7 +433,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         # One sentence for the screen. Leaves out the input, which can hold numbers that JSON does not know
         first = error.errors()[0]
         field = next((part for part in reversed(first["loc"]) if isinstance(part, str)), None)
-        return JSONResponse({"detail": first["msg"].removeprefix("Value error, "), "field": field}, 422)
+        row = next((part for a, part in zip(first["loc"], first["loc"][1:]) if a == "rows" and isinstance(part, int)), None)
+        return JSONResponse({"detail": first["msg"].removeprefix("Value error, "), "field": field,
+                             **({"row": row} if row is not None else {})}, 422)
 
     @app.exception_handler(Problem)
     async def refused(_, problem):
@@ -693,6 +715,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/comics/{comic_id}/details", status_code=204, dependencies=editors)
     def edit(body: Details, comic=Depends(wanted), me=Depends(user)):
         changes = body.model_dump(exclude_unset=True, exclude={"version", "back"})
+        if "roles" in changes:
+            changes["roles"] = [list(p) for p in dict.fromkeys(changes["roles"])]
         if body.cover_page is not None:
             if body.version != comic["fingerprint"]:
                 raise HTTPException(409, FILE_CHANGED)
@@ -714,6 +738,45 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         except ArchiveError as e:
             raise HTTPException(422, str(e)) from e
         await run_in_threadpool(store.set_own_cover, comic["id"], data)
+
+    providers = match or Providers()
+
+    @app.get("/api/match/providers", dependencies=editors)
+    def match_providers():
+        return providers.list(store)
+
+    @app.put("/api/match/providers/{provider}", status_code=204, dependencies=admins)
+    def switch_provider(provider: str, body: Switch):
+        if provider not in PROVIDERS:
+            raise HTTPException(404, "There is no such provider")
+        if body.on and (needs := providers.needs(provider)):
+            raise HTTPException(409, f"{PROVIDERS[provider]} needs {' and '.join(needs)} in the container's settings")
+        store.set(f"match_{provider}", body.on)
+
+    def matched(call):
+        try:
+            return call()
+        except NotReady as e:
+            raise HTTPException(409, str(e)) from e
+        except MatchError as e:
+            raise HTTPException(502, str(e)) from e
+
+    @app.get("/api/comics/{comic_id}/match", dependencies=editors)
+    def match_comic(provider: str, q: str = Query("", max_length=500), series: str = Query("", max_length=500),
+                    number: str = Query("", max_length=20), comic=Depends(wanted)):
+        return matched(lambda: providers.search(store, provider, q, series, number))
+
+    @app.get("/api/comics/{comic_id}/match/{provider}/{key}", dependencies=editors)
+    def match_one(provider: str, key: str, comic=Depends(wanted)):
+        return matched(lambda: providers.one(store, provider, key))
+
+    @app.post("/api/pictures", dependencies=editors)
+    def internet_picture(body: Link):
+        """A picture from the internet, for the browser to show and maybe upload as a cover."""
+        try:
+            return Response(fetch.picture(body.url), media_type="image/jpeg")
+        except fetch.FetchError as e:
+            raise HTTPException(422, str(e)) from e
 
     @app.delete("/api/comics/{comic_id}/file", status_code=204, dependencies=admins)
     def delete_file(comic=Depends(wanted)):
@@ -755,6 +818,20 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             numbered = body.number_from is not None and same.get("series", now["series"])      # a number is one in a series
             return {**same, **lists, **({"series_index": body.number_from + i} if numbered else {})}
         if not store.edit(me, body.comics, changes):
+            raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
+
+    @app.put("/api/details/rows", status_code=204)
+    def edit_rows(body: Rows, me=Depends(editor)):
+        """Each comic its own changes: all of them, or none."""
+        rows = []
+        for row in body.rows:
+            changes = row.model_dump(exclude_unset=True, exclude={"id", "version", "back", "cover_page"})
+            if "roles" in changes:
+                changes["roles"] = [list(p) for p in dict.fromkeys(changes["roles"])]
+            rows.append(changes)
+        if len({r.id for r in body.rows}) != len(body.rows):
+            raise HTTPException(422, "A comic is in more than one row")
+        if not store.edit(me, [r.id for r in body.rows], lambda i, now: rows[i]):
             raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
 
     @app.put("/api/comics/{comic_id}/place", status_code=204)

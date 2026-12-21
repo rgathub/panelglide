@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { openEdit } from "../opened";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { condition, Cover, Direction, focused, focusTitle, Notice, useReturn } from "../cards";
@@ -90,7 +91,7 @@ export function ComicPage({ id }: { id: string }) {
           {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
           {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
           {c.place && !asking && <button class="button" ref={unread} onClick={() => setAsking(true)}>Mark as unread</button>}
-          {me.edit && <a class="button" href={to("edit", c.id)}>Edit details</a>}
+          {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
           {me.admin && c.uploaded && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
         </div>
         {deleting && (

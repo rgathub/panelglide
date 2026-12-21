@@ -178,7 +178,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .chips button:hover { color: var(--accent); }
 .adding { display: flex; gap: 10px; max-width: 560px; margin-top: 4px; }
 .editing .adding .field { flex: 1; margin: 0; } .adding .button { flex: none; }
-.detail .switch { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.detail .switch, .rows .switch { display: flex; align-items: center; gap: 12px; min-height: 44px; min-width: 64px; }
 .switch input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
 .detail ol { max-height: 340px; margin: 8px 0 0; padding-left: 2.5em; overflow: auto; }
 .settings.editing ol li { display: list-item; padding: 4px 0; }
@@ -327,3 +327,71 @@ dt:has(+ dd .choose) { align-self: center; }
 .credits { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.9rem; margin: 0.4rem 0 0.8rem; }
 .credits dt { color: var(--soft); }
 .credits dd { margin: 0; }
+
+/* The edit window, over the page it was opened from */
+body.windowed { overflow: hidden; }
+.shade { position: fixed; inset: 0; z-index: 50; background: rgb(10 12 16 / 0.72); display: grid; place-items: center; padding: 1.5rem; }
+.edit-window { background: var(--bg); border: 1px solid var(--ledge); border-radius: 10px; width: min(880px, 100%);
+  max-height: calc(100dvh - 3rem); display: flex; flex-direction: column; box-shadow: 0 20px 60px rgb(0 0 0 / 0.5); }
+.edit-window header { display: flex; align-items: center; gap: 0.5rem; padding: 1rem 1.25rem 0.5rem; }
+.edit-window header > div { flex: 1; min-width: 0; }
+.edit-window h1 { margin: 0; font-size: 1.3rem; }
+.edit-window .which { margin: 0.1rem 0 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edit-window .step { min-width: 2.5rem; font-size: 1.3rem; line-height: 1; }
+.edit-window .tabs { display: flex; gap: 0.25rem; padding: 0 1.25rem; border-bottom: 1px solid var(--ledge); }
+.edit-window [role=tab] { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--soft); padding: 0.6rem 0.9rem;
+  font: inherit; cursor: pointer; }
+.edit-window [role=tab][aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); }
+.edit-window .pane { overflow-y: auto; padding: 1rem 1.25rem 1.25rem; }
+.edit-window .saving { position: sticky; bottom: -1.25rem; background: var(--bg); padding: 0.75rem 0; margin-bottom: -0.5rem; }
+@media (max-width: 640px) {
+  .shade { padding: 0; }
+  .edit-window { width: 100%; height: 100dvh; max-height: none; border-radius: 0; border: 0; }
+}
+
+/* Chips: suggestions under the box, and what each author did */
+.chipped .adding { position: relative; }
+.suggested { position: absolute; z-index: 5; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none;
+  background: var(--bg); border: 1px solid var(--ledge); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.4); max-height: 260px; overflow-y: auto; }
+.suggested li { padding: 8px 12px; cursor: pointer; }
+.suggested li[aria-selected=true], .suggested li:hover { background: var(--ledge); }
+.editing .chips li { position: relative; flex-wrap: wrap; }
+.chips small { color: var(--soft); }
+.chips .roled { width: 32px; font-size: 14px; }
+.chips .roles { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 8px 8px 0; padding: 6px 8px; border: 1px solid var(--ledge); border-radius: 4px; }
+.chips .roles legend { font-size: 0.85em; color: var(--soft); padding: 0 4px; }
+.chips .roles label { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+
+/* Several comics as a grid; it scrolls sideways on its own, not the page */
+.grid-editing { max-width: none; }
+.grid-scroll { overflow-x: auto; margin: 12px 0; border: 1px solid var(--ledge); border-radius: 6px; }
+.grid { border-collapse: collapse; min-width: 100%; }
+.grid th, .grid td { padding: 4px; border-bottom: 1px solid var(--ledge); vertical-align: top; text-align: left; }
+.grid th { font-weight: 600; color: var(--soft); padding: 8px; white-space: nowrap; }
+.grid .field { min-width: 9rem; width: 100%; }
+.grid td:first-child .field { min-width: 14rem; }
+.grid .for-all td { background: rgb(255 255 255 / 0.03); }
+.grid .all { display: flex; gap: 4px; }
+.grid .all .field { min-width: 6rem; }
+.grid .all select { max-width: 6.5rem; }
+.grid td.wrong .field { border-color: var(--accent); outline: 2px solid var(--accent); }
+
+/* The Match tab */
+.matching .adding select { max-width: 11rem; }
+.results { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+.results button { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 6px; background: none;
+  border: 1px solid var(--ledge); border-radius: 6px; color: inherit; font: inherit; cursor: pointer; }
+.results button:hover, .results button:focus-visible { border-color: var(--accent); }
+.results img, .results .no-cover { width: 48px; height: 72px; object-fit: cover; border-radius: 3px; background: var(--ledge); flex: none; }
+.results span { display: flex; flex-direction: column; min-width: 0; }
+.results small { color: var(--soft); }
+.compare { border-collapse: collapse; width: 100%; margin: 12px 0; }
+.compare th, .compare td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--ledge); overflow-wrap: anywhere; }
+.compare th { color: var(--soft); font-weight: 600; }
+.compare label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.compare small { color: var(--soft); display: block; }
+.found-cover { width: 96px; border-radius: 3px; }
+
+/* Long setting names, such as PANELGLIDE_METRON_PASSWORD, break on phones */
+.rows small { overflow-wrap: anywhere; }
+.rows li > span { min-width: 0; }

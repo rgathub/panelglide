@@ -1,12 +1,13 @@
-/** Correcting the details of one comic, or of several at once. */
+/** Correcting the details of one comic. Several at once are in grid.tsx. */
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
-import { Choose, Notice } from "../cards";
-import { all, changes, chosenComics, type Draft, draftOf, type How, type Names, NOTHING, plan, type Several, valuesOf } from "../edit";
+import { changes, type Draft, draftOf, valuesOf } from "../edit";
+import { Chips } from "../chips";
+import { MatchTab } from "./match";
 import { compare } from "../library";
 import { useMe } from "../me";
-import { goTo, leaveGuarded, to, useGuard, useScroll } from "../route";
+import { goTo, leaveGuarded, useGuard } from "../route";
 import type { Comic, Details, Field } from "../types";
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort(compare);
@@ -35,36 +36,6 @@ function Text({ label, value, onValue, options, number, needed, disabled }: Text
   );
 }
 
-/** A list of names, and a box to add to it. What is left in the box counts too. */
-function NamesField({ field, one, names, options, onNames }: { field: "authors" | "genres"; one: string; names: Names; options: string[]; onNames: (names: Names) => void }) {
-  const id = useId();
-  const box = useRef<HTMLInputElement>(null), add = () => onNames({ list: all(field, names), text: "" });
-  const remove = (name: string, item: Element) => {
-    // The button goes, so the one beside it gets the focus
-    const beside = (item.nextElementSibling ?? item.previousElementSibling)?.querySelector("button");
-    (beside ?? box.current)?.focus();
-    onNames({ ...names, list: names.list.filter((x) => x !== name) });
-  };
-  return (
-    <>
-      {!!names.list.length && (
-        <ul class="chips">
-          {names.list.map((n) => (
-            <li key={n}>{n}<button type="button" aria-label={`Remove ${n}`} onClick={(e) => remove(n, e.currentTarget.parentElement!)}>×</button></li>
-          ))}
-        </ul>
-      )}
-      <div class="adding">
-        <input ref={box} class="field" aria-label={`Add ${one}`} placeholder={`Add ${one}`} value={names.text} maxLength={field === "genres" ? 20_000 : 200 /* many can be pasted */} autocomplete="off" list={id}
-          onInput={(e) => onNames({ ...names, text: e.currentTarget.value })}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
-        <button type="button" class="button" disabled={!names.text.trim()} onClick={add}>Add</button>
-      </div>
-      <Options id={id} values={options.filter((o) => !names.list.includes(o))} />
-    </>
-  );
-}
-
 /** Asks before changes are lost, wherever the way out was. */
 export function Leaving({ changed, label = "Leave without saving?", text = "Your changes are not saved.", stay = "Keep editing", go = "Leave without saving" }:
   { changed: boolean; label?: string; text?: string; stay?: string; go?: string }) {
@@ -83,7 +54,7 @@ export function Leaving({ changed, label = "Leave without saving?", text = "Your
 }
 
 /** Goes on after saving, unless the person has left the form meanwhile. */
-function useGoOn() {
+export function useGoOn() {
   const here = useRef(true);
   useEffect(() => () => { here.current = false; }, []);
   return (address: string) => { if (here.current) goTo(address); };
@@ -94,28 +65,33 @@ const problemOf = (e: unknown): Problem => ({ text: (e as Error).message, field:
 const Said = ({ problem }: { problem: Problem }) => (problem ? <p class="problem" role="alert">{problem.text}</p> : null);
 
 const NAMES: Record<Field, string> = {
-  title: "Title", authors: "Authors", series: "Series", series_index: "Number in the series", publisher: "Publisher", year: "Year", genres: "Genres", description: "Description",
+  title: "Title", authors: "Authors", series: "Series", series_index: "Number in the series", publisher: "Publisher", year: "Year", genres: "Genres", description: "Description", roles: "Roles",
 };
 const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
 const MANGA = "Adding Manga does not turn the reading direction. That has its own button on the comic’s page.";
 
-export function EditComic({ id }: { id: string }) {
-  const [details, setDetails] = useState<Details | null>(null), [error, setError] = useState("");
+export type Tab = "details" | "cover" | "match";
+/** `changed` is set as the form is drawn, so a key pressed right after typing already knows. */
+export type Shown = { tab: Tab; onTab: (tab: Tab) => void; from: string; changed: { current: boolean }; onTitle: (title: string) => void };
+
+/** The details of one comic, in the edit window. */
+export function EditComic({ id, ...shown }: { id: string } & Shown) {
+  const [details, setDetails] = useState<Details | null>(null), [error, setError] = useState(""), [loaded, setLoaded] = useState(0);
   const { me } = useMe();
   useEffect(() => {
     // Not from the last visit: the form must start from what is saved now
-    if (me.edit) api<Details>(`comics/${encodeURIComponent(id)}/details`).then(setDetails, (e: Error) => setError(e.message));
-  }, [id]);
-  if (!me.edit || error) return <Notice title="The details did not open"><p>{error || "Only the admin can give you the right to edit details."}</p><a class="button" href={to("comic", id)}>Back to the comic</a></Notice>;
-  return details && <OneForm id={id} details={details} />;
+    if (me.edit) api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => { setDetails(d); shown.onTitle(d.values.title); }, (e: Error) => setError(e.message));
+  }, [id, loaded]);
+  if (!me.edit) return <p class="problem">Only the admin can give you the right to edit details.</p>;
+  if (error) return <p class="problem" role="alert">{/^No such|not available|missing/i.test(error) ? "This comic is not available any more." : error}</p>;
+  return details && <OneForm key={loaded} id={id} details={details} onSaved={() => { setDetails(null); setLoaded((n) => n + 1); }} {...shown} />;
 }
 
-function OneForm({ id, details }: { id: string; details: Details }) {
+function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { id: string; details: Details; onSaved: () => void } & Shown) {
   const before = details.values, options = useSuggestions();
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
   const [cover, setCover] = useState<Cover>(details.own_cover ? "own" : details.cover_page), goOn = useGoOn();
   const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
-  useScroll(true);
   const set = <K extends Field>(field: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [field]: value }));
     setBack((b) => b.filter((f) => f !== field));
@@ -131,30 +107,36 @@ function OneForm({ id, details }: { id: string; details: Details }) {
   const corrected = (Object.keys(details.found) as Field[]).filter((f) => !back.includes(f));
   const changed = Object.fromEntries(Object.entries(changes(before, valuesOf(draft))).filter(([f]) => !back.includes(f as Field)));
   const any = !!Object.keys(changed).length || !!back.length || cover !== first;
+  report.current = any;
+  const closing = useRef(false);
 
   const submit = async (e: Event) => {
     e.preventDefault();
+    closing.current = (e as SubmitEvent).submitter?.dataset.close === "yes";
     setSaving(true);
     try {
       if (cover instanceof File) await api(`comics/${id}/cover`, { method: "PUT", file: cover });      // first, as it is the likeliest to be refused
       const page = cover !== first && !(cover instanceof File) && cover !== "own" && { cover_page: cover, version: details.version };
       if (Object.keys(changed).length || back.length || page) await api(`comics/${id}/details`, { method: "PUT", body: { ...changed, back, ...page } });
-      goOn(to("comic", id));
+      if (closing.current) goOn(from);
+      else onSaved();
     } catch (x) {
       setProblem(problemOf(x));
       setSaving(false);
     }
   };
   const row = (field: Field, children: ComponentChildren) => {
-    const found = details.found[field];
+    // Authors and their roles are found, and used again, together
+    const both: Field[] = field === "authors" ? ["authors", "roles"] : [field];
+    const found = details.found[field] ?? (field === "authors" && details.found.roles ? before.authors : undefined);
     return (
       <div class="detail" role="group" aria-label={NAMES[field]}>
         <h2>{NAMES[field]}</h2>
         {children}
-        {corrected.includes(field) && (
+        {both.some((f) => corrected.includes(f)) && (
           <p class="was">
             <small>Corrected. Found: {(Array.isArray(found) ? found.join(", ") : String(found ?? "")) || "nothing"}</small>
-            <button type="button" class="button" aria-label={`Use the found ${NAMES[field].toLowerCase()}`} onClick={() => useFound([field])}>Use what was found</button>
+            <button type="button" class="button" aria-label={`Use the found ${NAMES[field].toLowerCase()}`} onClick={() => useFound(both)}>Use what was found</button>
           </p>
         )}
         {problem?.field === field && <Said problem={problem} />}
@@ -165,14 +147,13 @@ function OneForm({ id, details }: { id: string; details: Details }) {
     row(field, <Text label={NAMES[field]} value={draft[field]} onValue={(v) => set(field, v)} {...more} />);
   // A found number that was not touched must not stop the rest from being saved
   const limits = (field: "year" | "series_index", range: { min: number; max: number; step?: number }) => (draft[field] === String(before[field] ?? "") ? {} : range);
-  const names = (field: "authors" | "genres", one: string) =>
-    <NamesField field={field} one={one} names={draft[field]} options={options[field]} onNames={(n) => set(field, n)} />;
+  const names = (field: "authors" | "genres", one: string) => (field === "authors"
+    ? <Chips field={field} one={one} names={draft.authors} options={options.authors} onNames={(n) => set("authors", n)} roles={draft.roles} onRoles={(r) => set("roles", r)} />
+    : <Chips field={field} one={one} names={draft.genres} options={options.genres} onNames={(n) => set("genres", n)} />);
   return (
-    <div class="settings editing">
-      <a class="back" href={to("comic", id)}>{before.title}</a>
-      <h1>Edit details</h1>
-      <p>Corrections are kept apart from your files, and a scan does not undo them.</p>
-      <form class="profile" onSubmit={submit}>
+    <form class="profile editing" onSubmit={submit}>
+      <div hidden={tab !== "details"}>
+        <p>Corrections are kept apart from your files, and a scan does not undo them.</p>
         {text("title", { needed: true })}
         {row("authors", names("authors", "an author"))}
         {text("series", { options: options.series })}
@@ -181,16 +162,28 @@ function OneForm({ id, details }: { id: string; details: Details }) {
         {text("year", { number: limits("year", YEAR) })}
         {row("genres", <>{names("genres", "a genre")}<p><small>{MANGA}</small></p></>)}
         {row("description", <textarea class="field" aria-label="Description" rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
+      </div>
+      <div hidden={tab !== "cover"}>
         <CoverPicker id={id} details={details} cover={cover} onCover={(next) => { setCover(next); setProblem(null); }} />
-        {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
-        <Leaving changed={any} />
-        <div class="actions saving">
-          <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
-          <a class="button" href={to("comic", id)} onClick={(e) => { if (!any) { e.preventDefault(); goTo(to("comic", id)); } }}>Cancel</a>
-          {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
-        </div>
-      </form>
-    </div>
+      </div>
+      <div hidden={tab !== "match"}>
+        <MatchTab id={id} draft={draft} onApply={(next, ticked, picture) => {
+          const taken = new Set<Field>([...ticked, ...(ticked.includes("authors") ? ["roles" as const] : []), ...(ticked.includes("series_index") ? ["series" as const] : [])]);
+          setDraft(next);
+          setBack((b) => b.filter((f) => !taken.has(f)));
+          if (picture) setCover(picture);
+          setProblem(null);
+          onTab("details");
+        }} />
+      </div>
+      {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
+      <Leaving changed={any} />
+      <div class="actions saving">
+        <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
+        <button class="button" data-close="yes" disabled={saving}>Save and close</button>
+        {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
+      </div>
+    </form>
   );
 }
 
@@ -199,6 +192,21 @@ type Cover = null | number | "own" | File;
 
 function CoverPicker({ id, details, cover, onCover }: { id: string; details: Details; cover: Cover; onCover: (cover: Cover) => void }) {
   const [open, setOpen] = useState(false), input = useRef<HTMLInputElement>(null), [preview, setPreview] = useState(""), [opened] = useState(Date.now);
+  const [link, setLink] = useState(""), [fetching, setFetching] = useState(false), [refused, setRefused] = useState("");
+  /** PanelGlide fetches it, so the browser only ever sees a picture it checked. */
+  const fromLink = async () => {
+    setFetching(true);
+    setRefused("");
+    try {
+      const picture = await api<Blob>("pictures", { method: "POST", body: { url: link.trim() }, bytes: true });
+      onCover(new File([picture], "picture.jpg", { type: "image/jpeg" }));
+      setLink("");
+    } catch (x) {
+      setRefused((x as Error).message);
+    } finally {
+      setFetching(false);
+    }
+  };
   useEffect(() => {
     if (!(cover instanceof File)) return setPreview("");
     const address = URL.createObjectURL(cover);
@@ -215,7 +223,7 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
   return (
     <div class="detail" role="group" aria-label="Cover">
       <h2>Cover</h2>
-      <p>{cover === null ? "The one that was found." : cover === "own" ? "Your own picture." : cover instanceof File ? `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
+      <p>{cover === null ? "The one that was found." : cover === "own" ? "Your own picture." : cover instanceof File ? cover.name === "picture.jpg" ? "A picture from a link." : `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
       {preview && <img class="preview" src={preview} alt="The new cover" />}
       <div class="actions">
         {details.pages > 0 && <button type="button" class="button" aria-expanded={open} onClick={() => setOpen(!open)}>Choose a page</button>}
@@ -227,6 +235,13 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
         <button type="button" class="button" onClick={() => input.current!.click()}>Upload a picture</button>
         {cover !== null && !open && <button type="button" class="button" onClick={() => onCover(null)}>Use the found cover</button>}
       </div>
+      <div class="adding">
+        <input class="field" type="url" aria-label="Picture from a link" placeholder="Picture from a link" value={link} maxLength={2000}
+          onInput={(e) => { setLink(e.currentTarget.value); setRefused(""); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (link.trim()) void fromLink(); } }} />
+        <button type="button" class="button" disabled={!link.trim() || fetching} onClick={fromLink}>{fetching ? "Fetching…" : "Use the link"}</button>
+      </div>
+      {refused && <p class="problem" role="alert">{refused}</p>}
       {open && (
         <div class="pages">
           {details.own_cover && choice("own", "Your picture", `/api/comics/${id}/cover?width=200&v=own-${opened}`)}
@@ -238,90 +253,3 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
   );
 }
 
-const HOWS: Record<How, string> = { "": "Leave as they are", add: "Add", remove: "Remove", replace: "Replace all" };
-
-export function EditSeveral() {
-  const { me } = useMe(), { data, error } = useLoad<Comic[]>("comics");
-  const [chosen] = useState(chosenComics);
-  if (!me.edit || !chosen?.ids.length) return <Notice title="No comics are chosen"><p>Choose them with Select in the library, or open a series.</p><a class="button" href="#/library">Library</a></Notice>;
-  if (!data) return error ? <Notice title="The comics did not load"><p>{error}</p></Notice> : null;
-  const known = new Map(data.map((c) => [c.id, c]));
-  return <SeveralForm comics={chosen.ids.flatMap((id) => known.get(id) ?? [])} from={chosen.from} />;
-}
-
-function SeveralForm({ comics, from }: { comics: Comic[]; from: string }) {
-  const [draft, setDraft] = useState(NOTHING), options = useSuggestions(), goOn = useGoOn();
-  const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
-  useScroll(true);
-  const set = (next: Partial<Several>) => { setDraft((d) => ({ ...d, ...next })); setProblem(null); };
-  const { body, says } = plan(comics, draft);
-  const count = `${comics.length} ${comics.length === 1 ? "comic" : "comics"}`;
-  if (!comics.length) return <Notice title="These comics are not available any more"><a class="button" href="#/library">Library</a></Notice>;
-
-  const submit = async (e: Event) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await api("details", { method: "PUT", body: { comics: comics.map((c) => c.id), ...body } });
-      let next = from;
-      if (from.startsWith("#/series/")) {     // which can have another name now
-        const key = (await api<Comic[]>("comics").catch(() => [])).find((c) => c.id === comics[0]!.id)?.series_key;
-        next = key ? to("series", key) : "#/library";
-      }
-      goOn(next);
-    } catch (x) {
-      setProblem(problemOf(x));
-      setSaving(false);
-    }
-  };
-  const single = (field: "series" | "publisher" | "year" | "number", name: string, change: string, more: Partial<TextProps>, hint = "") => (
-    <div class="detail" role="group" aria-label={name}>
-      <h2>{name}</h2>
-      <label class="switch"><input type="checkbox" checked={draft[field] !== null} onChange={(e) => set({ [field]: e.currentTarget.checked ? (field === "number" ? "1" : "") : null })} />{change}</label>
-      {draft[field] !== null && <Text label={name} value={draft[field]!} onValue={(v) => set({ [field]: v })} {...more} />}
-      {draft[field] !== null && hint && <p><small>{hint}</small></p>}
-      {problem?.field === (field === "number" ? "number_from" : field) && <Said problem={problem} />}
-    </div>
-  );
-  const list = (field: "authors" | "genres", one: string) => {
-    const names = draft[field], here = unique(comics.flatMap((c) => c[field]));
-    return (
-      <div class="detail" role="group" aria-label={NAMES[field]}>
-        <h2>{NAMES[field]}</h2>
-        <p><small>Now: {here.slice(0, 12).join(", ") || "none"}{here.length > 12 && `, and ${here.length - 12} more`}</small></p>
-        <Choose label={`Change ${field}`} value={names.how} choices={HOWS} onChange={(how) => set({ [field]: { ...names, how } })} />
-        {names.how && <NamesField field={field} one={one} names={names} options={names.how === "remove" ? here : options[field]} onNames={(n) => set({ [field]: { ...n, how: names.how } })} />}
-        {names.how && names.how !== "remove" && field === "genres" && <p><small>{MANGA}</small></p>}
-      </div>
-    );
-  };
-  const problems = ["series", "publisher", "year", "number_from"];
-  return (
-    <div class="settings editing">
-      <a class="back" href={from}>Back</a>
-      <h1>Edit details of {count}</h1>
-      <p>Only what you switch on is changed. The rest stays as it is on each comic.</p>
-      <form class="profile" onSubmit={submit}>
-        {single("series", "Series", "Set the series", { options: options.series }, "Leave the box empty to take them out of their series.")}
-        {single("number", "Number in the series", "Number them in this order", { number: NUMBER, needed: true }, "The number of the first one. The order is the one of the list below. Only comics in a series get a number.")}
-        {list("authors", "an author")}
-        {list("genres", "a genre")}
-        {single("publisher", "Publisher", "Set the publisher", { options: options.publisher }, "Leave the box empty to remove it.")}
-        {single("year", "Year", "Set the year", { number: YEAR }, "Leave the box empty to remove it.")}
-        <details class="detail" open={comics.length <= 12}>
-          <summary>The {count}, in order</summary>
-          <ol>{comics.map((c) => <li key={c.id}>{c.title}</li>)}</ol>
-        </details>
-        <div class="detail" role="status">
-          {says.length ? <ul class="says">{says.map((s) => <li key={s}>{s}</li>)}</ul> : <p>Nothing changes yet.</p>}
-        </div>
-        {problem && !problems.includes(problem.field ?? "") && <Said problem={problem} />}
-        <Leaving changed={!!says.length} />
-        <div class="actions saving">
-          <button class="button main" disabled={saving || !says.length}>{problem ? "Try again" : `Save ${count}`}</button>
-          <a class="button" href={from} onClick={(e) => { if (!says.length) { e.preventDefault(); goTo(from); } }}>Cancel</a>
-        </div>
-      </form>
-    </div>
-  );
-}

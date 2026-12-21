@@ -10,12 +10,14 @@ import { current, Session, useMe } from "./me";
 import { Reader } from "./reader/reader";
 import { freshness } from "./fresh";
 import { anyUnsaved } from "./place";
-import { isGuarded, useRoute } from "./route";
+import { isGuarded, routeOf, useRoute } from "./route";
 import { LibrariesPage, OneUser, Tags, Users } from "./screens/admin";
 import { Authors, OneAuthor } from "./screens/authors";
 import { Collections, OneCollection } from "./screens/collections";
 import { ComicPage } from "./screens/comic";
-import { EditComic, EditSeveral } from "./screens/edit";
+import { EditSeveral } from "./screens/grid";
+import { EditWindow } from "./screens/window";
+import { openedFor } from "./opened";
 import { Home } from "./screens/home";
 import { Library } from "./screens/library";
 import { OneSeries, Series } from "./screens/series";
@@ -43,7 +45,16 @@ function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] 
     case "stats": return <StatsPage />;
     case "more": return <More />;
     case "comic": return <ComicPage key={id} id={id} />;
-    case "edit": return id ? <EditComic key={id} id={id} /> : <EditSeveral />;
+    case "edit": {
+      if (!id) return <EditSeveral />;
+      const beneath = routeOf(openedFor(id).from);
+      return (
+        <>
+          <div inert>{beneath[0] !== "edit" && <Screen route={beneath} />}</div>
+          <EditWindow id={id} />
+        </>
+      );
+    }
     case "upload": return <Upload key={library} />;
     case "settings": return <SettingsPage />;
     default: return <Notice title="There is nothing here"><a class="button" href="#/">Home</a></Notice>;

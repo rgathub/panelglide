@@ -1,0 +1,174 @@
+"""Matching a comic against Google Books, Comic Vine and Metron. No request leaves the computer: answers are canned."""
+import base64
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+from test_app import library, make_comic, rows  # noqa: F401 (fixtures)
+from test_uploads import NEW, folders, person, sign_in, store  # noqa: F401
+
+from panelglide.fetch import FetchError
+from panelglide.match import MatchError, Providers
+from panelglide.scan import scan
+from panelglide.web import Scanner, create_app
+
+GOOGLE = {"items": [{"id": "g1", "volumeInfo": {
+    "title": "The Long Night", "authors": ["Ann One"], "publisher": "Big House", "publishedDate": "2011-03-01",
+    "description": "<p>It is <b>dark</b>.</p>", "categories": ["Comics & Graphic Novels"],
+    "imageLinks": {"thumbnail": "http://books.google.com/books/content?id=g1"}}}]}
+VINE_SEARCH = {"status_code": 1, "results": [{"id": 77, "name": "Dark", "issue_number": "4", "volume": {"name": "Night Watch"},
+                                              "cover_date": "2011-03-01", "image": {"medium_url": "https://comicvine.gamespot.com/a.jpg"}}]}
+VINE_ISSUE = {"status_code": 1, "results": {
+    "id": 77, "name": "Dark", "issue_number": "4", "volume": {"name": "Night Watch"}, "cover_date": "2011-03-01",
+    "description": "<p>Night.</p>", "image": {"medium_url": "https://comicvine.gamespot.com/a.jpg"},
+    "person_credits": [{"name": "Ann One", "role": "writer, cover"}, {"name": "Bo Two", "role": "penciler"},
+                       {"name": "Cy", "role": "production"}]}}
+METRON_SEARCH = {"count": 1, "results": [{"id": 5, "series": {"name": "Night Watch"}, "number": "4", "issue": "Night Watch #4",
+                                          "cover_date": "2011-03-01", "image": "https://static.metron.cloud/a.jpg"}]}
+METRON_ISSUE = {"id": 5, "publisher": {"name": "Big House"}, "series": {"name": "Night Watch", "genres": [{"name": "Horror"}]},
+                "number": "4", "title": "", "name": ["Dark"], "cover_date": "2011-03-01", "desc": "Night.",
+                "image": "https://static.metron.cloud/a.jpg",
+                "credits": [{"creator": "Ann One", "role": [{"name": "Writer"}, {"name": "Cover"}]},
+                            {"creator": "Di Four", "role": [{"name": "Colorist"}]}]}
+
+
+class Web:
+    """Stands in for fetch.get, and notes every request."""
+
+    def __init__(self, answers):
+        self.answers, self.asked = answers, []
+
+    def __call__(self, url, headers=None, **_):
+        self.asked.append((url, headers or {}))
+        for start, answer in self.answers.items():
+            if url.startswith(start):
+                if isinstance(answer, Exception):
+                    raise answer
+                return (answer if isinstance(answer, bytes) else json.dumps(answer).encode()), "application/json"
+        raise FetchError("nothing canned for " + url)
+
+
+def everything():
+    return Web({"https://www.googleapis.com/books/v1/volumes": GOOGLE,
+                "https://comicvine.gamespot.com/api/search/": VINE_SEARCH,
+                "https://comicvine.gamespot.com/api/issue/4000-77/": VINE_ISSUE,
+                "https://metron.cloud/api/issue/?": METRON_SEARCH, "https://metron.cloud/api/issue/5/": METRON_ISSUE})
+
+
+def providers(web, **secrets):
+    return Providers(get=web, wait=0, **{"google_key": "g-key", **secrets})
+
+
+class Settings(dict):
+    def get(self, key, default=None):
+        return super().get(key, default)
+
+    def set(self, key, value):
+        self[key] = value
+
+
+def test_google_books_results():
+    found = providers(everything()).search(Settings(match_google=True), "google", "The Long Night")
+    assert found[0] == {"provider": "google", "id": "g1", "title": "The Long Night", "series": "", "series_index": None,
+                        "year": 2011, "publisher": "Big House", "description": "It is dark.", "authors": ["Ann One"],
+                        "roles": [], "genres": ["Comics & Graphic Novels"], "cover": "https://books.google.com/books/content?id=g1",
+                        "full": True}
+
+
+def test_what_each_provider_needs():
+    listed = {p["id"]: p for p in providers(everything()).list(Settings())}
+    assert listed["google"]["ready"] and not listed["google"]["on"]
+    assert listed["comicvine"]["needs"] == ["PANELGLIDE_COMICVINE_KEY"]
+    assert listed["metron"]["needs"] == ["PANELGLIDE_METRON_USER", "PANELGLIDE_METRON_PASSWORD"]
+    ready = providers(everything(), comicvine_key="k", metron_user="u", metron_password="p").list(Settings())
+    assert all(p["ready"] for p in ready)
+
+
+def test_a_provider_that_is_off_or_not_ready_is_refused():
+    with pytest.raises(MatchError, match="turned off"):
+        providers(everything()).search(Settings(), "google", "x")
+    with pytest.raises(MatchError, match="PANELGLIDE_COMICVINE_KEY"):
+        providers(everything()).search(Settings(match_comicvine=True), "comicvine", "x")
+
+
+def test_comicvine_sends_its_key_only_to_comicvine_and_credits_become_roles():
+    web = everything()
+    match = providers(web, comicvine_key="vine-secret")
+    found = match.search(Settings(match_comicvine=True), "comicvine", "Night Watch 4")
+    assert (found[0]["id"], found[0]["series"], found[0]["series_index"], found[0]["full"]) == ("77", "Night Watch", 4.0, False)
+    one = match.one(Settings(match_comicvine=True), "comicvine", "77")
+    assert one["roles"] == [["Ann One", "Writer"], ["Bo Two", "Penciller"], ["Ann One", "CoverArtist"]]
+    assert one["authors"] == ["Ann One", "Bo Two"] and one["description"] == "Night."
+    assert all(url.startswith("https://comicvine.gamespot.com/api/") for url, _ in web.asked)
+
+
+def test_metron_signs_in_and_maps_credits():
+    web = everything()
+    match = providers(web, metron_user="me", metron_password="pw")
+    found = match.search(Settings(match_metron=True), "metron", "Night Watch", series="Night Watch", number="4")
+    assert found[0]["title"] == "Night Watch #4" and found[0]["id"] == "5"
+    one = match.one(Settings(match_metron=True), "metron", "5")
+    assert one["roles"] == [["Ann One", "Writer"], ["Di Four", "Colorist"], ["Ann One", "CoverArtist"]]
+    assert (one["publisher"], one["genres"], one["year"], one["title"]) == ("Big House", ["Horror"], 2011, "Dark")
+    assert all(h["Authorization"] == "Basic " + base64.b64encode(b"me:pw").decode() for _, h in web.asked)
+
+
+@pytest.mark.parametrize("answer", [FetchError("timed out"), b"<html>no</html>", {"items": "odd"}, {"items": [{"volumeInfo": 5}]}])
+def test_a_broken_answer_is_a_plain_message(answer):
+    with pytest.raises(MatchError):
+        providers(Web({"https://": answer})).search(Settings(match_google=True), "google", "x")
+
+
+@pytest.fixture
+def app(store, folders, library):
+    def build(**secrets):
+        scanner = Scanner(store, folders)
+        scanner.start = scanner.run
+        c = TestClient(create_app(store, folders, "secret", scanner=scanner, match=providers(everything(), **secrets)))
+        scanner.run()
+        sign_in(c)
+        return c
+    return build
+
+
+def test_secrets_never_reach_the_browser(app):
+    c = app(comicvine_key="vine-secret", metron_password="metron-secret")
+    text = c.get("/api/match/providers").text
+    assert "vine-secret" not in text and "metron-secret" not in text
+
+
+def test_switches_are_for_the_admin_and_start_off(app):
+    c = app()
+    assert not next(p for p in c.get("/api/match/providers").json() if p["id"] == "google")["on"]
+    assert c.put("/api/match/providers/metron", json={"on": True}).status_code == 409      # needs its account
+    assert c.put("/api/match/providers/google", json={"on": True}).status_code == 204
+    other = person(c, edit=True)
+    assert other.put("/api/match/providers/google", json={"on": False}).status_code == 403
+    assert next(p for p in other.get("/api/match/providers").json() if p["id"] == "google")["on"]
+
+
+def test_matching_a_comic(app, store):
+    c = app()
+    c.put("/api/match/providers/google", json={"on": True})
+    key = next(iter(rows(store).values()))["id"]
+    answer = c.get(f"/api/comics/{key}/match", params={"provider": "google", "q": "The Long Night"})
+    assert answer.status_code == 200 and answer.json()[0]["title"] == "The Long Night"
+    assert c.get(f"/api/comics/{key}/match", params={"provider": "comicvine", "q": "x"}).status_code == 409
+    assert c.get("/api/comics/nothing/match", params={"provider": "google", "q": "x"}).status_code == 404
+
+
+def test_google_needs_a_key():
+    """Google allows no searches a day without one."""
+    none = Providers(get=everything(), wait=0)
+    google = next(p for p in none.list(Settings(match_google=True)) if p["id"] == "google")
+    assert not google["ready"] and google["needs"] == ["PANELGLIDE_GOOGLE_KEY"]
+    with pytest.raises(MatchError, match="needs PANELGLIDE_GOOGLE_KEY"):
+        none.search(Settings(match_google=True), "google", "x")
+
+
+@pytest.mark.parametrize("status, says", [(429, "Google Books allows no more searches for now"), (400, "Google Books did not accept the key"),
+                                          (403, "Google Books did not accept the key"), (500, "answered 500")])
+def test_a_refusal_says_what_to_do(status, says):
+    web = Web({"https://": FetchError(f"www.googleapis.com answered {status}", status)})
+    with pytest.raises(MatchError, match=says):
+        providers(web).search(Settings(match_google=True), "google", "x")

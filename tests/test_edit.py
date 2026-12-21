@@ -19,7 +19,7 @@ FIRST = dict(title="First  one", author="Ann", genre="Manga", publisher="P1", ye
 SECOND = dict(title="Second", author="Bo", genre="Horror", publisher="P2", year=2002, description="D2", series="S2", number=2)
 MINE = {"title": "Mine", "authors": ["Cy, Jr.", "Di"], "series": "My series", "series_index": 7.5, "publisher": "Me", "year": 1999,
         "genres": ["Noir"], "description": "Line\n\nline"}
-EMPTY = {"authors": [], "series": "", "series_index": None, "publisher": "", "year": None, "genres": [], "description": ""}
+EMPTY = {"authors": [], "series": "", "series_index": None, "publisher": "", "year": None, "genres": [], "description": "", "roles": []}
 
 
 def write(library, values):
@@ -38,7 +38,7 @@ def good(client, store, library):
 
 def found_as(values):
     return {"title": values["title"], "authors": [values["author"]], "series": values["series"], "series_index": values["number"],
-            "publisher": values["publisher"], "year": values["year"], "genres": [values["genre"]], "description": values["description"]}
+            "publisher": values["publisher"], "year": values["year"], "genres": [values["genre"]], "description": values["description"], "roles": []}
 
 
 def details(c, key):
@@ -278,3 +278,22 @@ def test_a_cover_page_chosen_while_the_file_is_replaced(client, store, library, 
     put(client, good, 409, cover_page=1, title="X", version=version)
     now = details(client, good)
     assert now["cover_page"] is None and now["values"]["title"] == "First  one"
+
+
+def test_rows_save_each_their_own(client, good, three):
+    answer = client.put("/api/details/rows", json={"rows": [{"id": good, "title": "One", "year": 1990}, {"id": three[0], "genres": ["X"]}]})
+    assert answer.status_code == 204, answer.text
+    assert details(client, good)["values"]["year"] == 1990 and details(client, good)["values"]["title"] == "One"
+    assert details(client, three[0])["values"]["genres"] == ["X"]
+
+
+def test_one_bad_cell_saves_nothing(client, good, three):
+    answer = client.put("/api/details/rows", json={"rows": [{"id": good, "title": "New"}, {"id": three[0], "year": 99999}]})
+    assert answer.status_code == 422
+    assert answer.json()["row"] == 1 and answer.json()["field"] == "year" and "9999" in answer.json()["detail"]
+    assert details(client, good)["values"]["title"] != "New"
+
+
+def test_rows_of_a_comic_not_seen_save_nothing(client, good):
+    answer = client.put("/api/details/rows", json={"rows": [{"id": good, "title": "New"}, {"id": "nothing", "title": "X"}]})
+    assert answer.status_code == 404 and details(client, good)["values"]["title"] != "New"

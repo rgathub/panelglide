@@ -1,0 +1,98 @@
+"""Match in the edit window, in a real browser. The providers answer from canned answers, never the internet."""
+import io
+import json
+
+import pytest
+from PIL import Image
+from panelglide.fetch import FetchError
+from panelglide.match import Providers
+from test_editing import box, details, open_form, window
+from test_reader import browser, page, row, server  # noqa: F401 (fixtures)
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+pytestmark = pytest.mark.browser
+
+GOOGLE = {"items": [{"id": "g1", "volumeInfo": {
+    "title": "The Long Night", "authors": ["Ann One"], "publisher": "Big House", "publishedDate": "2011-03-01",
+    "description": "It is dark.", "imageLinks": {"thumbnail": "https://books.google.com/books/content?id=g1"}}}]}
+
+
+def canned(url, headers=None, **_):
+    if "broken" in url:
+        raise FetchError("the provider did not answer")
+    if url.startswith("https://www.googleapis.com/books/v1/volumes"):
+        return json.dumps(GOOGLE).encode(), "application/json"
+    raise FetchError("nothing canned for " + url)
+
+
+MATCH = Providers(google_key="test", get=canned, wait=0)
+
+
+def blue():
+    shot = io.BytesIO()
+    Image.new("RGB", (300, 450), (0, 0, 250)).save(shot, "JPEG")
+    return shot.getvalue()
+
+
+def turn_google_on(page, server):
+    page.goto(server.url + "/#/settings")
+    match = page.get_by_role("heading", name="Match").locator("..")
+    expect(match.get_by_text("Needs PANELGLIDE_COMICVINE_KEY")).to_be_visible()
+    match.get_by_label("Use Google Books").check()
+    expect(match.get_by_text("On", exact=True)).to_be_visible()        # the server has it
+    assert server.store.get("match_google") is True
+
+
+def test_a_match_fills_the_form_and_saves_nothing_by_itself(page, server):
+    page.route("**/api/pictures", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=blue()))
+    turn_google_on(page, server)
+    key = open_form(page, server, "West 1")
+    edit = window(page)
+    edit.get_by_role("tab", name="Match").click()
+    expect(edit.get_by_label("Search for")).to_have_value("West 1")
+    edit.get_by_role("button", name="Search").click()
+    edit.get_by_role("button", name="Pick The Long Night, 2011").click()
+    for name in ("Title", "Authors", "Description", "Cover"):
+        edit.get_by_role("checkbox", name=name).uncheck()
+    expect(edit.get_by_role("checkbox", name="Publisher")).to_be_checked()
+    edit.get_by_role("button", name="Apply").click()
+    expect(edit.get_by_role("tab", name="Details")).to_have_attribute("aria-selected", "true")
+    expect(box(page, "Publisher")).to_have_value("Big House")
+    expect(box(page, "Year")).to_have_value("2011")
+    expect(box(page, "Title")).to_have_value("West 1")
+    assert details(server, "West 1")["publisher"] == "Press"         # not saved yet
+    edit.get_by_role("button", name="Save and close").click()
+    expect(window(page)).to_have_count(0)
+    saved = server.store.details(key)[0]
+    assert (saved["publisher"], saved["year"], saved["title"]) == ("Big House", 2011, "West 1")
+
+
+def test_a_provider_error_is_said_and_the_details_still_save(page, server):
+    turn_google_on(page, server)
+    open_form(page, server, "West 1")
+    edit = window(page)
+    edit.get_by_role("tab", name="Match").click()
+    edit.get_by_label("Search for").fill("broken")
+    edit.get_by_role("button", name="Search").click()
+    expect(edit.get_by_role("alert")).to_contain_text("did not answer")
+    edit.get_by_role("tab", name="Details").click()
+    box(page, "Publisher").fill("Mine")
+    edit.get_by_role("button", name="Save and close").click()
+    expect(window(page)).to_have_count(0)
+    assert details(server, "West 1")["publisher"] == "Mine"
+    page.problems.clear()       # the browser logs the 502
+
+
+def test_with_no_provider_on_it_says_how(page, server):
+    open_form(page, server, "West 1")
+    window(page).get_by_role("tab", name="Match").click()
+    expect(window(page).get_by_role("link", name="Turn one on in Settings")).to_be_visible()
+
+
+def test_a_provider_that_is_on_but_has_no_key_says_which(page, server, monkeypatch):
+    monkeypatch.setitem(MATCH._keys, "google", None)
+    server.store.set("match_google", True)       # turned on before it needed one
+    open_form(page, server, "West 1")
+    window(page).get_by_role("tab", name="Match").click()
+    expect(window(page).get_by_text("Google Books needs PANELGLIDE_GOOGLE_KEY in the container")).to_be_visible()
