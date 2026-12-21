@@ -19,9 +19,14 @@ const Links = ({ kind, names }: { kind: string; names: string[] }) => (
 
 const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => <><dt>{name}</dt><dd>{children}</dd></>;
 
-function Tags({ ids }: { ids: string[] }) {
-  const { data = [] } = useLoad<Tag[]>("tags");
-  return <>{data.filter((t) => ids.includes(t.id)).map((t, i) => [i > 0 && ", ", <a key={t.id} href={to("library", "tag", t.id)}>{t.name}</a>])}</>;
+/** The admin's own tags, which only the admin gets, and then the genres. A name that is in both is shown once. */
+function Tags({ ids, genres }: { ids: string[]; genres: string[] }) {
+  const { data } = useLoad<Tag[]>(ids.length ? "tags" : "");
+  const own = ids.length ? (data ?? []).filter((t) => ids.includes(t.id)) : [];
+  const names = new Set(own.map((t) => t.name.toLowerCase()));
+  const links = [...own.map((t) => ({ key: t.id, name: t.name, href: to("library", "tag", t.id) })),
+    ...genres.filter((g) => !names.has(g.toLowerCase())).map((g) => ({ key: `genre:${g}`, name: g, href: to("library", "genre", g) }))];
+  return <>{links.map(({ key, name, href }, i) => [i > 0 && ", ", <a key={key} href={href}>{name}</a>])}</>;
 }
 
 const ROLES: [string, string][] = [["Writer", "Writer"], ["Penciller", "Pencils"], ["Inker", "Inks"], ["Colorist", "Colors"],
@@ -120,7 +125,7 @@ export function ComicPage({ id }: { id: string }) {
           </Fact>
           {published && <Fact name="Published">{published}</Fact>}
           {!!c.genres.length && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
-          {!!c.tags.length && <Fact name="Tags"><Tags ids={c.tags} /></Fact>}
+          {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
           {!!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
           {c.state !== "failed" && condition(c) && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
           <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />

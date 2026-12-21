@@ -35,6 +35,13 @@ export function sortComics(list: Comic[], by: Sort, descending: boolean): Comic[
   }).map(({ c }) => c);
 }
 
+/** The genres of these comics, and how many have each. */
+export function countGenres(list: Comic[]): [string, number][] {
+  const found = new Map<string, number>();
+  for (const c of list) for (const g of new Set(c.genres)) found.set(g, (found.get(g) ?? 0) + 1);
+  return [...found].sort(([a], [b]) => compare(a, b));
+}
+
 export function filterComics(list: Comic[], filter: Filter | null): Comic[] {
   if (!filter) return list;
   const { kind, value } = filter;
