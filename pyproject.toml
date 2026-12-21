@@ -10,7 +10,7 @@ dependencies = ["fastapi", "numpy", "opencv-python-headless", "pillow", "uvicorn
 dev = ["httpx", "onnxruntime", "playwright", "pytest"]
 
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
