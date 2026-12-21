@@ -69,7 +69,7 @@ def sums(root):
 
 
 @pytest.fixture
-def server(tmp_path):
+def server(tmp_path, request):
     if not (STATIC / "index.html").is_file():
         pytest.skip("the web app is not built")
     mount = tmp_path / "mount"      # each folder in it is a library
@@ -99,7 +99,7 @@ def server(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(mount), "secret"), port=port, log_level="warning"))
+    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(mount), "secret", match=getattr(request.module, "MATCH", None)), port=port, log_level="warning"))
     thread = threading.Thread(target=running.run)
     thread.start()
     while not running.started:

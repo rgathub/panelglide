@@ -71,7 +71,7 @@ export function EditWindow({ id }: { id: string }) {
           ))}
         </div>
         <div id="edit-tab" role="tabpanel" aria-labelledby={`tab-${tab}`} class="pane">
-          <EditComic key={id} id={id} tab={tab} from={opened.from} changed={changed} onTitle={setTitle} />
+          <EditComic key={id} id={id} tab={tab} onTab={setTab} from={opened.from} changed={changed} onTitle={setTitle} />
         </div>
         {asking && (
           <div class="asking leaving" role="alertdialog" aria-label="Leave without saving?">

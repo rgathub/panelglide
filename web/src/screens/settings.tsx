@@ -5,7 +5,7 @@ import { PasswordForm } from "../frame";
 import { useMe } from "../me";
 import { to } from "../route";
 import { remember, settings, type Settings } from "../settings";
-import type { Comic, Status } from "../types";
+import type { Comic, Provider, Status } from "../types";
 
 function PanelFinder() {
   const { data: s, error, reload } = useLoad<Status>("status");
@@ -65,6 +65,35 @@ function PanelFinder() {
   );
 }
 
+/** Where Match looks for details. The secrets are container settings, so this only turns providers on and off. */
+function MatchProviders() {
+  const { data, reload } = useLoad<Provider[]>("match/providers"), [problem, setProblem] = useState("");
+  const turn = async (p: Provider, on: boolean) => {
+    try {
+      await api(`match/providers/${p.id}`, { method: "PUT", body: { on } });
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await reload();
+  };
+  return (
+    <section>
+      <h2>Match</h2>
+      <p>Where Edit details can look for a comic’s details. Keys and passwords go in the container’s settings.</p>
+      <ul class="rows">
+        {(data ?? []).map((p) => (
+          <li key={p.id}>
+            <span>{p.name}<small>{p.ready ? "Ready" : `Needs ${p.needs.join(" and ")}`}</small></span>
+            <label class="switch"><input type="checkbox" aria-label={`Use ${p.name}`} checked={p.on} disabled={!p.ready} onChange={(e) => turn(p, e.currentTarget.checked)} />{p.on ? "On" : "Off"}</label>
+          </li>
+        ))}
+      </ul>
+      {problem && <p class="problem" role="alert">{problem}</p>}
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const { me, refresh } = useMe();
   const [, redraw] = useState(settings), [problem, setProblem] = useState(""), [changed, setChanged] = useState(false);
@@ -98,6 +127,7 @@ export function SettingsPage() {
     <div class="settings">
       <h1>Settings</h1>
       {me.admin && <PanelFinder />}
+      {me.admin && <MatchProviders />}
       {me.admin && (
         <section>
           <h2>People and comics</h2>

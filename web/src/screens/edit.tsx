@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { changes, type Draft, draftOf, valuesOf } from "../edit";
 import { Chips } from "../chips";
+import { MatchTab } from "./match";
 import { compare } from "../library";
 import { useMe } from "../me";
 import { goTo, leaveGuarded, useGuard } from "../route";
@@ -71,7 +72,7 @@ const MANGA = "Adding Manga does not turn the reading direction. That has its ow
 
 export type Tab = "details" | "cover" | "match";
 /** `changed` is set as the form is drawn, so a key pressed right after typing already knows. */
-export type Shown = { tab: Tab; from: string; changed: { current: boolean }; onTitle: (title: string) => void };
+export type Shown = { tab: Tab; onTab: (tab: Tab) => void; from: string; changed: { current: boolean }; onTitle: (title: string) => void };
 
 /** The details of one comic, in the edit window. */
 export function EditComic({ id, ...shown }: { id: string } & Shown) {
@@ -86,7 +87,7 @@ export function EditComic({ id, ...shown }: { id: string } & Shown) {
   return details && <OneForm key={loaded} id={id} details={details} onSaved={() => { setDetails(null); setLoaded((n) => n + 1); }} {...shown} />;
 }
 
-function OneForm({ id, details, tab, from, changed: report, onSaved }: { id: string; details: Details; onSaved: () => void } & Shown) {
+function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { id: string; details: Details; onSaved: () => void } & Shown) {
   const before = details.values, options = useSuggestions();
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
   const [cover, setCover] = useState<Cover>(details.own_cover ? "own" : details.cover_page), goOn = useGoOn();
@@ -164,6 +165,16 @@ function OneForm({ id, details, tab, from, changed: report, onSaved }: { id: str
       </div>
       <div hidden={tab !== "cover"}>
         <CoverPicker id={id} details={details} cover={cover} onCover={(next) => { setCover(next); setProblem(null); }} />
+      </div>
+      <div hidden={tab !== "match"}>
+        <MatchTab id={id} draft={draft} onApply={(next, ticked, picture) => {
+          const taken = new Set<Field>([...ticked, ...(ticked.includes("authors") ? ["roles" as const] : []), ...(ticked.includes("series_index") ? ["series" as const] : [])]);
+          setDraft(next);
+          setBack((b) => b.filter((f) => !taken.has(f)));
+          if (picture) setCover(picture);
+          setProblem(null);
+          onTab("details");
+        }} />
       </div>
       {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
       <Leaving changed={any} />

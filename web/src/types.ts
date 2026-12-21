@@ -22,6 +22,10 @@ export type Values = {
   roles: [string, string][];
 };
 export type Field = keyof Values;
+/** A provider of details, as the admin set it up. */
+export type Provider = { id: string; name: string; ready: boolean; needs: string[]; on: boolean };
+/** What a provider found. `full` is false when `match/<provider>/<id>` has more. */
+export type Result = Omit<Values, "roles"> & { provider: string; id: string; roles: [string, string][]; cover: string | null; full: boolean };
 /** `found` is what the scan found for the fields that were corrected. `version` is of the file. */
 export type Details = { values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
 

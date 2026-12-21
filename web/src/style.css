@@ -178,7 +178,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .chips button:hover { color: var(--accent); }
 .adding { display: flex; gap: 10px; max-width: 560px; margin-top: 4px; }
 .editing .adding .field { flex: 1; margin: 0; } .adding .button { flex: none; }
-.detail .switch { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.detail .switch, .rows .switch { display: flex; align-items: center; gap: 12px; min-height: 44px; min-width: 64px; }
 .switch input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
 .detail ol { max-height: 340px; margin: 8px 0 0; padding-left: 2.5em; overflow: auto; }
 .settings.editing ol li { display: list-item; padding: 4px 0; }
@@ -375,3 +375,23 @@ body.windowed { overflow: hidden; }
 .grid .all .field { min-width: 6rem; }
 .grid .all select { max-width: 6.5rem; }
 .grid td.wrong .field { border-color: var(--accent); outline: 2px solid var(--accent); }
+
+/* The Match tab */
+.matching .adding select { max-width: 11rem; }
+.results { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+.results button { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 6px; background: none;
+  border: 1px solid var(--ledge); border-radius: 6px; color: inherit; font: inherit; cursor: pointer; }
+.results button:hover, .results button:focus-visible { border-color: var(--accent); }
+.results img, .results .no-cover { width: 48px; height: 72px; object-fit: cover; border-radius: 3px; background: var(--ledge); flex: none; }
+.results span { display: flex; flex-direction: column; min-width: 0; }
+.results small { color: var(--soft); }
+.compare { border-collapse: collapse; width: 100%; margin: 12px 0; }
+.compare th, .compare td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--ledge); overflow-wrap: anywhere; }
+.compare th { color: var(--soft); font-weight: 600; }
+.compare label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.compare small { color: var(--soft); display: block; }
+.found-cover { width: 96px; border-radius: 3px; }
+
+/* Long setting names, such as PANELGLIDE_METRON_PASSWORD, break on phones */
+.rows small { overflow-wrap: anywhere; }
+.rows li > span { min-width: 0; }
