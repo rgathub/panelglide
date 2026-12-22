@@ -29,13 +29,14 @@ grown.
 - Covers are shown whole, in the shape of their picture, and stand on the shelf.
 - Covers have buttons to select, edit and read, and a menu for the rest. On a phone the menu has
   them all, and pressing and holding a cover starts selecting.
-- Select works on every page with covers, for everyone: mark several comics as finished or unread,
-  or add them to a collection.
+- Select works on Home, in the Library, and on the page of a series, an author or a collection, for
+  everyone: mark several comics as finished or unread, or add them to a collection.
 - Home has New in series, a better Discover, and lets you hide a comic or a series.
 - Series show how many volumes you have read, and can be sorted, filtered and marked as a whole.
 - Library takes several filters at once, with new ones for missing details and decade, and more
   ways to sort.
-- Genres show among a comic's tags. Only your own tags decide what a user sees.
+- Genres show among a comic's tags. Genres never decide what a user sees; of the tags, only your own
+  do.
 - Your year in Stats: what you finished, your reading time by month, and your top series, authors
   and genres, which you can save as a picture.
 - The Wood look, under Settings, Reading: a wall of boards with a shelf under each row of covers.
@@ -56,7 +57,8 @@ grown.
 ### Running it
 
 - Age ratings: rate comics or series, and give a user an age limit. Comics without a rating stay
-  hidden from someone with a limit, unless you allow them.
+  hidden from someone with a limit, unless you allow them. The AgeRating in a `ComicInfo.xml` counts
+  until you set your own.
 - Settings is a menu with a page for each part.
 - The panel finder is switched on and off, and a scan started, for each library on its own.
 - Rename, merge or remove a genre in Settings, under Tags. Undo brings back what the files say.
