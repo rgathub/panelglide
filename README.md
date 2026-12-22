@@ -109,7 +109,7 @@ Or with Docker Compose: put your folders in `docker-compose.nvidia.yml` and run 
 3. Press Apply. Then put the two [panel models](#panel-models) in a folder named `models` in the data folder, which is `/mnt/user/appdata/panelglide` unless you changed it, and restart the container.
 4. Open the WebUI and sign in as `admin` with the password `panelglide`. Add your libraries under Settings, Libraries, and switch on the panel finder for each.
 
-The template is in [rgathub/aesthete-unraid-template](https://github.com/rgathub/aesthete-unraid-template). To add the container by hand instead, set *Extra Parameters* to `--user 99:100`, and for NVIDIA also `--runtime=nvidia` with the `cuda` image.
+The template is in [rgathub/aesthete-unraid-template](https://github.com/rgathub/aesthete-unraid-template). To add the container by hand instead, set *Extra Parameters* to `--user 99:100`. For an Intel GPU, also add `--device=/dev/dri --group-add=18` there. For NVIDIA, use the `cuda` image, add `--runtime=nvidia` there, and add a variable `NVIDIA_VISIBLE_DEVICES` with the value `all`.
 
 ### Panel models
 
