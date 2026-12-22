@@ -5,7 +5,7 @@ import type { Comic } from "./types";
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
   id, title: id, authors: [], series: "", series_spelled: "", series_key: "", series_index: null, position: 0, direction: "ltr",
   state: "done", missing: false, error: "", page_count: 10, pages_done: 10, unsure_pages: 0, publisher: "", year: null,
-  library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, hidden: false, series_hidden: false, ...more,
+  library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, hidden: false, series_hidden: false, age: null, age_file: null, rated: false, ...more,
 });
 const ids = (list: Comic[]) => list.map((c) => c.id);
 
@@ -98,4 +98,11 @@ test("series are sorted and filtered", () => {
   expect(names("progress", true, "")).toEqual(["C", "b", "a"]);
   expect(names("name", true, "in progress")).toEqual(["b"]);
   expect([names("name", false, "finished"), names("name", false, "not started")]).toEqual([["C"], ["a"]]);
+});
+
+test("by age rating, and without one", () => {
+  const list = [comic("all", { age: 0 }), comic("teen", { age: 13 }), comic("none")];
+  expect(ids(filterComics(list, { kind: "age", value: "0" }))).toEqual(["all"]);
+  expect(ids(filterComics(list, { kind: "age", value: "13" }))).toEqual(["teen"]);
+  expect(ids(filterComics(list, { kind: "age", value: "" }))).toEqual(["none"]);
 });

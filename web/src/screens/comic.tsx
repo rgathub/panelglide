@@ -3,13 +3,14 @@ import { openEdit } from "../opened";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { condition, Cover, Direction, focused, focusTitle, Notice, useReturn } from "../cards";
+import { ageName } from "../ages";
 import { progress } from "../library";
 import { useMe } from "../me";
 import { dropPlace } from "../place";
 import { Collect } from "./collections";
 import { replace, to, useScroll } from "../route";
 import type { OpenComic, Tag } from "../types";
-import { TagPicker } from "./tags";
+import { AgePicker, TagPicker } from "./tags";
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -110,6 +111,7 @@ export function ComicPage({ id }: { id: string }) {
         <div class="pickers">
           <Collect comics={[c.id]} />
           {me.admin && <TagPicker comics={[c]} onChange={reload} />}
+          {me.admin && <AgePicker comics={[c]} onChange={reload} />}
         </div>
         {asking && (
           <p class="asking">
@@ -127,6 +129,7 @@ export function ComicPage({ id }: { id: string }) {
           {published && <Fact name="Published">{published}</Fact>}
           {!!c.genres.length && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
           {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
+          {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
           {!!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
           {c.state !== "failed" && condition(c) && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
           <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />

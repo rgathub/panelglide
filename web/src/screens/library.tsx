@@ -2,6 +2,7 @@ import { useMemo, useState } from "preact/hooks";
 import { listed } from "../opened";
 import { useLoad } from "../api";
 import { Card, Empty, Fan, Notice } from "../cards";
+import { AGES } from "../ages";
 import { compare, filterComics, type Filter, groupSeries, search, SHOWS, type Sort, sortComics, SORTS } from "../library";
 import { useComics, useMe } from "../me";
 import { to, useScroll } from "../route";
@@ -68,6 +69,10 @@ export function Library({ kind, value }: { kind: string; value: string }) {
           <optgroup label="Reads">
             <option value="direction:ltr">Left to right</option>
             <option value="direction:rtl">Right to left</option>
+          </optgroup>
+          <optgroup label="Age rating">
+            {AGES.map(([age, name]) => <option key={age} value={`age:${age}`}>{name}</option>)}
+            <option value="age:">No rating</option>
           </optgroup>
           {me.admin && (
             <optgroup label="Tag">

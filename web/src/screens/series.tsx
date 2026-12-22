@@ -8,7 +8,7 @@ import { useComics, useElsewhere, useMe } from "../me";
 import { to, useScroll } from "../route";
 import type { Comic } from "../types";
 import { Covering, Marks } from "./covering";
-import { TagPicker } from "./tags";
+import { AgePicker, TagPicker } from "./tags";
 
 /** Until the page is closed. */
 let view: { sort: SeriesSort; descending: boolean; show: SeriesShow } = { sort: "name", descending: false, show: "" };
@@ -74,6 +74,7 @@ export function OneSeries({ series }: { series: string }) {
         {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
         {me.edit && <button type="button" class="button" onClick={() => choose(volumes.map((c) => c.id))}>Edit details</button>}
         {me.admin && <TagPicker comics={volumes} onChange={reload} />}
+        {me.admin && <AgePicker comics={volumes} onChange={reload} />}
         {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>Show on Home</button>}
         <Marks comics={here} reload={reload} all />
         {next && (

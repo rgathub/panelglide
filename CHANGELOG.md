@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Age ratings: rate a comic, a series or the selected comics, and give a user an age limit.
+  Comics without a rating stay hidden from someone with a limit, unless you allow them. The
+  AgeRating in a ComicInfo.xml counts until you set your own. The first scan after the
+  upgrade opens every file once to look for it.
 - Hide a comic from Continue reading, or a series from Home, in the menu on its cover. It comes
   back when you read it again, or with Show on Home on its own page.
 - Home has New in series: volumes that came after you began the series. Discover offers only

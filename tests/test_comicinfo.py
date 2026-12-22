@@ -54,6 +54,14 @@ def test_odd_values_are_left_out():
     assert comicinfo(b"<ComicInfo><Imprint>Door</Imprint><Number>inf</Number></ComicInfo>") == {"publisher": "Door"}
 
 
+@pytest.mark.parametrize("text, age", [
+    ("Everyone", 0), ("G", 0), ("Early Childhood", 0), ("Kids to Adults", 0), ("Everyone 10+", 10), ("PG", 10), ("Teen", 13), ("M", 17),
+    ("MA15+", 17), ("Mature 17+", 17), ("mature 17+", 17), ("R18+", 18), ("X18+", 18), ("Adults Only 18+", 18),
+    ("Unknown", None), ("Rating Pending", None), ("", None), ("Great", None)])
+def test_age_ratings(text, age):
+    assert comicinfo(f"<ComicInfo><AgeRating>{text}</AgeRating></ComicInfo>".encode()) == ({} if age is None else {"age": age})
+
+
 def test_found_case_insensitively_at_the_root_only(tmp_path):
     with_info(tmp_path / "a.cbz", INFO, "comicinfo.XML")
     assert b"The Long Night" in read_comicinfo(tmp_path / "a.cbz")
@@ -170,7 +178,8 @@ def test_comicinfo_read_before_roles_is_read_again(tmp_path):
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
         db.execute("INSERT INTO comic_info VALUES ('mark', '{}')")
         db.execute("DROP TABLE comic_roles")
-        db.execute("ALTER TABLE libraries DROP COLUMN finding")
+        for table, column in (("libraries", "finding"), ("comics", "age"), ("comics", "age_set"), ("users", "age_limit"), ("users", "unrated")):
+            db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
         db.execute("PRAGMA user_version=10")
     Store(tmp_path)
     with sqlite3.connect(tmp_path / "panelglide.db") as db:

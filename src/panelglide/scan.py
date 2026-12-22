@@ -94,6 +94,10 @@ def from_names(relative):
 
 
 
+AGES = {"everyone": 0, "g": 0, "earlychildhood": 0, "kidstoadults": 0, "everyone10": 10, "pg": 10, "teen": 13,
+        "m": 17, "ma15": 17, "mature17": 17, "r18": 18, "x18": 18, "adultsonly18": 18}      # to the stricter side
+
+
 def comicinfo(data):
     """The details in a ComicInfo.xml, only those it has. Empty when it is broken, or could be an attack with entities."""
     if not data or re.search(rb"<!(DOCTYPE|ENTITY)", data, re.I):
@@ -130,6 +134,8 @@ def comicinfo(data):
         found["roles"] = [[name, role] for role in CREATORS for name in split(role)]
     if tags := split("Genre", "Tags"):
         found["tags"] = tags
+    if (age := AGES.get(re.sub(r"[^a-z0-9]", "", values.get("AgeRating", "").lower()))) is not None:
+        found["age"] = age
     if values.get("Manga") == "YesAndRightToLeft":
         found["direction"] = "rtl"
     for page in root.iter():
@@ -153,7 +159,7 @@ def metadata(path, relative, info=None):
 def _calibre(path, relative):
     found = from_names(relative)
     found.update(creators=[found["authors"]] if found["authors"] else [], tags=[], description="", publisher="",
-                 year=None, added=None, cover=0, cover_page=None)
+                 year=None, added=None, cover=0, cover_page=None, age=None)
     try:
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
     except OSError:
@@ -217,14 +223,16 @@ def _info(store, path, mark):
         found = comicinfo(read_comicinfo(path))
     except (ArchiveError, OSError) as e:
         print(f"no ComicInfo.xml read from {path.name}: {e}", flush=True)
-        return {}       # not kept, so it is tried again
+        with store.db() as db:      # not kept, so it is tried again. Until then its age rating stays, as that decides who sees it
+            age = db.execute("SELECT max(age) FROM comics WHERE fingerprint=?", (mark,)).fetchone()[0]
+        return {} if age is None else {"age": age}
     with store.db() as db:
         db.execute("INSERT OR REPLACE INTO comic_info VALUES (?,?)", (mark, json.dumps(found)))
     return found
 
 
 DETAILS = "title=:title, authors=:authors, series=:series, series_index=:series_index, " \
-          "description=:description, publisher=:publisher, year=:year, cover=:cover, added=coalesce(:added, added)"
+          "description=:description, publisher=:publisher, year=:year, cover=:cover, age=:age, added=coalesce(:added, added)"
 
 
 def _values(entry):
@@ -283,6 +291,9 @@ def _take_twins(db, comic_id, before):
         db.execute("INSERT INTO reading (user_id, comic_id, day, seconds, pages) SELECT user_id, ?, day, seconds, pages FROM reading WHERE comic_id=? AND true "
                    "ON CONFLICT (user_id, comic_id, day) DO UPDATE SET seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
                    (comic_id, twin))
+        # The stricter of the two
+        db.execute("UPDATE comics SET age_set=max(coalesce(age_set, t.set_), coalesce(t.set_, age_set)) FROM (SELECT age_set AS set_ FROM comics WHERE id=?) t "
+                   "WHERE id=?", (twin, comic_id))
         for table in ("finishes", "tagged", "collection_comics", "hidden"):
             db.execute(f"UPDATE OR IGNORE {table} SET comic_id=? WHERE comic_id=?", (comic_id, twin))
         for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden"):
@@ -318,10 +329,12 @@ def _place(store, library, entry, before, stale=None, after=lambda db, comic_id:
             db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
         else:
             db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, series, "
-                       "series_index, direction, added, description, publisher, year, cover, cover_page, uploaded) VALUES (:id, :library, "
+                       "series_index, direction, added, description, publisher, year, cover, cover_page, age, uploaded) VALUES (:id, :library, "
                        ":path, :size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
-                       ":added, :description, :publisher, :year, :cover, :cover_page, :uploaded)",
+                       ":added, :description, :publisher, :year, :cover, :cover_page, :age, :uploaded)",
                        {**values, "added": values["added"] or time.time()})
+            # The admin rated this same file before, as another copy or one that was deleted
+            db.execute("UPDATE comics SET age_set=(SELECT max(age_set) FROM comics WHERE size=:size AND fingerprint=:fingerprint) WHERE id=:id", values)
         _save_lists(db, comic_id, entry)
         after(db, comic_id)
     return comic_id, True

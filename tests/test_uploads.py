@@ -1132,3 +1132,25 @@ def test_a_title_that_is_also_a_series(client, folders):
     assert inside(root) == [f"A/Saga/Two/{n}" for n in ("b.cbz", "cover.jpg", "metadata.opf")]
     assert client.delete(f"/api/comics/{second}/file").status_code == 204
     assert inside(root) == [] and not (root / "A").exists()
+
+
+def teen(tmp_path):
+    """A comic whose own file says Teen."""
+    from test_comicinfo import with_info
+    with_info(tmp_path / "m.cbz", "<ComicInfo><Title>Mature</Title><AgeRating>Teen</AgeRating></ComicInfo>")
+    return (tmp_path / "m.cbz").read_bytes()
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_the_admins_age_rating_counts_for_the_same_file_sent_again(client, tmp_path, deleted):
+    from test_access import titles
+    data = teen(tmp_path)
+    key = send(client, "m.cbz", data).json()["id"]
+    kid = person(client, age_limit=13)
+    assert titles(kid) == ["Mature"]
+    assert client.put("/api/ages", json={"comics": [key], "age": 18}).status_code == 204
+    if deleted:
+        assert client.delete(f"/api/comics/{key}/file").status_code == 204
+    send(kid, "again.cbz", data)
+    assert titles(kid) == []
+    assert "Mature" in titles(client)
