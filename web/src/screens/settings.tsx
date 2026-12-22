@@ -218,8 +218,8 @@ function Reading() {
         {unsaved && <p class="problem" role="alert">{unsaved}</p>}
       </section>
       <section>
-        <h2>Shelves</h2>
-        <p>The look of the shelves on Home, on this device.</p>
+        <h2>Look</h2>
+        <p>The look of the app and its shelves, on this device.</p>
         <Choose label="Shelves" value={settings.shelves} choices={{ slate: "Slate", wood: "Wood" }} onChange={(shelves) => change({ shelves })} />
       </section>
       <KeptList />

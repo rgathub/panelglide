@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- The Wood look, under Settings, Reading, is on every screen: a wall of boards with a shelf under
+  each row of covers in Home, Library, Series, Authors and Collections, and warm colors elsewhere.
+- Fixed: the headings on an author's page lay over the top bar.
+- Selected comics: Tags, Age rating and Collections open above the buttons, one at a time, and
+  leave the covers in view on a phone. Escape closes what is open before it ends selecting.
+- Edit details keeps its size between tabs, and its fields use the whole width.
+- Search finds words from their start, so "son" no longer finds "Davidson".
+- Group series sorts a series by its own name, not by that of its first comic.
+- Closing the reader after Read next shows the page of the volume you were reading, when it
+  was opened from a comic's page.
+- A comic's page shows its genres once when it has none of your own tags.
+- Fixed: the B key typed a "b" in the note of the new bookmark, and a wrong password stayed in
+  its box when typing again.
 - A comic marked as unread stays unread when another device that was without a connection sends
   its older place.
 - Reading time counts once when the connection drops while it is saved.

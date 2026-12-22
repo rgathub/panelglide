@@ -1,0 +1,169 @@
+"""Small things found by using every part of the app."""
+import re
+
+import pytest
+from test_covers import button, cover, shelf
+from test_editing import box, open_form
+from test_marking import read
+from test_reader import browser, expect, finish_reading, listening, page, row, server, sign_in  # noqa: F401 (fixtures)
+from test_users import fact
+
+pytestmark = pytest.mark.browser
+
+
+def test_the_key_for_a_bookmark_is_not_typed_in_its_note(page, server):
+    read(page, server)
+    page.keyboard.press("b")
+    note = page.get_by_label("Note", exact=True)
+    expect(note).to_be_focused()
+    page.wait_for_timeout(200)
+    expect(note).to_have_value("")
+
+
+def next_volume(page):
+    finish_reading(page)
+    page.get_by_role("link", name="Read next").click()
+    expect(page.locator(".reader")).to_have_attribute("aria-label", "West 2")
+    listening(page)
+    page.keyboard.press("Escape")
+
+
+def test_closing_the_next_volume_shows_that_volume(page, server):
+    page.goto(f"{server.url}/#/library")
+    page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
+    page.get_by_role("link", name="Read", exact=True).click()
+    listening(page)
+    next_volume(page)
+    expect(page.get_by_role("heading", name="West 2", exact=True)).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
+
+
+def test_closing_the_next_volume_returns_to_a_shelf(page, server):
+    spot = cover(shelf(page), "West 1")
+    spot.hover()
+    button(page, "Read West 1").first.click()
+    listening(page)
+    next_volume(page)
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+
+
+def test_the_reader_cannot_be_scrolled_out_of_place(page, server):
+    read(page, server)
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(600)
+    assert page.locator(".reader").evaluate("e => { e.scrollTop = 200; e.scrollLeft = 200; return [e.scrollTop, e.scrollLeft]; }") == [0, 0]
+
+
+def select(page, server, *titles):
+    page.goto(f"{server.url}/#/library")
+    button(page, "Select").click()
+    for title in titles:
+        page.get_by_role("checkbox", name=title).check()
+    return page.get_by_role("group", name="Selected comics")
+
+
+@pytest.mark.parametrize("name", ["Tags", "Age rating", "Collections"])
+def test_a_picker_opens_above_the_buttons_for_selected_comics(page, server, name):
+    page.set_viewport_size({"width": 1440, "height": 860})
+    bar = select(page, server, "Plain")
+    places = lambda: [round(b.bounding_box()["x"]) for b in bar.locator("> .button, > .collect > .button").all()]  # noqa: E731
+    tops = lambda: {round(b.bounding_box()["y"]) for b in bar.locator("> .button, > .collect > .button").all()}  # noqa: E731
+    before = places()
+    assert len(tops()) == 1
+    bar.get_by_role("button", name=name).click()
+    panel = bar.get_by_role("group", name=name)
+    expect(panel).to_be_visible()
+    assert places() == before and len(tops()) == 1
+    b = panel.bounding_box()
+    assert b["y"] + b["height"] <= tops().pop()
+
+
+def test_one_picker_at_a_time_and_escape_closes_it_first(page, server):
+    bar = select(page, server, "Plain")
+    bar.get_by_role("button", name="Tags").click()
+    bar.get_by_role("button", name="Age rating").click()
+    expect(bar.get_by_role("group", name="Age rating")).to_be_visible()
+    expect(bar.get_by_role("group", name="Tags")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(bar.get_by_role("group", name="Age rating")).to_have_count(0)
+    expect(bar).to_contain_text("1 selected")
+    expect(bar.get_by_role("button", name="Age rating")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(bar).to_have_count(0)
+
+
+def test_a_picker_leaves_the_covers_in_view_on_a_phone(page, server):
+    page.set_viewport_size({"width": 375, "height": 812})
+    bar = select(page, server, "Plain")
+    bar.get_by_role("button", name="Age rating").click()
+    expect(bar.get_by_role("group", name="Age rating")).to_be_visible()
+    assert bar.bounding_box()["height"] < 290
+    expect(button(page, "Done")).to_be_in_viewport()
+    expect(bar.get_by_role("button", name="Edit details")).to_be_hidden()
+    bar.get_by_role("button", name="Age rating").first.click()
+    expect(bar.get_by_role("button", name="Edit details")).to_be_visible()
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (812, 375), (375, 812)], ids=str)
+def test_the_edit_window_keeps_its_size_between_tabs(page, server, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    open_form(page, server, "West 1")
+    window = page.get_by_role("dialog", name="Edit details")
+    save = window.get_by_role("button", name="Save", exact=True)
+    first, low = window.bounding_box(), save.bounding_box()["y"]
+    for name in ("Cover", "Match"):
+        window.get_by_role("tab", name=name).click()
+        assert window.bounding_box() == first, name
+        assert abs(save.bounding_box()["y"] - low) <= 1, name
+
+
+def test_the_fields_use_the_width_of_the_window(page, server):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    open_form(page, server, "West 1")
+    pane = page.locator("#edit-tab").bounding_box()["width"]
+    assert box(page, "Title").bounding_box()["width"] > pane * .9
+    assert page.get_by_role("textbox", name="Description").bounding_box()["width"] > pane * .9
+    assert box(page, "Year").bounding_box()["width"] < 200
+
+
+def test_the_question_before_leaving_is_in_line_with_the_form(page, server):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    open_form(page, server, "West 1")
+    title = box(page, "Title")
+    title.fill("Changed")
+    page.keyboard.press("Escape")
+    text = page.get_by_role("alertdialog").get_by_text("Your changes are not saved.")
+    assert abs(text.bounding_box()["x"] - title.bounding_box()["x"]) <= 1
+
+
+def test_genres_are_not_shown_twice(page, server):
+    west = row(server, "West 1")["id"]
+    page.goto(f"{server.url}/#/comic/{west}")
+    expect(fact(page, "Tags")).to_have_text("Comics")
+    expect(page.locator("dt", has_text=re.compile("^Genres$"))).to_have_count(0)
+    server.store.tag(server.store.save_tag("Kid"), [west], True)
+    page.reload()
+    expect(fact(page, "Tags")).to_have_text("Kid, Comics")
+    expect(fact(page, "Genres")).to_have_text("Comics")
+
+
+def test_a_wrong_password_is_replaced_by_typing(browser, server):
+    context = browser.new_context()
+    page = context.new_page()
+    page.goto(server.url)
+    sign_in(page, "wrong")
+    form = page.get_by_role("dialog", name="Sign in")
+    expect(form.get_by_role("alert")).not_to_be_empty()
+    expect(form.get_by_label("Password")).to_be_focused()
+    page.keyboard.type("secret")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    context.close()
+
+
+def test_the_parts_of_an_authors_page_have_their_heading_above_them(page, server):
+    page.goto(f"{server.url}/#/authors/Zo%C3%AB%20Kravi%C4%87")
+    head = page.get_by_role("region", name="Series").get_by_role("heading", name="Series", exact=True)
+    bar, b, grid = page.locator(".bar").bounding_box(), head.bounding_box(), page.locator(".grid").first.bounding_box()
+    assert bar["y"] + bar["height"] <= b["y"] and b["y"] + b["height"] <= grid["y"] + 1

@@ -104,6 +104,9 @@ function Menu({ comic: c, reload, onClose, onSelect, children }: MenuProps) {
   );
 }
 
+/** The button of the picker that is open in the bar for selected comics. */
+const openPicker = () => document.querySelector<HTMLElement>(".selecting [aria-expanded=true]");
+
 type Around = { comics: Comic[]; reload: () => Promise<void>; children: ComponentChildren; /** More for the menu of a comic. */ extra?: (c: Comic, close: () => void) => ComponentChildren; /** At the bottom, where the bar for selecting comes. */ note?: ComponentChildren };
 /** `comics` are those on the screen, in their order: only they can be changed, so that nothing is changed unseen. */
 export function Covering({ comics, reload, children, extra, note }: Around) {
@@ -131,7 +134,10 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
     if (!selecting) return;
     const stop = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).closest?.("input:not([type=checkbox]), select, textarea")) return;
-      select(false);
+      const open = openPicker();
+      if (!open) return select(false);
+      open.click();      // first only what is open in the bar
+      open.focus();
     };
     document.addEventListener("keydown", stop);
     return () => document.removeEventListener("keydown", stop);
@@ -153,7 +159,10 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
       {children}
       {!picked && note}
       {picked && (
-        <div class="selecting" role="group" aria-label="Selected comics">
+        <div class="selecting" role="group" aria-label="Selected comics" onClickCapture={(e) => {
+          // One picker at a time
+          if ((e.target as Element).closest("[aria-expanded=false]")) openPicker()?.click();
+        }}>
           <p role="status">{chosen.length} selected</p>
           <button type="button" class="button" disabled={!unique.length} onClick={() => setPicked(new Set(chosen.length < unique.length ? unique.map((c) => c.id) : []))}>
             {chosen.length < unique.length ? `Select all ${unique.length}` : "Select none"}</button>

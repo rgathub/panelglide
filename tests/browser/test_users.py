@@ -57,7 +57,7 @@ def test_tag_a_series_and_make_a_child_profile(page, server):
     assert cards(page) == ["West 1", "West 2"]
     expect(page.get_by_role("button", name="Select")).to_be_visible()       # to mark and to collect
     assert "Tag" not in page.get_by_label("Show", exact=True).inner_text()
-    page.get_by_role("combobox", name="Search").fill("e")
+    page.get_by_role("combobox", name="Search").fill("w")
     expect(page.locator("#found a").first).to_be_visible()
     assert "East" not in page.locator("#found").inner_text()
     page.keyboard.press("Escape")

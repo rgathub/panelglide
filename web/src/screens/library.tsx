@@ -3,7 +3,7 @@ import { listed } from "../opened";
 import { api, useLoad } from "../api";
 import { Asking, Card, Empty, Fan, focusTitle, Notice } from "../cards";
 import { AGES, ageName } from "../ages";
-import { compare, decade, filterComics, type Filter, groupSeries, type Lack, LACKS, search, SHOWS, type Sort, sortComics, SORTS, withFilter } from "../library";
+import { compare, decade, filterComics, type Filter, groupSeries, groupsOf, type Lack, LACKS, search, SHOWS, type Sort, sortComics, SORTS, withFilter } from "../library";
 import { useComics, useMe } from "../me";
 import { to, useScroll } from "../route";
 import { Holder, SelectButton } from "../picking";
@@ -74,7 +74,8 @@ export function Library({ kind, value }: { kind: string; value: string }) {
   const whole = group ? new Map(groupSeries(data).map((g) => [g.key, g.comics])) : null;       // also what is filtered out
   const heading = kind === "search" ? `${shown.length} for “${value}”`
     : filters.length ? `${shown.length} of ${data.length} comics` : `${data.length} comics`;
-  const inOrder = group ? groupSeries(shown).flatMap((g) => g.comics) : shown;
+  const groups = group ? groupsOf(shown, sort, descending) : null;
+  const inOrder = groups ? groups.flatMap((g) => g.comics) : shown;
   listed(inOrder.map((c) => c.id));      // for the edit window
   return (
     <Covering comics={inOrder} reload={reload}>
@@ -134,7 +135,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
       )}
       {!shown.length ? <Notice title="Nothing matches"><button class="button" onClick={() => pickFilter("")}>Show all comics</button></Notice> : (
         <div class={group ? "grid grouped" : "grid"}>
-          {(group ? groupSeries(shown) : shown.map((c) => ({ key: "", name: c.title, comics: [c] }))).map(({ key, name, comics }) => {
+          {(groups ?? shown.map((c) => ({ key: "", name: c.title, comics: [c] }))).map(({ key, name, comics }) => {
             if (!key) return <Card key={comics[0]!.id} comic={comics[0]!} text />;
             return (
               <Holder key={key} ids={comics.map((c) => c.id)} name={name}>

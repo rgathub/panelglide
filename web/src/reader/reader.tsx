@@ -224,7 +224,10 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
       const forward = { ArrowRight: !rtl, ArrowLeft: rtl, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
       if (e.key === "Escape") return close();
       if (e.key === "m") { clearTimeout(timer.current); return setMenu((shown) => !shown); }
-      if (e.key === "b" && !e.repeat) return latest.current.bookmark();
+      if (e.key === "b" && !e.repeat) {
+        e.preventDefault();      // or it is typed in the note, which opens with this
+        return latest.current.bookmark();
+      }
       if (forward === undefined || target.matches("input") || (e.key === " " && target.matches("button, a"))) return;
       e.preventDefault();
       step(forward);

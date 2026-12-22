@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arrange, countGenres, filterComics, groupSeries, progress, readOf, search, sortComics, withFilter } from "./library";
+import { arrange, countGenres, filterComics, groupSeries, groupsOf, progress, readOf, search, sortComics, withFilter } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
@@ -42,6 +42,26 @@ test("search finds names typed without accents, in title, series and author", ()
   expect(search(list, "head dragon").series).toEqual([{ key: "dragon head", name: "Dragon Head" }]);
   expect(search(list, "staples").authors).toEqual(["Fiona Staples"]);
   expect(search(list, "  ")).toEqual({ comics: [], series: [], authors: [] });
+});
+
+test("search finds words from their start", () => {
+  const list = [comic("Red Sonja"), comic("Dredd: Urban Warfare", { authors: ["Jo Davidson"] }), comic("X-Men (2019)"), comic("進撃の巨人"), comic("C++ (a story")];
+  const found = (text: string) => ids(search(list, text).comics);
+  expect(found("red son")).toEqual(["Red Sonja"]);
+  expect(found("SON")).toEqual(["Red Sonja"]);
+  expect(found("men")).toEqual(["X-Men (2019)"]);
+  expect(found("x-men 2019")).toEqual(["X-Men (2019)"]);
+  expect(found("巨人")).toEqual(["進撃の巨人"]);      // written without spaces
+  expect(found("c++ (a")).toEqual(["C++ (a story"]);
+});
+
+test("grouped series are sorted by their own name when sorted by title", () => {
+  const list = [comic("Aspen"), comic("Attack on Titan 1", { series: "Attack on Titan", series_key: "attack" }), comic("As it began", { series: "The Pulp", series_key: "pulp" }), comic("Zed")];
+  const names = (sort: "title" | "year", descending: boolean) => groupsOf(sortComics(list, sort, descending), sort, descending).map((g) => g.name || g.comics[0]!.title);
+  expect(names("title", false)).toEqual(["Aspen", "Attack on Titan", "The Pulp", "Zed"]);
+  expect(names("title", true)).toEqual(["Zed", "The Pulp", "Attack on Titan", "Aspen"]);
+  const by = [comic("b", { series: "B", series_key: "b", year: 1 }), comic("a", { series: "A", series_key: "a", year: 2 })];
+  expect(groupsOf(by, "year", false).map((g) => g.name)).toEqual(["B", "A"]);
 });
 
 test("each filter", () => {
