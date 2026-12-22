@@ -223,7 +223,9 @@ def _info(store, path, mark):
         found = comicinfo(read_comicinfo(path))
     except (ArchiveError, OSError) as e:
         print(f"no ComicInfo.xml read from {path.name}: {e}", flush=True)
-        return {}       # not kept, so it is tried again
+        with store.db() as db:      # not kept, so it is tried again. Until then its age rating stays, as that decides who sees it
+            age = db.execute("SELECT max(age) FROM comics WHERE fingerprint=?", (mark,)).fetchone()[0]
+        return {} if age is None else {"age": age}
     with store.db() as db:
         db.execute("INSERT OR REPLACE INTO comic_info VALUES (?,?)", (mark, json.dumps(found)))
     return found
@@ -331,6 +333,8 @@ def _place(store, library, entry, before, stale=None, after=lambda db, comic_id:
                        ":path, :size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
                        ":added, :description, :publisher, :year, :cover, :cover_page, :age, :uploaded)",
                        {**values, "added": values["added"] or time.time()})
+            # The admin rated this same file before, as another copy or one that was deleted
+            db.execute("UPDATE comics SET age_set=(SELECT max(age_set) FROM comics WHERE size=:size AND fingerprint=:fingerprint) WHERE id=:id", values)
         _save_lists(db, comic_id, entry)
         after(db, comic_id)
     return comic_id, True

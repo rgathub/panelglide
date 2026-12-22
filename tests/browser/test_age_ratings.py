@@ -105,3 +105,18 @@ def test_rate_from_a_cover_on_a_phone(browser, server):
     expect(menu(page).get_by_role("button", name="Age rating: Everyone")).to_be_visible()
     wait_until(lambda: given(server, "Plain") == 0)
     context.close()
+
+
+def test_the_keyboard_goes_on_after_rating_what_then_leaves_the_list(page, server):
+    page.goto(server.url + "/#/library")
+    page.get_by_label("Show", exact=True).select_option("age:")
+    button(page, "Select").click()
+    page.get_by_role("checkbox", name="Plain").check()
+    bar = page.get_by_role("group", name="Selected comics")
+    bar.get_by_role("button", name="Age rating").click()
+    bar.get_by_role("button", name="Teen 13+").focus()
+    page.keyboard.press("Enter")
+    expect(bar).to_contain_text("0 selected")
+    expect(bar.get_by_role("button", name="Done")).to_be_focused()
+    page.get_by_role("checkbox", name="East 1").check()
+    expect(bar.get_by_role("button", name="Age rating")).to_have_attribute("aria-expanded", "false")

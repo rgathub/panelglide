@@ -141,6 +141,12 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
 
   const unique = [...new Map(comics.map((c) => [c.id, c])).values()];       // Home can have one on two shelves
   const chosen = picked ? unique.filter((c) => picked.has(c.id)) : [], more = unique.find((c) => c.id === menu);
+  // What was chosen can leave the list, as when it got the rating or tag it lacked, and the button pressed goes with it
+  const done = useRef<HTMLButtonElement>(null), had = useRef(false);
+  useEffect(() => {
+    if (picked && had.current && !chosen.length && document.activeElement === document.body) done.current?.focus();
+    had.current = !!chosen.length;
+  }, [chosen.length]);
   // It can leave the page through its own menu, as from a collection
   useEffect(() => { if (menu && !more) { setMenu(null); focusTitle(); } }, [menu, !more]);
   const close = () => { if (opener.current?.isConnected) opener.current.focus(); setMenu(null); };
@@ -158,7 +164,7 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           {me.admin && <AgePicker comics={chosen} onChange={reload} />}
           <Collect comics={chosen.map((c) => c.id)} onChange={reload} />
           <Marks comics={chosen} reload={reload} />
-          <button type="button" class="button" onClick={() => select(false)}>Done</button>
+          <button type="button" class="button" ref={done} onClick={() => select(false)}>Done</button>
         </div>
       )}
       {more && <Menu key={more.id} comic={more} reload={reload} onClose={close} onSelect={() => { setMenu(null); setPicked(new Set([more.id])); }}>{extra?.(more, close)}</Menu>}

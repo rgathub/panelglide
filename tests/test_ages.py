@@ -5,6 +5,7 @@ from test_access import EVERYONE, NEW, WHO, ask, titles
 from test_app import client, library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
 from test_comicinfo import with_info
 
+from panelglide.archive import ArchiveError
 from panelglide.scan import scan
 
 GOOD, OTHER = "Good, Vol. 1", "Other Vol. 3"
@@ -124,3 +125,31 @@ def test_someone_with_a_limit_is_told_that_uploads_can_stay_hidden(client, store
     assert said() is True
     kid.may(unrated=True)
     assert said() is False
+
+
+def test_a_copy_found_by_a_scan_has_the_admins_rating(client, store, library, kid):
+    path = library / "C" / "x.cbz"
+    with_info(path, "<ComicInfo><Title>Night</Title><AgeRating>Teen</AgeRating></ComicInfo>")
+    scan(store, library.parent)
+    rate(client, 18, rows(store)["Night"]["id"])
+    (library / "D").mkdir()
+    (library / "D" / "x.cbz").write_bytes(path.read_bytes())
+    scan(store, library.parent)
+    assert titles(client).count("Night") == 2 and titles(kid) == []
+
+
+def test_a_file_that_cannot_be_read_for_now_keeps_its_rating(client, store, library, kid, monkeypatch):
+    with_info(library / "C" / "x.cbz", "<ComicInfo><Title>Night</Title><AgeRating>Adults Only 18+</AgeRating></ComicInfo>")
+    scan(store, library.parent)
+    kid.may(unrated=True)
+    assert titles(kid) == [GOOD, OTHER]
+    with store.db() as db:
+        db.execute("DELETE FROM comic_info")
+
+    def fail(path):
+        raise ArchiveError("not now")
+    monkeypatch.setattr("panelglide.scan.read_comicinfo", fail)
+    scan(store, library.parent)
+    with store.db() as db:
+        assert [r[0] for r in db.execute("SELECT age FROM comics WHERE path LIKE 'C/%'")] == [18]
+    assert len(titles(kid)) == 2

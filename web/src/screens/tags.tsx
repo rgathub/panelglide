@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { NameForm } from "../cards";
 import { AGES, ageName } from "../ages";
@@ -15,6 +15,7 @@ export function TagPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ta
     await reload();        // first, as the comic's page shows the names from it
     await onChange();
   };
+  useEffect(() => { if (!comics.length) setOpen(false); }, [!comics.length]);
   const having = (tag: string) => comics.filter((c) => c.tags.includes(tag)).length;
   const used = data.filter((t) => having(t.id)).length;
   return (
@@ -60,6 +61,7 @@ export function AgePicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ag
     }
     await onChange();
   };
+  useEffect(() => { if (!first) setOpen(false); }, [!first]);
   const choice = (age: number | null, name: string, on: boolean) => (
     <button type="button" key={name} class="button" aria-pressed={on} onClick={() => { if (!on) put(age); }}>{name}</button>
   );
