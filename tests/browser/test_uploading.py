@@ -142,7 +142,7 @@ def test_who_sees_the_button(page, server):
     page.get_by_role("button", name="Sign out").click()
     sign_in(page, "a longer one", "Ann")
     to_uploads(page, server)
-    expect(page.get_by_text("until the admin has tagged it")).to_be_visible()
+    expect(page.get_by_text("until the admin has tagged or rated it")).to_be_visible()
     choose(page, file("Hers.cbz", comic(8)))
     expect(page.get_by_text("Added. You will see it once")).to_be_visible()
     with server.store.db() as db:

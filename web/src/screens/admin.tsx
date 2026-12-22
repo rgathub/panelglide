@@ -1,4 +1,5 @@
 /** Users, tags and libraries: for the admin only. */
+import { AGES, ageName } from "../ages";
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
@@ -35,8 +36,9 @@ function Asking({ button, what, sure, children, onYes }: { button: string; what?
 
 const access = (u: User, tags: Tag[]) => {
   const names = tags.filter((t) => u.tags.includes(t.id)).map((t) => t.name).join(", ");
-  if (u.tag_access === "all") return "all comics";
-  return u.tag_access === "only" ? `only ${names || "chosen tags, none chosen yet"}` : `all except ${names || "chosen tags, none chosen yet"}`;
+  const limit = u.age_limit === null ? "" : `, up to ${ageName(u.age_limit)}`;
+  if (u.tag_access === "all") return `all comics${limit}`;
+  return `${u.tag_access === "only" ? "only" : "all except"} ${names || "chosen tags, none chosen yet"}${limit}`;
 };
 
 export function Users() {
@@ -65,7 +67,7 @@ export function Users() {
   );
 }
 
-const NEW: User = { id: "", name: "", disabled: false, fix: false, edit: false, upload: false, all_libraries: true, libraries: [], tag_access: "only", tags: [], comics: 0 };
+const NEW: User = { id: "", name: "", disabled: false, fix: false, edit: false, upload: false, all_libraries: true, libraries: [], tag_access: "only", tags: [], comics: 0, age_limit: null, unrated: false, without_rating: 0 };
 const HINTS = {
   all: "Everything in their libraries, and every comic added later.",
   only: "Comics with at least one of the tags below. Anything without one stays hidden, also new comics. Best for a child.",
@@ -103,8 +105,8 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
   const taken = problem.startsWith("There is already");
   const submit = async (e: Event) => {
     e.preventDefault();
-    const { name, disabled, fix, edit, upload, all_libraries, tag_access } = u;
-    const body = { name, disabled, fix, edit, upload, all_libraries, tag_access, tags: u.tags, libraries: u.libraries, ...(password && { password }) };
+    const { name, disabled, fix, edit, upload, all_libraries, tag_access, unrated } = u;
+    const body = { name, disabled, fix, edit, upload, all_libraries, tag_access, unrated, age_limit: u.age_limit ?? "none", tags: u.tags, libraries: u.libraries, ...(password && { password }) };
     try {
       if (isNew) {
         const made = await api<{ id: string }>("users", { method: "POST", body });
@@ -141,6 +143,21 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
           {u.tag_access !== "all" && (tags.length ? <Boxes label="Tags" list={tags} chosen={u.tags} onChoose={(next) => change({ tags: next })} />
             : <p>There are no tags yet. Make them under <a href="#/settings/tags">Tags</a>, or with Select in the library.</p>)}
           {u.tag_access === "only" && !u.tags.length && <p class="problem">No tag is chosen, so they see nothing yet.</p>}
+        </section>
+        <section>
+          <h2>Age</h2>
+          <label>Age limit
+            <select class="field" value={u.age_limit ?? ""} onChange={(e) => change({ age_limit: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}>
+              <option value="">No limit</option>
+              {AGES.filter(([age]) => age < 18).map(([age, name]) => <option key={age} value={age}>{name}</option>)}
+            </select></label>
+          {u.age_limit !== null && (
+            <>
+              <p>Of the comics above, they see only those rated {u.age_limit ? `${ageName(u.age_limit)} or younger` : "Everyone"}. Rate comics where you tag them.</p>
+              <div class="boxes"><label><input type="checkbox" checked={u.unrated} onChange={(e) => change({ unrated: e.currentTarget.checked })} />Also show comics without a rating</label></div>
+              {u.unrated && <p class="problem">They also see new comics, whatever is in them, until you rate those.</p>}
+            </>
+          )}
         </section>
         {(libraries.length > 1 || !u.all_libraries) && (
           <section>
@@ -185,6 +202,7 @@ function Seen({ user }: { user: User }) {
         <summary>{user.name} can see {some(data.length)}</summary>
         <ul>{data.map((c) => <li key={c.id}><a href={to("comic", c.id)}>{c.title}</a></li>)}</ul>
       </details>
+      {!!user.without_rating && <p>{user.without_rating} more {user.without_rating === 1 ? "is hidden because it has" : "are hidden because they have"} no rating.</p>}
     </section>
   );
 }

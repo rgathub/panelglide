@@ -9,6 +9,7 @@ export type Comic = {
   library: string; genres: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; cover_version: string; place: Spot | null; started: number | null;
   finished: number | null; updated: number | null;
   /** This user hid it, or its series, from what Home continues, and has not read on since. */ hidden: boolean; series_hidden: boolean;
+  /** The youngest it is for, if it has a rating. */ age: number | null; /** What its file says. */ age_file: number | null; /** By the admin, not by its file. */ rated: boolean;
 };
 
 export type Stop = { page: number; width: number | null; height: number | null; box: Box | null };
@@ -34,6 +35,7 @@ export type Me = { id: string; name: string; admin: boolean; fix: boolean; edit:
 export type User = {
   id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; all_libraries: boolean; libraries: string[];
   tag_access: "all" | "only" | "except"; tags: string[]; /** How many they can see. */ comics: number;
+  /** The oldest rating they see. */ age_limit: number | null; /** Also what has no rating. */ unrated: boolean; /** Hidden only because it has none. */ without_rating: number;
 };
 export type Tag = { id: string; name: string; comics: number; users: string[] };
 export type Libraries = {

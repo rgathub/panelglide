@@ -5,7 +5,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Home with shelves: continue reading at the panel where you stopped, the next volume of a series, new volumes of series you follow, recently added. Hide what you have dropped
 - Library with search, filters, sorting, series with how far you are, and authors
 - Your own collections, in your own order
-- Several users, each with their own places, collections and reading time, who see only the comics you allow by tag
+- Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
 - Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
@@ -110,6 +110,9 @@ The admin adds people under Settings, Users. A profile decides which comics some
 
 - Put tags on a comic's page, on a series' page for all its volumes, or on the comics you select. Only the admin sees them.
 - A comic's genres, from Calibre or `ComicInfo.xml`, show among its tags for everyone, to find related comics. They never decide what someone sees; of the tags, only the admin's own do.
+- An age limit on a profile hides comics rated older, and comics without a rating unless you allow them. It comes on top of the tags and libraries.
+- Rate comics where you tag them: Everyone, 10+, Teen 13+, Mature 17+ or Adults 18+. Until you do, the AgeRating in a comic's `ComicInfo.xml` counts, if there is one. So a file can show itself to someone with a limit, within their tags and libraries.
+- In the library, "No rating" under Show lists what is left to rate.
 - A new volume of a tagged series has no tag yet, so someone on Only these tags does not see it until you add one.
 - Hidden comics do not show up anywhere: not in search, stats or as the next volume, nor by their address.
 - Panels and reading directions are the same for everyone. A profile says whether that person may change them.
@@ -152,7 +155,7 @@ The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics`
 
 - CBZ and CBR files up to 4 GB each. At least 1 GB always stays free.
 - An upload shows up once it is complete and opens as a comic. A comic you already have is not added again.
-- A profile says who may upload, to the libraries that person has. Someone on Only these tags does not see what they added until you tag it.
+- A profile says who may upload, to the libraries that person has. Someone on Only these tags does not see what they added until you tag it, and someone with an age limit until it has a rating.
 - If you empty a folder yourself, put any file in it. An empty folder looks like one that is not mounted, and then nothing can be uploaded.
 
 A picture of your own can be the cover of any comic, under Edit details. It is kept in `/data/covers`.

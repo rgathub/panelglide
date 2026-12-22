@@ -162,6 +162,11 @@ class Tagging(BaseModel):
     tagged: bool
 
 
+class Rating(BaseModel):
+    comics: list[str] = Field(max_length=100_000)
+    age: Literal[0, 10, 13, 17, 18] | None
+
+
 class NewLibrary(Named):
     folder: str = Field(max_length=1000)
     new: bool = False       # make the folder first
@@ -178,6 +183,8 @@ class ChangedUser(BaseModel):
     libraries: list[str] | None = Field(None, max_length=10_000)
     tag_access: Literal["all", "only", "except"] | None = None
     tags: list[str] | None = Field(None, max_length=10_000)
+    age_limit: Literal["none", 0, 10, 13, 17] | None = None
+    unrated: bool | None = None        # comics without a rating too
 
 
 class NewUser(ChangedUser):
@@ -505,7 +512,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def about_me(me=Depends(signed_in)):
         mine = [] if me["must_change"] else store.libraries(me)
         into = {one["id"] for one in mine if uploads.may(me) and not uploads.problem(one)}
-        if me["all_libraries"] and me["tag_access"] != "all" and me["id"] != ADMIN:       # a name can tell what is hidden
+        if me["all_libraries"] and (me["tag_access"] != "all" or me["age_limit"] is not None) and me["id"] != ADMIN:       # a name can tell what is hidden
             allowed, values = rule(me)
             with store.db() as db:
                 shown = {r[0] for r in db.execute(f"SELECT DISTINCT c.library FROM comics c WHERE {allowed}", values)}
@@ -542,7 +549,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/users", dependencies=admins)
     def users():
-        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "all_libraries", "whole_page")}} for u in store.users()]
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "all_libraries", "whole_page", "unrated")}} for u in store.users()]
 
     @app.post("/api/users", dependencies=admins)
     def add_user(body: NewUser):
@@ -584,6 +591,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/tags/{tag_id}/comics", status_code=204, dependencies=admins)
     def tag_comics(body: Tagging, key=Depends(tag)):
         store.tag(key, body.comics, body.tagged)
+
+    @app.put("/api/ages", status_code=204, dependencies=admins)
+    def rate(body: Rating):
+        store.rate(body.comics, body.age)
 
     def shelf(library_id: str):
         if not any(one["id"] == library_id for one in store.libraries()):
@@ -842,7 +853,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def about_uploads(library: str, me=Depends(uploader)):
         """`problem` says why this library takes none. `paused` while panels are not being looked for, `hidden` if they may not see what they add."""
         return {"problem": uploads.says(me, uploads.library(me, library)), "paused": not store.finding(library),
-                "hidden": me["id"] != ADMIN and me["tag_access"] == "only"}
+                "hidden": me["id"] != ADMIN and (me["tag_access"] == "only" or me["age_limit"] is not None and not me["unrated"])}
 
     @app.post("/api/uploads")
     def start_upload(body: NewUpload, me=Depends(uploader)):

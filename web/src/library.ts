@@ -7,6 +7,7 @@ export const SHOWS = ["not started", "in progress", "finished", "shown whole", "
 export type Filter =
   | { kind: "genre" | "author" | "publisher"; value: string }
   | { kind: "tag"; /** Nothing for comics without a tag. */ value: string }
+  | { kind: "age"; /** Nothing for comics without a rating. */ value: string }
   | { kind: "direction"; value: "ltr" | "rtl" }
   | { kind: "show"; value: (typeof SHOWS)[number] };
 export type Group = { key: string; name: string; comics: Comic[] };
@@ -51,6 +52,7 @@ export function filterComics(list: Comic[], filter: Filter | null): Comic[] {
       case "tag": return value ? c.tags.includes(value) : !c.tags.length;
       case "author": return c.authors.includes(value);
       case "publisher": return c.publisher === value;
+      case "age": return value ? c.age === Number(value) : c.age === null;
       case "direction": return c.direction === value;
     }
     switch (value) {

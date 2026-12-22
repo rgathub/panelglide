@@ -33,7 +33,7 @@ WHO = {
     "GET /api/users": ADMIN, "POST /api/users": ADMIN, "PUT /api/users/{user_id}": ADMIN, "DELETE /api/users/{user_id}": ADMIN,
     "GET /api/users/{user_id}/comics": ADMIN,
     "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,
-    "PUT /api/tags/{tag_id}/comics": ADMIN,
+    "PUT /api/tags/{tag_id}/comics": ADMIN, "PUT /api/ages": ADMIN,
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
 }

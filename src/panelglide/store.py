@@ -26,13 +26,13 @@ CREATE TABLE IF NOT EXISTS comics (
   unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
   description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER,
   cover INTEGER NOT NULL DEFAULT 0, cover_page INTEGER, own_cover TEXT NOT NULL DEFAULT '',
-  uploaded INTEGER NOT NULL DEFAULT 0, UNIQUE (library, path));
+  uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, UNIQUE (library, path));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, password TEXT NOT NULL DEFAULT '',
   must_change INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, fix INTEGER NOT NULL DEFAULT 0,
   all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only', edit INTEGER NOT NULL DEFAULT 0,
-  whole_page INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0);
+  whole_page INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0, age_limit INTEGER, unrated INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
   removed INTEGER NOT NULL DEFAULT 0, finding INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -62,11 +62,11 @@ CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NU
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 14    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 15    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
-                # 13: panels are looked for by library. 14: what each user hid from Home
+                # 13: panels are looked for by library. 14: what each user hid from Home. 15: age ratings
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -132,6 +132,14 @@ TO_VERSION_14 = """
 CREATE TABLE IF NOT EXISTS hidden (user_id TEXT, library TEXT, series TEXT, comic_id TEXT, since REAL NOT NULL,
   PRIMARY KEY (user_id, library, series, comic_id));
 """
+# The age a comic is for: `age` as its file says, `age_set` by the admin, which wins. Read each ComicInfo.xml again for it
+TO_VERSION_15 = """
+ALTER TABLE comics ADD COLUMN age INTEGER;
+ALTER TABLE comics ADD COLUMN age_set INTEGER;
+ALTER TABLE users ADD COLUMN age_limit INTEGER;
+ALTER TABLE users ADD COLUMN unrated INTEGER NOT NULL DEFAULT 0;
+DELETE FROM comic_info;
+"""
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 
@@ -170,7 +178,8 @@ class Store:
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
-                         (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14))
+                         (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
+                         (15, TO_VERSION_15))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -502,6 +511,8 @@ class Store:
                 del u["password"]
                 allowed, values = rule(u)
                 u["comics"] = db.execute(f"SELECT count(*) FROM comics c WHERE {allowed}", values).fetchone()[0]
+                allowed, values = rule({**u, "unrated": 1})
+                u["without_rating"] = db.execute(f"SELECT count(*) FROM comics c WHERE {allowed}", values).fetchone()[0] - u["comics"]     # hidden for that
                 for name, table, column in (("tags", "user_tags", "tag_id"), ("libraries", "user_libraries", "library_id")):
                     u[name] = [r[0] for r in db.execute(f"SELECT {column} FROM {table} WHERE user_id=? ORDER BY 1", (u["id"],))]
         return sorted(found, key=lambda u: (u["id"] != ADMIN, u["name"].casefold()))
@@ -517,9 +528,11 @@ class Store:
                 db.execute("INSERT INTO users (id, name) VALUES (?,?)", (key, name))
             if name is not None:
                 db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
-            for flag in ("disabled", "fix", "edit", "upload", "all_libraries", "tag_access"):
+            for flag in ("disabled", "fix", "edit", "upload", "all_libraries", "tag_access", "unrated"):
                 if flags.get(flag) is not None:
                     db.execute(f"UPDATE users SET {flag}=? WHERE id=?", (flags[flag], key))
+            if (limit := flags.get("age_limit")) is not None:
+                db.execute("UPDATE users SET age_limit=? WHERE id=?", (None if limit == "none" else limit, key))
             if flags.get("disabled"):
                 db.execute("DELETE FROM sessions WHERE user_id=?", (key,))
             for chosen, table, every in ((tags, "user_tags", "tags"), (libraries, "user_libraries", "libraries")):
@@ -579,6 +592,11 @@ class Store:
                 db.executemany("INSERT OR IGNORE INTO tagged SELECT id, ? FROM comics WHERE id=?", [(key, c) for c in comic_ids])
             else:
                 db.executemany("DELETE FROM tagged WHERE tag_id=? AND comic_id=?", [(key, c) for c in comic_ids])
+
+    def rate(self, comic_ids, age):
+        """The age these comics are for, as the admin says. Without one, as their files say."""
+        with self.db() as db:
+            db.executemany("UPDATE comics SET age_set=? WHERE id=?", [(age, c) for c in comic_ids])
 
     # --- libraries ---
 

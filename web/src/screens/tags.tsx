@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { NameForm } from "../cards";
+import { AGES, ageName } from "../ages";
 import type { Comic, Tag } from "../types";
 
 export const createTag = (name: string) => api<{ id: string }>("tags", { method: "POST", body: { name } });
@@ -38,6 +39,38 @@ export function TagPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ta
             );
           })}
           <NameForm label="New tag" button="Create and add" onName={async (name) => put((await createTag(name)).id, true)} />
+          {problem && <p class="problem" role="alert">{problem}</p>}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
+/** The admin's age rating of one or more comics, which decides who may see them. */
+export function AgePicker({ comics, onChange }: { comics: Pick<Comic, "id" | "age" | "age_file" | "rated">[]; onChange: () => Promise<void> }) {
+  const [open, setOpen] = useState(false), [problem, setProblem] = useState("");
+  const first = comics[0], same = !!first && comics.every((c) => c.age === first.age);
+  const files = first && comics.every((c) => c.age_file === first.age_file) ? ` (${ageName(first.age_file)})` : "";
+  const put = async (age: number | null) => {
+    try {
+      await api("ages", { method: "PUT", body: { comics: comics.map((c) => c.id), age } });
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await onChange();
+  };
+  const choice = (age: number | null, name: string, on: boolean) => (
+    <button type="button" key={name} class="button" aria-pressed={on} onClick={() => { if (!on) put(age); }}>{name}</button>
+  );
+  return (
+    <div class="collect">
+      <button type="button" class="button" aria-expanded={open} disabled={!first} onClick={() => setOpen(!open)}>
+        Age rating{same && first.age !== null && `: ${ageName(first.age)}`}</button>
+      {open && !!first && (
+        <fieldset class="ages" aria-label="Age rating">
+          {AGES.map(([age, name]) => choice(age, name, comics.every((c) => c.rated && c.age === age)))}
+          {choice(null, `As the file says${files}`, comics.every((c) => !c.rated))}
           {problem && <p class="problem" role="alert">{problem}</p>}
         </fieldset>
       )}
