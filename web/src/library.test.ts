@@ -57,6 +57,9 @@ test("search finds words from their start", () => {
   expect(by("batman 1")).toEqual(["Batman 001"]);
   expect(by("saga 2")).toEqual(["Saga v2"]);
   expect(by("naruto")).toEqual(["進撃のNARUTO"]);
+  const others = [comic("Batman 1"), comic("僕のヒーローAcademia")], from = (text: string) => ids(search(others, text).comics);
+  expect(from("batman 001")).toEqual(["Batman 1"]);
+  expect(from("academia")).toEqual(["僕のヒーローAcademia"]);      // the long vowel mark belongs to two scripts
 });
 
 test("grouped series are sorted by their own name when sorted by title", () => {
