@@ -15,6 +15,13 @@
 - A comic's page shows its genres once when it has none of your own tags.
 - Fixed: the B key typed a "b" in the note of the new bookmark, and a wrong password stayed in
   its box when typing again.
+- Fixed: a comic with damaged details, an unknown text encoding or an impossible cover page stopped
+  the scan of its library.
+- Security: a small CBZ made to unpack to gigabytes can no longer use up the server's memory.
+- Security: released images have signed build provenance; the README shows how to check it. They
+  are built and tested with a read-only token and published by a separate job.
+- Security: the images are built from pinned base images and Python packages.
+- Compose files, `ARCHITECTURE.md`, and `THIRD_PARTY_NOTICES.md`, which is also in the images.
 - A comic marked as unread stays unread when another device that was without a connection sends
   its older place.
 - Reading time counts once when the connection drops while it is saved.

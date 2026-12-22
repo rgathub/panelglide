@@ -13,7 +13,8 @@ from test_uploads import client, folders, send  # noqa: F401 (fixtures)
 
 from panelglide import archive, scan as scanning
 from panelglide.archive import read_comicinfo
-from panelglide.scan import comicinfo, scan
+from panelglide.scan import comicinfo, metadata, scan
+from panelglide.uploads import Problem, _details
 
 INFO = """<?xml version="1.0" encoding="utf-8"?>
 <ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
@@ -221,3 +222,20 @@ def test_a_role_finds_its_author_whatever_the_case(client, store, folders):
     put(client, key, authors=["John Smith"], roles=[["john smith", "Writer"], ["JOHN SMITH", "Writer"], ["John smith", "Inker"]])
     assert details(client, key)["values"]["roles"] == [["John Smith", "Writer"], ["John Smith", "Inker"]]
     assert client.get(f"/api/comics/{key}").json()["roles"] == {"John Smith": ["Writer", "Inker"]}
+
+
+@pytest.mark.parametrize("encoding", ["foo", "utf-7", "idna", "rot13"])
+def test_an_encoding_that_cannot_be_read_does_not_stop_a_scan(tmp_path, encoding):
+    broken = f'<?xml version="1.0" encoding="{encoding}"?><ComicInfo><Title>T</Title></ComicInfo>'
+    assert comicinfo(broken.encode()).get("title") in (None, "T")
+    (tmp_path / "metadata.opf").write_text(broken)
+    assert metadata(tmp_path / "Plain.cbz", "Plain.cbz")["title"] == "Plain"
+    with pytest.raises(Problem):
+        _details(broken.encode())
+
+
+@pytest.mark.parametrize("image", ["²", "9" * 30, "9" * 5000])
+def test_a_cover_page_that_cannot_be_a_page_does_not_stop_a_scan(store, folders, image):  # noqa: F811
+    with_info(folders.mount / "uploads" / "odd.cbz", INFO.replace('Image="1"', f'Image="{image}"'))
+    scan(store, folders, "uploads")
+    assert rows(store)["The Long Night"]["cover_page"] is None

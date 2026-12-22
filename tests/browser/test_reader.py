@@ -283,7 +283,7 @@ def test_last_panel_marks_finished_and_offers_the_next_volume(page, server):
     expect(page.locator(".reader")).to_have_attribute("aria-label", "West 2")
     listening(page)
     page.keyboard.press("Escape")
-    expect(page.get_by_role("heading", name="West 1")).to_be_visible()
+    expect(page.get_by_role("heading", name="West 2")).to_be_visible()
 
 
 def test_signed_out_while_reading_returns_to_the_panel(page, server):

@@ -1,0 +1,7 @@
+# What the NVIDIA image installs
+fastapi
+numpy
+opencv-python-headless
+pillow
+uvicorn
+onnxruntime-gpu[cuda,cudnn]

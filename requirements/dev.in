@@ -1,0 +1,11 @@
+# What the tests need
+fastapi
+numpy
+opencv-python-headless
+pillow
+uvicorn
+httpx
+onnxruntime
+playwright
+pytest
+setuptools>=77

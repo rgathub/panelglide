@@ -6,7 +6,7 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: pip
-    directory: /
+    directory: /        # not /requirements: requirements/lock.sh writes those
     schedule:
       interval: weekly
     groups:
@@ -20,6 +20,6 @@ updates:
       web:
         update-types: [minor, patch]
   - package-ecosystem: docker
-    directory: /
+    directories: [/, /.clusterfuzzlite]
     schedule:
       interval: weekly
