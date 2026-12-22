@@ -364,6 +364,13 @@ body.windowed { overflow: hidden; }
 .edit-window h1 { margin: 0; font-size: 1.3rem; }
 .edit-window .which { margin: 0.1rem 0 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .edit-window .step { min-width: 2.5rem; font-size: 1.3rem; line-height: 1; }
+/* Previous and next are beside the window where there is room. They are placed in .shade */
+@media (min-width: 641px) {
+  .edit-window.stepped { width: min(880px, 100% - 104px); }
+  .edit-window .previous, .edit-window .next { position: absolute; top: 50%; width: 52px; height: 72px; padding: 0; transform: translateY(-50%); font-size: 2.2rem; }
+  .edit-window .previous { left: max(8px, env(safe-area-inset-left), calc(50% - 440px - 68px)); }
+  .edit-window .next { right: max(8px, env(safe-area-inset-right), calc(50% - 440px - 68px)); }
+}
 .edit-window .tabs { display: flex; gap: 0.25rem; padding: 0 1.25rem; border-bottom: 1px solid var(--ledge); }
 .edit-window [role=tab] { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--soft); padding: 0.6rem 0.9rem;
   font: inherit; cursor: pointer; }

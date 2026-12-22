@@ -46,7 +46,7 @@ export function EditWindow({ id }: { id: string }) {
 
   return (
     <div class="shade">
-      <section ref={box} class="edit-window" role="dialog" aria-modal="true" aria-labelledby="edit-heading" onKeyDown={keys}>
+      <section ref={box} class={opened.ids.length ? "edit-window stepped" : "edit-window"} role="dialog" aria-modal="true" aria-labelledby="edit-heading" onKeyDown={keys}>
         <header>
           <div>
             <h1 id="edit-heading">Edit details</h1>
@@ -54,8 +54,8 @@ export function EditWindow({ id }: { id: string }) {
           </div>
           {!!opened.ids.length && (
             <>
-              <button type="button" class="button step" aria-label="Previous comic" disabled={!previous} onClick={() => step(previous)}>‹</button>
-              <button type="button" class="button step" aria-label="Next comic" disabled={!next} onClick={() => step(next)}>›</button>
+              <button type="button" class="button step previous" title="Previous" aria-label="Previous comic" disabled={!previous} onClick={() => step(previous)}>‹</button>
+              <button type="button" class="button step next" title="Next" aria-label="Next comic" disabled={!next} onClick={() => step(next)}>›</button>
             </>
           )}
           <button type="button" class="button step" aria-label="Close the window" onClick={close}>×</button>

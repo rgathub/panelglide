@@ -324,3 +324,37 @@ def test_a_selected_cover_is_marked_all_around(page, server):
     b = cover(page.locator("main"), "Plain").locator(".cover").bounding_box()
     shot = page.screenshot(clip={"x": b["x"], "y": b["y"] + 100, "width": 3, "height": 3})
     assert Image.open(io.BytesIO(shot)).convert("RGB").getpixel((1, 1)) == (143, 208, 234)
+
+
+@pytest.mark.parametrize("size", [(1280, 800), (1000, 700), (700, 700), (850, 340)], ids=str)
+def test_the_arrows_are_beside_the_edit_window(page, server, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    cover(shelf(page), "Plain").hover()
+    button(page, "Edit Plain").click()
+    window, tab = page.locator(".edit-window"), page.get_by_role("tab", name="Details")
+    expect(tab).to_be_visible()
+    w = window.bounding_box()
+    left, right = (page.get_by_role("button", name=n).bounding_box() for n in ("Previous comic", "Next comic"))
+    assert 0 <= left["x"] and left["x"] + left["width"] <= w["x"]
+    assert w["x"] + w["width"] <= right["x"] and right["x"] + right["width"] <= size[0]
+    for b in (left, right):
+        assert abs(b["y"] + b["height"] / 2 - size[1] / 2) < 2
+    first = window.locator(".which").text_content()
+    page.get_by_role("button", name="Next comic").click()
+    expect(window.locator(".which")).not_to_have_text(first)
+    page.get_by_role("button", name="Previous comic").click()
+    expect(window.locator(".which")).to_have_text(first)
+    # Still reached by keyboard, in both directions
+    page.get_by_role("button", name="Close the window").focus()
+    page.keyboard.press("Shift+Tab")
+    expect(page.get_by_role("button", name="Next comic")).to_be_focused()
+
+
+def test_the_arrows_stay_in_the_bar_on_a_phone(page, server):
+    page.set_viewport_size({"width": 390, "height": 780})
+    cover(shelf(page), "Plain").hover()
+    button(page, "Edit Plain").click()
+    w = page.locator(".edit-window").bounding_box()
+    assert w["width"] == 390       # there is no room beside it
+    b, close = page.get_by_role("button", name="Next comic").bounding_box(), page.get_by_role("button", name="Close the window").bounding_box()
+    assert abs(b["y"] - close["y"]) < 2 and b["x"] + b["width"] <= close["x"]
