@@ -47,6 +47,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
     if (!wrong) onDone?.();
     await reload();       // first, or a second click would mark them again
     setBusy(false);
+    if (all) focusTitle();      // what had the focus is gone
   };
   return (
     <>
@@ -104,9 +105,9 @@ function Menu({ comic: c, reload, onClose, onSelect, children }: MenuProps) {
   );
 }
 
-type Around = { comics: Comic[]; reload: () => Promise<void>; children: ComponentChildren; /** More for the menu of a comic. */ extra?: (c: Comic, close: () => void) => ComponentChildren };
+type Around = { comics: Comic[]; reload: () => Promise<void>; children: ComponentChildren; /** More for the menu of a comic. */ extra?: (c: Comic, close: () => void) => ComponentChildren; /** At the bottom, where the bar for selecting comes. */ note?: ComponentChildren };
 /** `comics` are those on the screen, in their order: only they can be changed, so that nothing is changed unseen. */
-export function Covering({ comics, reload, children, extra }: Around) {
+export function Covering({ comics, reload, children, extra, note }: Around) {
   const { me } = useMe(), [picked, setPicked] = useState<Set<string> | null>(null), [menu, setMenu] = useState<string | null>(null);
   const last = useRef<HTMLElement | null>(null), opener = useRef<HTMLElement | null>(null);
   const select = (on: boolean) => { last.current = null; setPicked(on ? new Set() : null); };
@@ -145,6 +146,7 @@ export function Covering({ comics, reload, children, extra }: Around) {
   return (
     <Covers.Provider value={{ picked, toggle, select, menu, openMenu: (id) => { opener.current = document.activeElement as HTMLElement | null; setMenu(id); } }}>
       {children}
+      {!picked && note}
       {picked && (
         <div class="selecting" role="group" aria-label="Selected comics">
           <p role="status">{chosen.length} selected</p>

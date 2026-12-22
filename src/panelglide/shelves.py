@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from .archive import natural_key
 
 NEW_FOR = timedelta(days=30)
+SHELF = 20
 
 
 def series_name(raw):
@@ -35,7 +36,7 @@ def entries(rows):
                      + (f"-{r['own_cover']}" if r["own_cover"] else ""),
                      place=None if r["page"] is None else {"page": r["page"], "panel": r["panel"]})
         since = r.get("hidden_at")
-        entry.update(hidden=since is not None and entry["place"] is not None and not r["finished"] and since >= r["updated"], series_hidden=False)
+        entry.update(first_finished=r.get("first_finished"), hidden=since is not None and entry["place"] is not None and not r["finished"] and since >= r["updated"], series_hidden=False)
         found.append(entry)
         if key:
             groups.setdefault((r["library"], key), []).append((series_name(r["series"]), entry, r.get("series_hidden_at")))
@@ -94,7 +95,7 @@ def _new(comics, today):
     """The first volume of each series that came after the reader began it, so that adding a whole series at once is no news."""
     recent, found = (datetime.combine(today, datetime.min.time()) - NEW_FOR).timestamp(), []
     for volumes in _series(comics).values():
-        times = [t for v in volumes for t in (v["started"], v["finished"]) if t]
+        times = [t for v in volumes for t in (v["started"], v["finished"], v["first_finished"]) if t]      # reading again starts anew
         if times and not volumes[0]["series_hidden"]:
             found += [v for v in volumes if not _begun(v) and v["added"] > max(min(times), recent)][:1]
     return sorted(found, key=lambda v: v["added"], reverse=True)
@@ -104,7 +105,7 @@ def home(comics, today):
     """The shelves with something on them, as (name, comics)."""
     known = {(c["library"], c["series_key"]) for c in comics if c["series_key"] and _begun(c)}
     comics = [c for c in comics if not c["missing"]]
-    new = _new(comics, today)
+    new = _new(comics, today)[:SHELF]      # the others are on Continue series
     first = {volumes[0]["id"] for key, volumes in _series(comics).items() if key not in known}
     shelves = [
         ("Continue reading", sorted((c for c in comics if c["place"] and not c["finished"] and not c["hidden"]),
@@ -116,4 +117,4 @@ def home(comics, today):
                             key=lambda c: hashlib.sha256(f"{today}{c['id']}".encode()).digest())),
         ("Read again", sorted((c for c in comics if c["finished"]), key=lambda c: c["finished"], reverse=True)),
     ]
-    return [(name, found[:20]) for name, found in shelves if found]
+    return [(name, found[:SHELF]) for name, found in shelves if found]

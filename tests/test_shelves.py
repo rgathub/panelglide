@@ -90,6 +90,18 @@ def test_new_in_series_has_what_came_after_the_series_was_begun():
     assert list(found)[:4] == ["Continue reading", "Continue series", "New in series", "Recently added"]
 
 
+def test_reading_a_volume_again_does_not_make_a_series_begin_later():
+    found = shelves(row("a1", "A", 1, state="reading", updated=ago(0), added=ago(60), first_finished=ago(40)), row("a2", "A", 2, added=ago(1)))
+    assert found["New in series"] == ["a2"]
+
+
+def test_new_volumes_beyond_a_full_shelf_are_on_continue_series():
+    found = shelves(*(v for n in range(25) for v in (
+        row(f"{n}a", f"S{n}", 1, state="finished", updated=ago(40), added=ago(60)), row(f"{n}b", f"S{n}", 2, added=ago(1)))))
+    assert (len(found["New in series"]), len(found["Continue series"])) == (20, 5)
+    assert not set(found["New in series"]) & set(found["Continue series"])
+
+
 # --- Hiding ---
 
 def test_a_hidden_comic_leaves_continue_reading_until_it_is_read_again():

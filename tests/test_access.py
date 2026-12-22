@@ -237,6 +237,37 @@ def test_hiding_from_home_is_for_one_user(client, store, library, kid):
         assert db.execute("SELECT count(*) FROM hidden").fetchone()[0] == 0
 
 
+def test_a_series_that_came_back_stays_when_a_volume_is_marked_unread(client, store, library):
+    sign_in(client)
+    for n in (1, 2, 3):
+        make_comic(library / f"S/Saga Vol. {n} (9)/{n}.cbz", colour=20 + n)
+    scan(store, library.parent)
+    ids = {r["title"]: r["id"] for r in rows(store).values()}
+    one, two = ids["Saga Vol. 1"], ids["Saga Vol. 2"]
+    def finished(comic, on):
+        assert client.put(f"/api/comics/{comic}/finished", json={"finished": on}).status_code == 204
+    def comic(key):
+        return next(c for c in client.get("/api/comics").json() if c["id"] == key)
+    finished(one, True)
+    client.put("/api/series/hidden", json={"library": "main", "key": comic(one)["series_key"], "hidden": True})
+    assert comic(one)["series_hidden"]
+    with store.db() as db:      # a while ago
+        db.execute("UPDATE hidden SET since=since-50")
+        db.execute("UPDATE progress SET updated=updated-99")
+    finished(two, True)
+    assert not comic(one)["series_hidden"]
+    finished(two, False)
+    assert not comic(one)["series_hidden"]
+    # Marking unread is not reading: what is still hidden stays so
+    client.put("/api/series/hidden", json={"library": "main", "key": comic(one)["series_key"], "hidden": True})
+    finished(one, False)
+    assert comic(one)["series_hidden"]
+    # When it was first finished is kept while it is read again
+    finished(two, True)
+    first = store.library({"id": "admin", "tag_access": "all", "all_libraries": 1})
+    assert next(r for r in first if r["id"] == two)["first_finished"]
+
+
 def test_what_was_read_comes_back_with_the_comic(client, store, kid):
     good = rows(store)["Good, Vol. 1"]["id"]
     give(client, kid, good)

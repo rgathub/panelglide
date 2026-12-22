@@ -29,17 +29,35 @@ def test_hide_a_comic_undo_and_show_it_again(page, server):
     page.keyboard.press("Enter")
     expect(shelf(page, "Continue reading")).to_be_visible()
     expect(note).to_have_count(0)
+    title = page.get_by_role("heading", name="Home", exact=True)
+    expect(title).to_be_focused()
     # Hidden again, and shown from its own page
     more(page, "Plain", shelf(page, "Continue reading"))
     menu(page).get_by_role("button", name="Hide from Continue reading").click()
     expect(shelf(page, "Continue reading")).to_have_count(0)
     note.get_by_role("button", name="Close").click()
     expect(note).to_have_count(0)
+    expect(title).to_be_focused()
     page.goto(f"{server.url}/#/comic/{row(server, 'Plain')['id']}")
     button(page, "Show on Home").click()
     expect(button(page, "Show on Home")).to_have_count(0)
     page.goto(f"{server.url}/#/")
     expect(shelf(page, "Continue reading")).to_be_visible()
+
+
+def test_the_note_makes_room_for_selecting(page, server):
+    reading(server, "Plain")
+    page.reload()
+    more(page, "Plain", shelf(page, "Continue reading"))
+    menu(page).get_by_role("button", name="Hide from Continue reading").click()
+    note = page.get_by_role("group", name="Hidden from Home")
+    expect(note).to_be_visible()
+    cover(shelf(page), "Plain").hover()
+    shelf(page).get_by_role("checkbox", name="Plain").click()
+    expect(page.get_by_role("group", name="Selected comics")).to_be_visible()
+    expect(note).to_have_count(0)
+    button(page, "Done").click()
+    expect(note.get_by_role("button", name="Undo")).to_be_visible()
 
 
 def test_only_what_home_continues_can_be_hidden(page, server):
@@ -126,6 +144,7 @@ def test_mark_a_whole_series(page, server):
     button(page, "Mark all as finished").click()
     asking.get_by_role("button", name="Mark as finished").click()
     expect(button(page, "Mark all as finished")).to_be_disabled()
+    expect(page.get_by_role("heading", name="West, 2 volumes")).to_be_focused()
     wait_until(lambda: row(server, "West 2")["finished"])
     assert row(server, "West 1")["finished"] == before
     page.goto(f"{server.url}/#/series")

@@ -39,17 +39,18 @@ export function Home() {
       </>
     );
   };
+  const note = (gone || problem) && (
+    <div class="selecting hid" role="group" aria-label="Hidden from Home">
+      {problem ? <p class="problem" role="alert">{problem}</p>
+        : <p role="status">{gone!.series ? gone!.comic.series : gone!.comic.title} is hidden until you read it again.</p>}
+      {gone && <button type="button" class="button" ref={undo} onClick={() => change(gone, false)}>Undo</button>}
+      <button type="button" class="button" onClick={() => { setGone(null); setProblem(""); focusTitle(); }}>Close</button>
+    </div>
+  );
   return (
-    <Covering comics={data.flatMap((s) => s.comics)} reload={reload} extra={extra}>
+    <Covering comics={data.flatMap((s) => s.comics)} reload={reload} extra={extra} note={note}>
+      <h1 class="unseen">Home</h1>
       <div class="shelves">{data.map((s) => <ShelfRow key={s.name} shelf={s} />)}</div>
-      {(gone || problem) && (
-        <div class="selecting hid" role="group" aria-label="Hidden from Home">
-          {problem ? <p class="problem" role="alert">{problem}</p>
-            : <p role="status">{gone!.series ? gone!.comic.series : gone!.comic.title} is hidden until you read it again.</p>}
-          {gone && <button type="button" class="button" ref={undo} onClick={() => change(gone, false)}>Undo</button>}
-          <button type="button" class="button" onClick={() => { setGone(null); setProblem(""); focusTitle(); }}>Close</button>
-        </div>
-      )}
     </Covering>
   );
 }

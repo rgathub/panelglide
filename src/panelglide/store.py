@@ -345,10 +345,12 @@ class Store:
                     lists["tags"].setdefault(r[0], []).append(r[1])
             hidden = {(r["library"], r["series"], r["comic_id"]): r["since"]
                       for r in db.execute("SELECT * FROM hidden WHERE user_id=?", (user["id"],))}
+            first = dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? GROUP BY comic_id", (user["id"],)).fetchall())
         for r in rows:
             # Comics from before the upgrade have no author rows until the next scan
             r["authors"] = lists["authors"].get(r["id"]) or ([r["authors"]] if r["authors"] else [])
             r["genres"], r["tags"] = lists["genres"].get(r["id"], []), lists["tags"].get(r["id"], [])
+            r["first_finished"] = first.get(r["id"])
             r["hidden_at"], r["series_hidden_at"] = hidden.get(("", "", r["id"])), hidden.get((r["library"], series_key(r["series"]), ""))
         return rows
 
@@ -384,6 +386,12 @@ class Store:
                            (user_id, comic_id, now, now, now))
                 db.execute("INSERT OR IGNORE INTO finishes VALUES (?,?,?)", (user_id, comic_id, now))
             else:
+                # If reading this brought its hidden series back to Home, it stays there
+                comic = db.execute("SELECT c.library, c.series, p.updated FROM comics c JOIN progress p ON p.comic_id=c.id "
+                                   "WHERE c.id=? AND p.user_id=?", (comic_id, user_id)).fetchone()
+                if comic:
+                    db.execute("DELETE FROM hidden WHERE user_id=? AND library=? AND series=? AND comic_id='' AND since<?",
+                               (user_id, comic["library"], series_key(comic["series"]), comic["updated"]))
                 db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=?", (user_id, comic_id))
                 db.execute("DELETE FROM progress WHERE user_id=? AND comic_id=?", (user_id, comic_id))
 
