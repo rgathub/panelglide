@@ -356,7 +356,7 @@ dt:has(+ dd .choose) { align-self: center; }
 
 /* The edit window, over the page it was opened from */
 body.windowed { overflow: hidden; }
-.shade { position: fixed; inset: 0; z-index: 50; background: rgb(10 12 16 / 0.72); display: grid; place-items: center; padding: 1.5rem; }
+.shade { position: fixed; inset: 0; z-index: 50; background: rgb(10 12 16 / 0.72); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 1.5rem; }
 .edit-window { background: var(--bg); border: 1px solid var(--ledge); border-radius: 10px; width: min(880px, 100%);
   max-height: calc(100dvh - 3rem); display: flex; flex-direction: column; box-shadow: 0 20px 60px rgb(0 0 0 / 0.5); }
 .edit-window header { display: flex; align-items: center; gap: 0.5rem; padding: 1rem 1.25rem 0.5rem; }
@@ -366,7 +366,8 @@ body.windowed { overflow: hidden; }
 .edit-window .step { min-width: 2.5rem; font-size: 1.3rem; line-height: 1; }
 /* Previous and next are beside the window where there is room. They are placed in .shade */
 @media (min-width: 641px) {
-  .edit-window.stepped { width: min(880px, 100% - 104px); }
+  .shade:has(.stepped) { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+  .edit-window.stepped { width: min(880px, 100% - 120px); }
   .edit-window .previous, .edit-window .next { position: absolute; top: 50%; width: 52px; height: 72px; padding: 0; transform: translateY(-50%); font-size: 2.2rem; }
   .edit-window .previous { left: max(8px, env(safe-area-inset-left), calc(50% - 440px - 68px)); }
   .edit-window .next { right: max(8px, env(safe-area-inset-right), calc(50% - 440px - 68px)); }
@@ -378,8 +379,10 @@ body.windowed { overflow: hidden; }
 .edit-window .pane { overflow-y: auto; padding: 1rem 1.25rem 1.25rem; }
 .edit-window .saving { position: sticky; bottom: -1.25rem; background: var(--bg); padding: 0.75rem 0; margin-bottom: -0.5rem; }
 .edit-window .leaving { bottom: 0; }
+.edit-window .editing > div > .detail:first-child { padding-top: 0; border-top: 0; }
 @media (max-width: 640px) {
   .shade { padding: 0; }
+  .edit-window .untouched { order: -1; flex: 1 1 100%; }
   .edit-window { width: 100%; height: 100dvh; max-height: none; border-radius: 0; border: 0; }
 }
 
@@ -510,6 +513,7 @@ body.windowed { overflow: hidden; }
   @media (max-width: 720px) { .sections.listed > nav { height: auto; max-height: none; } }
   .sign-in { overflow-y: auto; align-content: safe center; } .sign-in form { gap: 10px; }
   .shade { --above: max(8px, env(safe-area-inset-top)); --below: max(8px, env(safe-area-inset-bottom)); padding: var(--above) max(8px, env(safe-area-inset-right)) var(--below) max(8px, env(safe-area-inset-left)); }
+  .edit-window .untouched { display: none; }
   .edit-window { height: auto; max-height: calc(100dvh - var(--above) - var(--below)); } .edit-window header { padding: 6px 1.25rem 0; }
   .cover-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(560px, 100%); max-height: calc(100dvh - var(--above) - var(--below)); margin: 0; padding: 12px; }
   .cover-menu header, .cover-menu .asking, .cover-menu .problem, .cover-menu .collect:has(fieldset) { grid-column: 1 / -1; }

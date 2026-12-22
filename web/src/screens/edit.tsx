@@ -135,7 +135,7 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { 
         {children}
         {both.some((f) => corrected.includes(f)) && (
           <p class="was">
-            <small>Corrected. Found: {(Array.isArray(found) ? found.join(", ") : String(found ?? "")) || "nothing"}</small>
+            <small title="Scans keep your correction">Corrected. Found: {(Array.isArray(found) ? found.join(", ") : String(found ?? "")) || "nothing"}</small>
             <button type="button" class="button" aria-label={`Use the found ${NAMES[field].toLowerCase()}`} onClick={() => useFound(both)}>Use what was found</button>
           </p>
         )}
@@ -153,7 +153,6 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { 
   return (
     <form class="profile editing" onSubmit={submit}>
       <div hidden={tab !== "details"}>
-        <p>Corrections are kept apart from your files, and a scan does not undo them.</p>
         {text("title", { needed: true })}
         {row("authors", names("authors", "an author"))}
         {text("series", { options: options.series })}
@@ -182,6 +181,7 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { 
         <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
         <button class="button" data-close="yes" disabled={saving}>Save and close</button>
         {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
+        <small class="untouched">Your comic files aren't changed.</small>
       </div>
     </form>
   );

@@ -331,12 +331,12 @@ def test_the_arrows_are_beside_the_edit_window(page, server, size):
     page.set_viewport_size({"width": size[0], "height": size[1]})
     cover(shelf(page), "Plain").hover()
     button(page, "Edit Plain").click()
-    window, tab = page.locator(".edit-window"), page.get_by_role("tab", name="Details")
-    expect(tab).to_be_visible()
+    window = page.locator(".edit-window")
+    expect(window.locator(".which")).to_be_visible()       # it moves things a little when it comes
     w = window.bounding_box()
     left, right = (page.get_by_role("button", name=n).bounding_box() for n in ("Previous comic", "Next comic"))
-    assert 0 <= left["x"] and left["x"] + left["width"] <= w["x"]
-    assert w["x"] + w["width"] <= right["x"] and right["x"] + right["width"] <= size[0]
+    assert 0 <= left["x"] and left["x"] + left["width"] <= w["x"] - 6
+    assert w["x"] + w["width"] <= right["x"] - 6 and right["x"] + right["width"] <= size[0]
     for b in (left, right):
         assert abs(b["y"] + b["height"] / 2 - size[1] / 2) < 2
     first = window.locator(".which").text_content()
@@ -348,12 +348,31 @@ def test_the_arrows_are_beside_the_edit_window(page, server, size):
     page.get_by_role("button", name="Close the window").focus()
     page.keyboard.press("Shift+Tab")
     expect(page.get_by_role("button", name="Next comic")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="Close the window")).to_be_focused()
+
+
+@pytest.mark.parametrize("size", [(700, 700), (1000, 700), (850, 340)], ids=str)
+def test_the_arrows_leave_the_window_free(page, server, size):
+    """Beside a notch, and with a title that is longer than the window."""
+    page.context.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"left": 44, "right": 44}})
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    cover(shelf(page), "Plain").hover()
+    button(page, "Edit Plain").click()
+    title = page.locator(".edit-window .which")
+    expect(title).to_be_visible()
+    title.evaluate("(p) => { p.textContent = 'A long title '.repeat(30); }")
+    w = page.locator(".edit-window").bounding_box()
+    left, right = (page.get_by_role("button", name=n).bounding_box() for n in ("Previous comic", "Next comic"))
+    assert 44 <= left["x"] and left["x"] + left["width"] <= w["x"] - 6
+    assert w["x"] + w["width"] <= right["x"] - 6 and right["x"] + right["width"] <= size[0] - 44
 
 
 def test_the_arrows_stay_in_the_bar_on_a_phone(page, server):
     page.set_viewport_size({"width": 390, "height": 780})
     cover(shelf(page), "Plain").hover()
     button(page, "Edit Plain").click()
+    expect(page.locator(".edit-window .which")).to_be_visible()
     w = page.locator(".edit-window").bounding_box()
     assert w["width"] == 390       # there is no room beside it
     b, close = page.get_by_role("button", name="Next comic").bounding_box(), page.get_by_role("button", name="Close the window").bounding_box()
