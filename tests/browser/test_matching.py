@@ -122,3 +122,15 @@ def test_few_covers_load_at_once_and_none_after_leaving(page, server):
     expect(edit.get_by_text("Fetching")).to_be_visible()
     page.wait_for_timeout(500)
     assert len(seen) == 5 and seen[-1].endswith("m9")
+
+
+def test_a_provider_without_its_key_is_shown_as_off(page, server):
+    server.store.set("match_google", True)       # turned on while there was a key
+    page.goto(server.url + "/#/settings/match")
+    row_ = page.locator(".rows li").filter(has_text="Google Books")
+    page.route("**/api/match/providers", lambda route: route.fulfill(json=[
+        {"id": "google", "name": "Google Books", "ready": False, "needs": ["PANELGLIDE_GOOGLE_KEY"], "on": True}]))
+    page.reload()
+    expect(row_.get_by_text("Needs PANELGLIDE_GOOGLE_KEY")).to_be_visible()
+    expect(row_.get_by_role("checkbox")).not_to_be_checked()
+    expect(row_.get_by_text("Off", exact=True)).to_be_visible()

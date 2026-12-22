@@ -138,12 +138,15 @@ export function arrange(groups: Group[], by: SeriesSort, descending: boolean, sh
 }
 
 /** Written without spaces between words, so a word can begin anywhere. */
-const UNSPACED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const UNSPACED = ["Han", "Hiragana", "Katakana", "Thai", "Lao", "Khmer", "Myanmar"].map((s) => `\\p{Script_Extensions=${s}}`).join("");
+const ANYWHERE = new RegExp(`^[${UNSPACED}]`, "u"), START = `(?:^|[^\\p{L}\\p{N}]|[${UNSPACED}])`;
+/** What comes before a word. A number is found after letters and zeros too, as in "v2" and "Batman 001". */
+const before = (word: string) => (ANYWHERE.test(word) ? "" : /^\d+$/.test(word) ? "(?:^|\\D)0*" : START);
 
 /** Finds the comics, series and authors that have every word, each from its start: "son" is in "Red Sonja", not in "Davidson". */
 export function search(list: Comic[], text: string) {
   const words = plain(text).split(/\s+/).filter(Boolean).map((w) =>
-    new RegExp((UNSPACED.test(w) ? "" : "(?:^|[^\\p{L}\\p{N}])") + w.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), "u"));
+    new RegExp(before(w) + w.replace(/^0+(?=\d+$)/, "").replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), "u"));
   const matches = (value: string) => { const text = plain(value); return words.every((w) => w.test(text)); };
   if (!words.length) return { comics: [], series: [], authors: [] };
   const series = new Map(list.filter((c) => c.series_key).map((c) => [c.series_key, c.series]));

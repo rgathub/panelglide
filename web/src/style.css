@@ -92,7 +92,7 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 [data-shelves="wood"] .grid:is(.wide, .grouped) { --face: 88px; }
 [data-shelves="wood"] .grid > * { position: relative; isolation: auto; }
 [data-shelves="wood"] .grid > :not(.movable)::before { content: ""; position: absolute; z-index: -1; bottom: 0; left: -40px; right: -320px; height: var(--face); background: var(--plank); }
-[data-shelves="wood"] .grid > :last-child::before { right: -100vw; }
+[data-shelves="wood"] .grid > :last-child::before, [data-shelves="wood"] .grid.grouped > ::before { right: -100vw; }
 [data-shelves="wood"] .grid > .card { content-visibility: visible; }
 [data-shelves="wood"] .grid :is(.card, .fan-card) { padding-bottom: var(--face); }
 [data-shelves="wood"] .grid :is(.card > small, .fan-card > small, .fan-card > .name) { position: absolute; left: 0; right: 0; margin: 0; font-size: 14px; line-height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 2px #000a; }
@@ -103,7 +103,7 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 [data-shelves="wood"] .grid .card > small { bottom: calc(var(--face) - 27px); }
 [data-shelves="wood"] .grid .card > small + small { bottom: calc(var(--face) - 47px); }
 [data-shelves="wood"] .grid .fan-card > small { bottom: calc(var(--face) - 49px); } [data-shelves="wood"] .grid .fan-card > .read-of { bottom: calc(var(--face) - 70px); }
-[data-shelves="wood"] .part, [data-shelves="wood"] .grid small { color: #e3d3bd; }
+[data-shelves="wood"] .part, [data-shelves="wood"] .grid :is(.card > small + small, .fan-card > small) { color: #e3d3bd; }
 [data-shelves="wood"] .sections > nav { background: #251b14; }
 [data-shelves="wood"] .year i { background: #3d3025; }
 [data-shelves="wood"] .year .l1 { background: #6b4c2b; } [data-shelves="wood"] .year .l2 { background: #96693a; } [data-shelves="wood"] .year .l3 { background: #c4914f; } [data-shelves="wood"] .year .l4 { background: #ecbb76; }
