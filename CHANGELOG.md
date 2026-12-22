@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The panel finder has a switch for each library instead of Start and Pause, and says when new
+  comics will wait because it is off.
 - Stats, Upload, Settings and your account are buttons at the top right. On a phone they stay
   where they were.
 - On a comic's page, the question before marking it as unread takes the place of the buttons,

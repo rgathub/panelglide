@@ -82,7 +82,7 @@ docker run -d --name panelglide --gpus all -p 8080:8080 \
 - Unraid: add `--runtime=nvidia`. If `/data` is a host folder, it must be writable by the container user; set one with `--user 99:100`.
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
 - Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
-- Each new library starts paused. Press Start beside it in Settings, under Panel finder, where you can also pause it or scan only that library.
+- Finding panels is off in each new library. Switch it on in Settings, under Panel finder, where you can also scan only that library. While it is off, new comics wait.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Panel models
