@@ -104,7 +104,7 @@ def comicinfo(data):
         return {}
     try:
         root = ET.fromstring(data)
-    except (ET.ParseError, ValueError):
+    except (ET.ParseError, ValueError, LookupError):
         return {}
     if root.tag.rsplit("}", 1)[-1] != "ComicInfo":
         return {}
@@ -140,7 +140,7 @@ def comicinfo(data):
         found["direction"] = "rtl"
     for page in root.iter():
         if page.tag.rsplit("}", 1)[-1] == "Page" and "FrontCover" in (page.get("Type") or "").split():
-            if (page.get("Image") or "").isdigit():
+            if re.fullmatch("[0-9]{1,6}", page.get("Image") or ""):
                 found["cover_page"] = int(page.get("Image"))
             break
     return found
@@ -182,7 +182,7 @@ def _opf(opf):
         if opf.stat().st_size > MAX_OPF:
             return found
         root = ET.parse(opf).getroot()
-    except (OSError, ET.ParseError):
+    except (OSError, ET.ParseError, ValueError, LookupError):
         return found
 
     def texts(tag):

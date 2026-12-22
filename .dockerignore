@@ -1,6 +1,9 @@
 *
 !src/**
 !web/**
+!requirements/*.txt
+!LICENSE
+!THIRD_PARTY_NOTICES.md
 **/__pycache__
 **/node_modules
 src/panelglide/static

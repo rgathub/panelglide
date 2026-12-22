@@ -1,0 +1,37 @@
+# PanelGlide on an NVIDIA GPU. Needs the NVIDIA driver and the NVIDIA Container Toolkit on the host.
+#   docker compose -f docker-compose.nvidia.yml up -d      then open http://<host>:8080/
+services:
+  panelglide:
+    # The published image. `docker compose up -d --build` builds it here instead.
+    image: ghcr.io/rgathub/panelglide:cuda
+    build:
+      context: .
+      args:
+        GPU: nvidia
+    restart: unless-stopped
+    logging:                         # so that the log cannot fill the disk
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    ports:
+      - "8080:8080"
+    volumes:
+      # Replace /path/to/comics. Each folder in it can be a library. Without `:ro`, comics can be uploaded
+      - /path/to/comics:/comics:ro
+      - panelglide-data:/data
+      # Replace /path/to/models with the folder of the panel models, see the README. Without them, remove this line
+      - /path/to/models:/data/models:ro
+    environment:
+      TZ: Etc/UTC
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  panelglide-data:
+    name: panelglide-data     # the same one as with docker run in the README

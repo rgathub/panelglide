@@ -8,8 +8,8 @@ latest image (`ghcr.io/rgathub/panelglide:latest` or `:cuda`) before reporting.
 ## Reporting a vulnerability
 
 Please don't report security problems in a public issue. Use GitHub's private
-vulnerability reporting instead: open the repository's **Security** tab and
-choose **Report a vulnerability**.
+vulnerability reporting instead:
+[report a vulnerability](https://github.com/rgathub/panelglide/security/advisories/new).
 
 Include what you found, how to reproduce it, and what an attacker could do with
 it. You'll get a reply as soon as possible, and we'll agree on a disclosure date
