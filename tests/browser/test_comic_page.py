@@ -14,6 +14,7 @@ def boxes(page, server, width, height=900, story=STORY):
     page.goto(f"{server.url}/#/comic/{row(server, 'Plain')['id']}")
     page.reload()
     expect(page.locator(".item h1")).to_have_text("Plain")
+    page.wait_for_function("document.querySelector('.item > .cover').style.aspectRatio")       # the cover has come, and with it its height
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     return {name: page.locator(f".item {which}").bounding_box() for name, which in
             (("cover", "> .cover"), ("facts", "dl"), ("story", ".about")) if story or name != "story"}

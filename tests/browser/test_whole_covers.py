@@ -83,3 +83,42 @@ def test_a_picture_far_too_tall_does_not_fill_the_page(page, server, shapes):
     page.reload()
     cover = card(page, title).locator(".cover")
     wait_until(lambda: abs(cover.bounding_box()["height"] - 2 * cover.bounding_box()["width"]) <= 1.5)
+
+
+@pytest.mark.parametrize("size", [(1440, 860), (375, 812), (812, 375)], ids=str)
+@pytest.mark.parametrize("look", ["Slate", "Wood"])
+def test_series_and_single_comics_stand_on_one_line(page, server, shapes, look, size):
+    shapes[0] = (shapes[0][0], (390, 600))
+    out = io.BytesIO()
+    Image.new("RGB", (390, 600)).save(out, "PNG")
+    page.route("**/cover?*", lambda route: route.fulfill(body=out.getvalue(), content_type="image/png"))
+    page.goto(server.url + "/#/settings/reading")
+    page.get_by_role("button", name=look).click()
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name="Group series").click()
+    expect(page.locator(".fan-card")).to_have_count(2)
+    # A long name and no authors: the text below is as high for all
+    page.locator(".fan-card .name").first.evaluate("e => { e.textContent = 'A very long name of a series '.repeat(5); }")
+    page.locator(".fan-card small").first.evaluate("e => { e.textContent = ''; }")
+    lines = """() => { const rows = {};
+        for (const e of document.querySelectorAll('.grid > *')) {
+            const b = e.getBoundingClientRect(), on = e.querySelector('.fan, .cover').getBoundingClientRect();
+            (rows[Math.round(b.bottom)] ??= []).push(on.bottom); }
+        return Object.values(rows).map((r) => Math.max(...r) - Math.min(...r)); }"""
+    wait_until(lambda: max(page.evaluate(lines)) <= 1.5)
+    widths = page.locator(".slice .cover").evaluate_all("all => all.map((e) => e.getBoundingClientRect().width)")
+    assert widths and all(abs(w - 150) <= 0.5 for w in widths)
+
+
+def test_a_cover_seen_before_has_its_place_at_once_on_the_comics_page(page, server, shapes):
+    page.reload()
+    wait_until(lambda: standing(page, shapes))
+    title, (w, h) = shapes[2]
+    page.unroute("**/cover?*")
+    page.route("**/cover?*", lambda route: None)       # the larger picture is still on its way
+    card(page, title).locator("small").first.click()
+    cover = page.locator(".item > .cover")
+    expect(cover).to_be_visible()
+    box = cover.bounding_box()
+    assert abs(box["height"] - box["width"] * h / w) <= 1.5

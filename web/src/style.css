@@ -95,7 +95,7 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 [data-shelves="wood"] .grid > .card { content-visibility: visible; }
 [data-shelves="wood"] .grid :is(.card, .fan-card) { padding-bottom: var(--face); }
 [data-shelves="wood"] .grid :is(.card > small, .fan-card > small, .fan-card > .name) { position: absolute; left: 0; right: 0; margin: 0; font-size: 14px; line-height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 2px #000a; }
-[data-shelves="wood"] .grid .fan-card { position: relative; }
+[data-shelves="wood"] .grid .fan-card { position: relative; height: auto; }
 [data-shelves="wood"] .grid .card { contain-intrinsic-size: auto 150px auto calc(var(--cover) * 1.5); }
 [data-shelves="wood"] .grid .fan-card { contain-intrinsic-size: auto 150px auto 225px; }
 [data-shelves="wood"] .grid .fan-card > .name { bottom: calc(var(--face) - 28px); font-size: 16px; line-height: 22px; }
@@ -123,9 +123,13 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 .fan { position: relative; display: block; height: 225px; overflow: hidden; background: var(--field); border-radius: 2px; box-shadow: 0 2px 8px #0008; }
 .fan > .progress { z-index: 8; }
 .slice { position: absolute; bottom: 0; width: 150px; }
-.slice .cover { max-height: 225px; border-radius: 0; box-shadow: 3px 0 8px #000a; } .slice .front { object-fit: cover; }
-.fan-card .read-of { display: block; }
-.fan-card .name { display: block; margin-top: 7px; overflow-wrap: anywhere; }
+.slice .cover { width: 150px; max-height: 225px; border-radius: 0; box-shadow: 3px 0 8px #000a; } .slice .front { object-fit: cover; }
+/* The text is as high below every one, and below a single comic beside them, so that all stand on one line */
+.fan-card { height: 296px; }
+.fan-card > small, .fan-card > .name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fan-card > small { height: 20px; line-height: 20px; }
+.fan-card > .name { height: 24px; margin-top: 7px; line-height: 24px; }
+.grouped .card { padding-bottom: 25px; }
 
 /* One comic */
 .item { display: flex; gap: 40px; padding: 34px 40px; }
@@ -164,7 +168,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .holder { position: relative; isolation: isolate; min-width: 0; -webkit-touch-callout: none; }
 .row .holder { flex: none; }
 /* `--under` is the text below the cover. A low cover has room above it for the buttons */
-.holder { --under: 0px; } .holder:has(small) { --under: 46px; } [data-shelves="wood"] .grid .holder { --under: var(--face); }
+.holder { --under: 0px; } .holder:has(small) { --under: 46px; } .grid.grouped .holder:has(small) { --under: 71px; } [data-shelves="wood"] .grid.grid .holder.holder { --under: var(--face); }
 .holder.one { display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(92px + var(--under)); }
 .grid .holder.one { width: var(--cover); }
 .selecting-it { cursor: pointer; user-select: none; }

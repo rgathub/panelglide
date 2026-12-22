@@ -21,15 +21,16 @@ const TALLEST = 0.5;      // a strip of a web comic would be as long as the page
 /** A cover, in the shape of its picture. */
 export function Cover({ comic, width = 400, children }: { comic: Comic; width?: number; children?: ComponentChildren }) {
   const src = coverUrl(comic, width);
-  const [shape, setShape] = useState(shapes.get(src)), [none, setNone] = useState(false);
+  const seen = coverUrl(comic, 0);      // the same for every width
+  const [shape, setShape] = useState(shapes.get(seen)), [none, setNone] = useState(false);
   return (
     <span class="cover" style={shape && !none ? { aspectRatio: String(shape) } : undefined}>
       {none ? <span class="no-cover">{comic.title}</span> : (
         <img class="front" src={src} alt="" loading="lazy" onError={() => setNone(true)} onLoad={(e) => {
           const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
           if (!w || !h) return;
-          shapes.set(src, Math.max(TALLEST, w / h));
-          setShape(shapes.get(src));
+          shapes.set(seen, Math.max(TALLEST, w / h));
+          setShape(shapes.get(seen));
         }} />
       )}
       {children}
