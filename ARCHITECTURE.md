@@ -107,7 +107,7 @@ such as `panelglide-before-v9.db`, and then changes it step by step.
 - **Files are not trusted.** Pages, pictures and details have size limits. XML with a DOCTYPE or
   entities is refused in `ComicInfo.xml` and in uploads. RAR files are read by 7-Zip in its own
   process, with a time limit.
-- **Fetching** pictures and details from the internet uses HTTPS only and refuses private and
+- **Fetching** pictures and details from the internet takes only web addresses and refuses private and
   local addresses, also after a redirect.
 - **The browser** gets a Content-Security-Policy that allows only the app's own files.
 - **Keys** for Match are settings of the container. They are never saved in the database,

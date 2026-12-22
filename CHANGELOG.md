@@ -15,7 +15,8 @@
 - A comic's page shows its genres once when it has none of your own tags.
 - Fixed: the B key typed a "b" in the note of the new bookmark, and a wrong password stayed in
   its box when typing again.
-- Fixed: a comic whose details name an unknown text encoding stopped the scan of its library.
+- Fixed: a comic with damaged details, an unknown text encoding or an impossible cover page stopped
+  the scan of its library.
 - Security: released images have signed build provenance; the README shows how to check it. They
   are built and tested with a read-only token and published by a separate job.
 - Security: the images are built from pinned base images and Python packages.

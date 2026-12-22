@@ -30,7 +30,8 @@ def comic(compression):
 
 
 def main(folder):
-    seeds = {"archive_fuzzer": {"stored.cbz": comic(zipfile.ZIP_STORED), "deflated.cbz": comic(zipfile.ZIP_DEFLATED)},
+    seeds = {"archive_fuzzer": {"stored.cbz": comic(zipfile.ZIP_STORED), "deflated.cbz": comic(zipfile.ZIP_DEFLATED),
+                                "bzip2.cbz": comic(zipfile.ZIP_BZIP2), "lzma.cbz": comic(zipfile.ZIP_LZMA)},
              "details_fuzzer": {"ComicInfo.xml": INFO, "metadata.opf": OPF,
                                 "encoding.xml": INFO.replace(b'"1.0"', b'"1.0" encoding="x"')}}
     for target, files in seeds.items():

@@ -6,7 +6,7 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: pip
-    directories: [/, /requirements]
+    directory: /        # not /requirements: requirements/lock.sh writes those
     schedule:
       interval: weekly
     groups:

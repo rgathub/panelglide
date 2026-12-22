@@ -34,3 +34,4 @@ services:
 
 volumes:
   panelglide-data:
+    name: panelglide-data     # the same one as with docker run in the README

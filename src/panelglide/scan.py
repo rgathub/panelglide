@@ -140,7 +140,7 @@ def comicinfo(data):
         found["direction"] = "rtl"
     for page in root.iter():
         if page.tag.rsplit("}", 1)[-1] == "Page" and "FrontCover" in (page.get("Type") or "").split():
-            if (page.get("Image") or "").isdigit():
+            if re.fullmatch("[0-9]{1,6}", page.get("Image") or ""):
                 found["cover_page"] = int(page.get("Image"))
             break
     return found

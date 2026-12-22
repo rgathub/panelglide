@@ -72,3 +72,24 @@ def test_decodes_palette_gif_and_transparency():
 def test_damaged_page_raises():
     with pytest.raises(ArchiveError):
         decode(b"\xff\xd8 not really a jpeg")
+
+
+@pytest.mark.parametrize("method", [zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_a_damaged_member_raises_the_usual_error(tmp_path, method):
+    path = tmp_path / "damaged.cbz"
+    with zipfile.ZipFile(path, "w", method) as z:
+        z.writestr("1.png", bytes(range(256)) * 40)
+    data = bytearray(path.read_bytes())
+    data[45:75] = b"\xff" * 30       # after the local header and the name
+    path.write_bytes(data)
+    with pytest.raises(ArchiveError):
+        read_page(path, "1.png")
+
+
+def test_a_very_long_number_in_a_name_is_sorted(tmp_path):
+    path = tmp_path / "long.cbz"
+    names = ["2.png", "010.png", "9" * 5000 + ".png"]
+    with zipfile.ZipFile(path, "w") as z:
+        for name in reversed(names):
+            z.writestr(name, b"x")
+    assert list_pages(path) == names

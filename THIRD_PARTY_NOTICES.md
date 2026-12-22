@@ -134,7 +134,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## In both images
 
-The full license texts are in the image: for Python packages in
+Except for uv's, the full license texts are in the image: for Python packages in
 `/venv/lib/python3.13/site-packages/*.dist-info`, for Ubuntu packages in `/usr/share/doc`.
 
 | Part | License |
@@ -147,8 +147,8 @@ The full license texts are in the image: for Python packages in
 | NumPy | BSD-3-Clause, and others for parts of it |
 | Pillow | MIT-CMU |
 | OpenCV (`opencv-python-headless`) | Apache-2.0. Its package also has FFmpeg under LGPL-2.1, see its `LICENSE-3RD-PARTY.txt` |
-| FlatBuffers | Apache-2.0 |
-| uv | MIT or Apache-2.0 |
+| FlatBuffers, OpenTelemetry API | Apache-2.0 |
+| uv | MIT or Apache-2.0, see [its repository](https://github.com/astral-sh/uv) |
 | 7-Zip (`7zip`) | LGPL-2.1-or-later, with parts under BSD licenses |
 | 7-Zip's RAR support (`7zip-rar`) | LGPL-2.1-or-later with the unRAR restriction: its code may not be used to make a program that creates RAR archives |
 | Ubuntu 26.04 and its other packages | Their own, see `/usr/share/doc/*/copyright` |
@@ -167,7 +167,6 @@ The full license texts are in the image: for Python packages in
 | Part | License |
 |---|---|
 | ONNX Runtime (`onnxruntime-gpu`) | MIT |
-| OpenTelemetry API | Apache-2.0 |
 | CUDA runtime, NVRTC, nvJitLink, cuBLAS, cuFFT, cuRAND and cuDNN (`nvidia-*`) | Proprietary: the license agreements of the NVIDIA CUDA Toolkit and cuDNN. They are not open source |
 
 ## Not included

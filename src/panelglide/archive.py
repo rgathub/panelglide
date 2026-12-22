@@ -1,6 +1,7 @@
 """Read-only access to comic pages in ZIP and RAR archives."""
 import errno
 import io
+import lzma
 import re
 import shutil
 import struct
@@ -66,7 +67,8 @@ def _run_7z(*args):
 
 
 def natural_key(name):
-    return [(0, int(p), "") if p.isdigit() else (1, 0, p.lower()) for p in re.split(r"([0-9]+)", name) if p]
+    # A number is compared by its length first, as int() refuses very long ones
+    return [(0, len(p.lstrip("0")), p.lstrip("0")) if p.isdigit() else (1, 0, p.lower()) for p in re.split(r"([0-9]+)", name) if p]
 
 
 def _is_page(name):
@@ -80,10 +82,10 @@ def _zip(path):
     try:
         with zipfile.ZipFile(path) as z:
             yield z
-    except (zipfile.BadZipFile, KeyError, RuntimeError, ValueError, struct.error, zlib.error, EOFError) as e:
+    except (zipfile.BadZipFile, KeyError, RuntimeError, ValueError, struct.error, zlib.error, lzma.LZMAError, EOFError) as e:
         raise ArchiveError(str(e)) from e
     except OSError as e:
-        if e.errno != errno.EINVAL:     # what a damaged file leads to: a place before its beginning
+        if e.errno not in (errno.EINVAL, None):     # what a damaged file leads to: a place before its beginning, or bad bzip2 data
             raise
         raise ArchiveError(str(e)) from e
 

@@ -232,3 +232,10 @@ def test_an_encoding_that_cannot_be_read_does_not_stop_a_scan(tmp_path, encoding
     assert metadata(tmp_path / "Plain.cbz", "Plain.cbz")["title"] == "Plain"
     with pytest.raises(Problem):
         _details(broken.encode())
+
+
+@pytest.mark.parametrize("image", ["²", "9" * 30, "9" * 5000])
+def test_a_cover_page_that_cannot_be_a_page_does_not_stop_a_scan(store, folders, image):  # noqa: F811
+    with_info(folders.mount / "uploads" / "odd.cbz", INFO.replace('Image="1"', f'Image="{image}"'))
+    scan(store, folders, "uploads")
+    assert rows(store)["The Long Night"]["cover_page"] is None
