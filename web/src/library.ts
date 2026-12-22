@@ -106,6 +106,13 @@ export function groupSeries(list: Comic[]): Group[] {
   return [...groups.values()];
 }
 
+/** The groups of a sorted list. By title, a series goes by its own name, not by that of its first comic. */
+export function groupsOf(sorted: Comic[], by: Sort, descending: boolean): Group[] {
+  const groups = groupSeries(sorted), sign = descending ? -1 : 1;
+  const name = (g: Group) => bare(g.key ? g.name : g.comics[0]!.title);
+  return by === "title" ? groups.sort((a, b) => sign * compare(name(a), name(b))) : groups;
+}
+
 /** How many volumes are read, of those that have a file. */
 export function readOf(volumes: Comic[]): { read: number; of: number; state: "not started" | "in progress" | "finished" } {
   const here = volumes.filter((c) => !c.missing), read = here.filter((c) => c.finished).length;
@@ -130,9 +137,14 @@ export function arrange(groups: Group[], by: SeriesSort, descending: boolean, sh
     .sort((a, b) => (by === "name" ? sign * compare(a.g.name, b.g.name) : sign * (a.v - b.v) || compare(a.g.name, b.g.name))).map(({ g }) => g);
 }
 
+/** Written without spaces between words, so a word can begin anywhere. */
+const UNSPACED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+/** Finds the comics, series and authors that have every word, each from its start: "son" is in "Red Sonja", not in "Davidson". */
 export function search(list: Comic[], text: string) {
-  const words = plain(text).split(/\s+/).filter(Boolean);
-  const matches = (value: string) => words.every((w) => plain(value).includes(w));
+  const words = plain(text).split(/\s+/).filter(Boolean).map((w) =>
+    new RegExp((UNSPACED.test(w) ? "" : "(?:^|[^\\p{L}\\p{N}])") + w.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), "u"));
+  const matches = (value: string) => { const text = plain(value); return words.every((w) => w.test(text)); };
   if (!words.length) return { comics: [], series: [], authors: [] };
   const series = new Map(list.filter((c) => c.series_key).map((c) => [c.series_key, c.series]));
   return {

@@ -91,8 +91,13 @@ export function goTo(address: string) {
   history.back();
 }
 
-/** Back to the screen before, or to the given one if the app was opened here. */
+/** Back to the screen before, or to the given one if the app was opened here. After Read next,
+ * the screen before can be the page of an earlier volume: the given one then takes its place. */
 export function leave(otherwise: string) {
-  if (behind) history.back();
-  else replace(otherwise);
+  if (!behind) return replace(otherwise);
+  const comic = "#/comic/";
+  if (otherwise.startsWith(comic)) {
+    addEventListener("hashchange", () => { if (location.hash.startsWith(comic) && location.hash !== otherwise) replace(otherwise); }, { once: true });
+  }
+  history.back();
 }

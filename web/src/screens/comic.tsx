@@ -146,7 +146,8 @@ export function ComicPage({ id }: { id: string }) {
                 : c.place ? `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
             </Fact>
             {published && <Fact name="Published">{published}</Fact>}
-            {!!c.genres.length && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
+            {/* Without tags of the admin's own, Tags has the same */}
+            {!!(c.genres.length && c.tags.length) && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
             {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
             {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
             {!!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}

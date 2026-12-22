@@ -161,6 +161,7 @@ export function SignIn() {
     } catch (x) {
       setError((x as Error).message);
       setBusy(false);
+      field.current?.select();      // so that typing replaces it
     }
   };
   return (

@@ -42,13 +42,13 @@ export function OneAuthor({ name }: { name: string }) {
       <div class="bar"><h1>{name}, {some(comics.length, "comic", "comics")}</h1></div>
       {!!series.length && (
         <section aria-label="Series">
-          <p class="note">Series</p>
+          <h2 class="part">Series</h2>
           <div class="grid wide">{series.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={whole.get(g.key)} />)}</div>
         </section>
       )}
       {!!single.length && (
         <section aria-label="Comics">
-          {!!series.length && <p class="note">Other comics</p>}
+          {!!series.length && <h2 class="part">Other comics</h2>}
           <div class="grid">{single.map((c) => <Card key={c.id} comic={c} text />)}</div>
         </section>
       )}

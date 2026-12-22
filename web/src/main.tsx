@@ -111,7 +111,6 @@ function App() {
     addEventListener("online", refresh);
     return () => { clearInterval(timer); removeEventListener("online", refresh); };
   }, [away]);
-  useEffect(() => { document.body.dataset.shelves = settings.shelves; }, []);
   // What they may do can change while the app is open
   useEffect(() => { refresh(); }, [route[0]]);
   const pick = (id: string) => { remember({ library: id, filters: [] }); setLibrary(id); };
@@ -134,4 +133,5 @@ function App() {
   );
 }
 
+document.body.dataset.shelves = settings.shelves;      // before the first screen is drawn
 render(<App />, document.getElementById("app")!);
