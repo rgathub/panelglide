@@ -36,8 +36,8 @@ test("a number found without a series keeps the series", () => {
 });
 
 test("a title that only says which volume or binding it is, is no title", () => {
-  for (const t of ["TPB", "HC", "Vol. 2", "Volume 11", "Volume Six", "Band 3", "v01", "#4", "TPB 2", "Hardcover", "Book Two", " vol 1 "]) expect([t, emptyTitle(t)]).toEqual([t, true]);
-  for (const t of ["", "300", "1984", "The Lotus Throne", "Vol. 2: Neverlands", "Book of Hours", "Volume", "V for Vendetta", "TPB Heroes"]) expect([t, emptyTitle(t)]).toEqual([t, false]);
+  for (const t of ["TPB", "HC", "Vol. 2", "Volume 11", "Volume Six", "Band 3", "v01", "#4", "TPB 2", "Hardcover", "Book Two", " vol 1 ", "Vol01", "Issue05"]) expect([t, emptyTitle(t)]).toEqual([t, true]);
+  for (const t of ["", "300", "1984", "The Lotus Throne", "Vol. 2: Neverlands", "Book of Hours", "Volume", "V for Vendetta", "TPB Heroes", "No. 6", "No One", "Vol-au-vent"]) expect([t, emptyTitle(t)]).toEqual([t, false]);
 });
 
 test("a title with only a number is searched with its series", () => {
@@ -47,6 +47,8 @@ test("a title with only a number is searched with its series", () => {
   expect(searchFor("v01 - The Hard Goodbye", "Sin City")).toBe("Sin City v01 - The Hard Goodbye");
   expect(searchFor("Vol. 2: Saga Begins", "Saga")).toBe("Vol. 2: Saga Begins");
   expect(searchFor("v01", " ")).toBe("v01");
+  expect(searchFor("Vol01", "Saga")).toBe("Saga Vol01");
+  expect(searchFor("Vol. 2", "V")).toBe("V Vol. 2");
   expect(searchFor("Dark Night", "Saga")).toBe("Dark Night");
   expect(searchFor("300 Spartans", "Saga")).toBe("300 Spartans");
   expect(searchFor("", "Saga")).toBe("");

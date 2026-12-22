@@ -45,7 +45,7 @@ export function MatchTab({ id, draft, onApply }: Props) {
   const { me } = useMe(), { data: providers } = useLoad<Provider[]>("match/providers");
   const usable = (providers ?? []).filter((p) => p.ready && p.on);
   const [provider, setProvider] = useState(""), [typed, setTyped] = useState<string | null>(null);
-  const query = typed ?? searchFor(draft.title, draft.series);
+  const start = searchFor(draft.title, draft.series), query = typed ?? start;
   const [results, setResults] = useState<Result[] | null>(null), [picked, setPicked] = useState<Result | null>(null);
   const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
   const chosen = provider || usable[0]?.id || "";
@@ -72,7 +72,8 @@ export function MatchTab({ id, draft, onApply }: Props) {
     setProblem("");
     setPicked(null);
     try {
-      const q = new URLSearchParams({ provider: chosen, q: query.trim(), series: draft.series.trim(), number: draft.series_index.trim() });
+      const own = query.trim() === start;     // something else that was typed is not about the form's series and number
+      const q = new URLSearchParams({ provider: chosen, q: query.trim(), series: own ? draft.series.trim() : "", number: own ? draft.series_index.trim() : "" });
       setResults(await api<Result[]>(`comics/${encodeURIComponent(id)}/match?${q}`));
     } catch (x) {
       setProblem((x as Error).message);

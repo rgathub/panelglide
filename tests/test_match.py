@@ -257,7 +257,29 @@ def test_what_comicvine_found_stays_when_the_closer_look_fails(broken):
     assert vine(web, "Saga 3", "Saga", "3") == ["9", "8"]
 
 
-def test_comicvines_own_limit_says_what_to_do():
-    web = Web({"https://": {"status_code": 107, "error": "Rate limit exceeded", "results": []}})
+LIMIT = {"status_code": 107, "error": "Rate limit exceeded", "results": []}
+
+
+def test_comicvines_own_limit_says_what_to_do_and_is_not_remembered():
+    web = Web({"https://": LIMIT})
+    match, on = providers(web, comicvine_key="v"), Settings(match_comicvine=True)
     with pytest.raises(MatchError, match="Comic Vine allows no more searches for now"):
-        vine(web, "Saga")
+        match.search(on, "comicvine", "Saga")
+    web.answers = SAGA
+    assert match.search(on, "comicvine", "Saga")
+
+
+@pytest.mark.parametrize("limit", [LIMIT, FetchError("answered 420", 420)])
+def test_a_limit_met_in_the_closer_look_is_said_when_there_is_nothing_else(limit):
+    first, volumes, _ = SAGA
+    with pytest.raises(MatchError, match="Comic Vine allows no more searches for now"):
+        vine(Web({first: {"status_code": 1, "results": []}, volumes: limit}), "Saga 3", "Saga", "3")
+    assert vine(Web({first: SAGA[first], volumes: limit}), "Saga 3", "Saga", "3") == ["9", "8"]
+
+
+@pytest.mark.parametrize("asked, sent", [(("Night Watch #4",), "series_name=Night+Watch&number=4"), (("Night Watch",), "series_name=Night+Watch"),
+                                         (("Watch 2049", "Night Watch", "1"), "series_name=Night+Watch&number=1")])
+def test_metron_is_asked_for_a_series_and_a_number(asked, sent):
+    web = everything()
+    providers(web, metron_user="u", metron_password="p").search(Settings(match_metron=True), "metron", *asked)
+    assert web.asked[0][0].endswith("/issue/?" + sent)

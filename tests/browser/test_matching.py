@@ -158,4 +158,9 @@ def test_a_result_that_is_only_called_tpb_does_not_rename_the_comic(page, server
     edit.get_by_role("button", name="Pick TPB, 1999").click()
     expect(edit.get_by_role("checkbox", name="Title")).not_to_be_checked()
     expect(edit.get_by_role("checkbox", name="Year")).to_be_checked()
-    assert "q=Far+West+v01" in asked[0]
+    assert "q=Far+West+v01&series=Far+West&number=" in asked[0]
+    # Something else that is typed is what is searched, without the form's series and number
+    edit.get_by_label("Search for").fill("Batman")
+    edit.get_by_role("button", name="Search").click()
+    expect(edit.get_by_role("button", name="Pick TPB, 1999")).to_be_visible()
+    assert asked[1].endswith("q=Batman&series=&number=")
