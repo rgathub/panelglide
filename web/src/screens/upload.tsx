@@ -254,7 +254,7 @@ function Uploading() {
             </div>
           )}
           {about?.hidden && <p><small>You see only certain comics, so what you add may not show up for you until the admin has tagged or rated it.</small></p>}
-          {about?.paused && <p><small>Finding panels is paused. You can read full pages until {me.admin ? <a href="#/settings/panels">you start it</a> : "the admin starts it"}.</small></p>}
+          {about?.paused && <p><small>Finding panels is off. You can read full pages until {me.admin ? <a href="#/settings/panels">you switch it on</a> : "the admin switches it on"}.</small></p>}
         </section>
       )}
       {!!(cards.length || unused.length) && (

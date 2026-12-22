@@ -79,6 +79,7 @@ function PanelFinder() {
   const { data: s, error, reload } = useLoad<Status>("status");
   const { data: comics = [], reload: reloadComics } = useLoad<Comic[]>("comics");
   const [problem, setProblem] = useState("");
+  const [turning, setTurning] = useState<Record<string, boolean>>({});        // until the server has it
   useScroll(!!s);
   // One at a time: while signed out, each one waits for the sign-in
   const busy = useRef(false);
@@ -95,6 +96,11 @@ function PanelFinder() {
       setProblem((e as Error).message);
     }
     await Promise.all([reload(), reloadComics()]);
+  };
+  const turn = async (id: string, on: boolean) => {
+    setTurning((now) => ({ ...now, [id]: on }));
+    await act(`libraries/${id}/finding`, "PUT", { running: on });
+    setTurning(({ [id]: now, ...rest }) => (now === on || now === undefined ? rest : { ...rest, [id]: now }));
   };
   const facts = s && [s.worker?.device && `Runs on ${s.worker.device}`,
     s.current && s.pages_per_minute && `${Math.round(s.pages_per_minute)} pages a minute`].filter(Boolean).join(", ");
@@ -122,7 +128,7 @@ function PanelFinder() {
                 {l.error && <small class="problem">{l.error}</small>}
               </span>
               <div>
-                <label class="switch"><input type="checkbox" role="switch" checked={l.running} onChange={(e) => act(`libraries/${l.id}/finding`, "PUT", { running: e.currentTarget.checked })} />Find panels in new comics</label>
+                <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />Find panels in new comics</label>
                 <button type="button" class="button" aria-label={`Scan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Scanning" : "Scan"}</button>
               </div>
               {!!failed.length && (

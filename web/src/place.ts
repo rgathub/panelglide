@@ -1,6 +1,6 @@
 /** Saves the place and the reading time of one opened comic. */
 import { api, remarkKnown, settled } from "./api";
-import { dropWaitingPlace, renew } from "./kept";
+import { dropWaitingPlace, placeSent, renew } from "./kept";
 import type { Spot } from "./types";
 
 export type Send = {
@@ -30,7 +30,7 @@ export const dropPlace = (comic: string) => { keepers.get(comic)?.stop(); dropWa
 export async function setFinished(comic: string, finished: boolean) {
   dropPlace(comic);
   // A place on its way would come after this, and bring it back
-  await Promise.race([keepers.get(comic)?.sent, new Promise((r) => setTimeout(r, SLOW))]);
+  await Promise.race([Promise.all([keepers.get(comic)?.sent, placeSent(comic)]), new Promise((r) => setTimeout(r, SLOW))]);
   await settled();
   await api(`comics/${comic}/finished`, { method: "PUT", body: { finished } });
   remarkKnown(comic, finished);
@@ -57,6 +57,7 @@ export class Keeper {
   constructor(comic: string, private send: Send, private onSaved: (saved: boolean) => void) {
     const before = keepers.get(comic);
     keepers.set(comic, this);
+    if (before) this.sent = before.sent;
     if (!before?.waiting) return;
     this.waiting = before.waiting;
     this.failures = 1;

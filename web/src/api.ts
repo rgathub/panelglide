@@ -96,7 +96,7 @@ export function remarkKnown(id: string, finished: boolean) {
   const fix = <T extends Comic>(c: T): T => (c.id !== id ? c : finished
     ? { ...c, place: c.place ?? { page: 0, panel: 0 }, started: c.started ?? now, finished: now, updated: now }
     : { ...c, place: null, started: null, finished: null, updated: null });
-  const left = finished ? ["Continue reading"] : ["Continue reading", "Read again"];
+  const left = finished ? ["Continue reading", "Continue series", "New in series"] : ["Continue reading", "Read again"];
   for (const [path, data] of known) {
     if (/^comics(\?|$)/.test(path)) known.set(path, (data as Comic[]).map(fix));
     else if (path === `comics/${encodeURIComponent(id)}`) known.set(path, fix(data as Comic));

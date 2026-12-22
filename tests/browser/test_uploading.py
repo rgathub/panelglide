@@ -63,7 +63,7 @@ def names(server):
 
 def test_upload_several_then_edit_and_delete(page, server):
     to_uploads(page, server)
-    expect(page.get_by_text("Finding panels is paused")).to_have_count(0)       # it runs in this test
+    expect(page.get_by_text("Finding panels is off")).to_have_count(0)       # it runs in this test
     there = next((server.library / "Author/Plain").glob("*.cbz")).read_bytes()
     choose(page, file("Saga v01.cbz", comic(10, size=9_000_000)), file("notes.pdf", b"x"), file("Saga v02.cbz", comic(20)),
            file("broken.cbz", b"not a comic"), file("again.cbz", there))

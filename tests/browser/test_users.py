@@ -435,6 +435,23 @@ def test_the_panel_finder_says_if_it_is_off(page, server):
     expect(row.get_by_role("switch")).to_be_checked()
 
 
+def test_the_panel_finder_switch_stays_while_it_is_saved(page, server):
+    server.store.set_finding(False)
+    page.goto(server.url + "/#/settings/panels")
+    switch = page.get_by_role("switch", name="Find panels in new comics of Comics")
+    held = []
+    page.route("**/finding", held.append)
+    switch.click()
+    with page.expect_response(lambda r: r.url.endswith("/api/status")):
+        pass        # the page asks every few seconds how things are
+    page.wait_for_timeout(200)
+    expect(switch).to_be_checked()
+    held[0].continue_()
+    wait_until(lambda: server.store.finding("main"))
+    page.wait_for_timeout(500)
+    expect(switch).to_be_checked()
+
+
 def test_the_panel_finder_switch_goes_back_when_refused(page, server):
     server.store.set_finding(False)
     page.goto(server.url + "/#/settings/panels")

@@ -4,6 +4,7 @@ import re
 import pytest
 
 from test_covers import button
+from test_offline import keep
 from test_reader import browser, expect, listening, page, row, server, sign_in, wait_until  # noqa: F401
 
 pytestmark = pytest.mark.browser
@@ -187,3 +188,34 @@ def test_back_to_home_where_it_was_scrolled(page, server):
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     page.wait_for_timeout(300)
     assert page.evaluate("scrollY") == 120
+
+
+def test_nor_does_the_place_of_a_kept_comic(page, server):
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    keep(page, server)
+    page.get_by_role("link", name="Continue reading").click()
+    listening(page)
+    page.route("**/api/comics/*/place", lambda route: (page.wait_for_timeout(3000), route.continue_()))
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(700)
+    page.keyboard.press("Escape")
+    button(page, "Mark as unread").click()
+    button(page, "Mark as unread").click()
+    expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible(timeout=10_000)
+    page.wait_for_timeout(1500)
+    assert row(server, "West 1")["page"] is None
+
+
+def test_a_finished_one_leaves_what_home_continues_at_once(page, server):
+    server.store.set_finished("admin", row(server, "West 1")["id"], True)
+    key = row(server, "West 2")["id"]
+    page.reload()
+    expect(page.get_by_role("heading", name="Continue series")).to_be_visible()
+    page.evaluate(f"location.hash = '#/comic/{key}'")
+    button(page, "Mark as finished").click()
+    expect(page.get_by_role("link", name="Read again")).to_be_visible()
+    page.route("**/api/home**", lambda route: None)      # only what is remembered can show
+    page.evaluate("location.hash = '#/'")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    expect(page.get_by_role("heading", name="Continue series")).to_have_count(0)
