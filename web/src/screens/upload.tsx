@@ -153,6 +153,8 @@ function Uploading() {
     looking.current = looking.current.then(async () => {
       const c = now.current.find((x) => x.key === card.key) ?? card;
       if (!here.current || removed.current.has(card.key)) return;
+      if (emptyTitle(c.fields.title) && !c.fields.series.trim())
+        return change(card.key, { busy: false, problem: `Type the series first: “${c.fields.title.trim()}” alone finds other comics` });
       try {
         const q = new URLSearchParams({ provider: provider.id, q: searchFor(c.fields.title, c.fields.series), series: c.fields.series.trim(), number: c.fields.series_index.trim() });
         let [best] = await api<Result[]>(`match/search?${q}`);

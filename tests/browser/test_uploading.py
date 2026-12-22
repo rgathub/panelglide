@@ -415,3 +415,29 @@ def test_one_uploaded_comic_opens_in_the_edit_window(page, server):
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog", name="Edit details")).to_have_count(0)
     expect(page.get_by_role("link", name="Alone")).to_be_visible()
+
+
+def test_a_comic_that_is_only_a_number_is_not_looked_up_without_its_series(page, server):
+    """"v01" alone finds some other book, whose details would go into the card."""
+    asked = []
+
+    def answer(route):
+        url = route.request.url
+        if "providers" in url:
+            return route.fulfill(json=[{"id": "metron", "name": "Metron", "ready": True, "needs": [], "on": True}])
+        asked.append(url)
+        route.fulfill(json=[{"provider": "metron", "id": "5", "title": "Found", "series": "Saga", "series_index": 1, "authors": ["A"], "roles": [],
+                             "publisher": "", "year": None, "genres": [], "description": "", "cover": None, "full": True}])
+    page.route("**/api/match/**", answer)
+    to_uploads(page, server)
+    page.get_by_label("Look up details of new comics").check()
+    add(page, file("v01.cbz", comic(78)))
+    card = page.get_by_role("group", name="v01.cbz")
+    expect(card.get_by_text("Type the series first")).to_be_visible()
+    expect(card.get_by_label("Title", exact=True)).to_have_value("v01")
+    assert asked == []
+    card.get_by_label("Series", exact=True).fill("Saga")
+    card.get_by_role("button", name="Look up").click()
+    expect(card.get_by_label("Author", exact=True)).to_have_value("A")
+    expect(card.get_by_text("Type the series first")).to_have_count(0)
+    assert "q=Saga+v01&series=Saga" in asked[0]
