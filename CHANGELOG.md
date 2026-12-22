@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Match finds an issue on Comic Vine by its series and number when a search leaves it out.
+- Match no longer offers to rename a comic to "TPB" or "Vol. 2", and searches a comic titled only
+  "v01" together with its series.
+- Fixed: a Match result without a cover drew an empty box over the logo, and Comic Vine's limit on
+  searches was not explained.
 - Match in Settings shows a provider as off while its key is missing, even if it was turned on before.
 - The Wood look, under Settings, Reading, is on every screen: a wall of boards with a shelf under
   each row of covers in Home, Library, Series, Authors and Collections, and warm colors elsewhere.

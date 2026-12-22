@@ -505,6 +505,7 @@ body.windowed { overflow: hidden; }
 .results button { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 6px; background: none;
   border: 1px solid var(--ledge); border-radius: 6px; color: inherit; font: inherit; cursor: pointer; }
 .results button:hover, .results button:focus-visible { border-color: var(--accent); }
+.results .no-cover { position: static; }
 .results img, .results .no-cover { width: 48px; height: 72px; object-fit: cover; border-radius: 3px; background: var(--ledge); flex: none; }
 .results span { display: flex; flex-direction: column; min-width: 0; }
 .results small { color: var(--soft); }

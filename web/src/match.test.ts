@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { draftOf } from "./edit";
-import { apply, differing } from "./match";
+import { apply, differing, emptyTitle, searchFor } from "./match";
 import type { Result, Values } from "./types";
 
 const VALUES: Values = {
@@ -33,4 +33,21 @@ test("a number brings its series, and authors bring their roles", () => {
 test("a number found without a series keeps the series", () => {
   const now = apply(draftOf({ ...VALUES, series: "Mine" }), { ...RESULT, series: "" }, ["series_index"]);
   expect([now.series, now.series_index]).toEqual(["Mine", "4"]);
+});
+
+test("a title that only says which volume or binding it is, is no title", () => {
+  for (const t of ["TPB", "HC", "Vol. 2", "Volume 11", "Volume Six", "Band 3", "v01", "#4", "TPB 2", "Hardcover", "Book Two", " vol 1 "]) expect([t, emptyTitle(t)]).toEqual([t, true]);
+  for (const t of ["", "300", "1984", "The Lotus Throne", "Vol. 2: Neverlands", "Book of Hours", "Volume", "V for Vendetta", "TPB Heroes"]) expect([t, emptyTitle(t)]).toEqual([t, false]);
+});
+
+test("a title with only a number is searched with its series", () => {
+  expect(searchFor("v01", "Conan the King")).toBe("Conan the King v01");
+  expect(searchFor(" 12 ", "Saga")).toBe("Saga 12");
+  expect(searchFor("TPB", "Saga")).toBe("Saga TPB");
+  expect(searchFor("v01 - The Hard Goodbye", "Sin City")).toBe("Sin City v01 - The Hard Goodbye");
+  expect(searchFor("Vol. 2: Saga Begins", "Saga")).toBe("Vol. 2: Saga Begins");
+  expect(searchFor("v01", " ")).toBe("v01");
+  expect(searchFor("Dark Night", "Saga")).toBe("Dark Night");
+  expect(searchFor("300 Spartans", "Saga")).toBe("300 Spartans");
+  expect(searchFor("", "Saga")).toBe("");
 });

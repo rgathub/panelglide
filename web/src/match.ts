@@ -5,6 +5,20 @@ import type { Field, Result } from "./types";
 /** In the order they are shown. Roles come with authors. */
 export const MATCHED: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description"];
 
+const NUMBERED = "(?:#|(?:volume|vol|v|book|band|tome|tomo|issue|part|chapter|ch|no)\\b\\.?|v(?=\\d))\\s*#?(?:\\d+(?:\\.\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b";
+const BOUND = "(?:tpb|hc|sc|gn|ogn|hardcover|softcover|paperback|trade paperback|graphic novel)";
+const ONLY = new RegExp(`^(?:${BOUND}|(?:${BOUND}[\\s,:-]*)?${NUMBERED}|${BOUND}\\s*\\d+)$`, "i"), STARTS = new RegExp(`^${NUMBERED}`, "i");
+
+/** Whether a title only says which volume or binding it is, such as "TPB" or "Vol. 2". */
+export const emptyTitle = (title: string) => ONLY.test(title.trim());
+
+/** What to search for: a title that is only a number, or starts with one, says little without its series. */
+export function searchFor(title: string, series: string): string {
+  const t = title.trim(), s = series.trim();
+  const little = STARTS.test(t) || emptyTitle(t) || /^\d+$/.test(t);
+  return s && little && !t.toLowerCase().includes(s.toLowerCase()) ? `${s} ${t}` : t;
+}
+
 const empty = (v: unknown) => v === null || v === "" || (Array.isArray(v) && !v.length);
 
 /** The fields where the result found something other than the form has now. */

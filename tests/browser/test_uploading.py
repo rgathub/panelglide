@@ -361,20 +361,25 @@ def test_looking_up(page, server):
             return route.fulfill(json=[{"id": "metron", "name": "Metron", "ready": True, "needs": [], "on": True}])
         if "Nothing" in url:
             return route.fulfill(json=[])
-        found = {"provider": "metron", "id": "5", "title": "Found", "series": "Saga", "series_index": 3, "authors": [], "roles": [],
+        found = {"provider": "metron", "id": "5", "title": "TPB" if "Keep" in url or url.endswith("/6") else "Found", "series": "Saga", "series_index": 3, "authors": [], "roles": [],
                  "publisher": "", "year": None, "genres": [], "description": "", "cover": None, "full": "results" in url}
+        if "Keep" in url:
+            found["id"] = "6"
         route.fulfill(json={**found, "authors": ["A", "B"]} if "results" in url else [found])
     page.route("**/api/match/**", answer)
     to_uploads(page, server)
     page.get_by_label("Look up details of new comics").check()
-    add(page, file("Any.cbz", comic(74)), file("Nothing.cbz", comic(75)))
+    add(page, file("Any.cbz", comic(74)), file("Nothing.cbz", comic(75)), file("Keep.cbz", comic(77)))
+    kept = page.get_by_role("group", name="Keep.cbz")
+    expect(kept.get_by_label("Author", exact=True)).to_have_value("A, B")
+    expect(kept.get_by_label("Title", exact=True)).to_have_value("Keep")      # "TPB" is no title
     card, other = page.get_by_role("group", name="Any.cbz"), page.get_by_role("group", name="Nothing.cbz")
     expect(card.get_by_label("Title", exact=True)).to_have_value("Found")
     expect(card.get_by_label("Author", exact=True)).to_have_value("A, B")
     expect(other.get_by_text("Metron found nothing")).to_be_visible()
     send(page)
-    expect(page.get_by_role("heading", name="2 added")).to_be_visible()
-    assert names(server) == ["A, B/Saga/Found/Any.cbz", "Nothing/Nothing.cbz"]
+    expect(page.get_by_role("heading", name="3 added")).to_be_visible()
+    assert names(server) == ["A, B/Saga/Found/Any.cbz", "A, B/Saga/Keep/Keep.cbz", "Nothing/Nothing.cbz"]
 
 
 def test_choosing_a_cover_on_the_card(page, server):
