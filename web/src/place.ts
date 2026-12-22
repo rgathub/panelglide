@@ -1,5 +1,6 @@
 /** Saves the place and the reading time of one opened comic. */
-import { dropWaitingPlace } from "./kept";
+import { api, remarkKnown, settled } from "./api";
+import { dropWaitingPlace, placeSent, renew } from "./kept";
 import type { Spot } from "./types";
 
 export type Send = {
@@ -9,7 +10,7 @@ export type Send = {
   reading(seconds: number, pages: number): Promise<unknown>;
 };
 
-const SETTLE = 500, IDLE = 120_000, MINUTE = 60_000, RETRIES = [2000, 4000, 8000, 30_000], MOST = 600;
+const SETTLE = 500, IDLE = 120_000, MINUTE = 60_000, RETRIES = [2000, 4000, 8000, 30_000], MOST = 600, SLOW = 15_000;
 
 type Job = { spot: Spot | "finished"; at: number };
 
@@ -25,9 +26,22 @@ export const anyUnsaved = () => [...keepers.values()].some((k) => k.waiting);
 /** Gives up on an unsaved place, because something newer was decided elsewhere. */
 export const dropPlace = (comic: string) => { keepers.get(comic)?.stop(); dropWaitingPlace(comic); };
 
+/** Marks a comic as finished or unread, whatever its place was. */
+export async function setFinished(comic: string, finished: boolean) {
+  dropPlace(comic);
+  // A place on its way would come after this, and bring it back
+  await Promise.race([Promise.all([keepers.get(comic)?.sent, placeSent(comic)]), new Promise((r) => setTimeout(r, SLOW))]);
+  await settled();
+  await api(`comics/${comic}/finished`, { method: "PUT", body: { finished } });
+  remarkKnown(comic, finished);
+  void renew(comic);
+}
+
 export class Keeper {
   waiting: Job | null = null;
   private sending = false;
+  /** Done when nothing is on its way to the server. */
+  sent: Promise<unknown> = Promise.resolve();
   private failures = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private minute = setInterval(() => this.sendTime(), MINUTE);
@@ -43,6 +57,7 @@ export class Keeper {
   constructor(comic: string, private send: Send, private onSaved: (saved: boolean) => void) {
     const before = keepers.get(comic);
     keepers.set(comic, this);
+    if (before) this.sent = before.sent;
     if (!before?.waiting) return;
     this.waiting = before.waiting;
     this.failures = 1;
@@ -121,7 +136,9 @@ export class Keeper {
     if (!job || this.sending) return;   // what is waiting goes out when the one being sent is done
     this.sending = true;
     try {
-      await (job.spot === "finished" ? this.send.finished() : this.send.place(job.spot, job.at));
+      const going = job.spot === "finished" ? this.send.finished() : this.send.place(job.spot, job.at);
+      this.sent = going.catch(() => {});
+      await going;
       if (this.waiting === job) this.waiting = null;
       if (this.failures) this.onSaved(true);
       this.failures = 0;

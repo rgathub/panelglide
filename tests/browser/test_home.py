@@ -89,7 +89,7 @@ def test_a_comic_hidden_on_a_phone(browser, server):
     menu(page).get_by_role("button", name="Hide from Continue reading").tap()
     note = page.get_by_role("group", name="Hidden from Home")
     expect(note).to_be_visible()
-    box, nav = note.bounding_box(), page.locator("nav").first.bounding_box()
+    box, nav = note.bounding_box(), page.locator("nav.rail").bounding_box()
     assert box["x"] >= 0 and box["x"] + box["width"] <= 390 and box["y"] + box["height"] <= nav["y"] + 1
     note.get_by_role("button", name="Undo").tap()
     expect(shelf(page, "Continue reading")).to_be_visible()

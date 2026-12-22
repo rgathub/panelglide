@@ -20,7 +20,8 @@ const PLACES = [
 ] as const;
 /** On a phone these are on the More screen. */
 export const UNDER_MORE = ["authors", "bookmarks", "stats", "settings"];
-const SLIDERS = "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4";
+const STATS = PLACES[6][2], UPLOAD = "M12 16V4M7 9l5-5 5 5M4 15v5h16v-5", PERSON = PLACES[4][2];
+const GEAR = "M12 9a3 3 0 100 6 3 3 0 000-6zM10 3h4l.6 2.7 1.7 1 2.6-.9 2 3.4-2 1.9v1.8l2 1.9-2 3.4-2.6-.9-1.7 1L14 21h-4l-.6-2.7-1.7-1-2.6.9-2-3.4 2-1.9v-1.8l-2-1.9 2-3.4 2.6.9 1.7-1z";
 
 const Icon = ({ path }: { path: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
 
@@ -109,7 +110,23 @@ function Switcher({ place }: { place: string }) {
   );
 }
 
-export function Frame({ place, children }: { place: string; children: ComponentChildren }) {
+/** At the top right, as in Audiobookshelf. */
+function Tools({ place, section }: { place: string; section: string }) {
+  const { me } = useMe(), account = place === "settings" && section === "account";
+  const link = (key: string, name: string, path: string, on: boolean, text?: string) => (
+    <a class={`you-${key}`} href={key === "account" ? "#/settings/account" : to(key)} aria-label={text ? `${name} of ${text}` : name} title={name} aria-current={on ? "page" : undefined}>{text && <span>{text}</span>}<Icon path={path} /></a>
+  );
+  return (
+    <nav class="you" aria-label="You and this server">
+      {link("stats", "Stats", STATS, place === "stats")}
+      {(me.upload || me.admin) && link("upload", "Upload", UPLOAD, place === "upload")}
+      {link("settings", "Settings", GEAR, place === "settings" && !account)}
+      {link("account", "Account", PERSON, account, me.name)}
+    </nav>
+  );
+}
+
+export function Frame({ place, section, children }: { place: string; section: string; children: ComponentChildren }) {
   const here = place === "comic" || place === "edit" ? "library" : place;
   return (
     <>
@@ -117,9 +134,7 @@ export function Frame({ place, children }: { place: string; children: ComponentC
         <a class="brand" href="#/" aria-label="PanelGlide, home"><img src={icon} alt="" /><b>PanelGlide</b></a>
         <Switcher place={place} />
         <Search />
-        <a class="gear" href="#/settings" aria-label="Settings" aria-current={here === "settings" ? "page" : undefined}>
-          <Icon path={SLIDERS} /><b>Settings</b>
-        </a>
+        <Tools place={place} section={section} />
       </header>
       <nav class="rail" aria-label="Main">
         {PLACES.map(([key, name, path]) => (

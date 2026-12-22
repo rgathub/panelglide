@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { Comic } from "./types";
+import type { Comic, Shelf } from "./types";
 
 type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; /** Sent as it is, instead of a body. */ file?: Blob; keepalive?: boolean; /** The answer as bytes. */ bytes?: boolean; signal?: AbortSignal; /** For each try, in milliseconds. */ timeout?: number };
 
@@ -43,7 +43,7 @@ export function track<T>(change: Promise<T>) {
 }
 
 /** Waits for changes still on their way, such as the place of a comic just closed, but not for long. */
-async function settled() {
+export async function settled() {
   const end = Date.now() + 2000;
   while (changes.size && Date.now() < end) {
     await Promise.race([Promise.allSettled(changes), new Promise((r) => setTimeout(r, end - Date.now()))]);
@@ -89,6 +89,22 @@ export async function signIn(name: string, password: string) {
 }
 
 const known = new Map<string, unknown>();
+
+/** A comic was marked as finished or unread. What was loaded before says so too, as it shows until the new answer is there. */
+export function remarkKnown(id: string, finished: boolean) {
+  const now = Date.now() / 1000;
+  const fix = <T extends Comic>(c: T): T => (c.id !== id ? c : finished
+    ? { ...c, place: c.place ?? { page: 0, panel: 0 }, started: c.started ?? now, finished: now, updated: now }
+    : { ...c, place: null, started: null, finished: null, updated: null });
+  const left = finished ? ["Continue reading", "Continue series", "New in series"] : ["Continue reading", "Read again"];
+  for (const [path, data] of known) {
+    if (/^comics(\?|$)/.test(path)) known.set(path, (data as Comic[]).map(fix));
+    else if (path === `comics/${encodeURIComponent(id)}`) known.set(path, fix(data as Comic));
+    else if (/^home(\?|$)/.test(path)) {
+      known.set(path, (data as Shelf[]).map((s) => ({ ...s, comics: s.comics.filter((c) => c.id !== id || !left.includes(s.name)).map(fix) })).filter((s) => s.comics.length));
+    }
+  }
+}
 
 /** Loads a path, if there is one, showing what it gave last time until the new answer is there. */
 export function useLoad<T>(path: string) {

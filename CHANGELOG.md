@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- The panel finder has a switch for each library instead of Start and Pause, and says when new
+  comics will wait because it is off.
+- Stats, Upload, Settings and your account are buttons at the top right. On a phone they stay
+  where they were.
+- On a comic's page, the question before marking it as unread takes the place of the buttons,
+  so it is not missed and Continue reading is gone at once.
 - Library takes several filters at once, and has new ones for missing details and decade.
   It can be sorted by last read, date started or finished, page count, file size, or at random.
 - Rename, merge or remove a genre in Settings, under Tags, for all comics and those added

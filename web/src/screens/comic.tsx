@@ -6,7 +6,7 @@ import { condition, Cover, Direction, focused, focusTitle, Notice, useReturn } f
 import { ageName } from "../ages";
 import { progress } from "../library";
 import { useMe } from "../me";
-import { dropPlace } from "../place";
+import { setFinished } from "../place";
 import { Collect } from "./collections";
 import { replace, to, useScroll } from "../route";
 import type { OpenComic, Tag } from "../types";
@@ -52,9 +52,12 @@ function Credits({ authors, roles }: { authors: string[]; roles: Record<string, 
   );
 }
 
+/** The buttons and the question take each other's place, so the second click of a double one would land on something else. */
+const once = (e: MouseEvent) => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation(); } };
+
 export function ComicPage({ id }: { id: string }) {
   const { data: c, error, reload } = useLoad<OpenComic>(`comics/${encodeURIComponent(id)}`);
-  const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false);
+  const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false), [busy, setBusy] = useState(false);
   const { me, library, pick } = useMe(), unread = useReturn(asking), remover = useReturn(deleting);
   useScroll(!!c);
   // Its series and genres are those of its own library
@@ -63,8 +66,6 @@ export function ComicPage({ id }: { id: string }) {
   if (!c) return null;
 
   const send = async (path: string, method: "PUT" | "POST", body?: unknown) => {
-    setAsking(false);
-    if (path === "finished") dropPlace(c.id);
     try {
       await api(`comics/${c.id}/${path}`, { method, body });
       setProblem("");
@@ -72,7 +73,20 @@ export function ComicPage({ id }: { id: string }) {
       setProblem((e as Error).message);
     }
     await reload();
-    if (path === "finished" || path === "hidden") focusTitle();      // the button can be gone
+    if (path === "hidden") focusTitle();      // the button can be gone
+  };
+  const finish = async (finished: boolean) => {
+    setBusy(true);
+    try {
+      await setFinished(c.id, finished);
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await reload();
+    setBusy(false);
+    if (!finished) setAsking(false);      // not before, or the old buttons would show for a moment
+    focusTitle();
   };
   const remove = async () => {
     try {
@@ -93,16 +107,25 @@ export function ComicPage({ id }: { id: string }) {
         {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` #${c.series_index}`}</p>}
         <Credits authors={c.authors} roles={c.roles} />
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
-        <div class="actions">
-          {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
-          {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
-          {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
-          {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
-          {c.place && !asking && <button class="button" ref={unread} onClick={() => setAsking(true)}>Mark as unread</button>}
-          {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}
-          {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
-          {me.admin && c.uploaded && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
-        </div>
+        {/* In place of the buttons, so that it is seen, and nothing offers to go on meanwhile */}
+        {asking ? (
+          <p class="asking" onClickCapture={once}>
+            <span>This forgets your place.</span>
+            <button class="button" disabled={busy} onClick={() => finish(false)}>Mark as unread</button>
+            <button class="button" ref={focused} disabled={busy} onClick={() => setAsking(false)}>Keep it</button>
+          </p>
+        ) : (
+          <div class="actions" onClickCapture={once}>
+            {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
+            {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
+            {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
+            {!c.finished && <button class="button" disabled={busy} onClick={() => finish(true)}>Mark as finished</button>}
+            {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>Mark as unread</button>}
+            {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}
+            {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
+            {me.admin && c.uploaded && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
+          </div>
+        )}
         {deleting && (
           <p class="asking">
             <span>This deletes the file of {c.title} from the folder of {me.libraries.find((l) => l.id === c.library)?.name ?? "its library"}. It cannot be undone.</span>
@@ -115,13 +138,6 @@ export function ComicPage({ id }: { id: string }) {
           {me.admin && <TagPicker comics={[c]} onChange={reload} />}
           {me.admin && <AgePicker comics={[c]} onChange={reload} />}
         </div>
-        {asking && (
-          <p class="asking">
-            <span>This forgets your place.</span>
-            <button class="button" onClick={() => send("finished", "PUT", { finished: false })}>Mark as unread</button>
-            <button class="button" ref={focused} onClick={() => setAsking(false)}>Keep it</button>
-          </p>
-        )}
         {problem && <p class="problem" role="alert">{problem}</p>}
         <div class="told">
           <dl>

@@ -79,6 +79,7 @@ function PanelFinder() {
   const { data: s, error, reload } = useLoad<Status>("status");
   const { data: comics = [], reload: reloadComics } = useLoad<Comic[]>("comics");
   const [problem, setProblem] = useState("");
+  const [turning, setTurning] = useState<Record<string, boolean>>({});        // until the server has it
   useScroll(!!s);
   // One at a time: while signed out, each one waits for the sign-in
   const busy = useRef(false);
@@ -96,6 +97,11 @@ function PanelFinder() {
     }
     await Promise.all([reload(), reloadComics()]);
   };
+  const turn = async (id: string, on: boolean) => {
+    setTurning((now) => ({ ...now, [id]: on }));
+    await act(`libraries/${id}/finding`, "PUT", { running: on });
+    setTurning(({ [id]: now, ...rest }) => (now === on || now === undefined ? rest : { ...rest, [id]: now }));
+  };
   const facts = s && [s.worker?.device && `Runs on ${s.worker.device}`,
     s.current && s.pages_per_minute && `${Math.round(s.pages_per_minute)} pages a minute`].filter(Boolean).join(", ");
   return (
@@ -105,12 +111,13 @@ function PanelFinder() {
       {facts && <p>{facts}</p>}
       {s?.worker?.warning && <p class="problem">{s.worker.warning}</p>}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
-      {s && !s.libraries.length && <p>There is no library yet. <a href="#/settings/libraries">Add one</a>, then start looking for panels in it here.</p>}
+      {s && !s.libraries.length && <p>There is no library yet. <a href="#/settings/libraries">Add one</a>, then switch on finding panels in it here.</p>}
       <ul class="rows finder">
         {s?.libraries.map((l) => {
-          const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, current = s.current?.library === l.id ? s.current : null;
+          const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, left = total - done - (l.counts.failed ?? 0), current = s.current?.library === l.id ? s.current : null;
           const doing = current ? `${current.title}: page ${current.pages_done} of ${current.page_count || "?"}`
-            : total === done + (l.counts.failed ?? 0) ? (total ? "Nothing left to do" : "") : !l.running ? "Paused" : s.current ? "Waiting for another library" : "Getting ready";
+            : !l.running ? `Off. ${!left ? "New comics will wait" : left === 1 ? "1 comic waits" : `${left} comics wait`}`
+            : !left ? (total ? "Nothing left to do" : "") : s.current ? "Waiting for another library" : "Getting ready";
           const failed = comics.filter((c) => c.library === l.id && c.state === "failed" && !c.missing);
           return (
             <li key={l.id} role="group" aria-label={l.name}>
@@ -121,7 +128,7 @@ function PanelFinder() {
                 {l.error && <small class="problem">{l.error}</small>}
               </span>
               <div>
-                <button type="button" class="button" aria-label={`${l.running ? "Pause" : "Start"} ${l.name}`} onClick={() => act(`libraries/${l.id}/finding`, "PUT", { running: !l.running })}>{l.running ? "Pause" : "Start"}</button>
+                <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />Find panels in new comics</label>
                 <button type="button" class="button" aria-label={`Scan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Scanning" : "Scan"}</button>
               </div>
               {!!failed.length && (

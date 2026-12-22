@@ -82,7 +82,7 @@ docker run -d --name panelglide --gpus all -p 8080:8080 \
 - Unraid: add `--runtime=nvidia`. If `/data` is a host folder, it must be writable by the container user; set one with `--user 99:100`.
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
 - Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
-- Each new library starts paused. Press Start beside it in Settings, under Panel finder, where you can also pause it or scan only that library.
+- Finding panels is off in each new library. Switch it on in Settings, under Panel finder, where you can also scan only that library. While it is off, new comics wait.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Panel models
@@ -152,7 +152,7 @@ Under Settings, Libraries, you choose a folder that is not a library yet, or mak
 
 ## Uploads
 
-Comics can be added from the browser, also from a phone, to any library whose folder the app may write to. Press Upload in the library, then choose or drop files or whole folders. Each comic gets a card with its title, author, series and number, to check or change before you press Upload.
+Comics can be added from the browser, also from a phone, to any library whose folder the app may write to. Press Upload, at the top right or on a phone in the library, then choose or drop files or whole folders. Each comic gets a card with its title, author, series and number, to check or change before you press Upload.
 
 - **Where it goes:** to the library chosen at the top, in a new folder `Author/Series/Title`.
 - **Cover and details:** a `cover.jpg` (or the only picture) and a `metadata.opf`, as Calibre writes them, go with the comic in the same folder. If a folder holds several comics they are not used, as nobody can tell whose they are.

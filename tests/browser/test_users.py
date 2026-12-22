@@ -406,17 +406,61 @@ def test_the_panel_finder_of_one_library(page, server):
     page.goto(server.url + "/#/settings/panels")
     row = page.get_by_role("group", name="Manga")
     expect(row.get_by_text("No comics yet.")).to_be_visible()
-    page.get_by_role("button", name="Start Manga").click()
-    expect(page.get_by_role("button", name="Pause Manga")).to_be_visible()
+    switch = row.get_by_role("switch", name="Find panels in new comics")
+    expect(switch).not_to_be_checked()
+    switch.click()
+    expect(switch).to_be_checked()
+    wait_until(lambda: server.store.finding(key))
     assert server.store.finding(key) and not server.store.finding("main")
-    page.get_by_role("button", name="Pause Manga").click()
-    expect(page.get_by_role("button", name="Start Manga")).to_be_visible()
-    assert not server.store.finding()
+    row.get_by_text("Find panels in new comics").click()
+    expect(switch).not_to_be_checked()
+    wait_until(lambda: not server.store.finding())
     with page.expect_response(lambda r: r.url.endswith(f"/api/libraries/{key}/scan")) as asked:
         page.get_by_role("button", name="Scan Manga").click()
     assert asked.value.status == 202
     page.set_viewport_size({"width": 375, "height": 900})
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
+
+
+def test_the_panel_finder_says_if_it_is_off(page, server):
+    server.store.set_finding(False)
+    page.goto(server.url + "/#/settings/panels")
+    row = page.get_by_role("group", name="Comics")
+    expect(row.get_by_text("4 of 5 comics done. Off. 1 comic waits.")).to_be_visible()
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET state='done' WHERE title='Waiting'")
+    expect(row.get_by_text("5 of 5 comics done. Off. New comics will wait.")).to_be_visible()
+    server.store.set_finding(True)
+    expect(row.get_by_text("5 of 5 comics done. Nothing left to do.")).to_be_visible()
+    expect(row.get_by_role("switch")).to_be_checked()
+
+
+def test_the_panel_finder_switch_stays_while_it_is_saved(page, server):
+    server.store.set_finding(False)
+    page.goto(server.url + "/#/settings/panels")
+    switch = page.get_by_role("switch", name="Find panels in new comics of Comics")
+    held = []
+    page.route("**/finding", held.append)
+    switch.click()
+    with page.expect_response(lambda r: r.url.endswith("/api/status")):
+        pass        # the page asks every few seconds how things are
+    page.wait_for_timeout(200)
+    expect(switch).to_be_checked()
+    held[0].continue_()
+    wait_until(lambda: server.store.finding("main"))
+    page.wait_for_timeout(500)
+    expect(switch).to_be_checked()
+
+
+def test_the_panel_finder_switch_goes_back_when_refused(page, server):
+    server.store.set_finding(False)
+    page.goto(server.url + "/#/settings/panels")
+    switch = page.get_by_role("group", name="Comics").get_by_role("switch")
+    page.route("**/finding", lambda route: route.fulfill(status=500, json={"detail": "No"}))
+    switch.click()
+    expect(page.get_by_role("alert")).to_have_text("No")
+    expect(switch).not_to_be_checked()
+    page.problems.clear()       # the browser logs the refusal
 
 
 def test_the_panel_finder_when_every_file_is_missing(page, server):

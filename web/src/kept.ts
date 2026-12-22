@@ -41,6 +41,7 @@ export function useKept() {
     const now = () => redraw((n) => n + 1);
     listeners.add(now);
     addEventListener("storage", now);
+    now();       // it may have changed between drawing and here
     return () => { listeners.delete(now); removeEventListener("storage", now); };
   }, []);
   return { comics: index().comics, doing, problems };
@@ -139,13 +140,18 @@ export const setAway = (on: boolean) => { away = on; };
 export const isAway = () => away || !navigator.onLine;
 
 const NEVER = [400, 404, 422];
+const going = new Map<string, Promise<unknown>>();
+/** Done when no place of this kept comic is on its way to the server. */
+export const placeSent = (comic: string) => going.get(comic);
 const queue = new Queue(globalThis.localStorage, (j: Job) => {
   const path = pathOf(j.comic), options = { keepalive: true, timeout: 15_000 };
   if (j.kind === "reading") return api(`${path}/reading`, { ...options, method: "POST", body: { seconds: j.seconds, pages: j.pages, day: j.day } });
   if (j.kind === "mark") return sendMark(j.comic, j.page, j.panel, j.note, options);
   const age = () => Math.max(0, Date.now() - j.at) / 1000;
-  return j.spot === "finished" ? api(`${path}/finished`, { ...options, method: "PUT", body: () => ({ finished: true, age: age() }) })
+  const sent = j.spot === "finished" ? api(`${path}/finished`, { ...options, method: "PUT", body: () => ({ finished: true, age: age() }) })
     : api(`${path}/place`, { ...options, method: "PUT", body: () => ({ ...(j.spot as object), age: age() }) });
+  going.set(j.comic, sent.catch(() => {}));
+  return sent;
 }, (e) => e instanceof Refused && NEVER.includes(e.status));
 
 const sendMark = (comic: string, page: number, panel: number, note: string | null, options = {}) =>
@@ -183,7 +189,7 @@ export async function mark(comic: string, page: number, panel: number, note: str
 }
 
 /** Takes over what changed about a kept comic. */
-async function renew(id: string) {
+export async function renew(id: string) {
   if (!isKept(id)) return;
   try {
     const c = await api<OpenComic>(pathOf(id), { timeout: 15_000 });

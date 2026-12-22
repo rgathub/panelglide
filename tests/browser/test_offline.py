@@ -198,3 +198,20 @@ def test_two_tabs_send_once(page, server):
     assert page.evaluate("localStorage.getItem('panelglide-queue')") is None
     with server.store.db() as db:
         assert db.execute("SELECT total(seconds), total(pages) FROM reading").fetchone()[:] == (1800, 9)
+
+
+def test_the_list_of_kept_comics_misses_no_change_on_a_slow_device(page, server):
+    kid = make_kid(server, "West 1")
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    keep(page, server)
+    with server.store.db() as db:
+        db.execute("DELETE FROM user_tags WHERE user_id=?", (kid,))
+    # Preact runs effects, where the list starts to listen, only after painting
+    page.add_init_script("""window.requestAnimationFrame = () => 0; const later = window.setTimeout;
+        window.setTimeout = (f, ms, ...a) => later(f, ms === 35 || ms === 100 ? 1500 : ms, ...a);""")
+    page.goto(f"{server.url}/#/settings/reading")
+    page.reload()
+    expect(page.get_by_text("Nothing is kept yet")).to_be_visible(timeout=15_000)
+    page.problems.clear()       # the browser logs that it is gone
