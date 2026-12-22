@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A comic's page uses the whole width of the window, with a bigger cover and the description
+  beside the facts.
 - Age ratings: rate a comic, a series or the selected comics, and give a user an age limit.
   Comics without a rating stay hidden from someone with a limit, unless you allow them. The
   AgeRating in a ComicInfo.xml counts until you set your own. The first scan after the

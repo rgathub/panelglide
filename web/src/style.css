@@ -92,9 +92,10 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 .fan-card .name { display: block; margin-top: 7px; overflow-wrap: anywhere; }
 
 /* One comic */
-.item { display: flex; gap: 40px; max-width: 1080px; padding: 34px 40px; }
-.item > .cover { width: 230px; flex: none; align-self: flex-start; }
-.item > div { min-width: 0; }
+.item { display: flex; gap: 40px; padding: 34px 40px; }
+.item > .cover { width: clamp(230px, 20vw, 340px); flex: none; align-self: flex-start; }
+.item > div { flex: 1; min-width: 0; }
+.item > div:last-child { container-type: inline-size; }
 .item h1 { font-size: 30px; line-height: 1.2; margin-bottom: 4px; overflow-wrap: anywhere; }
 .item p a, .item dd a { color: var(--accent); }
 .item p a:hover, .item dd a:hover { text-decoration: underline; }
@@ -103,6 +104,10 @@ dt { color: var(--soft); }
 dt:has(+ dd .choose) { align-self: center; }
 .asking { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .asking span { min-width: 0; overflow-wrap: anywhere; } .asking .button, .bar .button.main { max-width: 100%; overflow-wrap: anywhere; }
 .about { max-width: 68ch; white-space: pre-line; color: #d5d3cd; }
+@container (min-width: 820px) {       /* the story beside the facts */
+  .told:has(.about) { display: grid; grid-template-columns: minmax(0, 68ch) minmax(340px, 1fr); gap: 0 48px; align-items: start; margin-top: 20px; }
+  .told:has(.about) > * { grid-row: 1; margin: 0; } .told .about { grid-column: 1; } .told:has(.about) dl { grid-column: 2; }
+}
 
 .pickers { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 10px; }
 

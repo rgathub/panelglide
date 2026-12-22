@@ -121,21 +121,23 @@ export function ComicPage({ id }: { id: string }) {
           </p>
         )}
         {problem && <p class="problem" role="alert">{problem}</p>}
-        <dl>
-          <Fact name="Progress">
-            {c.finished ? `Finished ${DAY.format(c.finished * 1000)}`
-              : c.place ? `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
-          </Fact>
-          {published && <Fact name="Published">{published}</Fact>}
-          {!!c.genres.length && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
-          {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
-          {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
-          {!!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
-          {c.state !== "failed" && condition(c) && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
-          <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
-            : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>
-        </dl>
-        {c.description && <p class="about">{c.description}</p>}
+        <div class="told">
+          <dl>
+            <Fact name="Progress">
+              {c.finished ? `Finished ${DAY.format(c.finished * 1000)}`
+                : c.place ? `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
+            </Fact>
+            {published && <Fact name="Published">{published}</Fact>}
+            {!!c.genres.length && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
+            {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
+            {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
+            {!!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
+            {c.state !== "failed" && condition(c) && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
+            <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
+              : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>
+          </dl>
+          {c.description && <p class="about">{c.description}</p>}
+        </div>
       </div>
     </article>
   );
