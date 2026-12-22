@@ -1,5 +1,8 @@
 # PanelGlide
 
+[![CI](https://github.com/rgathub/panelglide/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rgathub/panelglide/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rgathub/panelglide/badge)](https://scorecard.dev/viewer/?uri=github.com/rgathub/panelglide)
+
 A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ or CBR and saves them as JSON. Your comic files are never changed.
 
 - Home with shelves: continue reading at the panel where you stopped, the next volume of a series, new volumes of series you follow, recently added. Hide what you have dropped
@@ -71,6 +74,15 @@ docker build --build-arg GPU=nvidia -t panelglide:cuda .
 docker build -t panelglide .
 ```
 
+Releases after 0.4.0 have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
+
+```sh
+image=ghcr.io/rgathub/panelglide:1.2.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.2.0
+```
+
+Docker and Unraid do not check this themselves.
+
 ## Run
 
 ```sh
@@ -78,6 +90,8 @@ docker run -d --name panelglide --gpus all -p 8080:8080 \
   -v /path/to/comics:/comics:ro -v panelglide-data:/data -v /path/to/models:/data/models:ro \
   ghcr.io/rgathub/panelglide:cuda
 ```
+
+Or with Docker Compose: put your folders in `docker-compose.nvidia.yml` and run `docker compose -f docker-compose.nvidia.yml up -d`. For an Intel GPU or the CPU, use `docker-compose.yml`.
 
 - Unraid: add `--runtime=nvidia`. If `/data` is a host folder, it must be writable by the container user; set one with `--user 99:100`.
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
@@ -213,7 +227,7 @@ Comics with "YesAndRightToLeft" as Manga in their `ComicInfo.xml`, or a "Manga" 
 
 ## Develop
 
-The server is Python (`src/panelglide`), the web app is TypeScript and Preact (`web`).
+The server is Python (`src/panelglide`), the web app is TypeScript and Preact (`web`). [ARCHITECTURE.md](ARCHITECTURE.md) shows how it fits together, and [CONTRIBUTING.md](CONTRIBUTING.md) how to take part.
 
 ```sh
 pip install -e ".[dev]"
@@ -232,8 +246,8 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, and builds, checks and publishes the images only for a new version, from its tag such as `v1.2.0`.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.2.0`. The published images are exactly the ones that were checked.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). It covers the code in this repository, not the [panel models](#panel-models), which have their own licenses.
+MIT, see [LICENSE](LICENSE). It covers the code in this repository, not the [panel models](#panel-models), which have their own licenses. What the web app and the images contain from others is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The NVIDIA image includes NVIDIA's CUDA libraries, which are not open source.

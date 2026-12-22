@@ -1,0 +1,156 @@
+# Architecture
+
+PanelGlide indexes a folder of comics, finds the panels on each page, and shows them in a web
+app that moves from panel to panel. This document covers how the parts fit together and why.
+[README.md](README.md) covers use and settings, and [CONTRIBUTING.md](CONTRIBUTING.md) covers
+the development workflow.
+
+## Goals that shape the design
+
+- **Comic files stay as they are.** Nothing changes, replaces or renames an existing file. What
+  people correct is kept in the database or in `/data`. The only writes to the comics mount are
+  new uploads, and deleting a file that was uploaded through the app.
+- **One container, no other services.** The index is SQLite, the queue is a table in it, and
+  pictures are cached on disk.
+- **Unsure means whole.** Panel finding is not perfect. A page where the panels are unsure is
+  shown whole instead of cut in the wrong place, and people can correct any page.
+- **Access is decided in one place.** Everything that shows comics to a person uses the same
+  rule, `access.rule`.
+- **The panel models stay out.** Their licenses do not allow them in the repository or an image,
+  so everything else works without them.
+
+## Overview
+
+```
+  /comics ─────► scan ─────────► SQLite index ◄───────► web server ◄────► web app
+  (read-only,    (thread in      and queue              (FastAPI)         (Preact, in
+   or uploads)    the server)    /data                      ▲              the browser)
+     │                               ▲                      │
+     │                               │ comics, state        │ panels, corrections
+     └──────────► worker process ────┘                      │
+                  (ONNX models, ──────► panel JSON files ───┘
+                   gutter detection)    /data
+```
+
+`__main__.py` reads the settings, opens the store, and starts two things: the web server, and
+the worker as a separate process. If a page crashes the worker, it is started again, and the
+web server goes on.
+
+## Modules
+
+In `src/panelglide`:
+
+| Module | Role |
+|---|---|
+| `web.py` | The HTTP API, and the files of the web app |
+| `access.py` | Which comics a user may see |
+| `accounts.py` | Passwords (scrypt) and the admin account |
+| `store.py` | The SQLite index, its upgrades, the queue, settings and the panel JSON files |
+| `libraries.py` | Where the libraries are: each folder directly in the mount can be one |
+| `scan.py` | Keeps the index in step with the files, and reads their details |
+| `archive.py` | Read-only access to the pages in ZIP and RAR archives |
+| `details.py` | The details of a comic, and the corrections to them |
+| `worker.py` | Finds panels, one comic and one page at a time |
+| `model.py` | Runs the ONNX models, and decides between them |
+| `detect.py`, `leftover.py` | Classic detection from the gutters, and artwork the panels leave out |
+| `order.py` | The reading order of panels |
+| `pages.py` | Pages and covers, resized and cached |
+| `shelves.py`, `stats.py` | Home's shelves and series, and the figures |
+| `uploads.py` | Uploads, which arrive in pieces |
+| `fetch.py`, `match.py` | Fetching from the internet, and details from Google Books, Comic Vine and Metron |
+
+## Scanning
+
+A scan walks each library's folder and compares it with the index. A comic is recognised by a
+fingerprint: a hash of its size and of its first and last 64 KB. A file that was moved or
+renamed therefore keeps its reading places, tags and corrections. A file that is gone is marked
+as missing, not removed. A library whose folder is empty or not mounted is left alone, because
+nobody can tell then whether its comics are really gone.
+
+Details come from the file name and folder, then Calibre's `metadata.opf`, then the
+`ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over
+all of them, and the scan notes what it found beneath it, so that a correction can be undone.
+
+## Finding panels
+
+The worker takes one comic at a time from the queue, for the libraries where finding is on. For
+each page:
+
+1. `archive.py` reads and decodes the page, within limits on its size and pixels.
+2. A fast model looks for panels. If it is not sure, a second, slower model does. If neither is
+   sure, the page is shown whole.
+3. `leftover.py` looks for artwork outside the panels. It adds a panel that was missed, or shows
+   the page whole when that is not clear.
+4. `order.py` sorts the panels, from left to right or from right to left.
+
+A damaged page is shown whole and does not stop the comic. The result is one JSON file for each
+comic. Corrections are kept in separate files in `/data/corrections`, so finding the panels
+again does not lose them. The models are unloaded after a minute without work, to give the GPU
+memory back.
+
+`PANELGLIDE_DEVICE` chooses an NVIDIA GPU (CUDA), an Intel GPU (OpenVINO) or the CPU. A GPU that
+cannot be used leads to the CPU, with a warning in the app.
+
+## Storage
+
+`/data` holds everything the app writes: the database, panel files, corrections, uploaded covers
+and the page cache. The database has a version number. An upgrade first saves a copy beside it,
+such as `panelglide-before-v9.db`, and then changes it step by step.
+
+## Access and security
+
+- **Users** sign in with a password. The session is a random token in a cookie that scripts
+  cannot read and that other sites cannot send.
+- **What a user sees** depends on their libraries, on the tags the admin gave comics, and on
+  their age limit. `access.rule` turns that into one SQL condition, which every query for comics
+  uses. Genres come from files, so they never decide access.
+- **Files are not trusted.** Pages, pictures and details have size limits. XML with a DOCTYPE or
+  entities is refused in `ComicInfo.xml` and in uploads. RAR files are read by 7-Zip in its own
+  process, with a time limit.
+- **Fetching** pictures and details from the internet uses HTTPS only and refuses private and
+  local addresses, also after a redirect.
+- **The browser** gets a Content-Security-Policy that allows only the app's own files.
+- **Keys** for Match are settings of the container. They are never saved in the database,
+  written to the log or sent to the browser.
+
+## The web app
+
+`web/` is TypeScript and Preact, built with Vite into `src/panelglide/static`. Addresses are
+after the `#`, handled by `route.ts`. The rules live in plain modules with their own unit tests
+(`library.ts`, `place.ts`, `queue.ts`, `steps.ts` and others), and the screens in `screens/`
+and `reader/` use them.
+
+A service worker (`sw.ts`) keeps the comics that someone downloaded for reading without a
+connection. Places, reading time and bookmarks wait in a queue until the server is back.
+Browsers allow service workers only at an `https` address, or on the same computer.
+
+## Images
+
+One `Dockerfile` makes both images: Intel GPU or CPU, and NVIDIA. Base images are pinned by
+digest, and Python packages by hash in `requirements/`. Packages from Ubuntu are whatever the
+distribution offers at build time. The container runs as a user without root rights.
+
+## GitHub Actions
+
+Each action is pinned to a commit.
+
+- **`ci.yml`** runs all tests, then builds both images and checks that they start
+  (`tools/check_image.sh`).
+- **`release.yml`** runs on a tag such as `v1.2.0`, which must match the version in
+  `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
+  the project's code, then publishes exactly the images that were checked and signs where they
+  were built. The last job creates the GitHub release from the changelog.
+- **`fuzz.yml`** feeds damaged comics and details to the parsers, with ClusterFuzzLite.
+- **`audit.yml`** looks for known vulnerabilities in the locked packages.
+- **`scorecard.yml`** scores the repository's security practices with OpenSSF Scorecard.
+
+## Testing
+
+- **Server** (`tests/`): pytest, with comics made by the tests. Also what users without the
+  rights are refused.
+- **Web app** (`web/src/*.test.ts`): Vitest, for the plain modules.
+- **Both together** (`tests/browser/`): Playwright with Chromium against a real server, at the
+  sizes of a computer and a phone.
+- **Fuzzing** (`fuzz/`): Atheris, for `archive.py` and the parsers in `scan.py`.
+
+No test needs a GPU or the panel models.

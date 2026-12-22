@@ -1,13 +1,16 @@
 # Main image: Intel GPU or CPU.   docker build -t panelglide .
 # NVIDIA image:                   docker build -t panelglide:cuda --build-arg GPU=nvidia .
-FROM node:24-slim AS web
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY web/ ./
 RUN npx vite build --outDir /static
 
-FROM ubuntu:26.04 AS base
+# Its packages are pinned by hash in requirements/. Dependabot keeps the images and packages up to date
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
+
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS base
 ARG GPU=intel
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 UV_NO_CACHE=1 UV_PYTHON_INSTALL_DIR=/opt/python VIRTUAL_ENV=/venv PATH=/venv/bin:$PATH
 # 7zip-rar adds RAR support. Ubuntu 24.04 is no use here: its plugin crashes on RAR4 files
@@ -16,14 +19,14 @@ RUN apt-get update \
     $([ "$GPU" = intel ] && echo intel-opencl-icd) \
  && rm -rf /var/lib/apt/lists/*
 # The Intel build of ONNX Runtime has no release for Ubuntu's own Python 3.14
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/
+COPY --from=uv /uv /usr/local/bin/
 RUN uv venv --python 3.13 /venv
-RUN uv pip install numpy pillow opencv-python-headless fastapi uvicorn \
-    $([ "$GPU" = nvidia ] && echo "onnxruntime-gpu[cuda,cudnn]" || echo onnxruntime-openvino openvino)
+COPY requirements/image-$GPU.txt /tmp/requirements.txt
+RUN uv pip install --require-hashes -r /tmp/requirements.txt
 
 FROM base
 WORKDIR /app
-COPY src/ /app/
+COPY src/ LICENSE THIRD_PARTY_NOTICES.md /app/
 COPY --from=web /static /app/panelglide/static
 ENV PYTHONPATH=/app PANELGLIDE_LIBRARY=/comics PANELGLIDE_DATA=/data
 RUN (userdel -r ubuntu 2>/dev/null || true) && useradd -u 1000 -m panelglide && mkdir /data /comics && chown panelglide /data

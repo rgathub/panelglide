@@ -3,6 +3,11 @@
 Thanks for helping. Bug reports, fixes and small improvements are all welcome.
 Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
+## Triaging issues
+
+You can help without writing code: reproduce bug reports, or ask for missing details such as the
+version or the steps.
+
 ## Reporting a bug
 
 Open an issue with the bug report form. The most useful things to include are:
@@ -26,6 +31,8 @@ You need Python 3.11 or later, Node.js 24 and, for RAR files, 7-Zip.
 pip install -e ".[dev]"
 cd web && npm ci && npm run build && cd ..
 ```
+
+[ARCHITECTURE.md](ARCHITECTURE.md) shows how the parts fit together.
 
 Finding panels needs the models described in the README under *Panel models*.
 The tests don't.
@@ -63,7 +70,12 @@ The tests don't.
   way the existing ones do, and have a test that a user without them is refused.
 - **Models:** never add the panel models to the repository or an image; their
   licenses don't allow it.
-- **Dependencies:** keep them few, and pin GitHub Actions to commits.
+- **Dependencies:** keep them few, and pin GitHub Actions to commits. A new Python package goes
+  in `pyproject.toml` and the `.in` files in `requirements/`; then run
+  `sh requirements/lock.sh`, which needs [uv](https://docs.astral.sh/uv/). Record what the web
+  app or the images ship in `THIRD_PARTY_NOTICES.md`.
+- **Parsers:** code that reads comics or their details must survive damaged files. The fuzz
+  targets in `fuzz/` check that on pull requests.
 
 By contributing, you agree that your contributions are licensed under the
 [MIT License](LICENSE).

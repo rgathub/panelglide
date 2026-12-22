@@ -17,9 +17,11 @@ cd web && npx tsc --noEmit && npm test              # web type check and unit te
 playwright install chromium && python -m pytest -m browser   # end to end, needs the built web app
 ```
 
-CI (`.github/workflows/images.yml`) runs all of these, then builds both images and checks they start with `tools/check_image.sh`. Images are published only from a `v*.*.*` tag, which must match the version in `pyproject.toml`. RAR tests need 7-Zip.
+CI (`.github/workflows/ci.yml`) runs all of these, then builds both images and checks they start with `tools/check_image.sh`. Images are published only from a `v*.*.*` tag (`release.yml`), which must match the version in `pyproject.toml` and have a section in `CHANGELOG.md`: that becomes the GitHub release. RAR tests need 7-Zip.
 
 ## Architecture
+
+`ARCHITECTURE.md` has the whole picture.
 
 `__main__.py` starts the web server and the worker process. Modules in `src/panelglide`:
 
@@ -39,4 +41,4 @@ CI (`.github/workflows/images.yml`) runs all of these, then builds both images a
 - Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, and deleting a file that was uploaded through the app.
 - The panel models are not in the repository or the images, and must never be added (their licenses forbid it).
 - Settings in the README's table must stay in step with the code.
-- Pin GitHub Actions to commits.
+- Pin GitHub Actions to commits, base images to digests, and Python packages by hash: after changing `pyproject.toml` or a `requirements/*.in`, run `sh requirements/lock.sh`.

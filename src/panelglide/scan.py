@@ -104,7 +104,7 @@ def comicinfo(data):
         return {}
     try:
         root = ET.fromstring(data)
-    except (ET.ParseError, ValueError):
+    except (ET.ParseError, ValueError, LookupError):
         return {}
     if root.tag.rsplit("}", 1)[-1] != "ComicInfo":
         return {}
@@ -182,7 +182,7 @@ def _opf(opf):
         if opf.stat().st_size > MAX_OPF:
             return found
         root = ET.parse(opf).getroot()
-    except (OSError, ET.ParseError):
+    except (OSError, ET.ParseError, ValueError, LookupError):
         return found
 
     def texts(tag):

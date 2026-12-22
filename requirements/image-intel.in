@@ -1,0 +1,8 @@
+# What the Intel and CPU image installs
+fastapi
+numpy
+opencv-python-headless
+pillow
+uvicorn
+onnxruntime-openvino
+openvino
