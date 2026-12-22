@@ -6,7 +6,7 @@ export type Comic = {
   id: string; title: string; authors: string[]; series: string; /** As it is on this comic. The series has the spelling of most. */ series_spelled: string; series_key: string; series_index: number | null;
   position: number; direction: Direction; state: "queued" | "processing" | "done" | "failed"; missing: boolean;
   error: string; page_count: number; pages_done: number; unsure_pages: number; publisher: string; year: number | null;
-  library: string; genres: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; cover_version: string; place: Spot | null; started: number | null;
+  library: string; genres: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; /** Of its file, in bytes. */ size: number; /** The details it is without. */ lacks: string[]; cover_version: string; place: Spot | null; started: number | null;
   finished: number | null; updated: number | null;
   /** This user hid it, or its series, from what Home continues, and has not read on since. */ hidden: boolean; series_hidden: boolean;
   /** The youngest it is for, if it has a rating. */ age: number | null; /** What its file says. */ age_file: number | null; /** By the admin, not by its file. */ rated: boolean;
@@ -40,8 +40,10 @@ export type User = {
   /** The oldest rating they see. */ age_limit: number | null; /** Also what has no rating. */ unrated: boolean; /** Hidden only because it has none. */ without_rating: number;
 };
 export type Tag = { id: string; name: string; comics: number; users: string[] };
+/** All genres, and those the admin gave another name, or none to leave them out. */
+export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; /** It takes uploads. */ upload: boolean; error: string | null }[];
+  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; /** It takes uploads. */ upload: boolean; error: string | null }[];
   /** Folders in the comics folder that are not libraries yet. */
   available: string[];
   /** The app may make folders in the comics folder. */

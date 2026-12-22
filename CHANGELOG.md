@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Library takes several filters at once, and has new ones for missing details and decade.
+  It can be sorted by last read, date started or finished, page count, file size, or at random.
+- Rename, merge or remove a genre in Settings, under Tags, for all comics and those added
+  later. Undo brings back what the files say.
+- A folder with a file named .ignore is skipped by scans, with all that is in it.
+- Clear missing comics takes comics whose files are gone off the lists. What was read stays,
+  and comes back with the same file.
 - Bookmarks: mark a panel while reading with Bookmark or the B key, with a note if you like.
   They are ticks on the page slider, a list on the comic's page, and all together under
   Bookmarks. Each user has their own.

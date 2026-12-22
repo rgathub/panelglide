@@ -36,6 +36,7 @@ WHO = {
     "GET /api/users/{user_id}/comics": ADMIN,
     "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,
     "PUT /api/tags/{tag_id}/comics": ADMIN, "PUT /api/ages": ADMIN,
+    "GET /api/genres": ADMIN, "PUT /api/genres": ADMIN, "POST /api/genres/undo": ADMIN, "POST /api/comics/clear": ADMIN,
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
 }

@@ -253,8 +253,21 @@ def _raise(error):
     raise LibraryUnavailable(f"Cannot read part of the library: {error}")
 
 
-def _walk(root):
+IGNORE = ".ignore"      # a folder with this file is skipped, with all that is in it. Not the library itself
+
+
+def ignored(root, folder):
+    """Whether a scan of the library in `root` skips this folder in it."""
+    return any((f / IGNORE).is_file() for f in (folder, *folder.parents) if f != root and f.is_relative_to(root))
+
+
+def _walk(root, skipped):
+    """The comics in this folder. Notes in `skipped` the folders that were left out."""
     for folder, names, files in os.walk(root, onerror=_raise):
+        if IGNORE in files and Path(folder) != root:
+            names.clear()
+            skipped.append(folder)
+            continue
         names[:] = sorted(n for n in names if not n.startswith("."))
         for name in sorted(files):
             if name.lower().endswith((".cbz", ".cbr")) and not name.startswith("."):
@@ -416,8 +429,8 @@ def scan(store, folders, library=MAIN):
     counts = dict.fromkeys(("added", "changed", "moved", "missing"), 0)
     with store.db() as db:
         known = {r["path"]: r for r in db.execute("SELECT * FROM comics WHERE library=?", (key,))}
-    found, new = set(), []
-    for path in _walk(library):
+    found, new, skipped = set(), [], []
+    for path in _walk(library, skipped):
         relative = path.relative_to(library).as_posix()
         try:
             stat = path.stat()
@@ -455,7 +468,9 @@ def scan(store, folders, library=MAIN):
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=? "
                            "WHERE id=?", (entry["cover_page"], old["id"]))
     # With the marker the folder is there. But others inside it, with files of the owner, can be mounted one by one
-    if known and not found and not ((library / MARKER).exists() and
+    # Only where every comic was in a skipped folder is it no surprise that there are none
+    lost = not skipped or any(not r["missing"] and not any((library / p).is_relative_to(s) for s in skipped) for p, r in known.items())
+    if known and not found and lost and not ((library / MARKER).exists() and
                                     all(r["uploaded"] for r in known.values() if not r["missing"])):
         raise LibraryUnavailable("The library folder is empty, so nothing was changed. Is it mounted?")
     gone = [r for p, r in known.items() if p not in found]
@@ -483,6 +498,7 @@ def scan(store, folders, library=MAIN):
                        (r["id"], key, r["path"], r["missing"]))
         if held:
             names = " and ".join(db.execute("SELECT name FROM libraries WHERE id=?", (k,)).fetchone()[0] for k in dict.fromkeys(held))
+    store.set(f"skipped:{key}", len(skipped))
     if held:
         raise LibraryUnavailable(f"{len(held)} files were not added: they belong to {names}, whose folder is empty or not there. "
                                  f"If you moved them here, remove {names} and they come over with all they had")

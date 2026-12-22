@@ -23,7 +23,7 @@ from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS, with_authors
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
-from .scan import scan
+from .scan import ignored, scan
 from .shelves import entries, following, home, series_key, series_name
 from .stats import in_year, stats
 from .store import Replaced
@@ -180,6 +180,18 @@ class Tagging(BaseModel):
 class Rating(BaseModel):
     comics: list[str] = Field(max_length=100_000)
     age: Literal[0, 10, 13, 17, 18] | None
+
+
+class Comics(BaseModel):
+    comics: list[str] = Field(max_length=100_000)
+
+
+class Genre(BaseModel):
+    genre: str = Field(max_length=1000)
+
+
+class GenreName(Genre):
+    name: Annotated[str, _line("name", 100)]        # nothing to leave the genre out
 
 
 class NewLibrary(Named):
@@ -611,6 +623,38 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def rate(body: Rating):
         store.rate(body.comics, body.age)
 
+    @app.get("/api/genres", dependencies=admins)
+    def genres():
+        return store.genres()
+
+    @app.put("/api/genres", status_code=204, dependencies=admins)
+    def name_genre(body: GenreName):
+        if "," in body.name:
+            raise HTTPException(422, "A genre cannot have a comma")
+        try:
+            if not store.name_genre(body.genre, body.name):
+                raise HTTPException(404, "No comic has this genre any more")
+        except ValueError:
+            raise HTTPException(409, f"{body.name} was changed to another genre. Undo that first") from None
+
+    @app.post("/api/genres/undo", status_code=204, dependencies=admins)
+    def undo_genre(body: Genre):
+        if not store.undo_genre(body.genre):
+            raise HTTPException(404, "This genre is not changed any more")
+        scanner.start()     # brings back what the files say
+
+    @app.post("/api/comics/clear", dependencies=admins)
+    def clear_missing(body: Comics):
+        """Take those of these comics off the lists whose files are gone. Never a file."""
+        def gone(comic):
+            if not folders.there(comic["folder"]):
+                raise HTTPException(409, "The folder of this library is empty or not there now, so nothing was cleared")
+            path, root = folders.path(comic), folders.root(comic["folder"])
+            # Scans follow no links, so what is behind one stays missing
+            linked = any(p.is_symlink() for p in path.parents if p != root and p.is_relative_to(root))
+            return not path.exists() or linked or ignored(root, path.parent)
+        return {"cleared": store.clear(set(body.comics), gone)}
+
     def shelf(library_id: str):
         if not any(one["id"] == library_id for one in store.libraries()):
             raise HTTPException(404, "No such library")
@@ -622,6 +666,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         errors = (store.get("scan") or {}).get("errors") or {}
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
+                               "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
                                "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added]),
                 "writable": folders.writable()}

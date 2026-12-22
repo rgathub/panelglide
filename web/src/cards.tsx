@@ -156,6 +156,28 @@ export const focusTitle = () => setTimeout(() => {
   title.focus({ preventScroll: true });
 });
 
+/** A button that first asks. `what` names it for who cannot see what it stands beside. */
+export function Asking({ button, what, sure, children, onYes }: { button: string; what?: string; sure: string; children: ComponentChildren; onYes: () => Promise<unknown> }) {
+  const [asking, setAsking] = useState(false), [problem, setProblem] = useState(""), opener = useReturn(asking);
+  if (!asking) return <button type="button" class="button" ref={opener} aria-label={what} onClick={() => { setAsking(true); setProblem(""); }}>{button}</button>;
+  const yes = async () => {
+    try {
+      await onYes();
+    } catch (e) {
+      return setProblem((e as Error).message);
+    }
+    focusTitle();       // what was asked about is gone, and the button with it
+  };
+  return (
+    <div class="asking">
+      <span>{children}</span>
+      <button type="button" class="button" onClick={yes}>{sure}</button>
+      <button type="button" class="button" ref={focused} onClick={() => setAsking(false)}>Cancel</button>
+      {problem && <p class="problem" role="alert">{problem}</p>}
+    </div>
+  );
+}
+
 /** One field for a name. Says beside it why a name was refused. */
 export function NameForm({ label, name = "", button, onName }: { label: string; name?: string; button: string; onName: (name: string) => Promise<unknown> }) {
   const field = useRef<HTMLInputElement>(null), [problem, setProblem] = useState("");

@@ -79,6 +79,10 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 .bar { position: sticky; top: var(--top); z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px var(--side); background: var(--bg); box-shadow: 0 6px 12px -8px #0008; }
 .bar h1 { min-width: 0; margin-right: auto; font-size: 18px; overflow-wrap: anywhere; }
 .bar select { max-width: 200px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 12px var(--side) 0; list-style: none; }
+.filters li { display: flex; align-items: center; min-width: 0; padding-left: 12px; border: 1px solid var(--ledge); border-radius: 4px; overflow-wrap: anywhere; }
+.filters button { min-width: 42px; min-height: 40px; border: 0; background: none; font-size: 20px; } .filters button:hover { color: var(--accent); }
+.filters .all { padding: 0; border: 0; } .filters .all button { padding: 0 12px; font-size: inherit; }
 .bar ~ .problem { padding: 12px var(--side) 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, var(--cover)); gap: 24px 20px; padding: 20px var(--side); }
 .grid .card, .fan-card { content-visibility: auto; contain-intrinsic-size: auto 150px auto 275px; }

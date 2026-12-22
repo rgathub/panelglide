@@ -198,7 +198,7 @@ def test_rename_and_delete_a_tag(page, server):
     page.goto(server.url + "/#/settings/tags")
     expect(page.get_by_text("1 comic, decides what Kid can see")).to_be_visible()
     page.get_by_role("button", name="Rename Kid").click()
-    page.get_by_label("Name").fill("Child")
+    page.get_by_label("Name", exact=True).fill("Child")
     page.get_by_role("button", name="Save").click()
     expect(page.get_by_role("link", name="Child")).to_be_visible()
     page.get_by_role("button", name="Delete").click()
@@ -542,8 +542,7 @@ def test_genres_are_tags_too(page, server):
     # Beside the admin's own under Settings, and only those can be chosen for a user
     page.goto(server.url + "/#/settings/tags")
     found = page.get_by_role("region", name="From genres")
-    expect(found.get_by_role("listitem")).to_have_text(["Comics2 comics", "Manga1 comic"])
-    expect(found.get_by_role("button")).to_have_count(0)
+    expect(found.get_by_role("listitem")).to_have_text(["Comics2 comicsRenameRemove", "Manga1 comicRenameRemove"])
     page.goto(f"{server.url}/#/settings/users/{key}")
     expect(page.get_by_role("group", name="Tags").get_by_label("Kid")).to_be_checked()
     expect(page.get_by_role("group", name="Tags").get_by_label("Manga")).to_have_count(0)

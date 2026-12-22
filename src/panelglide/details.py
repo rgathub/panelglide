@@ -55,6 +55,15 @@ def write(db, comic_id, field, value):
         db.execute("UPDATE comics SET authors=? WHERE id=?", (", ".join(value), comic_id))
 
 
+def renamed(genres, rules):
+    """These genres by the names the admin gave them: `rules` has the new one by the old one without capitals."""
+    once = {}
+    for genre in genres:
+        if name := rules.get(genre.casefold(), genre):
+            once.setdefault(name.casefold(), name)
+    return list(once.values())
+
+
 def _same(field, a, b):
     return series_name(a) == series_name(b) if field == "series" else a == b
 
@@ -86,6 +95,8 @@ def keep(db, comic_id, entry):
     row = db.execute("SELECT uploaded FROM comics WHERE id=?", (comic_id,)).fetchone()
     if row and row[0] and entry.get("from_folder"):
         entry = no_author(entry)
+    if rules := {r[0]: r[1] for r in db.execute("SELECT key, name FROM genre_rules")}:
+        entry = {**entry, "tags": renamed(entry["tags"], rules)}
     corrected = found(db, comic_id)
     if not corrected:
         return entry

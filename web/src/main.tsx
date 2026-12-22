@@ -66,7 +66,7 @@ function markOf([, , at, page, panel]: string[]) {
 /** Keeps the choices of one person from the next one on this device. */
 function arrived(me: Me) {
   actAs(me.id);
-  if (settings.user !== me.id) remember({ user: me.id, filter: null, library: "" });
+  if (settings.user !== me.id) remember({ user: me.id, filters: [], library: "" });
   remember({ name: me.name });
 }
 
@@ -114,7 +114,7 @@ function App() {
   useEffect(() => { document.body.dataset.shelves = settings.shelves; }, []);
   // What they may do can change while the app is open
   useEffect(() => { refresh(); }, [route[0]]);
-  const pick = (id: string) => { remember({ library: id, filter: null }); setLibrary(id); };
+  const pick = (id: string) => { remember({ library: id, filters: [] }); setLibrary(id); };
   const shown = me && current(me, library);
   return (
     <>
