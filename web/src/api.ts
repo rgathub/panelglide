@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Comic } from "./types";
 
-type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; /** Sent as it is, instead of a body. */ file?: Blob; keepalive?: boolean; /** The answer as bytes. */ bytes?: boolean; signal?: AbortSignal };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; /** Sent as it is, instead of a body. */ file?: Blob; keepalive?: boolean; /** The answer as bytes. */ bytes?: boolean; signal?: AbortSignal; /** For each try, in milliseconds. */ timeout?: number };
 
 let who = "", leaving = false;
 /** The page is about to load again for someone else, so nothing may hold it. */
@@ -30,7 +30,17 @@ async function problem(response: Response) {
   return new Refused(typeof detail === "string" ? detail : `The server answered ${response.status}`, response.status, field, typeof row === "number" ? row : undefined);
 }
 
+/** The server was not there to answer, or what is in front of it said so. */
+export const unreachable = (e: unknown) => !(e instanceof Refused) || [502, 503, 504, 530].includes(e.status);
+
 const changes = new Set<Promise<unknown>>();
+/** Lists wait for this change before they load. */
+export function track<T>(change: Promise<T>) {
+  changes.add(change);
+  const done = () => { changes.delete(change); };
+  change.then(done, done);
+  return change;
+}
 
 /** Waits for changes still on their way, such as the place of a comic just closed, but not for long. */
 async function settled() {
@@ -43,20 +53,15 @@ async function settled() {
 /** Calls the server. When signed out, waits for the sign-in and then goes on. */
 export function api<T = null>(path: string, options: Options = {}): Promise<T> {
   const answer = call<T>(path, options);
-  if (options.method && options.method !== "GET") {
-    changes.add(answer);
-    const done = () => { changes.delete(answer); };
-    answer.then(done, done);
-  }
-  return answer;
+  return options.method && options.method !== "GET" ? track(answer) : answer;
 }
 
-async function call<T>(path: string, { method = "GET", body, file, keepalive, bytes, signal }: Options): Promise<T> {
+async function call<T>(path: string, { method = "GET", body, file, keepalive, bytes, signal, timeout }: Options): Promise<T> {
   for (;;) {
     if (leaving) return new Promise(() => {});
     const content = typeof body === "function" ? body() : body;
     const response = await fetch(`/api/${path}`, {
-      method, keepalive, signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
+      method, keepalive, signal: timeout ? AbortSignal.timeout(timeout) : signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
       headers: { ...(file ? { "Content-Type": "application/octet-stream" } : body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
     });
     if (response.status === 401) await askToSignIn();

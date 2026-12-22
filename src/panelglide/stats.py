@@ -48,3 +48,33 @@ def stats(db, user, library, today, series_key):
         "finished": {"all": finished, "year": int(this_year)}, "today": today.isoformat(),
         "days": [d for d in by_day if d["day"] >= since], "run": {"now": now, "longest": longest},
     }
+
+
+def in_year(db, user, year, today):
+    """One user's reading of a year, in all libraries, of what they may see."""
+    allowed, values = rule(user, deleted=True)
+    mine = f"user_id=? AND comic_id IN (SELECT c.id FROM comics c WHERE {allowed})"
+    own = (user["id"], *values)
+    when = "strftime('%Y', finished, 'unixepoch', 'localtime')"
+    named = f"{year:04d}"
+    years = {today.year} | {int(r[0]) for r in db.execute(f"SELECT DISTINCT substr(day, 1, 4) FROM reading WHERE {mine}", own)} \
+        | {int(r[0]) for r in db.execute(f"SELECT DISTINCT {when} FROM finishes WHERE {mine}", own)}
+    read = f"SELECT comic_id, day, seconds, pages FROM reading WHERE {mine} AND substr(day, 1, 4)=?"
+    own = (*own, named)
+    days = db.execute(f"SELECT day, sum(seconds) AS seconds, sum(pages) AS pages FROM ({read}) GROUP BY day", own).fetchall()
+    months = [0.0] * 12
+    for d in days:
+        months[int(d["day"][5:7]) - 1] += d["seconds"]
+
+    def top(name, table):
+        return [list(r) for r in db.execute(
+            f"SELECT {name}, sum(r.seconds) AS n FROM ({read}) r JOIN {table} WHERE {name}<>'' "
+            f"GROUP BY {name} COLLATE NOCASE ORDER BY n DESC, {name} COLLATE NOCASE LIMIT 5", own)]
+
+    finished = [r[0] for r in db.execute(
+        f"SELECT comic_id FROM finishes WHERE {mine} AND {when}=? GROUP BY comic_id ORDER BY max(finished)", own)]
+    return {"year": year, "years": sorted(years, reverse=True), "seconds": sum(d["seconds"] for d in days), "pages": sum(d["pages"] for d in days),
+            "days": sum(d["seconds"] >= COUNTED for d in days), "run": runs([d["day"] for d in days if d["seconds"] >= COUNTED], today)[1],
+            "months": months, "finished": len(finished), "covers": finished,
+            "top_series": top("c.series", "comics c ON c.id=r.comic_id"), "top_authors": top("a.name", "comic_authors a ON a.comic_id=r.comic_id"),
+            "top_genres": top("g.tag", "comic_tags g ON g.comic_id=r.comic_id")}

@@ -1,4 +1,5 @@
 /** Saves the place and the reading time of one opened comic. */
+import { dropWaitingPlace } from "./kept";
 import type { Spot } from "./types";
 
 export type Send = {
@@ -22,7 +23,7 @@ export const unsaved = (comic: string) => keepers.get(comic)?.waiting?.spot ?? n
 export const anyUnsaved = () => [...keepers.values()].some((k) => k.waiting);
 
 /** Gives up on an unsaved place, because something newer was decided elsewhere. */
-export const dropPlace = (comic: string) => { keepers.get(comic)?.stop(); };
+export const dropPlace = (comic: string) => { keepers.get(comic)?.stop(); dropWaitingPlace(comic); };
 
 export class Keeper {
   waiting: Job | null = null;

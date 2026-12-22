@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { api, pageUrl, Refused } from "../api";
+import { api, pageUrl, Refused, unreachable } from "../api";
 import { Choose, Cover, Direction, Notice } from "../cards";
+import { forget, isAway, isKept, mark, openComic, putPlace, putReading } from "../kept";
 import { useMe } from "../me";
 import { Keeper, unsaved } from "../place";
 import { leave, replace, to } from "../route";
 import { settings } from "../settings";
 import { back, count, next, open, stops, type View } from "../steps";
+import { sorted } from "../queue";
+import { NoteForm } from "../screens/bookmarks";
 import type { Direction as Reads, OpenComic, Spot } from "../types";
 import { Editor } from "./editor";
-import { Stage, widthFor } from "./stage";
+import { Stage } from "./stage";
+import { widthFor } from "./width";
 
 const AHEAD = 2;
 
-export function Reader({ id, fromStart }: { id: string; fromStart: boolean }) {
-  const [anew] = useState(fromStart);
+export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean; /** A bookmark to open. */ mark: Spot | null }) {
+  const [anew] = useState(fromStart), [marked] = useState(mark);
   // Loading the page again then goes on where the reader was
-  useEffect(() => { if (fromStart) replace(to("read", id)); }, []);
+  useEffect(() => { if (fromStart || mark) replace(to("read", id)); }, []);
   const [comic, setComic] = useState<OpenComic | null>(null);
   const [problem, setProblem] = useState(""), [gone, setGone] = useState(false);
-  const path = `comics/${encodeURIComponent(id)}`;
-  const load = () => api<OpenComic>(path).then((c) => {
+  const load = () => openComic(id).then((c) => {
     if (!c.pages.length) throw new Error(c.error || "This comic has no pages");
     setComic(c);
     return c;
@@ -48,14 +51,15 @@ export function Reader({ id, fromStart }: { id: string; fromStart: boolean }) {
       </Notice></div>
     );
   }
-  return comic ? <Reading comic={comic} anew={anew} reload={load} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
+  return comic ? <Reading comic={comic} anew={anew} marked={marked} reload={load} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
 }
 
-function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From the beginning. */ anew: boolean; reload: () => Promise<OpenComic>; onGone: () => void }) {
+function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /** From the beginning. */ anew: boolean; /** Open there. The place is saved from the next step on. */ marked: Spot | null; reload: () => Promise<OpenComic>; onGone: () => void }) {
   const { me } = useMe();
   const { pages } = comic;
   const [at, setAt] = useState<Spot>(() => {
     if (anew) return open(pages, null, false);
+    if (marked) return open(pages, marked, false, me.whole_page);
     const newer = unsaved(comic.id);
     return newer === "finished" ? open(pages, null, true) : open(pages, newer ?? comic.place, !newer && !!comic.finished, me.whole_page);
   });
@@ -63,6 +67,7 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
   const [menu, setMenu] = useState(true);
   const [ended, setEnded] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [marks, setMarks] = useState(comic.bookmarks), [writingAt, setWritingAt] = useState("");
   const [saved, setSaved] = useState(true);
   const [problem, setProblem] = useState("");
   const root = useRef<HTMLDivElement>(null), closer = useRef<HTMLButtonElement>(null), keeper = useRef<Keeper>(undefined);
@@ -72,6 +77,32 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
   // After a reload with other panels, the one that was open may be gone
   const panel = at.panel < count(page, "panels", me.whole_page) ? at.panel : 0;
   const spot = { page: at.page, panel };
+  // A bookmark is where it opens, also after the file or its panels changed
+  const mine = marks.find((m) => { const o = open(pages, m, false, me.whole_page); return o.page === at.page && (o.panel === panel || view === "full"); });
+  // Only while this spot is shown
+  const here = `${at.page}/${panel}`, writing = writingAt === here, setWriting = (on: boolean) => setWritingAt(on ? here : "");
+  const setMark = async (on: Spot, note: string | null) => {
+    const before = marks, old = before.find((m) => m.page === on.page && m.panel === on.panel);
+    const rest = before.filter((m) => m !== old);
+    setMarks(note === null ? rest : sorted([...rest, { page: on.page, panel: on.panel, note, created: old?.created ?? Date.now() / 1000 }]));
+    try {
+      await mark(comic.id, on.page, on.panel, note);
+      setProblem("");
+    } catch (e) {
+      setMarks(before);
+      setWriting(false);
+      setProblem(`The bookmark was not saved: ${(e as Error).message}`);
+      setMenu(true);
+    }
+  };
+  const bookmark = () => {
+    if (ended) return;
+    clearTimeout(timer.current);
+    setMenu(true);
+    setWriting(!mine);
+    if (mine) root.current?.focus();
+    void setMark(mine ?? spot, mine ? null : "");
+  };
 
   useEffect(() => {
     const send = (path: string, method: "PUT" | "POST", body: unknown) => api(`comics/${comic.id}/${path}`, { method, body, keepalive: true })
@@ -79,12 +110,16 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
         // Hidden from this user meanwhile: there is no use in trying again
         if (!(e instanceof Refused) || e.status !== 404) throw e;
         k.stop();
+        if (isKept(comic.id)) void forget(comic.id);
         onGone();
       });
     const k = keeper.current = new Keeper(comic.id, {
-      place: (place, at) => send("place", "PUT", () => ({ ...place, age: Math.max(0, Date.now() - at) / 1000 })),
-      finished: () => send("finished", "PUT", { finished: true }),
-      reading: (seconds, count) => send("reading", "POST", { seconds, pages: count }),
+      // Of a kept comic, both are safe on this device first
+      place: async (place, at) => isKept(comic.id) ? putPlace(comic.id, place, at) : send("place", "PUT", () => ({ ...place, age: Math.max(0, Date.now() - at) / 1000 })),
+      finished: async () => isKept(comic.id) ? putPlace(comic.id, "finished", Date.now()) : send("finished", "PUT", { finished: true }),
+      // The page may be closing, and would not hear that the server is away
+      reading: async (seconds, count) => isKept(comic.id) && isAway() ? putReading(comic.id, seconds, count) : send("reading", "POST", { seconds, pages: count })
+        .catch((e) => { if (!isKept(comic.id) || !unreachable(e)) throw e; putReading(comic.id, seconds, count); }),
     }, setSaved);
     const seen = () => (document.hidden ? k.hidden() : k.shown());
     const gone = () => k.hidden();
@@ -173,8 +208,8 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
   };
 
   // The listeners below stay in place, and always find the newest step
-  const latest = useRef({ step, rtl, close, move, page: at.page, editing });
-  latest.current = { step, rtl, close, move, page: at.page, editing };
+  const latest = useRef({ step, rtl, close, move, bookmark, page: at.page, editing });
+  latest.current = { step, rtl, close, move, bookmark, page: at.page, editing };
   const tap = useCallback((x: number) => {
     const { step, rtl } = latest.current;
     if (x > 0.32 && x < 0.68) return setMenu((shown) => !shown);
@@ -189,6 +224,7 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
       const forward = { ArrowRight: !rtl, ArrowLeft: rtl, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
       if (e.key === "Escape") return close();
       if (e.key === "m") { clearTimeout(timer.current); return setMenu((shown) => !shown); }
+      if (e.key === "b" && !e.repeat) return latest.current.bookmark();
       if (forward === undefined || target.matches("input") || (e.key === " " && target.matches("button, a"))) return;
       e.preventDefault();
       step(forward);
@@ -208,6 +244,13 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
       <Stage key={at.page} comic={comic} page={page} number={at.page} box={whole ? null : panels[panel]!} full={view === "full"}
         onTap={tap} onInput={active} onSkip={skip} onBack={() => step(false)} onClose={close} />
       {ended && <End comic={comic} onBack={() => step(false)} onClose={close} />}
+      {mine && !ended && <span class="ribbon" aria-hidden="true" />}
+      {mine && !ended && menu && (
+        <div class="note" onFocusIn={used} onPointerDown={used}>
+          {writing ? <NoteForm note={mine.note} onSave={(note) => { setWriting(false); void setMark(mine, note); root.current?.focus(); }} onCancel={() => { setWriting(false); root.current?.focus(); }} />
+            : <><p>{mine.note || "Bookmarked"}</p><button class="button" onClick={() => setWriting(true)}>{mine.note ? "Change note" : "Add note"}</button></>}
+        </div>
+      )}
       {!saved && <p class="unsaved" role="status">Place not saved yet</p>}
       <div class="controls upper" onFocusIn={used} onPointerDown={used} onClick={clicked}>
         <button class="button" ref={closer} onClick={close}>Close</button>
@@ -218,11 +261,19 @@ function Reading({ comic, anew, reload, onGone }: { comic: OpenComic; /** From t
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={clicked} style={{ direction: rtl ? "rtl" : "ltr" }}>
         <button class="button" onClick={() => { step(false); setMenu(true); }} disabled={!at.page && !panel}>Back</button>
         <button class="button" onClick={() => { step(true); setMenu(true); }}>Next</button>
-        <input type="range" min={0} max={pages.length - 1} value={at.page} aria-label="Page" aria-valuetext={`Page ${at.page + 1}`}
+        <span class="slide"><input type="range" min={0} max={pages.length - 1} value={at.page} aria-label="Page" aria-valuetext={`Page ${at.page + 1}`}
           onInput={(e) => { setEnded(false); move({ page: Number(e.currentTarget.value), panel: 0 }, false); }}
           onPointerUp={() => root.current?.focus()} />
+          {[...new Set(marks.map((m) => Math.min(m.page, pages.length - 1)))].map((p) => <i key={p} style={{ "--at": pages.length > 1 ? p / (pages.length - 1) : 0 }} />)}
+        </span>
         <span class="where" dir="ltr">{position}</span>
         <span dir="ltr"><Choose label="View" value={view} choices={{ panels: "Panels", full: "Full page" }} onChange={setView} /></span>
+        {!ended && (
+          // The note has the focus next, not the page
+          <button class="button to-mark" dir="ltr" aria-pressed={!!mine} onClick={(e) => { e.stopPropagation(); bookmark(); }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg><span>Bookmark</span>
+          </button>
+        )}
         {me.fix && <span dir="ltr"><Direction value={comic.direction} onChange={turn} /></span>}
         {me.fix && comic.state === "done" && !ended && !!page?.width && !!page.height && <button class="button" dir="ltr" onClick={() => setEditing(true)}>Fix panels</button>}
       </div>
@@ -245,7 +296,7 @@ function End({ comic, onBack, onClose }: { comic: OpenComic; onBack: () => void;
   const [following, setFollowing] = useState<OpenComic | null>(null);
   const button = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
-    if (comic.next) api<OpenComic>(`comics/${comic.next}`).then(setFollowing, () => {});
+    if (comic.next) openComic(comic.next).then(setFollowing, () => {});
   }, [comic.next]);
   useEffect(() => button.current?.focus(), [following]);
   return (

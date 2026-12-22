@@ -28,7 +28,7 @@ AGES = ("ALTER TABLE comics DROP COLUMN age", "ALTER TABLE comics DROP COLUMN ag
         "ALTER TABLE users DROP COLUMN unrated")
 SEVEN = ("ALTER TABLE users DROP COLUMN upload", "ALTER TABLE comics DROP COLUMN own_cover", "ALTER TABLE comics DROP COLUMN uploaded",
          "ALTER TABLE libraries DROP COLUMN finding", *AGES)
-COPY = "panelglide-before-v15.db"
+COPY = "panelglide-before-v16.db"
 
 
 @pytest.fixture
@@ -46,7 +46,7 @@ def check(store):
     assert store.comic("a")["state"] == "done" and store.comic("a")["description"] == ""
     with store.db() as db:
         row = db.execute("SELECT * FROM progress").fetchone()
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 16
     assert (row["page"], row["panel"], row["finished"]) == (7, 0, None)
     assert row["started"] == row["updated"] == 123.5
     assert store.read_panels("a") is not None
@@ -177,7 +177,7 @@ def test_upgrade_from_4_keeps_users_and_sessions(tmp_path):
     with store.db() as db:
         assert db.execute("SELECT user_id FROM sessions").fetchone()[0] == user
         assert db.execute("SELECT page FROM progress").fetchone()[0] == 3
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 16
     copy = sqlite3.connect(tmp_path / COPY)
     assert copy.execute("PRAGMA user_version").fetchone()[0] == 4
     copy.close()
@@ -311,3 +311,14 @@ def test_upgrade_from_14_limits_nobody_and_reads_the_files_again(tmp_path):
     with store.db() as db:
         assert db.execute("SELECT count(*) FROM comic_info").fetchone()[0] == 0
     db.close()
+
+
+def test_upgrade_from_15_adds_bookmarks(tmp_path):
+    Store(tmp_path)
+    with sqlite3.connect(tmp_path / "panelglide.db") as db:
+        db.execute("DROP TABLE bookmarks")
+        db.execute("PRAGMA user_version=15")
+    db.close()
+    store = Store(tmp_path)
+    store.bookmark("admin", "a", 3, 1, "Here")
+    assert (tmp_path / COPY).exists()

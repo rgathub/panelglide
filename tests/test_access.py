@@ -18,6 +18,8 @@ WHO = {
     "GET /api/comics/{comic_id}/pages/{number}": EVERYONE, "PUT /api/comics/{comic_id}/place": EVERYONE,
     "PUT /api/comics/{comic_id}/finished": EVERYONE, "POST /api/comics/{comic_id}/reading": EVERYONE,
     "PUT /api/comics/{comic_id}/hidden": EVERYONE, "PUT /api/series/hidden": EVERYONE,
+    "GET /sw.js": OPEN, "GET /api/bookmarks": EVERYONE, "GET /api/stats/year": EVERYONE,
+    "PUT /api/comics/{comic_id}/bookmarks/{page}/{panel}": EVERYONE, "DELETE /api/comics/{comic_id}/bookmarks/{page}/{panel}": EVERYONE,
     "GET /api/collections": EVERYONE, "POST /api/collections": EVERYONE,
     "PUT /api/collections/{collection_id}": EVERYONE,
     "PUT /api/collections/{collection_id}/comics/{comic_id}": EVERYONE,
@@ -42,6 +44,7 @@ BODY = {
     "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/me/preferences": {"whole_page": True}, "PUT /api/comics/{comic_id}/place": {"page": 0},
     "PUT /api/comics/{comic_id}/finished": {"finished": True}, "POST /api/comics/{comic_id}/reading": {"seconds": 1, "pages": 1},
     "PUT /api/comics/{comic_id}/hidden": {"hidden": True}, "PUT /api/series/hidden": {"library": "main", "key": "good", "hidden": True},
+    "PUT /api/comics/{comic_id}/bookmarks/{page}/{panel}": {"note": "Good one"},
     "POST /api/collections": {"name": "Another"}, "PUT /api/collections/{collection_id}": {"name": "Mine"},
     "PUT /api/comics/{comic_id}/direction": {"direction": "rtl"},
     "PUT /api/series/direction": {"library": "main", "key": "good", "direction": "rtl"},
@@ -73,7 +76,7 @@ def titles(c, library=None):
 
 def ask(c, name, comic, collection="none"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", provider="google", key="1")
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", provider="google", key="1")
     return c.request(method, url, params={"version": "x", "at": 0}, json=BODY.get(name))
 
 
@@ -105,7 +108,7 @@ def test_every_address_for_someone_who_may_not_see_the_comic(client, store, libr
         else:
             assert answer.status_code < 300, name
         assert "Good" not in answer.text and comic not in answer.text, name
-    for table in ("progress", "finishes", "reading", "hidden"):
+    for table in ("progress", "finishes", "reading", "hidden", "bookmarks"):
         with store.db() as db:
             assert not db.execute(f"SELECT 1 FROM {table}").fetchone(), table
 

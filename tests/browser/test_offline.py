@@ -1,0 +1,127 @@
+"""Comics kept on the device, and the app without its server."""
+import time
+
+import pytest
+from test_reader import browser, expect, page, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
+from test_users import NEW, make_kid, sign_out
+
+pytestmark = pytest.mark.browser
+
+
+def keep(page, server, title="West 1"):
+    comic = row(server, title)["id"]
+    page.goto(f"{server.url}/#/comic/{comic}")
+    page.get_by_role("button", name="Keep on this device").click()
+    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
+    return comic
+
+
+def names(page):
+    return page.evaluate("""async () => { const all = []; for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) all.push(new URL(r.url).pathname); return all; }""")
+
+
+def test_read_without_a_connection_and_send_it_later(page, server):
+    comic = keep(page, server)
+    expect(page.locator(".keep")).to_contain_text("Kept, ")
+    assert {f"/kept/{comic}/{w}" for w in ("comic", "cover", "pages/0", "pages/1", "pages/2")} <= set(names(page))
+
+    page.context.set_offline(True)
+    page.goto("about:blank")
+    page.goto(f"{server.url}/")
+    expect(page.get_by_role("heading", name="No connection")).to_be_visible(timeout=15_000)
+    page.get_by_role("link", name="Read West 1").click()
+    expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached()
+    picture = page.get_by_alt_text("Page 1")
+    wait_until(lambda: picture.evaluate("(i) => i.complete && i.naturalWidth > 0"))
+    for _ in range(5):
+        page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("status").filter(has_text="Page 2 of 3, panel 2 of 4")).to_be_attached()
+    page.keyboard.press("b")
+    page.get_by_label("Note", exact=True).fill("On the train")
+    page.get_by_role("button", name="Save note").click()
+    page.wait_for_timeout(1500)
+    expect(page.get_by_text("Place not saved yet")).to_have_count(0)
+    assert row(server, "West 1")["page"] is None
+
+    # Closed and opened again, still without a connection
+    page.goto("about:blank")
+    page.goto(f"{server.url}/#/read/{comic}")
+    expect(page.get_by_role("status").filter(has_text="Page 2 of 3, panel 2 of 4")).to_be_attached(timeout=15_000)
+    expect(page.get_by_role("button", name="Bookmark", exact=True)).to_have_attribute("aria-pressed", "true")
+
+    page.context.set_offline(False)
+    page.goto("about:blank")
+    page.goto(f"{server.url}/")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    wait_until(lambda: (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (1, 1))
+    wait_until(lambda: [m["note"] for m in server.store.bookmarks("admin")] == ["On the train"])
+    with server.store.db() as db:
+        wait_until(lambda: db.execute("SELECT total(seconds) FROM reading").fetchone()[0] >= 1)
+    wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue')") is None)
+    page.problems.clear()       # requests that failed without a connection
+
+
+def test_the_app_returns_by_itself(page, server):
+    keep(page, server)
+    page.context.set_offline(True)
+    page.get_by_role("link", name="PanelGlide, home").click()
+    expect(page.get_by_role("heading", name="No connection")).to_be_visible(timeout=15_000)
+    page.context.set_offline(False)
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible(timeout=20_000)
+    page.problems.clear()
+
+
+def test_removing_and_the_list_in_settings(page, server):
+    comic = keep(page, server)
+    page.goto(f"{server.url}/#/settings/reading")
+    expect(page.get_by_text("1 comic, ")).to_be_visible()
+    page.get_by_role("button", name="Remove West 1 from this device").click()
+    expect(page.get_by_text("Nothing is kept yet")).to_be_visible()
+    wait_until(lambda: not names(page))
+    page.goto(f"{server.url}/#/comic/{comic}")
+    expect(page.get_by_role("button", name="Keep on this device")).to_be_visible()
+
+
+def test_signing_out_removes_them(page, server):
+    keep(page, server)
+    page.goto(f"{server.url}/#/settings/account")
+    page.get_by_role("button", name="Sign out").click()
+    expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
+    wait_until(lambda: not names(page))
+    assert page.evaluate("localStorage.getItem('panelglide-kept')") is None
+
+
+def test_a_comic_hidden_from_a_user_leaves_the_device(page, server):
+    kid = make_kid(server, "West 1")
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    keep(page, server)
+    with server.store.db() as db:
+        db.execute("DELETE FROM user_tags WHERE user_id=?", (kid,))
+    page.goto(f"{server.url}/#/settings/reading")
+    page.reload()
+    expect(page.get_by_text("Nothing is kept yet")).to_be_visible()
+    wait_until(lambda: not names(page))
+    page.problems.clear()       # the browser logs that it is gone
+
+
+def test_a_replaced_file_is_kept_anew(page, server):
+    comic = keep(page, server)
+    before = page.evaluate("JSON.parse(localStorage.getItem('panelglide-kept')).comics[0].cover_version")
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET cover_page=1 WHERE id=?", (comic,))
+    page.reload()
+    wait_until(lambda: page.evaluate("JSON.parse(localStorage.getItem('panelglide-kept')).comics[0].cover_version") != before)
+    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
+
+
+def test_the_server_is_stopped(page, server):
+    comic = keep(page, server)
+    wait_until(lambda: page.evaluate("navigator.serviceWorker.controller !== null"))
+    page.goto("about:blank")
+    server.should_exit = True
+    time.sleep(1)
+    page.goto(f"{server.url}/#/read/{comic}")
+    expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached(timeout=20_000)
+    page.problems.clear()

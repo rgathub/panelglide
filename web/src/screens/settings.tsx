@@ -7,6 +7,8 @@ import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { remember, settings, type Settings } from "../settings";
 import type { Comic, Provider, Status } from "../types";
+import { forgetAll, sendWaiting } from "../kept";
+import { KeptList } from "./offline";
 import { LibrariesPage, OneUser, Tags, Users } from "./admin";
 
 type Section = { id: string; name: string; admin?: boolean; page: (value: string) => JSX.Element };
@@ -213,6 +215,7 @@ function Reading() {
         <p>The look of the shelves on Home, on this device.</p>
         <Choose label="Shelves" value={settings.shelves} choices={{ slate: "Slate", wood: "Wood" }} onChange={(shelves) => change({ shelves })} />
       </section>
+      <KeptList />
     </div>
   );
 }
@@ -223,10 +226,12 @@ function Account() {
   useScroll(true);
   const signOut = async () => {
     try {
+      await sendWaiting();
       await api("logout", { method: "POST" });
     } catch (e) {
       return setProblem((e as Error).message);
     }
+    await forgetAll().catch(() => {});      // the next one here may be someone else
     location.hash = "#/";
     location.reload();      // drops everything that was loaded
   };

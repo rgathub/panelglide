@@ -24,6 +24,19 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 
 To see each page whole after its last panel, switch that on under Settings, Reading. It is kept for each user, on every device.
 
+### Bookmarks
+
+Press Bookmark, or the B key, to mark the panel you are at, and add a note if you like. Press it again to remove the mark. Bookmarks are ticks on the page slider and a list on the comic's page, and Bookmarks in the menu has them all. Opening one leaves your place alone until you read on from there. Nobody else sees them.
+
+### Reading without a connection
+
+**Keep on this device**, on a comic's page, downloads its pages and panels. Without a connection, the app then opens to the comics you kept. Your place, reading time and bookmarks are sent once the server is back.
+
+- Browsers allow this only when PanelGlide is opened at an `https` address, for example through a reverse proxy or Tailscale. At a plain `http` address the button is not offered.
+- Settings, Reading lists what is kept and its size. Signing out, or someone else signing in, removes it.
+- Whoever holds the device can open the kept comics without a password while there is no connection. A comic that you hide from a user stays on their device until it is online again.
+- Safari on an iPhone or iPad can remove kept comics after about a week in which you did not open PanelGlide.
+
 ## Fixing panels
 
 Open the page in the reader, show the controls and press Fix panels. The comic must be processed first.

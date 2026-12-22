@@ -1,0 +1,71 @@
+import { useEffect, useState } from "preact/hooks";
+import { Cover, Notice } from "../cards";
+import { forget, keep, openKept, POSSIBLE, useKept } from "../kept";
+import { progress } from "../library";
+import { useMe } from "../me";
+import { to } from "../route";
+import { size } from "../time";
+import type { OpenComic } from "../types";
+
+/** Keeps one comic on this device, or removes it from there. */
+export function Keep({ comic }: { comic: OpenComic }) {
+  const { me } = useMe(), { comics, doing, problems } = useKept();
+  if (!POSSIBLE) return <small>To keep comics on this device, open PanelGlide at an address that starts with https.</small>;
+  const now = doing.get(comic.id), kept = comics.find((c) => c.id === comic.id), problem = problems.get(comic.id);
+  return (
+    <span class="keep">
+      {now ? (
+        <>
+          <span>{now.of ? `${now.done} of ${now.of} pictures` : "Starting"}</span>
+          <progress max={now.of || 1} value={now.done} aria-label="Keeping on this device" />
+          <button class="button" onClick={now.stop}>Cancel</button>
+        </>
+      ) : kept ? (
+        <><span>Kept, {size(kept.bytes)}</span><button class="button" onClick={() => forget(comic.id)}>Remove from this device</button></>
+      ) : <button class="button" onClick={() => keep(comic.id, me)}>Keep on this device</button>}
+      {problem && !now && <span class="problem" role="alert">{problem}</span>}
+    </span>
+  );
+}
+
+/** What is kept, for Settings. */
+export function KeptList() {
+  const { comics } = useKept();
+  return (
+    <section>
+      <h2>On this device</h2>
+      {!POSSIBLE ? <p>To keep comics here and read them without a connection, open PanelGlide at an address that starts with https.</p>
+        : !comics.length ? <p>Nothing is kept yet. Choose “Keep on this device” on a comic’s page to read it without a connection.</p>
+        : <p>{comics.length} {comics.length === 1 ? "comic" : "comics"}, {size(comics.reduce((n, c) => n + c.bytes, 0))}. You can read them without a connection. Signing out removes them.</p>}
+      {!!comics.length && (
+        <ul class="rows">{comics.map((c) => (
+          <li key={c.id}>
+            <span><a href={to("comic", c.id)}>{c.title}</a><small>{size(c.bytes)}</small></span>
+            <button class="button" aria-label={`Remove ${c.title} from this device`} onClick={() => forget(c.id)}>Remove</button>
+          </li>
+        ))}</ul>
+      )}
+    </section>
+  );
+}
+
+/** The whole app while the server cannot be reached. */
+export function Away({ onRetry }: { onRetry: () => Promise<unknown> }) {
+  const [comics, setComics] = useState<OpenComic[] | null>(null), [busy, setBusy] = useState(false);
+  useEffect(() => { openKept().then(setComics, () => setComics([])); }, []);
+  return (
+    <main class="away">
+      <Notice title="No connection">
+        <p>PanelGlide cannot reach its server. You can read the comics kept on this device; what you read is sent once the server is back.</p>
+        <button class="button" disabled={busy} onClick={async () => { setBusy(true); await onRetry(); setBusy(false); }}>Try again</button>
+      </Notice>
+      <div class="grid">
+        {comics?.map((c) => (
+          <a key={c.id} class="card" href={to("read", c.id)} aria-label={`Read ${c.title}${c.finished ? ", finished" : c.place ? `, ${Math.round(progress(c) * 100)}% read` : ""}`}>
+            <Cover comic={{ ...c, page_count: c.page_count || c.pages.length }} /><small>{c.title}</small>
+          </a>
+        ))}
+      </div>
+    </main>
+  );
+}
