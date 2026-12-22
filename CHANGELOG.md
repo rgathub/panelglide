@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Covers are shown whole, in the shape of their picture, and stand on the shelf. Those that are not
+  shaped like a comic no longer have a blurred border.
 - Match finds an issue on Comic Vine by its series and number when a search leaves it out.
 - Match no longer offers to rename a comic to "TPB" or "Vol. 2", and searches a comic titled only
   "v01" together with its series.

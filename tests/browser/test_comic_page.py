@@ -1,4 +1,6 @@
 """How a comic's page uses the width of the window."""
+import re
+
 import pytest
 
 from test_reader import browser, expect, page, row, server, sign_in  # noqa: F401
@@ -14,6 +16,7 @@ def boxes(page, server, width, height=900, story=STORY):
     page.goto(f"{server.url}/#/comic/{row(server, 'Plain')['id']}")
     page.reload()
     expect(page.locator(".item h1")).to_have_text("Plain")
+    expect(page.locator(".item > .cover")).to_have_attribute("style", re.compile("aspect-ratio"))     # it has come, and has its height
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     return {name: page.locator(f".item {which}").bounding_box() for name, which in
             (("cover", "> .cover"), ("facts", "dl"), ("story", ".about")) if story or name != "story"}

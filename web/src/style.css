@@ -57,11 +57,10 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 /* Covers */
 .card { position: relative; display: block; width: var(--cover); flex: none; }
 .cover { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; background: var(--field); border-radius: 2px; box-shadow: 0 2px 8px #0008; }
-.cover .front { position: relative; display: block; width: 100%; height: 100%; object-fit: cover; }
-.cover.odd .front { object-fit: contain; }
+.cover .front { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; }
 .backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(14px) brightness(.6); transform: scale(1.2); }
 .no-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; text-align: center; font-size: 15px; overflow: hidden; overflow-wrap: anywhere; }
-.card > small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card > small { display: block; height: 20px; line-height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .card > small:first-of-type { margin-top: 6px; color: var(--text); }
 .number { position: absolute; left: 6px; bottom: 9px; z-index: 1; padding: 0 7px; font-size: 14px; background: #12151af0; border-radius: 4px; }
 .number.count { top: 6px; right: 6px; bottom: auto; left: auto; z-index: 8; background: var(--accent); color: var(--on-accent); }
@@ -73,7 +72,7 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 
 /* Shelves */
 .shelves { padding-top: 8px; }
-.row { display: flex; align-items: flex-end; gap: 18px; padding: 18px var(--side) 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ledge) transparent; }
+.row { display: flex; align-items: flex-end; min-height: calc(var(--cover) * 1.5 + 18px); gap: 18px; padding: 18px var(--side) 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ledge) transparent; }
 .ledge { position: relative; height: 16px; margin-bottom: 18px; background: linear-gradient(#4a5566, var(--ledge) 35%, #2f3743); box-shadow: 0 7px 9px -3px #0009; }
 .ledge h2 { position: absolute; left: var(--side); top: 0; padding: 3px 16px; font-size: 15px; font-weight: 400; background: var(--frame); border: 1px solid #586476; }
 
@@ -96,7 +95,7 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 [data-shelves="wood"] .grid > .card { content-visibility: visible; }
 [data-shelves="wood"] .grid :is(.card, .fan-card) { padding-bottom: var(--face); }
 [data-shelves="wood"] .grid :is(.card > small, .fan-card > small, .fan-card > .name) { position: absolute; left: 0; right: 0; margin: 0; font-size: 14px; line-height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-shadow: 0 1px 2px #000a; }
-[data-shelves="wood"] .grid .fan-card { position: relative; }
+[data-shelves="wood"] .grid .fan-card { position: relative; height: auto; }
 [data-shelves="wood"] .grid .card { contain-intrinsic-size: auto 150px auto calc(var(--cover) * 1.5); }
 [data-shelves="wood"] .grid .fan-card { contain-intrinsic-size: auto 150px auto 225px; }
 [data-shelves="wood"] .grid .fan-card > .name { bottom: calc(var(--face) - 28px); font-size: 16px; line-height: 22px; }
@@ -117,16 +116,20 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 .filters button { min-width: 42px; min-height: 40px; border: 0; background: none; font-size: 20px; } .filters button:hover { color: var(--accent); }
 .filters .all { padding: 0; border: 0; } .filters .all button { padding: 0 12px; font-size: inherit; }
 .bar ~ .problem { padding: 12px var(--side) 0; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, var(--cover)); gap: 24px 20px; padding: 20px var(--side); }
+.grid { display: grid; align-items: end; grid-template-columns: repeat(auto-fill, var(--cover)); gap: 24px 20px; padding: 20px var(--side); }
 .grid .card, .fan-card { content-visibility: auto; contain-intrinsic-size: auto 150px auto 275px; }
 .grid.wide, .grid.grouped { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
 .stand, .fan-card { display: block; min-width: 0; }
 .fan { position: relative; display: block; height: 225px; overflow: hidden; background: var(--field); border-radius: 2px; box-shadow: 0 2px 8px #0008; }
 .fan > .progress { z-index: 8; }
-.slice { position: absolute; top: 0; width: 150px; }
-.slice .cover { border-radius: 0; box-shadow: 3px 0 8px #000a; }
-.fan-card .read-of { display: block; }
-.fan-card .name { display: block; margin-top: 7px; overflow-wrap: anywhere; }
+.slice { position: absolute; bottom: 0; width: 150px; }
+.slice .cover { width: 150px; max-height: 225px; border-radius: 0; box-shadow: 3px 0 8px #000a; } .slice .front { object-fit: cover; }
+/* The text is as high below every one, and below a single comic beside them, so that all stand on one line */
+.fan-card { height: 296px; }
+.fan-card > small, .fan-card > .name { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fan-card > small { height: 20px; line-height: 20px; }
+.fan-card > .name { height: 24px; margin-top: 7px; line-height: 24px; }
+.grouped .card { padding-bottom: 25px; }
 
 /* One comic */
 .item { display: flex; gap: 40px; padding: 34px 40px; }
@@ -164,14 +167,16 @@ dt:has(+ dd .choose) { align-self: center; }
 /* The buttons on covers */
 .holder { position: relative; isolation: isolate; min-width: 0; -webkit-touch-callout: none; }
 .row .holder { flex: none; }
+/* `--under` is the text below the cover. A low cover has room above it for the buttons */
+.holder { --under: 0px; } .holder:has(small) { --under: 46px; } .grid.grouped .holder:has(small) { --under: 71px; } [data-shelves="wood"] .grid.grid .holder.holder { --under: var(--face); }
+.holder.one { display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(92px + var(--under)); }
 .grid .holder.one { width: var(--cover); }
 .selecting-it { cursor: pointer; user-select: none; }
 .holder > input { appearance: none; position: absolute; top: 8px; left: 8px; z-index: 10; width: 26px; height: 26px; margin: 0; display: grid; place-items: center; background: #12151ad0; border: 2px solid #fff; border-radius: 50%; cursor: pointer; }
 .holder > input:checked { background: var(--accent); border-color: var(--accent); }
 .holder > input:checked::before { content: ""; width: 12px; height: 6px; margin-top: -4px; border: solid var(--on-accent); border-width: 0 0 3px 3px; transform: rotate(-45deg); }
 .holder.on .card .cover::after, .holder.on .fan::after, .holder.on .stop::after { content: ""; position: absolute; inset: 0; z-index: 9; border: 4px solid var(--accent); border-radius: 2px; }
-.cover-buttons { position: absolute; inset: 0 0 auto; aspect-ratio: 2 / 3; z-index: 9; pointer-events: none; }
-.holder:has(.stop) .cover-buttons { inset: 0; aspect-ratio: auto; }
+.cover-buttons { position: absolute; inset: 0 0 var(--under); z-index: 9; pointer-events: none; }
 .cover-buttons:has(.read) { background: #0006; }
 .cover-buttons button { position: absolute; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; background: #12151ae0; border: 0; border-radius: 50%; pointer-events: auto; }
 .cover-buttons button:hover { background: var(--accent); color: var(--on-accent); }

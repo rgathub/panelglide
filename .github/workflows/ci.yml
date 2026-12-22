@@ -2,9 +2,9 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  pull_request:       # a branch must be up to date with main to be merged, so main itself is not tested again
+  schedule:
+    - cron: "17 5 * * 1" # main, with whatever has changed around it
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  unit:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -40,19 +40,56 @@ jobs:
           npm ci --no-fund --no-audit
           npx tsc --noEmit
           npm test
-          npm run build
       - name: 7-Zip, for RAR files
         run: sudo apt-get update -qq && sudo apt-get install -y -qq 7zip 7zip-rar
       - run: |
           pip install --require-hashes -r requirements/dev.txt
           pip install --no-deps --no-build-isolation -e .
       - run: python -m pytest
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/4, 2/4, 3/4, 4/4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Web app
+        working-directory: web
+        run: |
+          npm ci --no-fund --no-audit
+          npm run build
+      - name: 7-Zip, for RAR files
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq 7zip 7zip-rar
+      - run: |
+          pip install --require-hashes -r requirements/dev.txt
+          pip install --no-deps --no-build-isolation -e .
       - run: playwright install --with-deps chromium
-      - run: python -m pytest -m browser
+      - run: python -m pytest -m browser --part ${{ matrix.part }}
+
+  # What the rules of main ask for: every test passed
+  test:
+    needs: [unit, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          UNIT: ${{ needs.unit.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: test "$UNIT $BROWSER" = "success success"
 
   image:
-    needs: test
-    if: github.event_name != 'push' || inputs.save
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -71,7 +108,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: type=semver,pattern={{version}}      # for the version label
-      - name: Build
+      - name: Build       # without a cache: saving it takes far longer than the build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -79,8 +116,6 @@ jobs:
           load: true
           tags: panelglide:check
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.gpu }}
-          cache-to: type=gha,scope=${{ matrix.gpu }},mode=max
       - name: Check that it starts
         run: sh tools/check_image.sh panelglide:check ${{ matrix.provider }}
       - name: Save the checked image

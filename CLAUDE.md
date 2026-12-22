@@ -17,7 +17,7 @@ cd web && npx tsc --noEmit && npm test              # web type check and unit te
 playwright install chromium && python -m pytest -m browser   # end to end, needs the built web app
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of these, then builds both images and checks they start with `tools/check_image.sh`. Images are published only from a `v*.*.*` tag (`release.yml`), which must match the version in `pyproject.toml` and have a section in `CHANGELOG.md`: that becomes the GitHub release. RAR tests need 7-Zip.
+CI (`.github/workflows/ci.yml`) runs all of these on every pull request and weekly, and builds both images and checks they start with `tools/check_image.sh`. Images are published only from a `v*.*.*` tag (`release.yml`), which must match the version in `pyproject.toml` and have a section in `CHANGELOG.md`: that becomes the GitHub release. RAR tests need 7-Zip.
 
 ## Architecture
 
