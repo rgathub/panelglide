@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Edit details has its previous and next arrows on either side of the window.
+- The note that your comic files aren't changed is beside the Save buttons.
 - A phone on its side has its own layout: a slim top bar, a narrow menu with every
   place in reach, smaller covers, and the reader's controls in one row.
 - Covers have buttons on every page: select, edit, read, and a menu to read from the

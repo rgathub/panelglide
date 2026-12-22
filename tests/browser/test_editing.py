@@ -545,3 +545,34 @@ def test_chips_have_no_dots(page, server):
     chips = page.locator(".chips").first
     expect(chips).to_be_visible()
     assert chips.evaluate("(e) => getComputedStyle(e).listStyleType + getComputedStyle(e).paddingLeft") == "none0px"
+
+
+@pytest.mark.parametrize("size, place", [((1280, 800), "beside"), ((390, 780), "above"), ((850, 340), "hidden")], ids=str)
+def test_the_note_about_the_files_is_by_the_save_buttons(page, server, size, place):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.goto(f"{server.url}/#/edit/{row(server, 'West 1')['id']}")
+    edit = window(page)
+    expect(box(page, "Title")).to_be_visible()
+    save, note = edit.get_by_role("button", name="Save", exact=True), edit.get_by_text("Your comic files aren't changed.")
+    if place == "hidden":
+        expect(note).to_be_hidden()
+        return
+    expect(note).to_be_visible()
+    n, s = note.bounding_box(), save.bounding_box()
+    if place == "beside":
+        assert n["x"] > s["x"] + s["width"] and s["y"] < n["y"] + n["height"] / 2 < s["y"] + s["height"]
+    else:
+        assert n["y"] + n["height"] <= s["y"]
+    # The form starts with the title, right under the tabs
+    tabs, title = edit.get_by_role("tablist").bounding_box(), edit.get_by_role("heading", name="Title", exact=True).bounding_box()
+    assert title["y"] - (tabs["y"] + tabs["height"]) < 30
+
+
+def test_a_correction_says_that_scans_keep_it(page, server):
+    page.goto(f"{server.url}/#/edit/{row(server, 'West 1')['id']}")
+    box(page, "Title").fill("Another")
+    window(page).get_by_role("button", name="Save", exact=True).click()
+    expect(window(page).get_by_text("Corrected. Found: West 1")).to_have_attribute("title", "Scans keep your correction")
+    window(page).get_by_role("button", name="Use the found title").click()
+    window(page).get_by_role("button", name="Save", exact=True).click()
+    expect(window(page).get_by_text("Corrected. Found: West 1")).to_have_count(0)
