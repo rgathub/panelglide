@@ -2,8 +2,12 @@
 import hashlib
 import re
 from collections import Counter
+from datetime import datetime, timedelta
 
 from .archive import natural_key
+
+NEW_FOR = timedelta(days=30)
+SHELF = 20
 
 
 def series_name(raw):
@@ -31,18 +35,22 @@ def entries(rows):
                      cover_version=f"{r['cover']}-{r['fingerprint'][:8]}" + ("" if r["cover_page"] is None else f"-{r['cover_page']}")
                      + (f"-{r['own_cover']}" if r["own_cover"] else ""),
                      place=None if r["page"] is None else {"page": r["page"], "panel": r["panel"]})
+        since = r.get("hidden_at")
+        entry.update(first_finished=r.get("first_finished"), hidden=since is not None and entry["place"] is not None and not r["finished"] and since >= r["updated"], series_hidden=False)
         found.append(entry)
         if key:
-            groups.setdefault((r["library"], key), []).append((series_name(r["series"]), entry))
+            groups.setdefault((r["library"], key), []).append((series_name(r["series"]), entry, r.get("series_hidden_at")))
         else:
             entry["series_index"] = None
     for group in groups.values():
-        spellings = Counter(name for name, _ in group)
-        numbers = Counter(e["series_index"] for _, e in group)
-        volumes = sorted((e for _, e in group), key=lambda e: (e["series_index"] is None, e["series_index"] or 0,
+        spellings = Counter(name for name, _, _ in group)
+        numbers = Counter(e["series_index"] for _, e, _ in group)
+        since = max((s for _, _, s in group if s is not None), default=None)
+        hidden = since is not None and since >= max(e["updated"] or 0 for _, e, _ in group)
+        volumes = sorted((e for _, e, _ in group), key=lambda e: (e["series_index"] is None, e["series_index"] or 0,
                                                                natural_key(e["title"]), e["id"]))
         for position, entry in enumerate(volumes):
-            entry.update(series=max(sorted(spellings), key=spellings.get), position=position)
+            entry.update(series=max(sorted(spellings), key=spellings.get), position=position, series_hidden=hidden)
             if numbers[entry["series_index"]] > 1:
                 entry["series_index"] = None
     return found
@@ -65,27 +73,48 @@ def following(comics, comic_id):
     return None
 
 
-def _to_continue(comics):
+def _to_continue(comics, new):
+    """`new` has the volumes that are on their own shelf."""
     found = []
     for volumes in _series(comics).values():
+        if volumes[0]["series_hidden"]:
+            continue
         finished = [i for i, v in enumerate(volumes) if v["finished"]]
         if not finished or any(v["place"] and not v["finished"] for v in volumes):
             continue
-        if after := volumes[finished[-1] + 1:]:
+        if (after := volumes[finished[-1] + 1:]) and after[0] not in new:
             found.append((max(volumes[i]["finished"] for i in finished), after[0]))
     return [v for _, v in sorted(found, key=lambda f: f[0], reverse=True)]
 
 
+def _begun(comic):
+    return bool(comic["place"] or comic["finished"])
+
+
+def _new(comics, today):
+    """The first volume of each series that came after the reader began it, so that adding a whole series at once is no news."""
+    recent, found = (datetime.combine(today, datetime.min.time()) - NEW_FOR).timestamp(), []
+    for volumes in _series(comics).values():
+        times = [t for v in volumes for t in (v["started"], v["finished"], v["first_finished"]) if t]      # reading again starts anew
+        if times and not volumes[0]["series_hidden"]:
+            found += [v for v in volumes if not _begun(v) and v["added"] > max(min(times), recent)][:1]
+    return sorted(found, key=lambda v: v["added"], reverse=True)
+
+
 def home(comics, today):
     """The shelves with something on them, as (name, comics)."""
+    known = {(c["library"], c["series_key"]) for c in comics if c["series_key"] and _begun(c)}
     comics = [c for c in comics if not c["missing"]]
+    new = _new(comics, today)[:SHELF]      # the others are on Continue series
+    first = {volumes[0]["id"] for key, volumes in _series(comics).items() if key not in known}
     shelves = [
-        ("Continue reading", sorted((c for c in comics if c["place"] and not c["finished"]),
+        ("Continue reading", sorted((c for c in comics if c["place"] and not c["finished"] and not c["hidden"]),
                                     key=lambda c: c["updated"], reverse=True)),
-        ("Continue series", _to_continue(comics)),
+        ("Continue series", _to_continue(comics, new)),
+        ("New in series", new),
         ("Recently added", sorted(comics, key=lambda c: c["added"], reverse=True)),
-        ("Discover", sorted((c for c in comics if not c["place"]),
+        ("Discover", sorted((c for c in comics if (c["id"] in first if c["series_key"] else not _begun(c))),
                             key=lambda c: hashlib.sha256(f"{today}{c['id']}".encode()).digest())),
         ("Read again", sorted((c for c in comics if c["finished"]), key=lambda c: c["finished"], reverse=True)),
     ]
-    return [(name, found[:20]) for name, found in shelves if found]
+    return [(name, found[:SHELF]) for name, found in shelves if found]

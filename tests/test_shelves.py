@@ -1,5 +1,5 @@
 import pytest
-from datetime import date
+from datetime import date, datetime
 
 from panelglide.shelves import entries, following, home, series_key, series_name
 
@@ -34,7 +34,7 @@ def shelves(*rows, today=date(2026, 12, 19)):
 
 
 def test_order_and_empty_shelves_are_left_out():
-    found = shelves(row("a1", "A", 1, state="finished"), row("a2", "A", 2), row("b", state="reading"))
+    found = shelves(row("a1", "A", 1, state="finished"), row("a2", "A", 2), row("b", state="reading"), row("c"))
     assert list(found) == ["Continue reading", "Continue series", "Recently added", "Discover", "Read again"]
     assert list(shelves(row("a"))) == ["Recently added", "Discover"] and shelves() == {}
 
@@ -65,6 +65,63 @@ def test_discover_is_the_same_all_day_and_changes_the_next():
     comics = [row(f"c{n}") for n in range(60)]
     first = shelves(*comics)["Discover"]
     assert first == shelves(*reversed(comics))["Discover"] != shelves(*comics, today=date(2026, 12, 20))["Discover"]
+
+
+def test_discover_has_single_comics_and_first_volumes_of_series_not_begun():
+    found = shelves(row("a1", "A", 1), row("a2", "A", 2), row("b1", "B", 1, state="reading"), row("b2", "B", 2),
+                    row("c1", "C", 1, state="finished"), row("c2", "C", 2), row("d1", "D", 1, missing=1), row("d2", "D", 2),
+                    row("e1", "E", 1, state="finished", missing=1), row("e2", "E", 2), row("one"), row("read", state="finished"))
+    assert sorted(found["Discover"]) == ["a1", "d2", "one"]
+
+
+NOW = datetime(2026, 12, 19).timestamp()
+def ago(days):
+    return NOW - days * 86400
+
+
+def test_new_in_series_has_what_came_after_the_series_was_begun():
+    found = shelves(row("a1", "A", 1, state="finished", updated=ago(50), added=ago(60)), row("a2", "A", 2, added=ago(3)), row("a3", "A", 3, added=ago(2)),
+                    row("b1", "B", 1, state="reading", updated=ago(9), added=ago(20)), row("b2", "B", 2, added=ago(1)),
+                    row("c1", "C", 1, state="finished", updated=ago(5), added=ago(10)), row("c2", "C", 2, added=ago(10)),      # one import
+                    row("d1", "D", 1, state="finished", updated=ago(90), added=ago(99)), row("d2", "D", 2, added=ago(40)),     # long ago
+                    row("e1", "E", 1, added=ago(9)), row("e2", "E", 2, added=ago(1)))        # not begun
+    assert found["New in series"] == ["b2", "a2"]
+    assert found["Continue series"] == ["c2", "d2"]      # a2 is not on both
+    assert list(found)[:4] == ["Continue reading", "Continue series", "New in series", "Recently added"]
+
+
+def test_reading_a_volume_again_does_not_make_a_series_begin_later():
+    found = shelves(row("a1", "A", 1, state="reading", updated=ago(0), added=ago(60), first_finished=ago(40)), row("a2", "A", 2, added=ago(1)))
+    assert found["New in series"] == ["a2"]
+
+
+def test_new_volumes_beyond_a_full_shelf_are_on_continue_series():
+    found = shelves(*(v for n in range(25) for v in (
+        row(f"{n}a", f"S{n}", 1, state="finished", updated=ago(40), added=ago(60)), row(f"{n}b", f"S{n}", 2, added=ago(1)))))
+    assert (len(found["New in series"]), len(found["Continue series"])) == (20, 5)
+    assert not set(found["New in series"]) & set(found["Continue series"])
+
+
+# --- Hiding ---
+
+def test_a_hidden_comic_leaves_continue_reading_until_it_is_read_again():
+    def on(updated, hidden_at, state="reading"):
+        return shelves(row("a", state=state, updated=updated, hidden_at=hidden_at)).get("Continue reading")
+    assert on(5, None) == ["a"] and on(5, 5) is None and on(5, 9) is None and on(10, 9) == ["a"]
+    assert [entries([row("a", state=s, updated=5, hidden_at=9)])[0]["hidden"] for s in ("reading", "finished", None)] == [True, False, False]
+
+
+def test_a_hidden_series_leaves_home_until_any_of_it_is_read_again():
+    def found(last, since):
+        more = {"series_hidden_at": since}
+        return shelves(row("a1", "A", 1, state="finished", updated=ago(50), **more), row("a2", "A", 2, state="finished", updated=ago(last), **more),
+                       row("a3", "A", 3, added=ago(1), **more), row("a4", "A", 4, state=None, **more))
+    assert "New in series" in found(20, None)
+    hidden = found(20, ago(10))
+    assert "New in series" not in hidden and "Continue series" not in hidden and "a3" in hidden["Recently added"]
+    assert "New in series" in found(5, ago(10))
+    one = shelves(row("a1", "A", 1, state="reading", updated=5, series_hidden_at=9), row("a2", "A", 2, series_hidden_at=9))
+    assert one["Continue reading"] == ["a1"]        # it was begun, and is hidden on its own
 
 
 def test_twenty_at_most_and_no_missing_files():

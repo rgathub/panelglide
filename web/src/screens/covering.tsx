@@ -32,30 +32,41 @@ async function mark(comics: Comic[], finished: boolean) {
   return failed ? `${some(failed)} could not be marked: ${why}` : "";
 }
 
-type Marking = { comics: Comic[]; reload: () => Promise<void>; onDone?: () => void };
+type Marking = { comics: Comic[]; reload: () => Promise<void>; onDone?: () => void; /** A whole series: asks before finishing too. */ all?: boolean };
 /** The buttons for finished and unread. Those that are so already are left alone, so that they keep their date. */
-function Marks({ comics, reload, onDone }: Marking) {
-  const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
-  const unread = useReturn(asking), open = comics.filter((c) => !c.finished), started = comics.filter(begun), one = !!onDone;
-  useEffect(() => { if (!started.length) setAsking(false); }, [!started.length]);
+export function Marks({ comics, reload, onDone, all }: Marking) {
+  const [asking, setAsking] = useState<"" | "finished" | "unread">(""), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
+  const unread = useReturn(asking === "unread"), finish = useReturn(asking === "finished"), open = comics.filter((c) => !c.finished), started = comics.filter(begun), one = !!onDone;
+  useEffect(() => { if (!started.length) setAsking((now) => (now === "unread" ? "" : now)); }, [!started.length]);
+  useEffect(() => { if (!open.length) setAsking((now) => (now === "finished" ? "" : now)); }, [!open.length]);
   const go = async (list: Comic[], finished: boolean) => {
-    setAsking(false);
+    setAsking("");
     setBusy(true);
     const wrong = await mark(list, finished);
     setProblem(wrong);
     if (!wrong) onDone?.();
     await reload();       // first, or a second click would mark them again
     setBusy(false);
+    if (all) focusTitle();      // what had the focus is gone
   };
   return (
     <>
-      {(!one || !!open.length) && <button type="button" class="button" disabled={busy || !open.length} onClick={() => go(open, true)}>Mark as finished</button>}
-      {(!one || !!started.length) && !asking && <button type="button" class="button" ref={unread} disabled={busy || !started.length} onClick={() => setAsking(true)}>Mark as unread</button>}
-      {asking && !!started.length && (
+      {(!one || !!open.length) && asking !== "finished" && (
+        <button type="button" class="button" ref={finish} disabled={busy || !open.length} onClick={() => (all ? setAsking("finished") : go(open, true))}>{all ? "Mark all as finished" : "Mark as finished"}</button>
+      )}
+      {asking === "finished" && !!open.length && (
+        <p class="asking">
+          <span>{some(open.length)} will count as finished today in Stats.</span>
+          <button type="button" class="button" onClick={() => go(open, true)}>Mark as finished</button>
+          <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>Cancel</button>
+        </p>
+      )}
+      {(!one || !!started.length) && asking !== "unread" && <button type="button" class="button" ref={unread} disabled={busy || !started.length} onClick={() => setAsking("unread")}>{all ? "Mark all as unread" : "Mark as unread"}</button>}
+      {asking === "unread" && !!started.length && (
         <p class="asking">
           <span>This forgets your place{one ? "" : ` in ${some(started.length)}`}.</span>
           <button type="button" class="button" onClick={() => go(started, false)}>Mark as unread</button>
-          <button type="button" class="button" ref={focused} onClick={() => setAsking(false)}>Keep it</button>
+          <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>Keep it</button>
         </p>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
@@ -63,7 +74,8 @@ function Marks({ comics, reload, onDone }: Marking) {
   );
 }
 
-function Menu({ comic: c, reload, onClose, onSelect }: { comic: Comic; reload: () => Promise<void>; onClose: () => void; onSelect: () => void }) {
+type MenuProps = { comic: Comic; reload: () => Promise<void>; onClose: () => void; onSelect: () => void; children?: ComponentChildren };
+function Menu({ comic: c, reload, onClose, onSelect, children }: MenuProps) {
   const { me } = useMe(), box = useRef<HTMLElement>(null), touch = touchOnly();
   useLayoutEffect(() => {       // before a key can be pressed
     document.body.classList.add("windowed");
@@ -84,6 +96,7 @@ function Menu({ comic: c, reload, onClose, onSelect }: { comic: Comic; reload: (
         {touch && me.edit && <button type="button" class="button" onClick={() => openEdit(c.id)}>Edit details</button>}
         {touch && <button type="button" class="button" onClick={onSelect}>Select</button>}
         <Marks comics={[c]} reload={reload} onDone={onClose} />
+        {children}
         {me.edit && <button type="button" class="button" onClick={() => openEdit(c.id, undefined, "match")}>Match</button>}
         <Collect comics={[c.id]} onChange={reload} />
         {me.admin && <TagPicker comics={[c]} onChange={reload} />}
@@ -92,8 +105,9 @@ function Menu({ comic: c, reload, onClose, onSelect }: { comic: Comic; reload: (
   );
 }
 
+type Around = { comics: Comic[]; reload: () => Promise<void>; children: ComponentChildren; /** More for the menu of a comic. */ extra?: (c: Comic, close: () => void) => ComponentChildren; /** At the bottom, where the bar for selecting comes. */ note?: ComponentChildren };
 /** `comics` are those on the screen, in their order: only they can be changed, so that nothing is changed unseen. */
-export function Covering({ comics, reload, children }: { comics: Comic[]; reload: () => Promise<void>; children: ComponentChildren }) {
+export function Covering({ comics, reload, children, extra, note }: Around) {
   const { me } = useMe(), [picked, setPicked] = useState<Set<string> | null>(null), [menu, setMenu] = useState<string | null>(null);
   const last = useRef<HTMLElement | null>(null), opener = useRef<HTMLElement | null>(null);
   const select = (on: boolean) => { last.current = null; setPicked(on ? new Set() : null); };
@@ -132,6 +146,7 @@ export function Covering({ comics, reload, children }: { comics: Comic[]; reload
   return (
     <Covers.Provider value={{ picked, toggle, select, menu, openMenu: (id) => { opener.current = document.activeElement as HTMLElement | null; setMenu(id); } }}>
       {children}
+      {!picked && note}
       {picked && (
         <div class="selecting" role="group" aria-label="Selected comics">
           <p role="status">{chosen.length} selected</p>
@@ -144,7 +159,7 @@ export function Covering({ comics, reload, children }: { comics: Comic[]; reload
           <button type="button" class="button" onClick={() => select(false)}>Done</button>
         </div>
       )}
-      {more && <Menu key={more.id} comic={more} reload={reload} onClose={close} onSelect={() => { setMenu(null); setPicked(new Set([more.id])); }} />}
+      {more && <Menu key={more.id} comic={more} reload={reload} onClose={close} onSelect={() => { setMenu(null); setPicked(new Set([more.id])); }}>{extra?.(more, close)}</Menu>}
     </Covers.Provider>
   );
 }

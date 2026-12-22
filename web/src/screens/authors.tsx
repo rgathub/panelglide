@@ -35,6 +35,7 @@ export function OneAuthor({ name }: { name: string }) {
   const comics = sortComics(data.filter((c) => c.authors.includes(name)), "title", false);
   if (!comics.length) return <Notice title="There is no such author"><a class="button" href="#/authors">All authors</a></Notice>;
   const series = groupSeries(comics.filter((c) => c.series_key)), single = comics.filter((c) => !c.series_key);
+  const whole = new Map(groupSeries(data).map((g) => [g.key, g.comics]));       // others can have written some of it
   listed(single.map((c) => c.id));      // for the edit window
   return (
     <Covering comics={single} reload={reload}>
@@ -42,7 +43,7 @@ export function OneAuthor({ name }: { name: string }) {
       {!!series.length && (
         <section aria-label="Series">
           <p class="note">Series</p>
-          <div class="grid wide">{series.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} />)}</div>
+          <div class="grid wide">{series.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={whole.get(g.key)} />)}</div>
         </section>
       )}
       {!!single.length && (

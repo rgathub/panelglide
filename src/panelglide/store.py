@@ -13,6 +13,7 @@ from . import details
 from .access import rule
 from .accounts import ADMIN, STANDARD, hashed
 from .order import order
+from .shelves import series_key
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS comics (
@@ -55,15 +56,17 @@ CREATE TABLE IF NOT EXISTS finishes (user_id TEXT, comic_id TEXT, finished REAL 
 CREATE TABLE IF NOT EXISTS comic_info (fingerprint TEXT PRIMARY KEY, found TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS comic_roles (comic_id TEXT, name TEXT, role TEXT, PRIMARY KEY (comic_id, name, role));
 CREATE TABLE IF NOT EXISTS beside (comic_id TEXT, name TEXT, sum TEXT NOT NULL, PRIMARY KEY (comic_id, name));
+CREATE TABLE IF NOT EXISTS hidden (user_id TEXT, library TEXT, series TEXT, comic_id TEXT, since REAL NOT NULL,
+  PRIMARY KEY (user_id, library, series, comic_id));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 13    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 14    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
-                # 13: panels are looked for by library
+                # 13: panels are looked for by library. 14: what each user hid from Home
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -124,6 +127,11 @@ UPDATE libraries SET finding=1 WHERE removed=0 AND EXISTS (SELECT 1 FROM setting
 DELETE FROM settings WHERE key='running';
 """
 TO_VERSION_13 = "ALTER TABLE libraries ADD COLUMN finding INTEGER NOT NULL DEFAULT 0;" + SWITCHES
+# A comic, or a series of a library: the other columns are empty
+TO_VERSION_14 = """
+CREATE TABLE IF NOT EXISTS hidden (user_id TEXT, library TEXT, series TEXT, comic_id TEXT, since REAL NOT NULL,
+  PRIMARY KEY (user_id, library, series, comic_id));
+"""
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 
@@ -162,7 +170,7 @@ class Store:
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
-                         (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13))
+                         (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -335,11 +343,24 @@ class Store:
             if user["id"] == ADMIN:
                 for r in db.execute("SELECT comic_id, tag_id FROM tagged"):
                     lists["tags"].setdefault(r[0], []).append(r[1])
+            hidden = {(r["library"], r["series"], r["comic_id"]): r["since"]
+                      for r in db.execute("SELECT * FROM hidden WHERE user_id=?", (user["id"],))}
+            first = dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? GROUP BY comic_id", (user["id"],)).fetchall())
         for r in rows:
             # Comics from before the upgrade have no author rows until the next scan
             r["authors"] = lists["authors"].get(r["id"]) or ([r["authors"]] if r["authors"] else [])
             r["genres"], r["tags"] = lists["genres"].get(r["id"], []), lists["tags"].get(r["id"], [])
+            r["first_finished"] = first.get(r["id"])
+            r["hidden_at"], r["series_hidden_at"] = hidden.get(("", "", r["id"])), hidden.get((r["library"], series_key(r["series"]), ""))
         return rows
+
+    def hide(self, user_id, wanted, comic_id="", library="", series=""):
+        """Leave a comic, or a series of a library, out of what Home continues. Reading it again brings it back."""
+        with self.db() as db:
+            if wanted:
+                db.execute("INSERT OR REPLACE INTO hidden VALUES (?,?,?,?,?)", (user_id, library, series, comic_id, time.time()))
+            else:
+                db.execute("DELETE FROM hidden WHERE user_id=? AND library=? AND series=? AND comic_id=?", (user_id, library, series, comic_id))
 
     def save_place(self, user_id, comic_id, page, panel, age=0):
         """A finished comic stays finished until it is read past its first page again.
@@ -365,6 +386,12 @@ class Store:
                            (user_id, comic_id, now, now, now))
                 db.execute("INSERT OR IGNORE INTO finishes VALUES (?,?,?)", (user_id, comic_id, now))
             else:
+                # If reading this brought its hidden series back to Home, it stays there
+                comic = db.execute("SELECT c.library, c.series, p.updated FROM comics c JOIN progress p ON p.comic_id=c.id "
+                                   "WHERE c.id=? AND p.user_id=?", (comic_id, user_id)).fetchone()
+                if comic:
+                    db.execute("DELETE FROM hidden WHERE user_id=? AND library=? AND series=? AND comic_id='' AND since<?",
+                               (user_id, comic["library"], series_key(comic["series"]), comic["updated"]))
                 db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=?", (user_id, comic_id))
                 db.execute("DELETE FROM progress WHERE user_id=? AND comic_id=?", (user_id, comic_id))
 
@@ -510,7 +537,7 @@ class Store:
     def delete_user(self, key):
         with self.db() as db:
             db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
-            for table in ("collections", "progress", "reading", "finishes", "sessions", "user_tags", "user_libraries"):
+            for table in ("collections", "progress", "reading", "finishes", "hidden", "sessions", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 

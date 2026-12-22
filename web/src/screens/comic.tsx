@@ -69,7 +69,7 @@ export function ComicPage({ id }: { id: string }) {
       setProblem((e as Error).message);
     }
     await reload();
-    if (path === "finished") focusTitle();      // the button can be gone
+    if (path === "finished" || path === "hidden") focusTitle();      // the button can be gone
   };
   const remove = async () => {
     try {
@@ -96,6 +96,7 @@ export function ComicPage({ id }: { id: string }) {
           {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
           {!c.finished && <button class="button" onClick={() => send("finished", "PUT", { finished: true })}>Mark as finished</button>}
           {c.place && !asking && <button class="button" ref={unread} onClick={() => setAsking(true)}>Mark as unread</button>}
+          {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}
           {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
           {me.admin && c.uploaded && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
         </div>

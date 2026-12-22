@@ -136,6 +136,10 @@ class Finished(BaseModel):
     finished: bool
 
 
+class Hidden(BaseModel):
+    hidden: bool
+
+
 class Reading(BaseModel):
     seconds: float = Field(ge=0, le=600)
     pages: int = Field(ge=0, le=1000)
@@ -207,6 +211,11 @@ class Panels(BaseModel):
 
 
 class SeriesDirection(Direction):
+    library: str = Field(max_length=100)
+    key: str = Field(max_length=1000)
+
+
+class SeriesHidden(Hidden):
     library: str = Field(max_length=100)
     key: str = Field(max_length=1000)
 
@@ -894,6 +903,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def finished(body: Finished, comic=Depends(wanted), me=Depends(user)):
         store.set_finished(me["id"], comic["id"], body.finished)
 
+    @app.put("/api/comics/{comic_id}/hidden", status_code=204)
+    def hide(body: Hidden, comic=Depends(wanted), me=Depends(user)):
+        store.hide(me["id"], body.hidden, comic_id=comic["id"])
+
     @app.post("/api/comics/{comic_id}/reading", status_code=204)
     def reading(body: Reading, comic=Depends(wanted), me=Depends(user)):
         store.add_reading(me["id"], comic["id"], body.seconds, body.pages)
@@ -954,16 +967,25 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         with store.db() as db:
             return stats(db, me, library, date.today(), series_key)
 
-    @app.put("/api/series/direction", status_code=204)
-    def series_direction(body: SeriesDirection, me=Depends(fixer)):
-        shown, values = rule(me, body.library)
+    def volumes(me, library, key):
+        """The ids of the volumes of a series that this user may see."""
+        shown, values = rule(me, library)
         with store.db() as db:
             rows = db.execute(f"SELECT c.id, c.series FROM comics c WHERE {shown}", values).fetchall()
-        ids = [r["id"] for r in rows if body.key and series_key(r["series"]) == body.key]
+        ids = [r["id"] for r in rows if key and series_key(r["series"]) == key]
         if not ids:
             raise HTTPException(404, "No such series")
-        for comic_id in ids:
+        return ids
+
+    @app.put("/api/series/direction", status_code=204)
+    def series_direction(body: SeriesDirection, me=Depends(fixer)):
+        for comic_id in volumes(me, body.library, body.key):
             store.set_direction(comic_id, body.direction)
+
+    @app.put("/api/series/hidden", status_code=204)
+    def hide_series(body: SeriesHidden, me=Depends(user)):
+        volumes(me, body.library, body.key)
+        store.hide(me["id"], body.hidden, library=body.library, series=body.key)
 
     @app.put("/api/comics/{comic_id}/direction", status_code=204, dependencies=fixers)
     def direction(body: Direction, comic=Depends(wanted)):

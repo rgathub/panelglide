@@ -1,27 +1,46 @@
 import { useState } from "preact/hooks";
 import { listed } from "../opened";
 import { api } from "../api";
-import { Card, Direction, Fan, Notice } from "../cards";
+import { Card, Direction, Fan, focusTitle, Notice } from "../cards";
 import { choose } from "../edit";
-import { compare, groupSeries } from "../library";
+import { arrange, groupSeries, SERIES_SHOWS, SERIES_SORTS, type SeriesShow, type SeriesSort } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
 import { to, useScroll } from "../route";
 import type { Comic } from "../types";
-import { Covering } from "./covering";
+import { Covering, Marks } from "./covering";
 import { TagPicker } from "./tags";
 
+/** Until the page is closed. */
+let view: { sort: SeriesSort; descending: boolean; show: SeriesShow } = { sort: "name", descending: false, show: "" };
+
 export function Series() {
-  const { data, error } = useComics();
+  const { data, error } = useComics(), [{ sort, descending, show }, redraw] = useState(view);
+  const change = (next: Partial<typeof view>) => { view = { ...view, ...next }; redraw(view); };
   useScroll(!!data);
   if (!data) return error ? <Notice title="The series did not load"><p>{error}</p></Notice> : null;
-  const groups = groupSeries(data.filter((c) => c.series_key)).sort((a, b) => compare(a.name, b.name));
+  const groups = groupSeries(data.filter((c) => c.series_key)), shown = arrange(groups, sort, descending, show);
   if (!groups.length) {
     return <Notice title="No series yet"><p>Comics join a series through their Calibre details or their file names.</p></Notice>;
   }
   return (
     <>
-      <div class="bar"><h1>{groups.length} series</h1></div>
-      <div class="grid wide">{groups.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} />)}</div>
+      <div class="bar">
+        <h1>{show ? `${shown.length} of ${groups.length} series` : `${groups.length} series`}</h1>
+        <select aria-label="Show" value={show} onChange={(e) => change({ show: e.currentTarget.value as SeriesShow })}>
+          <option value="">All series</option>
+          {SERIES_SHOWS.map((s) => <option key={s} value={s}>{s[0]!.toUpperCase() + s.slice(1)}</option>)}
+        </select>
+        <select aria-label="Sort by" value={sort} onChange={(e) => {
+          const by = e.currentTarget.value as SeriesSort;
+          change({ sort: by, descending: by !== "name" });
+        }}>
+          {Object.entries(SERIES_SORTS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+        </select>
+        <button type="button" class="button icon" aria-label={descending ? "Sorted high to low" : "Sorted low to high"}
+          title="Reverse the order" onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>
+      </div>
+      {!shown.length ? <Notice title="Nothing matches"><button type="button" class="button" onClick={() => change({ show: "" })}>Show all series</button></Notice>
+        : <div class="grid wide">{shown.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={g.comics} />)}</div>}
     </>
   );
 }
@@ -38,22 +57,25 @@ export function OneSeries({ series }: { series: string }) {
   const here = volumes.filter((c) => !c.missing);
   listed(volumes.map((c) => c.id));      // for the edit window
   const next = here.find((c) => c.place && !c.finished) ?? here.find((c) => !c.finished);
-  const turn = async (direction: Comic["direction"]) => {
+  const send = async (path: "direction" | "hidden", change: { direction: Comic["direction"] } | { hidden: boolean }) => {
     try {
-      await api("series/direction", { method: "PUT", body: { library, key: series, direction } });
+      await api(`series/${path}`, { method: "PUT", body: { library, key: series, ...change } });
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);
     }
     await reload();
+    if (path === "hidden") focusTitle();      // the button is gone
   };
   return (
     <Covering comics={volumes} reload={reload}>
       <div class="bar">
         <h1>{first.series}, {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}</h1>
-        {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={turn} />}
+        {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
         {me.edit && <button type="button" class="button" onClick={() => choose(volumes.map((c) => c.id))}>Edit details</button>}
         {me.admin && <TagPicker comics={volumes} onChange={reload} />}
+        {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>Show on Home</button>}
+        <Marks comics={here} reload={reload} all />
         {next && (
           <a class="button main" href={to("read", next.id)}>
             {next.place ? "Continue" : "Read"} {next.series_index === null ? next.title : `#${next.series_index}`}

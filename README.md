@@ -2,8 +2,8 @@
 
 A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ or CBR and saves them as JSON. Your comic files are never changed.
 
-- Home with shelves: continue reading at the panel where you stopped, the next volume of a series, recently added
-- Library with search, filters, sorting, series and authors
+- Home with shelves: continue reading at the panel where you stopped, the next volume of a series, new volumes of series you follow, recently added. Hide what you have dropped
+- Library with search, filters, sorting, series with how far you are, and authors
 - Your own collections, in your own order
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag
 - Several libraries

@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
-import { countGenres, filterComics, groupSeries, progress, search, sortComics } from "./library";
+import { arrange, countGenres, filterComics, groupSeries, progress, readOf, search, sortComics } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
   id, title: id, authors: [], series: "", series_spelled: "", series_key: "", series_index: null, position: 0, direction: "ltr",
   state: "done", missing: false, error: "", page_count: 10, pages_done: 10, unsure_pages: 0, publisher: "", year: null,
-  library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, ...more,
+  library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, hidden: false, series_hidden: false, ...more,
 });
 const ids = (list: Comic[]) => list.map((c) => c.id);
 
@@ -77,4 +77,25 @@ test("grouping keeps volume order, the place of the first, and comics without a 
 test("genres are counted once for each comic", () => {
   const list = [{ genres: ["Manga", "Fantasy", "Manga"] }, { genres: ["Fantasy"] }, { genres: [] }] as unknown as Comic[];
   expect(countGenres(list)).toEqual([["Fantasy", 2], ["Manga", 1]]);
+});
+
+test("how far a series is, by the volumes that have a file", () => {
+  const read = { finished: 5, place: { page: 9, panel: 0 } }, begun = { place: { page: 1, panel: 0 } };
+  expect(readOf([comic("a", read), comic("b", begun), comic("c"), comic("d", { missing: true })])).toEqual({ read: 1, of: 3, state: "in progress" });
+  expect(readOf([comic("a", begun), comic("b")])).toEqual({ read: 0, of: 2, state: "in progress" });
+  expect(readOf([comic("a", read), comic("b", { missing: true })])).toEqual({ read: 1, of: 1, state: "finished" });
+  expect(readOf([comic("a"), comic("b", { ...read, missing: true })])).toEqual({ read: 0, of: 1, state: "not started" });
+  expect(readOf([comic("a", { missing: true })])).toEqual({ read: 0, of: 0, state: "not started" });
+});
+
+test("series are sorted and filtered", () => {
+  const read = { finished: 5 }, of = (key: string, ...more: Partial<Comic>[]) => more.map((m, i) => comic(key + i, { series: key, series_key: key, position: i, ...m }));
+  const groups = groupSeries([...of("b", read, { added: 9 }), ...of("a", {}, {}, { added: 3 }), ...of("C", { ...read, added: 5 })]);
+  const names = (...args: [Parameters<typeof arrange>[1], boolean, Parameters<typeof arrange>[3]]) => arrange(groups, ...args).map((g) => g.name);
+  expect(names("name", false, "")).toEqual(["a", "b", "C"]);
+  expect(names("added", true, "")).toEqual(["b", "C", "a"]);
+  expect(names("volumes", true, "")).toEqual(["a", "b", "C"]);
+  expect(names("progress", true, "")).toEqual(["C", "b", "a"]);
+  expect(names("name", true, "in progress")).toEqual(["b"]);
+  expect([names("name", false, "finished"), names("name", false, "not started")]).toEqual([["C"], ["a"]]);
 });

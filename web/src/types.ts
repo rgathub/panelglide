@@ -8,6 +8,7 @@ export type Comic = {
   error: string; page_count: number; pages_done: number; unsure_pages: number; publisher: string; year: number | null;
   library: string; genres: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; cover_version: string; place: Spot | null; started: number | null;
   finished: number | null; updated: number | null;
+  /** This user hid it, or its series, from what Home continues, and has not read on since. */ hidden: boolean; series_hidden: boolean;
 };
 
 export type Stop = { page: number; width: number | null; height: number | null; box: Box | null };
