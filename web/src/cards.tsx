@@ -14,17 +14,22 @@ export function Bar({ comic }: { comic: Comic }) {
   return done ? <i class={comic.finished ? "progress finished" : "progress"} style={{ width: `${done * 100}%` }} /> : null;
 }
 
-/** A cover. One that is not cover-shaped is shown whole, on a blurred copy of itself. */
+/** The width of each cover seen, for one unit of height, so that it has its place at once the next time. */
+const shapes = new Map<string, number>();
+const TALLEST = 0.5;      // a strip of a web comic would be as long as the page
+
+/** A cover, in the shape of its picture. */
 export function Cover({ comic, width = 400, children }: { comic: Comic; width?: number; children?: ComponentChildren }) {
-  const [look, setLook] = useState<"" | "odd" | "none">("");
   const src = coverUrl(comic, width);
+  const [shape, setShape] = useState(shapes.get(src)), [none, setNone] = useState(false);
   return (
-    <span class={`cover ${look}`}>
-      {look === "odd" && <img key="backdrop" class="backdrop" src={src} alt="" />}
-      {look === "none" ? <span class="no-cover">{comic.title}</span> : (
-        <img key="front" class="front" src={src} alt="" loading="lazy" onError={() => setLook("none")} onLoad={(e) => {
+    <span class="cover" style={shape && !none ? { aspectRatio: String(shape) } : undefined}>
+      {none ? <span class="no-cover">{comic.title}</span> : (
+        <img class="front" src={src} alt="" loading="lazy" onError={() => setNone(true)} onLoad={(e) => {
           const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-          if (Math.abs(w / h - 2 / 3) > 0.06) setLook("odd");
+          if (!w || !h) return;
+          shapes.set(src, Math.max(TALLEST, w / h));
+          setShape(shapes.get(src));
         }} />
       )}
       {children}
