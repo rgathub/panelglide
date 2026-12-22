@@ -134,7 +134,7 @@ distribution offers at build time. The container runs as a user without root rig
 
 Each action is pinned to a commit.
 
-- **`ci.yml`** runs all tests, then builds both images and checks that they start
+- **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds both images and checks that they start
   (`tools/check_image.sh`).
 - **`release.yml`** runs on a tag such as `v1.2.0`, which must match the version in
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of

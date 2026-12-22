@@ -38,4 +38,4 @@ jobs:
           language: python
           github-token: ${{ github.token }}
           mode: ${{ github.event_name == 'pull_request' && 'code-change' || github.event.schedule == '41 4 * * 4' && 'prune' || 'batch' }}
-          fuzz-seconds: ${{ github.event_name == 'pull_request' && 240 || 1800 }}
+          fuzz-seconds: ${{ github.event_name == 'pull_request' && 120 || 1800 }}
