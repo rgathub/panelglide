@@ -69,6 +69,12 @@ export class Queue {
     this.write(jobs);
   }
 
+  /** Sends one at once, while the page closes. It stays here unless the answer still arrives. */
+  async now(job: Job) {
+    this.put(job);
+    await this.send(job).then(() => this.done(job), () => {});
+  }
+
   /** Sends all of it, one after the other. Returns the comics it was about; fails when the server cannot be reached. */
   flush(): Promise<Set<string>> {
     return (this.sending ??= this.all().finally(() => { this.sending = null; }));
@@ -91,10 +97,10 @@ export class Queue {
   }
 }
 
-/** The comic with what is not on the server yet. */
-export function overlay(comic: OpenComic, jobs: Jobs): OpenComic {
+/** The comic with what is not on the server yet. `newest` when nothing newer can be known, whatever the clocks say. */
+export function overlay(comic: OpenComic, jobs: Jobs, newest = false): OpenComic {
   const c = { ...comic }, place = jobs[`place/${c.id}`];
-  if (place?.kind === "place" && place.at > (c.updated ?? 0) * 1000) {
+  if (place?.kind === "place" && (newest || place.at > (c.updated ?? 0) * 1000)) {
     c.updated = place.at / 1000;
     if (place.spot === "finished") c.finished = c.updated;
     else { c.place = place.spot; c.finished = null; }

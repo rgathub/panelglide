@@ -51,11 +51,11 @@ const pathOf = (id: string) => `comics/${encodeURIComponent(id)}`;
 const at = (id: string, what: string) => `/kept/${id}/${what}`;
 const cache = () => caches.open(CACHE);
 
-async function drop(id: string, but = new Set<string>()) {
+async function drop(id: string, but = new Set<string>(), part = "") {
   const c = await cache();
   for (const r of await c.keys()) {
     const path = new URL(r.url).pathname;
-    if (path.startsWith(at(id, "")) && !but.has(path)) await c.delete(r);
+    if (path.startsWith(at(id, part)) && !but.has(path)) await c.delete(r);
   }
 }
 const save = async (c: OpenComic) => (await cache()).put(at(c.id, "comic"), new Response(JSON.stringify(c)));
@@ -68,7 +68,8 @@ export async function keep(id: string, me: Me) {
   doing.set(id, state);
   problems.delete(id);
   changed();
-  const stored = new Set<string>();
+  // An update stays apart until all of it is here, so that the copy before it is whole until then
+  const stored = new Set<string>(), apart = had ? "new/" : "";
   try {
     await navigator.serviceWorker.register("/sw.js");
     await navigator.serviceWorker.ready;
@@ -83,7 +84,7 @@ export async function keep(id: string, me: Me) {
         const [url, what] = next, response = await fetch(url, { signal: abort.signal, headers: { "PanelGlide-User": me.id } });
         if (response.ok) {
           bytes += (await response.clone().blob()).size;
-          await store.put(at(id, what), response);
+          await store.put(at(id, apart + what), response);
           stored.add(at(id, what));
         } else if (response.status !== 422) throw new Refused(`The server answered ${response.status}`, response.status);     // 422 is a page that cannot be read anywhere
         state.done++;
@@ -92,26 +93,26 @@ export async function keep(id: string, me: Me) {
     };
     await Promise.all(Array.from({ length: AT_ONCE }, () => load().catch((e) => { files.length = 0; throw e; })));
     abort.signal.throwIfAborted();
+    if (had) for (const path of stored) {
+      const from = at(id, apart) + path.slice(at(id, "").length), file = await store.match(from);
+      if (file) await store.put(path, file);
+      await store.delete(from);
+    }
     await save(comic);
     stored.add(at(id, "comic"));
     if (had) await drop(id, stored);
+    abort.signal.throwIfAborted();      // removed, or signed out, meanwhile
     const now = index();
     write({ me, comics: [...now.comics.filter((c) => c.id !== id), { id, title: comic.title, bytes, version: comic.version, cover_version: comic.cover_version }] });
   } catch (e) {
     const stopped = abort.signal.aborted;
     abort.abort();
-    if (!had) await drop(id).catch(() => {});
+    await (isKept(id) ? drop(id, undefined, "new/") : drop(id)).catch(() => {});
     if (!stopped) problems.set(id, (e as Error).name === "QuotaExceededError" ? "There is not enough space on this device" : e instanceof Refused ? e.message : "The download stopped. Check the connection and try again");
   } finally {
     doing.delete(id);
     changed();
   }
-}
-
-async function rest() {
-  await caches.delete(CACHE);
-  await caches.delete("app");
-  await (await navigator.serviceWorker.getRegistration())?.unregister();
 }
 
 export async function forget(id: string) {
@@ -120,7 +121,6 @@ export async function forget(id: string) {
   write({ ...now, comics: now.comics.filter((c) => c.id !== id) });
   queue.forget(id);
   await drop(id);
-  if (!index().comics.length && !doing.size) await rest();
 }
 
 /** For signing out, and when someone else signed in. */
@@ -128,7 +128,7 @@ export async function forgetAll() {
   for (const d of doing.values()) d.stop();
   write({ me: null, comics: [] });
   queue.clear();
-  if (POSSIBLE) await rest();
+  if (POSSIBLE) await caches.delete(CACHE);      // the service worker stays, and has nothing to answer with
 }
 
 // --- without a connection ---
@@ -156,13 +156,17 @@ let again: ReturnType<typeof setTimeout> | undefined;
 export function sendWaiting() {
   clearTimeout(again);
   if (away || queue.empty) return Promise.resolve();
-  const sent = queue.flush().then(async (about) => { for (const id of about) await renew(id); }, () => { again = setTimeout(sendWaiting, 30_000); });
+  // One tab at a time, or reading time would count twice
+  const all = () => queue.flush();
+  const sent = (navigator.locks ? navigator.locks.request("panelglide-queue", all) : all()).then(async (about) => { for (const id of about) await renew(id); }, () => { again = setTimeout(sendWaiting, 30_000); });
   return track(sent);
 }
 
 /** Kept first, so that nothing is lost when the app closes before the server answers. */
 export function putPlace(comic: string, spot: Extract<Job, { kind: "place" }>["spot"], when: number) {
-  queue.put({ kind: "place", comic, spot, at: when });
+  const job: Job = { kind: "place", comic, spot, at: when };
+  if (document.hidden && !isAway()) return void track(queue.now(job));     // the page may be closing: there is no time to wait for other tabs
+  queue.put(job);
   void sendWaiting();
 }
 export const putReading = (comic: string, seconds: number, pages: number) => {
@@ -210,13 +214,13 @@ export async function openComic(id: string) {
   }
   const saved = await readKept(id);
   if (!saved) throw new Error("This comic is not on this device any more");
-  return overlay(saved, queue.jobs());
+  return overlay(saved, queue.jobs(), true);
 }
 
 /** The kept comics, for the screen without a connection. */
 export const openKept = async () => {
   const all = await Promise.all(keptComics().map((k) => readKept(k.id)));
-  return all.filter((c): c is OpenComic => !!c).map((c) => overlay(c, queue.jobs()));
+  return all.filter((c): c is OpenComic => !!c).map((c) => overlay(c, queue.jobs(), true));
 };
 
 /** The server answered as this user: send what waits, and bring what is kept up to date. */

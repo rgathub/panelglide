@@ -51,6 +51,7 @@ test("a comic with what is not sent yet", () => {
   const now = overlay(comic, queue.jobs());
   expect([now.place, now.finished]).toEqual([{ page: 2, panel: 0 }, null]);
   expect(now.bookmarks.map((m) => [m.page, m.note])).toEqual([[1, "new"], [6, ""]]);
+  expect(overlay({ ...comic, updated: 10 }, queue.jobs(), true).place).toEqual({ page: 2, panel: 0 });       // nothing newer can be known; the clock may be slow
   expect(overlay({ ...comic, updated: 10 }, queue.jobs()).finished).toBe(3);       // read on since, on another device
 });
 test("the day is that of the reader", () => expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05"));

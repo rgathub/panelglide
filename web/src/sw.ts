@@ -69,5 +69,6 @@ on<Fetching>("fetch", (e) => {
   }
   if (url.pathname.startsWith("/assets/")) return e.respondWith(file(request, url.pathname));
   const [, id, what] = /^\/api\/comics\/([^/]+)\/(pages\/\d+|cover)$/.exec(url.pathname) ?? [];
-  if (id && what && !url.searchParams.has("found")) e.respondWith(picture(request, url, id, what));
+  // The app asks with its user when it downloads to keep, and must get the server's own answer
+  if (id && what && !request.headers.has("PanelGlide-User") && !url.searchParams.has("found")) e.respondWith(picture(request, url, id, what));
 });

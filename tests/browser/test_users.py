@@ -424,6 +424,7 @@ def test_the_panel_finder_when_every_file_is_missing(page, server):
         db.execute("UPDATE comics SET missing=1")
     page.goto(server.url + "/#/settings")
     expect(page.get_by_role("group", name="Comics", exact=True).locator("small").first).to_have_text("No comics here now. 5 files missing.")
+    page.wait_for_load_state("networkidle")
     page.problems.clear()       # Home was still asking for their covers
 
 

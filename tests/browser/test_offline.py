@@ -5,6 +5,8 @@ import pytest
 from test_reader import browser, expect, page, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
 from test_users import NEW, make_kid, sign_out
 
+from panelglide.pages import PageCache
+
 pytestmark = pytest.mark.browser
 
 
@@ -17,7 +19,7 @@ def keep(page, server, title="West 1"):
 
 
 def names(page):
-    return page.evaluate("""async () => { const all = []; for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) all.push(new URL(r.url).pathname); return all; }""")
+    return page.evaluate("""async () => { const all = []; for (const n of ['kept']) for (const r of await (await caches.open(n)).keys()) all.push(new URL(r.url).pathname); return all; }""")
 
 
 def test_read_without_a_connection_and_send_it_later(page, server):
@@ -125,3 +127,74 @@ def test_the_server_is_stopped(page, server):
     page.goto(f"{server.url}/#/read/{comic}")
     expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached(timeout=20_000)
     page.problems.clear()
+
+
+def test_keep_again_after_removing_the_last_one(page, server):
+    comic = keep(page, server)
+    page.get_by_role("button", name="Remove from this device").click()
+    expect(page.get_by_role("button", name="Keep on this device")).to_be_visible()
+    wait_until(lambda: not names(page))
+    page.get_by_role("button", name="Keep on this device").click()
+    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
+    page.context.set_offline(True)
+    page.goto("about:blank")
+    page.goto(f"{server.url}/#/read/{comic}")
+    expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached(timeout=15_000)
+    page.problems.clear()
+
+
+VERSIONS = """async () => { const c = await caches.open('kept'), all = [];
+    for (const r of await c.keys()) { const u = (await c.match(r)).url; if (u) all.push(new URL(u).searchParams.get('v')); } return all; }"""
+
+
+def test_a_slow_server_does_not_mix_old_pages_into_an_update(page, server, monkeypatch):
+    comic = keep(page, server)
+    wait_until(lambda: page.evaluate("navigator.serviceWorker.controller !== null"))
+    get = PageCache.get
+    monkeypatch.setattr(PageCache, "get", lambda *a: (time.sleep(4.5), get(*a))[1])
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET cover_page=1 WHERE id=?", (comic,))
+    old = page.evaluate(VERSIONS)
+    page.reload()
+    expect(page.get_by_text("0 of 4 pictures").or_(page.get_by_text("1 of 4 pictures"))).to_be_visible(timeout=10_000)
+    assert page.evaluate(VERSIONS).count(old[0]) == 4        # the old copy is whole until the new one is
+    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
+    new = page.evaluate(VERSIONS)
+    assert len(new) == 4 and len(set(new)) == 1 and new[0] != old[0]
+
+
+def test_cancelling_an_update_leaves_the_old_copy(page, server, monkeypatch):
+    comic = keep(page, server)
+    before = sorted(names(page))
+    get = PageCache.get
+    monkeypatch.setattr(PageCache, "get", lambda *a: (time.sleep(2), get(*a))[1])
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET cover_page=1 WHERE id=?", (comic,))
+    page.reload()
+    page.get_by_role("button", name="Cancel").click(timeout=10_000)
+    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible()
+    wait_until(lambda: sorted(names(page)) == before)
+    assert len(set(page.evaluate(VERSIONS))) == 1
+
+
+def test_two_tabs_send_once(page, server):
+    comic = keep(page, server)
+    other = page.context.new_page()
+    other.goto(f"{server.url}/#/settings/reading")
+    expect(other.get_by_text("1 comic, ")).to_be_visible()
+    with server.store.db() as db:
+        db.execute("DELETE FROM reading")
+    day = time.strftime("%Y-%m-%d")
+    jobs = {f"reading/{comic}/{day}": {"kind": "reading", "comic": comic, "day": day, "seconds": 1800, "pages": 9}}
+    page.evaluate("(j) => localStorage.setItem('panelglide-queue', JSON.stringify(j))", jobs)
+    for tab in (page, other):
+        tab.evaluate("setTimeout(() => location.reload())")
+    def seconds():
+        with server.store.db() as db:
+            return db.execute("SELECT total(seconds) FROM reading").fetchone()[0]
+
+    wait_until(lambda: seconds() >= 1800)
+    page.wait_for_timeout(700)
+    assert page.evaluate("localStorage.getItem('panelglide-queue')") is None
+    with server.store.db() as db:
+        assert db.execute("SELECT total(seconds), total(pages) FROM reading").fetchone()[:] == (1800, 9)
