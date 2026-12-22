@@ -15,17 +15,20 @@ function coloursOf({ image, part }: Art) {
   return palette(c.getImageData(0, 0, 64, 96).data);
 }
 
-type Props = { id: string; start: number; words: Words; open: boolean; /** Something was changed since it was last used. */ onTouched: () => void; onUse: (file: File) => void; onClose: () => void };
+type Props = { id: string; start: number; /** As they are in the form now. */ words: Words; open: boolean; /** Something was changed since it was last used. */ onTouched: () => void; onUse: (file: File) => void; onClose: () => void };
 export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }: Props) {
-  const { data: comic, error } = useLoad<OpenComic>(`comics/${id}`);
+  const { data: comic, error, reload } = useLoad<OpenComic>(`comics/${id}`);
   const [page, setPage] = useState(start), [panel, setPanel] = useState<number | null>(null), [others, setOthers] = useState(false);
-  const [design, setDesign] = useState<Omit<Design, "ground">>({ style: "band", ...words, view: MIDDLE }), [colour, setColour] = useState(0);
-  const [loaded, setLoaded] = useState<{ image: HTMLImageElement; page: number } | null>(null), [problem, setProblem] = useState(""), [fonts, setFonts] = useState(false), [busy, setBusy] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null), drag = useRef<{ x: number; y: number } | null>(null);
+  const [design, setDesign] = useState<Pick<Design, "style" | "view">>({ style: "band", view: MIDDLE }), [typed, setTyped] = useState<Partial<Words>>({}), [colour, setColour] = useState(0);
+  const [loaded, setLoaded] = useState<{ image: HTMLImageElement; page: number } | null>(null), [problem, setProblem] = useState(""), [fonts, setFonts] = useState(0), [tries, setTries] = useState(0), [busy, setBusy] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null), drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const change = (next: Partial<typeof design>) => { setDesign((d) => ({ ...d, ...next })); onTouched(); };
   const address = (n: number, width: number) => `/api/comics/${id}/pages/${n}?width=${width}&v=${comic?.version}`;
 
-  useEffect(() => { document.fonts.load("600 40px Barlow").catch(() => {}).then(() => setFonts(true)); }, []);
+  const { title, number, author } = { ...words, ...typed };
+  // Each alphabet is a file of its own, and a canvas does not wait for it
+  const letters = () => document.fonts.load("600 40px Barlow", `#…${title}${number}${author}`).catch(() => {});
+  useEffect(() => { letters().then(() => setFonts((n) => n + 1)); }, [title, number, author]);
   useEffect(() => {
     if (!comic?.pages.length) return;
     const image = new Image();
@@ -33,7 +36,7 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
     image.onerror = () => setProblem("This page cannot be shown. Choose another");
     image.src = address(page, 2400);
     return () => { image.onload = image.onerror = null; };
-  }, [comic?.version, page]);
+  }, [comic?.version, page, tries]);
 
   const panels = comic?.pages[page]?.panels ?? [], spot = panel === null ? WHOLE : panels[panel] ?? WHOLE;
   const art = useMemo<Art | null>(() => {
@@ -42,9 +45,10 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
     return { image: loaded.image, part: { x: spot.x * w, y: spot.y * h, w: Math.max(1, spot.w * w), h: Math.max(1, spot.h * h) } };
   }, [loaded, page, spot]);
   const colours = useMemo(() => (art ? coloursOf(art) : palette(new Uint8ClampedArray())), [art]);
-  const frame = frameOf(design.style), least = art && frame ? smallest(art.part, frame) : 1, movable = !!(art && frame);
+  const frame = frameOf(design.style), least = art && frame ? smallest(art.part, frame) : 1, view: View = { ...design.view, zoom: Math.max(least, design.view.zoom) }, movable = !!(art && frame);
   const waiting = !!comic?.pages.length && !art && !problem;
-  useEffect(() => { if (canvas.current && !waiting) drawCover(canvas.current, art, { ...design, ground: colours[colour]! }); }, [art, design, colours, colour, fonts, waiting]);
+  const draw = () => drawCover(canvas.current!, art, { style: design.style, title, number, author, ground: colours[colour]!, view });
+  useEffect(() => { if (canvas.current && !waiting) draw(); }, [art, design, title, number, author, colours, colour, fonts, waiting]);
 
   const choose = (next: { page?: number; panel: number | null }) => {
     if (next.page !== undefined) setPage(next.page);
@@ -52,22 +56,25 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
     setColour(0);
     change({ view: MIDDLE });
   };
-  const move = (right: number, down: number) => { if (art && frame) change({ view: moved(art.part, frame, design.view, right, down) }); };
-  const resize = (zoom: number) => { if (art && frame) change({ view: { ...settled(art.part, frame, design.view), zoom } as View }); };
-  const use = () => {
+  const move = (right: number, down: number) => { if (art && frame) change({ view: moved(art.part, frame, view, right, down) }); };
+  const resize = (zoom: number) => { if (art && frame) change({ view: { ...settled(art.part, frame, view), zoom } }); };
+  const use = async () => {
     setBusy(true);
+    await letters();
+    draw();
     canvas.current!.toBlob((blob) => {
       setBusy(false);
       if (blob) onUse(new File([blob], "made.jpg", { type: "image/jpeg" }));
       else setProblem("The cover could not be made");
     }, "image/jpeg", 0.92);
   };
+  const release = (e: PointerEvent) => { if (drag.current?.id === e.pointerId) drag.current = null; };
   const word = (field: keyof Words, label: string, most: number) => (
     <label class="word"><span>{label}</span>
-      <input class="field" type="text" aria-label={`${label} on the cover`} value={design[field]} maxLength={most} autocomplete="off" onInput={(e) => change({ [field]: e.currentTarget.value })} />
+      <input class="field" type="text" aria-label={`${label} on the cover`} value={{ title, number, author }[field]} maxLength={most} autocomplete="off" onInput={(e) => { setTyped({ ...typed, [field]: e.currentTarget.value }); onTouched(); }} />
     </label>
   );
-  if (error) return <div class="detail making" role="group" aria-label="Make a cover" hidden={!open}><p class="problem" role="alert">{error}</p><button type="button" class="button" onClick={onClose}>Not now</button></div>;
+  if (error) return <div class="detail making" role="group" aria-label="Make a cover" hidden={!open}><p class="problem" role="alert">{error}</p><div class="actions"><button type="button" class="button" onClick={reload}>Try again</button><button type="button" class="button" onClick={onClose}>Not now</button></div></div>;
   return (
     // Enter in a box must not save the form around this one
     <div class="detail making" role="group" aria-label="Make a cover" hidden={!open} onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
@@ -82,17 +89,17 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
               e.preventDefault();
               move(step[0]!, step[1]!);
             }}
-            onPointerDown={(e) => { if (!movable || e.button) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY }; }}
+            onPointerDown={(e) => { if (!movable || e.button || drag.current) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; }}
             onPointerMove={(e) => {
-              if (!drag.current) return;
+              if (drag.current?.id !== e.pointerId) return;
               const scale = WIDTH / e.currentTarget.clientWidth;
               move((e.clientX - drag.current.x) * scale, (e.clientY - drag.current.y) * scale);
-              drag.current = { x: e.clientX, y: e.clientY };
+              drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
             }}
-            onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
+            onPointerUp={release} onPointerCancel={release} />
           {frame && <>
             <label class="word"><span>Size</span>
-              <input type="range" aria-label="Size of the picture" min={least} max={LARGEST} step={0.01} value={design.view.zoom} disabled={!movable} onInput={(e) => resize(Number(e.currentTarget.value))} />
+              <input type="range" aria-label="Size of the picture" min={least} max={LARGEST} step={0.01} value={view.zoom} disabled={!movable} onInput={(e) => resize(Number(e.currentTarget.value))} />
             </label>
             <small>Drag the picture to move it.</small>
           </>}
@@ -135,6 +142,7 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
         </div>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
+      {problem && !art && <button type="button" class="button" onClick={() => { setProblem(""); setTries(tries + 1); }}>Try again</button>}
       <div class="actions">
         <button type="button" class="button main" disabled={busy || !comic || waiting || (!art && design.style !== "title")} onClick={use}>Use this cover</button>
         <button type="button" class="button" onClick={onClose}>Not now</button>

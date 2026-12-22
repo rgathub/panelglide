@@ -200,8 +200,13 @@ type Cover = null | number | "own" | File;
 
 type Picking = { id: string; details: Details; cover: Cover; onCover: (cover: Cover) => void; /** For a new cover, as they stand in the form. */ words: () => Words; onMaking: (making: boolean) => void };
 function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) {
-  const [made, setMade] = useState<Words | null>(null), [making, setMaking] = useState(false), touched = useRef(false);
-  const make = (open: boolean) => { setMaking(open); onMaking(open && touched.current); };
+  const [made, setMade] = useState(false), [making, setMaking] = useState(false), touched = useRef(false);
+  const maker = useRef<HTMLButtonElement>(null);
+  const make = (open: boolean) => {
+    setMaking(open);
+    onMaking(open && touched.current);
+    if (!open) maker.current!.focus();        // what had it goes away
+  };
   const [open, setOpen] = useState(false), input = useRef<HTMLInputElement>(null), [preview, setPreview] = useState(""), [opened] = useState(Date.now);
   const [link, setLink] = useState(""), [fetching, setFetching] = useState(false), [refused, setRefused] = useState("");
   /** PanelGlide fetches it, so the browser only ever sees a picture it checked. */
@@ -244,7 +249,7 @@ function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) 
           e.currentTarget.value = "";
         }} />
         <button type="button" class="button" onClick={() => input.current!.click()}>Upload a picture</button>
-        <button type="button" class="button" aria-expanded={making} onClick={() => { if (!made) setMade(words()); make(!making); }}>Make a cover</button>
+        <button ref={maker} type="button" class="button" aria-expanded={making} onClick={() => { setMade(true); make(!making); }}>Make a cover</button>
         {cover !== null && !open && <button type="button" class="button" onClick={() => onCover(null)}>Use the found cover</button>}
       </div>
       <div class="adding">
@@ -254,7 +259,7 @@ function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) 
         <button type="button" class="button" disabled={!link.trim() || fetching} onClick={fromLink}>{fetching ? "Fetching…" : "Use the link"}</button>
       </div>
       {refused && <p class="problem" role="alert">{refused}</p>}
-      {made && <MakeCover id={id} start={typeof cover === "number" ? cover : 0} words={made} open={making} onTouched={() => { touched.current = true; onMaking(true); }}
+      {made && <MakeCover id={id} start={typeof cover === "number" ? cover : 0} words={words()} open={making} onTouched={() => { touched.current = true; onMaking(true); }}
         onUse={(file) => { touched.current = false; make(false); onCover(file); }} onClose={() => make(false)} />}
       {open && (
         <div class="pages">

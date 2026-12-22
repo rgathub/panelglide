@@ -19,6 +19,7 @@ def open_maker(page, server, title="West 1"):
     page.get_by_role("button", name="Make a cover").click()
     expect(maker(page).get_by_role("button", name="Panel 1")).to_be_visible()
     expect(maker(page).get_by_label("Colour 1")).to_be_checked()
+    expect(maker(page).get_by_role("button", name="Use this cover")).to_be_enabled()      # the page is there
     return key
 
 
@@ -74,10 +75,14 @@ def test_the_text_is_what_is_typed_and_changes_no_details(page, server):
     expect(title).to_have_value("Wild West")        # as it stands in the form
     look = "document.querySelector('.making canvas').toDataURL()"
     page.wait_for_timeout(300)
-    before = page.evaluate(look)
+    before, saves = page.evaluate(look), []
+    page.on("request", lambda q: q.method == "PUT" and saves.append(q.url))
+    title.press("Enter")        # not a save, and nothing to refuse
     title.fill("Another")
-    title.press("Enter")        # not a save
-    expect(window(page)).to_be_visible()
+    title.press("Enter")
+    page.wait_for_timeout(300)
+    expect(page.get_by_role("alert")).to_have_count(0)
+    assert not saves
     page.wait_for_function(f"(before) => {look} !== before", arg=before)
     maker(page).get_by_role("button", name="Use this cover").click()
     page.get_by_role("button", name=SAVE).click()
@@ -109,11 +114,15 @@ def test_another_page_and_the_whole_page(page, server):
     key = open_maker(page, server)
     make = maker(page)
     make.get_by_role("button", name="Panel 1").click()
+    other = io.BytesIO()
+    Image.new("RGB", (60, 80), (200, 0, 200)).save(other, "PNG")
+    page.route("**/pages/1?width=2400*", lambda r: r.fulfill(body=other.getvalue(), content_type="image/png"))
     make.get_by_role("button", name="Another page").click()
     make.get_by_label("Page 2").check()
     version = server.store.comic(key)["fingerprint"]
     expect(make.locator(".panels img")).to_have_attribute("src", f"/api/comics/{key}/pages/1?width=800&v={version}")
     expect(make.get_by_role("button", name="Whole page")).to_have_attribute("aria-pressed", "true")
+    wait_for(page, .5, .3, (200, 0, 200))
     make.get_by_label("Title only").check()
     expect(make.get_by_label("Size of the picture")).to_have_count(0)
 
@@ -168,3 +177,94 @@ def test_nothing_sticks_out(page, server, width, height):
     assert page.evaluate("(() => { const p = document.querySelector('.edit-window .pane'); return p.scrollWidth <= p.clientWidth; })()")
     small = page.evaluate("[...document.querySelectorAll('.making :is(button:not(.panels *), input[type=text], .styles label, .colours label)')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 40).length")
     assert small == 0
+
+
+LOOK = "document.querySelector('.making canvas').toDataURL()"
+
+
+def test_letters_outside_plain_latin_are_in_the_same_font(page, server):
+    open_maker(page, server)       # the author is Zoë Kravić
+    page.wait_for_timeout(1500)
+    assert page.evaluate("[...document.fonts].some(f => f.weight === '600' && f.status === 'loaded' && f.unicodeRange.includes('U+100'))")
+    before = page.evaluate(LOOK)
+    maker(page).get_by_label("Colour 2").check()
+    maker(page).get_by_label("Colour 1").check()       # draws again, with all fonts there
+    page.wait_for_timeout(200)
+    assert page.evaluate(LOOK) == before
+
+
+@pytest.mark.parametrize("name", ["Use this cover", "Not now"])
+def test_the_keyboard_stays_in_the_window(page, server, name):
+    open_maker(page, server)
+    maker(page).get_by_role("button", name=name).press("Enter")
+    expect(maker(page)).to_be_hidden()
+    expect(page.get_by_role("button", name="Make a cover")).to_be_focused()
+
+
+def test_details_corrected_later_are_on_the_cover_too(page, server):
+    open_maker(page, server)
+    make = maker(page)
+    make.get_by_label("Author on the cover").fill("Me")
+    make.get_by_role("button", name="Not now").click()
+    page.get_by_role("tab", name="Details").click()
+    box(page, "Title").fill("Fixed")
+    page.get_by_role("tab", name="Cover").click()
+    page.get_by_role("button", name="Make a cover").click()
+    expect(make.get_by_label("Title on the cover")).to_have_value("Fixed")
+    expect(make.get_by_label("Author on the cover")).to_have_value("Me")        # typed here
+
+
+def test_the_smallest_size_is_that_of_the_style(page, server):
+    open_maker(page, server)
+    make = maker(page)
+    make.get_by_label("Size of the picture").press("Home")
+    make.get_by_label("Picture only").check()
+    page.wait_for_timeout(300)
+    left, middle = drawn(page, .004, .5), drawn(page, .5, .3)
+    assert near(left, (255, 255, 255)), "the page is white at its edge, and fills the width"
+    assert middle
+
+
+def test_try_again_after_a_failure(page, server):
+    key = open_form(page, server, "West 1")
+    page.get_by_role("tab", name="Cover").click()
+    page.route(f"**/api/comics/{key}", lambda r: r.abort())
+    page.route("**/pages/0?width=2400*", lambda r: r.abort())
+    page.get_by_role("button", name="Make a cover").click()
+    make = maker(page)
+    expect(make.get_by_role("alert")).to_be_visible()
+    page.unroute(f"**/api/comics/{key}")
+    make.get_by_role("button", name="Try again").click()
+    expect(make.get_by_role("alert")).to_contain_text("cannot be shown")
+    page.unroute("**/pages/0?width=2400*")
+    make.get_by_role("button", name="Try again").click()
+    expect(make.get_by_role("alert")).to_have_count(0)
+    expect(make.get_by_role("button", name="Use this cover")).to_be_enabled()
+    page.problems.clear()       # the browser logs the lost requests
+
+
+def test_a_second_finger_does_not_move_the_picture(page, server):
+    open_maker(page, server)
+    maker(page).get_by_label("Size of the picture").fill("3")
+    page.wait_for_timeout(200)
+    fire = """([kind, id, x]) => document.querySelector('.making canvas').dispatchEvent(
+        new PointerEvent(kind, { pointerId: id, clientX: x, clientY: 300, bubbles: true }))"""
+    page.evaluate("document.querySelector('.making canvas').setPointerCapture = () => {}")
+    page.evaluate(fire, ["pointerdown", 11, 300])
+    before = page.evaluate(LOOK)
+    page.evaluate(fire, ["pointerdown", 12, 400])
+    page.evaluate(fire, ["pointermove", 12, 340])
+    page.wait_for_timeout(200)
+    assert page.evaluate(LOOK) == before
+    page.evaluate(fire, ["pointermove", 11, 340])
+    page.wait_for_function(f"(before) => {LOOK} !== before", arg=before)
+
+
+def test_the_chosen_colour_shows_the_keyboard(page, server):
+    open_maker(page, server)
+    outline = "getComputedStyle(document.querySelector('.colours label:has(:checked)')).outlineStyle + getComputedStyle(document.querySelector('.colours label:has(:checked)')).outlineColor"
+    before = page.evaluate(outline)
+    maker(page).get_by_label("Author on the cover").focus()
+    page.keyboard.press("Tab")
+    expect(maker(page).get_by_label("Colour 1")).to_be_focused()
+    assert page.evaluate(outline) != before
