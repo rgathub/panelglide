@@ -1,0 +1,119 @@
+/** What was read and marked in kept comics, and is not on the server yet. It is on the device, so it survives closing the app. */
+import type { Mark, OpenComic, Spot } from "./types";
+
+export type Job =
+  | { kind: "place"; comic: string; spot: Spot | "finished"; at: number }
+  | { kind: "reading"; comic: string; day: string; seconds: number; pages: number }
+  | { kind: "mark"; comic: string; page: number; panel: number; /** Nothing when the bookmark was removed. */ note: string | null; at: number };
+type Jobs = Record<string, Job>;
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+const NAME = "panelglide-queue", MOST = 600, MOST_PAGES = 1000;
+
+const keyOf = (j: Job) => (j.kind === "place" ? `place/${j.comic}` : j.kind === "reading" ? `reading/${j.comic}/${j.day}` : `mark/${j.comic}/${j.page}/${j.panel}`);
+
+/** A day where the reader is, as 2026-12-19. */
+export const dayOf = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+
+export class Queue {
+  private sending: Promise<Set<string>> | null = null;
+  /** `drop` tells if the server will never take what it refused with this. */
+  constructor(private store: Store, private send: (job: Job) => Promise<unknown>, private drop: (error: unknown) => boolean) {}
+
+  jobs(): Jobs {
+    try {
+      return JSON.parse(this.store.getItem(NAME) ?? "{}");
+    } catch {
+      return {};
+    }
+  }
+
+  private write(jobs: Jobs) {
+    if (Object.keys(jobs).length) this.store.setItem(NAME, JSON.stringify(jobs));
+    else this.store.removeItem(NAME);
+  }
+
+  get empty() { return !Object.keys(this.jobs()).length; }
+
+  /** The newest place and note win, and reading time adds up. */
+  put(job: Job) {
+    const jobs = this.jobs(), key = keyOf(job), before = jobs[key];
+    jobs[key] = job.kind === "reading" && before?.kind === "reading"
+      ? { ...job, seconds: before.seconds + job.seconds, pages: before.pages + job.pages } : job;
+    this.write(jobs);
+  }
+
+  /** Something newer was decided about its place. */
+  dropPlace(comic: string) {
+    const jobs = this.jobs();
+    if (!jobs[`place/${comic}`]) return;
+    delete jobs[`place/${comic}`];
+    this.write(jobs);
+  }
+
+  forget(comic: string) {
+    this.write(Object.fromEntries(Object.entries(this.jobs()).filter(([, j]) => j.comic !== comic)));
+  }
+
+  clear() { this.store.removeItem(NAME); }
+
+  /** It is on the server. What was added to it meanwhile stays. */
+  private done(sent: Job) {
+    const jobs = this.jobs(), key = keyOf(sent), now = jobs[key];
+    if (!now) return;
+    if (now.kind === "reading" && sent.kind === "reading") {
+      now.seconds -= sent.seconds;
+      now.pages = Math.max(0, now.pages - sent.pages);
+      if (now.seconds < 1) delete jobs[key];
+    } else if ("at" in now && "at" in sent && now.at === sent.at) delete jobs[key];
+    this.write(jobs);
+  }
+
+  /** Sends one at once, while the page closes. It stays here unless the answer still arrives. */
+  async now(job: Job) {
+    this.put(job);
+    await this.send(job).then(() => this.done(job), () => {});
+  }
+
+  /** Sends all of it, one after the other. Returns the comics it was about; fails when the server cannot be reached. */
+  flush(): Promise<Set<string>> {
+    return (this.sending ??= this.all().finally(() => { this.sending = null; }));
+  }
+
+  private async all() {
+    const about = new Set<string>();
+    for (;;) {
+      const job = Object.values(this.jobs())[0];
+      if (!job) return about;
+      const part: Job = job.kind === "reading" ? { ...job, seconds: Math.min(MOST, job.seconds), pages: Math.min(MOST_PAGES, job.pages) } : job;
+      try {
+        await this.send(part);
+      } catch (e) {
+        if (!this.drop(e)) throw e;
+      }
+      this.done(part);
+      about.add(job.comic);
+    }
+  }
+}
+
+/** The comic with what is not on the server yet. `newest` when nothing newer can be known, whatever the clocks say. */
+export function overlay(comic: OpenComic, jobs: Jobs, newest = false): OpenComic {
+  const c = { ...comic }, place = jobs[`place/${c.id}`];
+  if (place?.kind === "place" && (newest || place.at > (c.updated ?? 0) * 1000)) {
+    c.updated = place.at / 1000;
+    if (place.spot === "finished") c.finished = c.updated;
+    else { c.place = place.spot; c.finished = null; }
+  }
+  const marks = new Map(c.bookmarks.map((m) => [`${m.page}/${m.panel}`, m]));
+  for (const j of Object.values(jobs)) {
+    if (j.kind !== "mark" || j.comic !== c.id) continue;
+    const key = `${j.page}/${j.panel}`;
+    if (j.note === null) marks.delete(key);
+    else marks.set(key, { page: j.page, panel: j.panel, note: j.note, created: marks.get(key)?.created ?? j.at / 1000 });
+  }
+  c.bookmarks = sorted([...marks.values()]);
+  return c;
+}
+
+export const sorted = (marks: Mark[]) => [...marks].sort((a, b) => a.page - b.page || a.panel - b.panel);

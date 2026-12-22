@@ -294,9 +294,9 @@ def _take_twins(db, comic_id, before):
         # The stricter of the two
         db.execute("UPDATE comics SET age_set=max(coalesce(age_set, t.set_), coalesce(t.set_, age_set)) FROM (SELECT age_set AS set_ FROM comics WHERE id=?) t "
                    "WHERE id=?", (twin, comic_id))
-        for table in ("finishes", "tagged", "collection_comics", "hidden"):
+        for table in ("finishes", "tagged", "collection_comics", "hidden", "bookmarks"):
             db.execute(f"UPDATE OR IGNORE {table} SET comic_id=? WHERE comic_id=?", (comic_id, twin))
-        for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden"):
+        for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden", "bookmarks"):
             db.execute(f"DELETE FROM {table} WHERE comic_id=?", (twin,))
 
 

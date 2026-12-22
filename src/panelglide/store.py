@@ -58,15 +58,18 @@ CREATE TABLE IF NOT EXISTS comic_roles (comic_id TEXT, name TEXT, role TEXT, PRI
 CREATE TABLE IF NOT EXISTS beside (comic_id TEXT, name TEXT, sum TEXT NOT NULL, PRIMARY KEY (comic_id, name));
 CREATE TABLE IF NOT EXISTS hidden (user_id TEXT, library TEXT, series TEXT, comic_id TEXT, since REAL NOT NULL,
   PRIMARY KEY (user_id, library, series, comic_id));
+CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER, panel INTEGER, note TEXT NOT NULL, created REAL NOT NULL,
+  PRIMARY KEY (user_id, comic_id, page, panel));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 15    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 16    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
-                # 13: panels are looked for by library. 14: what each user hid from Home. 15: age ratings
+                # 13: panels are looked for by library. 14: what each user hid from Home. 15: age ratings.
+                # 16: bookmarks
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -140,6 +143,10 @@ ALTER TABLE users ADD COLUMN age_limit INTEGER;
 ALTER TABLE users ADD COLUMN unrated INTEGER NOT NULL DEFAULT 0;
 DELETE FROM comic_info;
 """
+TO_VERSION_16 = """
+CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER, panel INTEGER, note TEXT NOT NULL, created REAL NOT NULL,
+  PRIMARY KEY (user_id, comic_id, page, panel));
+"""
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 
@@ -179,7 +186,7 @@ class Store:
                 self._copy()
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -385,13 +392,16 @@ class Store:
                        "WHERE (finished IS NULL OR excluded.page>0) AND excluded.updated>updated-30",
                        (user_id, comic_id, page, panel, now, now))
 
-    def set_finished(self, user_id, comic_id, finished):
-        """Reading a finished comic again keeps that it was finished; marking it as unread does not."""
-        now = time.time()
+    def set_finished(self, user_id, comic_id, finished, age=0):
+        """Reading a finished comic again keeps that it was finished; marking it as unread does not.
+
+        `age` is how many seconds ago it was finished, see `save_place`."""
+        now = time.time() - age
         with self.db() as db:
             if finished:
                 db.execute("INSERT INTO progress (user_id, comic_id, page, updated, started, finished) VALUES (?,?,0,?,?,?) "
-                           "ON CONFLICT(user_id, comic_id) DO UPDATE SET updated=excluded.updated, finished=excluded.finished",
+                           "ON CONFLICT(user_id, comic_id) DO UPDATE SET updated=excluded.updated, finished=excluded.finished "
+                           "WHERE excluded.updated>updated-30",
                            (user_id, comic_id, now, now, now))
                 db.execute("INSERT OR IGNORE INTO finishes VALUES (?,?,?)", (user_id, comic_id, now))
             else:
@@ -404,11 +414,30 @@ class Store:
                 db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=?", (user_id, comic_id))
                 db.execute("DELETE FROM progress WHERE user_id=? AND comic_id=?", (user_id, comic_id))
 
-    def add_reading(self, user_id, comic_id, seconds, pages):
+    def add_reading(self, user_id, comic_id, seconds, pages, day=None):
         with self.db() as db:
             db.execute("INSERT INTO reading VALUES (?,?,?,?,?) ON CONFLICT(user_id, comic_id, day) DO UPDATE SET "
                        "seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
-                       (user_id, comic_id, time.strftime("%Y-%m-%d"), seconds, pages))
+                       (user_id, comic_id, day or time.strftime("%Y-%m-%d"), seconds, pages))
+
+    # --- bookmarks ---
+
+    def bookmark(self, user_id, comic_id, page, panel, note):
+        """Mark this spot, or change the note of its mark."""
+        with self.db() as db:
+            db.execute("INSERT INTO bookmarks VALUES (?,?,?,?,?,?) ON CONFLICT(user_id, comic_id, page, panel) DO UPDATE SET note=excluded.note",
+                       (user_id, comic_id, page, panel, note, time.time()))
+
+    def unmark(self, user_id, comic_id, page, panel):
+        with self.db() as db:
+            db.execute("DELETE FROM bookmarks WHERE user_id=? AND comic_id=? AND page=? AND panel=?", (user_id, comic_id, page, panel))
+
+    def bookmarks(self, user_id, comic_id=None):
+        """This user's bookmarks of one comic in its order, or of all, the newest first."""
+        with self.db() as db:
+            if comic_id:
+                return [dict(r) for r in db.execute("SELECT page, panel, note, created FROM bookmarks WHERE user_id=? AND comic_id=? ORDER BY page, panel", (user_id, comic_id))]
+            return [dict(r) for r in db.execute("SELECT comic_id, page, panel, note, created FROM bookmarks WHERE user_id=? ORDER BY created DESC", (user_id,))]
 
     # --- collections ---
 
@@ -550,7 +579,7 @@ class Store:
     def delete_user(self, key):
         with self.db() as db:
             db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
-            for table in ("collections", "progress", "reading", "finishes", "hidden", "sessions", "user_tags", "user_libraries"):
+            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "sessions", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 

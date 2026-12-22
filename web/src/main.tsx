@@ -2,16 +2,19 @@ import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/600.css";
 import "./style.css";
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
-import { actAs, api, onSignIn } from "./api";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { actAs, api, onSignIn, unreachable } from "./api";
 import { Notice } from "./cards";
 import { FirstPassword, Frame, SignIn } from "./frame";
+import { connected, keeperOf, setAway } from "./kept";
 import { current, Session, useMe } from "./me";
 import { Reader } from "./reader/reader";
 import { freshness } from "./fresh";
 import { anyUnsaved } from "./place";
 import { isGuarded, routeOf, useRoute } from "./route";
 import { Authors, OneAuthor } from "./screens/authors";
+import { Bookmarks } from "./screens/bookmarks";
+import { Away } from "./screens/offline";
 import { Collections, OneCollection } from "./screens/collections";
 import { ComicPage } from "./screens/comic";
 import { EditSeveral } from "./screens/grid";
@@ -34,6 +37,7 @@ function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] 
     case "series": return id ? <OneSeries key={id} series={id} /> : <Series />;
     case "collections": return id ? <OneCollection key={id} id={id} /> : <Collections />;
     case "authors": return id ? <OneAuthor key={id} name={id} /> : <Authors />;
+    case "bookmarks": return <Bookmarks key={library} />;
     case "stats": return <StatsPage />;
     case "more": return <More />;
     case "comic": return <ComicPage key={id} id={id} />;
@@ -51,6 +55,12 @@ function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] 
     case "settings": return <SettingsPage section={id} value={value} />;
     default: return <Notice title="There is nothing here"><a class="button" href="#/">Home</a></Notice>;
   }
+}
+
+/** The bookmark that an address opens. */
+function markOf([, , at, page, panel]: string[]) {
+  const spot = { page: Number(page), panel: Number(panel) };
+  return at === "at" && Number.isInteger(spot.page) && Number.isInteger(spot.panel) && spot.page >= 0 && spot.panel >= 0 ? spot : null;
 }
 
 /** Keeps the choices of one person from the next one on this device. */
@@ -73,19 +83,34 @@ function App() {
   const route = useRoute();
   useEffect(() => { void fresh.moved(); }, [route]);
   const [signedOut, setSignedOut] = useState(false), [problem, setProblem] = useState("");
-  const [me, setMe] = useState<Me | null>(null), [library, setLibrary] = useState(settings.library), [locked, lock] = useState(false);
+  const [me, setMe] = useState<Me | null>(null), [library, setLibrary] = useState(settings.library), [locked, lock] = useState(false), [away, setAwayNow] = useState(false), was = useRef<boolean | null>(null);
   onSignIn(setSignedOut);
   const refresh = async () => {
     try {
-      const now = await api<Me>("me");
+      const now = await api<Me>("me", keeperOf() ? { timeout: 5000 } : {});
       arrived(now);
+      setAway(false);
+      setAwayNow(false);
+      if (was.current !== false) void connected(now);
+      was.current = false;
       setLibrary(settings.library);
       setMe(now);
       setProblem("");
     } catch (e) {
-      setProblem((e as Error).message);
+      const keeper = keeperOf();
+      if (!keeper || !unreachable(e)) return setProblem((e as Error).message);
+      actAs(keeper.id);
+      setAway(was.current = true);
+      setAwayNow(true);
+      setMe((before) => before ?? keeper);
     }
   };
+  useEffect(() => {
+    if (!away) return;
+    const timer = setInterval(refresh, 15_000);
+    addEventListener("online", refresh);
+    return () => { clearInterval(timer); removeEventListener("online", refresh); };
+  }, [away]);
   useEffect(() => { document.body.dataset.shelves = settings.shelves; }, []);
   // What they may do can change while the app is open
   useEffect(() => { refresh(); }, [route[0]]);
@@ -97,8 +122,9 @@ function App() {
         {!me ? problem && !signedOut && <Notice title="PanelGlide did not load"><p>{problem}</p><button class="button" onClick={refresh}>Try again</button></Notice>
           : me.must_change ? <FirstPassword name={me.name} onDone={refresh} />
           : (
-            <Session.Provider value={{ me, library: shown!, pick, locked, lock, refresh }}>
-              {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} fromStart={route[2] === "start"} />
+            <Session.Provider value={{ me: away ? { ...me, admin: false, fix: false, edit: false, upload: false } : me, library: shown!, pick, locked, lock, refresh }}>
+              {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} fromStart={route[2] === "start"} mark={markOf(route)} />
+                : away ? <Away onRetry={refresh} />
                 : <Frame place={route[0] ?? ""}><Screen route={route} /></Frame>}
             </Session.Provider>
           )}

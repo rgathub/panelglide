@@ -5,6 +5,7 @@ import { Notice } from "../cards";
 import { to, useScroll } from "../route";
 import { daysBack, duration, level, size } from "../time";
 import type { Stats } from "../types";
+import { YourYear } from "./year";
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
 const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
@@ -75,6 +76,7 @@ export function StatsPage() {
           </details>
         )}
       </section>
+      <YourYear />
       <section><h2>Library</h2><Figures list={figures} /></section>
       <div class="tops">
         <Top name="Top genres" list={s.top_genres} href={(g) => to("library", "genre", g)} />
@@ -85,4 +87,4 @@ export function StatsPage() {
 }
 
 export const More = () =>
-  <nav class="more" aria-label="More"><a href="#/authors">Authors</a><a href="#/stats">Stats</a><a href="#/settings">Settings</a></nav>;
+  <nav class="more" aria-label="More"><a href="#/authors">Authors</a><a href="#/bookmarks">Bookmarks</a><a href="#/stats">Stats</a><a href="#/settings">Settings</a></nav>;

@@ -1,0 +1,236 @@
+/** Comics kept on this device, to read without a connection. The service worker, sw.ts, answers with their pages. */
+import { useEffect, useState } from "preact/hooks";
+import { api, coverUrl, pageUrl, Refused, track, unreachable } from "./api";
+import { type Job, overlay, Queue, dayOf } from "./queue";
+import { widthFor } from "./reader/width";
+import type { Me, OpenComic } from "./types";
+
+export type Entry = { id: string; title: string; bytes: number; version: string; cover_version: string };
+type Index = { me: Me | null; comics: Entry[] };
+export type Doing = { done: number; of: number; stop: () => void };
+
+const NAME = "panelglide-kept", CACHE = "kept", AT_ONCE = 3, SOON = 5000;
+/** Browsers allow it on https and on the computer itself only. */
+export const POSSIBLE = globalThis.isSecureContext && "caches" in globalThis && "serviceWorker" in navigator;
+
+function index(): Index {
+  try {
+    return { me: null, comics: [], ...JSON.parse(localStorage.getItem(NAME) ?? "{}") };
+  } catch {
+    return { me: null, comics: [] };
+  }
+}
+const listeners = new Set<() => void>();
+const changed = () => { for (const f of listeners) f(); };
+function write(next: Index) {
+  if (next.comics.length) localStorage.setItem(NAME, JSON.stringify(next));
+  else localStorage.removeItem(NAME);
+  changed();
+}
+
+const doing = new Map<string, Doing>(), problems = new Map<string, string>();
+export const isKept = (id: string) => index().comics.some((c) => c.id === id);
+export const keptComics = () => index().comics;
+/** Who kept them, to open the app without a connection. */
+export const keeperOf = () => index().me;
+
+/** Follows what is kept, and what is on its way. */
+export function useKept() {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const now = () => redraw((n) => n + 1);
+    listeners.add(now);
+    addEventListener("storage", now);
+    return () => { listeners.delete(now); removeEventListener("storage", now); };
+  }, []);
+  return { comics: index().comics, doing, problems };
+}
+
+const pathOf = (id: string) => `comics/${encodeURIComponent(id)}`;
+// The same addresses in sw.ts
+const at = (id: string, what: string) => `/kept/${id}/${what}`;
+const cache = () => caches.open(CACHE);
+
+async function drop(id: string, but = new Set<string>(), part = "") {
+  const c = await cache();
+  for (const r of await c.keys()) {
+    const path = new URL(r.url).pathname;
+    if (path.startsWith(at(id, part)) && !but.has(path)) await c.delete(r);
+  }
+}
+const save = async (c: OpenComic) => (await cache()).put(at(c.id, "comic"), new Response(JSON.stringify(c)));
+export const readKept = async (id: string) => (await (await cache()).match(at(id, "comic")))?.json() as Promise<OpenComic | undefined>;
+
+/** Downloads a comic. It counts as kept once all of it is here. */
+export async function keep(id: string, me: Me) {
+  if (doing.has(id)) return;
+  const abort = new AbortController(), had = isKept(id), state: Doing = { done: 0, of: 0, stop: () => abort.abort() };
+  doing.set(id, state);
+  problems.delete(id);
+  changed();
+  // An update stays apart until all of it is here, so that the copy before it is whole until then
+  const stored = new Set<string>(), apart = had ? "new/" : "";
+  try {
+    await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+    void navigator.storage?.persist?.().catch(() => {});       // or the browser may clear it when space is short
+    const comic = await api<OpenComic>(pathOf(id), { signal: abort.signal }), store = await cache();
+    let bytes = 0;
+    const files = [[coverUrl(comic, 800), "cover"], ...comic.pages.map((p, i) => [pageUrl(comic, i, widthFor(p, false)), `pages/${i}`])] as [string, string][];
+    state.of = files.length;
+    const load = async () => {
+      for (let next = files.shift(); next; next = files.shift()) {
+        abort.signal.throwIfAborted();
+        const [url, what] = next, response = await fetch(url, { signal: abort.signal, headers: { "PanelGlide-User": me.id } });
+        if (response.ok) {
+          bytes += (await response.clone().blob()).size;
+          await store.put(at(id, apart + what), response);
+          stored.add(at(id, what));
+        } else if (response.status !== 422) throw new Refused(`The server answered ${response.status}`, response.status);     // 422 is a page that cannot be read anywhere
+        state.done++;
+        changed();
+      }
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, () => load().catch((e) => { files.length = 0; throw e; })));
+    abort.signal.throwIfAborted();
+    if (had) for (const path of stored) {
+      const from = at(id, apart) + path.slice(at(id, "").length), file = await store.match(from);
+      if (file) await store.put(path, file);
+      await store.delete(from);
+    }
+    await save(comic);
+    stored.add(at(id, "comic"));
+    if (had) await drop(id, stored);
+    abort.signal.throwIfAborted();      // removed, or signed out, meanwhile
+    const now = index();
+    write({ me, comics: [...now.comics.filter((c) => c.id !== id), { id, title: comic.title, bytes, version: comic.version, cover_version: comic.cover_version }] });
+  } catch (e) {
+    const stopped = abort.signal.aborted;
+    abort.abort();
+    await (isKept(id) ? drop(id, undefined, "new/") : drop(id)).catch(() => {});
+    if (!stopped) problems.set(id, (e as Error).name === "QuotaExceededError" ? "There is not enough space on this device" : e instanceof Refused ? e.message : "The download stopped. Check the connection and try again");
+  } finally {
+    doing.delete(id);
+    changed();
+  }
+}
+
+export async function forget(id: string) {
+  doing.get(id)?.stop();
+  const now = index();
+  write({ ...now, comics: now.comics.filter((c) => c.id !== id) });
+  queue.forget(id);
+  await drop(id);
+}
+
+/** For signing out, and when someone else signed in. */
+export async function forgetAll() {
+  for (const d of doing.values()) d.stop();
+  write({ me: null, comics: [] });
+  queue.clear();
+  if (POSSIBLE) await caches.delete(CACHE);      // the service worker stays, and has nothing to answer with
+}
+
+// --- without a connection ---
+
+let away = false;
+export const setAway = (on: boolean) => { away = on; };
+/** There is no use in asking the server. */
+export const isAway = () => away || !navigator.onLine;
+
+const NEVER = [400, 404, 422];
+const queue = new Queue(globalThis.localStorage, (j: Job) => {
+  const path = pathOf(j.comic), options = { keepalive: true, timeout: 15_000 };
+  if (j.kind === "reading") return api(`${path}/reading`, { ...options, method: "POST", body: { seconds: j.seconds, pages: j.pages, day: j.day } });
+  if (j.kind === "mark") return sendMark(j.comic, j.page, j.panel, j.note, options);
+  const age = () => Math.max(0, Date.now() - j.at) / 1000;
+  return j.spot === "finished" ? api(`${path}/finished`, { ...options, method: "PUT", body: () => ({ finished: true, age: age() }) })
+    : api(`${path}/place`, { ...options, method: "PUT", body: () => ({ ...(j.spot as object), age: age() }) });
+}, (e) => e instanceof Refused && NEVER.includes(e.status));
+
+const sendMark = (comic: string, page: number, panel: number, note: string | null, options = {}) =>
+  api(`${pathOf(comic)}/bookmarks/${page}/${panel}`, { ...options, ...(note === null ? { method: "DELETE" as const } : { method: "PUT" as const, body: { note } }) });
+
+let again: ReturnType<typeof setTimeout> | undefined;
+/** Sends what waits, and tries again later if that fails. */
+export function sendWaiting() {
+  clearTimeout(again);
+  if (away || queue.empty) return Promise.resolve();
+  // One tab at a time, or reading time would count twice
+  const all = () => queue.flush();
+  const sent = (navigator.locks ? navigator.locks.request("panelglide-queue", all) : all()).then(async (about) => { for (const id of about) await renew(id); }, () => { again = setTimeout(sendWaiting, 30_000); });
+  return track(sent);
+}
+
+/** Kept first, so that nothing is lost when the app closes before the server answers. */
+export function putPlace(comic: string, spot: Extract<Job, { kind: "place" }>["spot"], when: number) {
+  const job: Job = { kind: "place", comic, spot, at: when };
+  if (document.hidden && !isAway()) return void track(queue.now(job));     // the page may be closing: there is no time to wait for other tabs
+  queue.put(job);
+  void sendWaiting();
+}
+export const putReading = (comic: string, seconds: number, pages: number) => {
+  queue.put({ kind: "reading", comic, day: dayOf(new Date()), seconds, pages });
+  void sendWaiting();
+};
+export const dropWaitingPlace = (comic: string) => queue.dropPlace(comic);
+
+/** Sets a bookmark or its note, or removes it with nothing as the note. */
+export async function mark(comic: string, page: number, panel: number, note: string | null) {
+  if (!isKept(comic)) return sendMark(comic, page, panel, note);
+  queue.put({ kind: "mark", comic, page, panel, note, at: Date.now() });
+  void sendWaiting();
+}
+
+/** Takes over what changed about a kept comic. */
+async function renew(id: string) {
+  if (!isKept(id)) return;
+  try {
+    const c = await api<OpenComic>(pathOf(id), { timeout: 15_000 });
+    const entry = index().comics.find((k) => k.id === id), me = keeperOf();
+    if (!entry || !me) return;
+    if (c.version !== entry.version || c.cover_version !== entry.cover_version) await keep(id, me);
+    else await save(c);
+  } catch (e) {
+    if (e instanceof Refused && e.status === 404) await forget(id);     // deleted, or hidden from this user
+  }
+}
+
+/** A comic to read: from the server, or as it was kept. */
+export async function openComic(id: string) {
+  const has = isKept(id);
+  if (!has) return api<OpenComic>(pathOf(id));
+  if (!away) {
+    try {
+      const c = await api<OpenComic>(pathOf(id), { timeout: SOON });
+      if (c.version === index().comics.find((k) => k.id === id)?.version) void save(c).catch(() => {});
+      return overlay(c, queue.jobs());
+    } catch (e) {
+      if (!unreachable(e)) {
+        if (e instanceof Refused && e.status === 404) await forget(id);
+        throw e;
+      }
+    }
+  }
+  const saved = await readKept(id);
+  if (!saved) throw new Error("This comic is not on this device any more");
+  return overlay(saved, queue.jobs(), true);
+}
+
+/** The kept comics, for the screen without a connection. */
+export const openKept = async () => {
+  const all = await Promise.all(keptComics().map((k) => readKept(k.id)));
+  return all.filter((c): c is OpenComic => !!c).map((c) => overlay(c, queue.jobs(), true));
+};
+
+/** The server answered as this user: send what waits, and bring what is kept up to date. */
+export async function connected(me: Me) {
+  const { me: owner, comics } = index();
+  if (!comics.length) return;
+  if (owner?.id !== me.id) return forgetAll();
+  write({ me, comics });
+  if (!POSSIBLE) return;
+  await navigator.serviceWorker.register("/sw.js").catch(() => {});
+  await sendWaiting();
+  for (const c of comics) await renew(c.id);
+}

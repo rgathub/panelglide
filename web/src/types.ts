@@ -16,7 +16,9 @@ export type Stop = { page: number; width: number | null; height: number | null; 
 export type Shelf = { name: string; comics: (Comic & { stop?: Stop })[] };
 /** A page of a comic that is not processed yet has only a name. */
 export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[]; corrected?: boolean };
-export type OpenComic = Comic & { /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; /** What each author did, by name, from ComicInfo.xml. */ roles: Record<string, string[]>; pages: Page[]; next: string | null };
+export type OpenComic = Comic & { /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; /** What each author did, by name, from ComicInfo.xml. */ roles: Record<string, string[]>; pages: Page[]; next: string | null; bookmarks: Mark[] };
+/** A bookmark of this user. */
+export type Mark = Spot & { note: string; created: number };
 
 export type Values = {
   title: string; authors: string[]; series: string; series_index: number | null; publisher: string; year: number | null; genres: string[]; description: string;
@@ -52,6 +54,12 @@ export type Stats = {
   comics: number; pages: number; bytes: number; series: number; authors: number; today: string; days: Day[];
   top_genres: [string, number][]; top_authors: [string, number][];
   finished: { all: number; year: number }; run: { now: number; longest: number };
+};
+
+/** This user's reading in one year, in all libraries. */
+export type Year = {
+  year: number; years: number[]; seconds: number; pages: number; days: number; run: number; /** Seconds, from January. */ months: number[]; finished: number;
+  covers: Pick<Comic, "id" | "title" | "cover_version">[]; top_series: [string, number][]; top_authors: [string, number][]; top_genres: [string, number][];
 };
 
 export type Status = {

@@ -14,11 +14,12 @@ const PLACES = [
   ["series", "Series", "M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"],
   ["collections", "Collections", "M4 8h16v11H4zM6 5h12M8 2h8"],
   ["authors", "Authors", "M12 4a4 4 0 100 8 4 4 0 000-8zM4 20c0-4 3-6 8-6s8 2 8 6"],
+  ["bookmarks", "Bookmarks", "M6 3h12v18l-6-5-6 5z"],
   ["stats", "Stats", "M4 20h16M6 20v-7h3v7M11 20V5h3v15M16 20v-10h3v10"],
   ["more", "More", "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z"],
 ] as const;
 /** On a phone these are on the More screen. */
-export const UNDER_MORE = ["authors", "stats", "settings"];
+export const UNDER_MORE = ["authors", "bookmarks", "stats", "settings"];
 const SLIDERS = "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4";
 
 const Icon = ({ path }: { path: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
@@ -101,7 +102,7 @@ function Switcher({ place }: { place: string }) {
       // Settings are the same for every library, and a form may be half filled. Uploads go to the one just chosen
       if (place === "settings" || place === "upload") return;
       // One series, author or comic may not be in the other library
-      location.hash = ["library", "series", "authors", "stats"].includes(place) ? to(place) : "#/";
+      location.hash = ["library", "series", "authors", "bookmarks", "stats"].includes(place) ? to(place) : "#/";
     }}>
       {me.libraries.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
     </select></label>

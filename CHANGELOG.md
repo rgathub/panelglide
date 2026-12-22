@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Bookmarks: mark a panel while reading with Bookmark or the B key, with a note if you like.
+  They are ticks on the page slider, a list on the comic's page, and all together under
+  Bookmarks. Each user has their own.
+- Your year in Stats: what you finished, your reading time by month, and your top series,
+  authors and genres of any year, which you can save as a picture.
+- Offline reading: keep a comic on a device and read it without a connection. Your place,
+  reading time and bookmarks are sent once the server is back. Browsers allow this only when
+  PanelGlide is opened at an https address.
 - A comic's page uses the whole width of the window, with a bigger cover and the description
   beside the facts.
 - Age ratings: rate a comic, a series or the selected comics, and give a user an age limit.

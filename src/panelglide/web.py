@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Path as PathParameter, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
@@ -25,7 +25,7 @@ from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
 from .scan import scan
 from .shelves import entries, following, home, series_key, series_name
-from .stats import stats
+from .stats import in_year, stats
 from .store import Replaced
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
@@ -39,6 +39,9 @@ FILE_CHANGED = "The file of this comic has changed. Open this page again to choo
 ASSET = re.compile(r"[\w-][\w.-]*")
 PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "state", "missing", "error",
           "page_count", "pages_done", "unsure_pages")
+
+Page = Annotated[int, PathParameter(ge=0, le=100_000)]
+PanelNumber = Annotated[int, PathParameter(ge=0, le=10_000)]
 
 
 def _whole(text):
@@ -134,6 +137,7 @@ class Place(BaseModel):
 
 class Finished(BaseModel):
     finished: bool
+    age: float = Field(0, ge=0, le=1e9)     # seconds since then
 
 
 class Hidden(BaseModel):
@@ -143,6 +147,17 @@ class Hidden(BaseModel):
 class Reading(BaseModel):
     seconds: float = Field(ge=0, le=600)
     pages: int = Field(ge=0, le=1000)
+    day: date | None = None     # when it was read without a connection
+
+    @model_validator(mode="after")
+    def lately(self):
+        if self.day and not -400 <= (self.day - date.today()).days <= 1:
+            raise ValueError("this day is too far away")
+        return self
+
+
+class Bookmark(BaseModel):
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -695,9 +710,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return [{"name": name, "comics": [{**c, "stop": stop(c)} for c in found] if name == "Continue reading" else found}
                 for name, found in shelves]
 
-    def stop(entry):
-        """The page and panel where reading stopped, to show on Home."""
-        page, panel = entry["place"]["page"], entry["place"]["panel"]
+    def stop(entry, spot=None):
+        """The page and panel where reading stopped, or of this other spot, to show them."""
+        spot = spot or entry["place"]
+        page, panel = spot["page"], spot["panel"]
         found = {"page": page, "width": None, "height": None, "box": None}
         pages = store.pages(entry["id"]) if entry["state"] == "done" else None
         if pages and page < len(pages):
@@ -732,6 +748,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             roles.setdefault(name, []).append(role)
         roles = {name: sorted(roles[name], key=CREATORS.index) for name in entry["authors"] if name in roles}
         return {**entry, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
+                "bookmarks": store.bookmarks(me["id"], comic["id"]),
                 "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
@@ -912,7 +929,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/comics/{comic_id}/finished", status_code=204)
     def finished(body: Finished, comic=Depends(wanted), me=Depends(user)):
-        store.set_finished(me["id"], comic["id"], body.finished)
+        store.set_finished(me["id"], comic["id"], body.finished, body.age)
 
     @app.put("/api/comics/{comic_id}/hidden", status_code=204)
     def hide(body: Hidden, comic=Depends(wanted), me=Depends(user)):
@@ -920,7 +937,22 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.post("/api/comics/{comic_id}/reading", status_code=204)
     def reading(body: Reading, comic=Depends(wanted), me=Depends(user)):
-        store.add_reading(me["id"], comic["id"], body.seconds, body.pages)
+        store.add_reading(me["id"], comic["id"], body.seconds, body.pages, body.day and body.day.isoformat())
+
+    @app.put("/api/comics/{comic_id}/bookmarks/{page}/{panel}", status_code=204)
+    def bookmark(body: Bookmark, page: Page, panel: PanelNumber, comic=Depends(wanted), me=Depends(user)):
+        store.bookmark(me["id"], comic["id"], page, panel, body.note)
+
+    @app.delete("/api/comics/{comic_id}/bookmarks/{page}/{panel}", status_code=204)
+    def unmark(page: Page, panel: PanelNumber, comic=Depends(wanted), me=Depends(user)):
+        store.unmark(me["id"], comic["id"], page, panel)
+
+    @app.get("/api/bookmarks")
+    def bookmarks(library: str | None = None, me=Depends(user)):
+        """All of this user's, of the comics they see, each with the panel to show for it."""
+        seen = {e["id"]: e for e in entries(store.library(me, library))}
+        return [{**{k: m[k] for k in ("page", "panel", "note", "created")}, "comic": seen[m["comic_id"]], "stop": stop(seen[m["comic_id"]], m)}
+                for m in store.bookmarks(me["id"]) if m["comic_id"] in seen]
 
     def correctable(number: int, version: str, comic=Depends(wanted)):
         """`version` is of the file as it was opened: the same number can be another page since then."""
@@ -978,6 +1010,14 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         with store.db() as db:
             return stats(db, me, library, date.today(), series_key)
 
+    @app.get("/api/stats/year")
+    def year_of(year: Annotated[int | None, Query(ge=1970, le=9999)] = None, me=Depends(user)):
+        today = date.today()
+        with store.db() as db:
+            found = in_year(db, me, year or today.year, today)
+        seen = {e["id"]: e for e in entries(store.library(me)) if not e["missing"]}
+        return {**found, "covers": [{k: seen[c][k] for k in ("id", "title", "cover_version")} for c in found["covers"] if c in seen]}
+
     def volumes(me, library, key):
         """The ids of the volumes of a series that this user may see."""
         shown, values = rule(me, library)
@@ -1013,6 +1053,13 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         if not page.is_file():
             return PlainTextResponse("The web app is not built. Run npm ci and npm run build in the web folder.", 503)
         return FileResponse(page, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/sw.js")
+    def offline_worker():
+        """What keeps comics on a device. Always asked for anew, as it names the files of this build."""
+        if not (static / "sw.js").is_file():
+            raise HTTPException(404, "No such file")
+        return FileResponse(static / "sw.js", headers={"Cache-Control": "no-cache"}, media_type="text/javascript")
 
     @app.get("/assets/{name}")
     def asset(name: str):

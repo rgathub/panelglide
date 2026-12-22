@@ -10,6 +10,8 @@ import { dropPlace } from "../place";
 import { Collect } from "./collections";
 import { replace, to, useScroll } from "../route";
 import type { OpenComic, Tag } from "../types";
+import { ComicMarks } from "./bookmarks";
+import { Keep } from "./offline";
 import { AgePicker, TagPicker } from "./tags";
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -135,9 +137,11 @@ export function ComicPage({ id }: { id: string }) {
             {c.state !== "failed" && condition(c) && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
             <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
               : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>
+            {readable && <Fact name="Offline"><Keep comic={c} /></Fact>}
           </dl>
           {c.description && <p class="about">{c.description}</p>}
         </div>
+        <ComicMarks comic={c} onChange={reload} />
       </div>
     </article>
   );

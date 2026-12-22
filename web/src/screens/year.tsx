@@ -1,0 +1,129 @@
+import { useState } from "preact/hooks";
+import { coverUrl, useLoad } from "../api";
+import { to } from "../route";
+import { duration } from "../time";
+import type { Comic, Year } from "../types";
+
+const NUMBER = new Intl.NumberFormat(), MONTH = new Intl.DateTimeFormat(undefined, { month: "short" }), LONG = new Intl.DateTimeFormat(undefined, { month: "long" });
+const month = (n: number, format = MONTH) => format.format(new Date(2024, n, 1));
+
+function figuresOf(y: Year): [string, string][] {
+  const most = Math.max(...y.months);
+  return [["Comics finished", NUMBER.format(y.finished)], ["Reading time", duration(y.seconds)], ["Pages", NUMBER.format(y.pages)], ["Days read", NUMBER.format(y.days)],
+    ["Most days in a row", NUMBER.format(y.run)], ["Busiest month", most ? month(y.months.indexOf(most), LONG) : "None"]];
+}
+
+const picture = (src: string) => new Promise<HTMLImageElement | null>((done) => {
+  const image = new Image();
+  image.onload = () => done(image);
+  image.onerror = () => done(null);
+  image.src = src;
+});
+
+/** Draws the year as one picture to share. */
+async function draw(y: Year) {
+  const W = 1080, H = 1350, SIDE = 72, canvas = document.createElement("canvas"), c = canvas.getContext("2d")!;
+  canvas.width = W; canvas.height = H;
+  await Promise.all([document.fonts.load("600 40px Barlow"), document.fonts.load("400 40px Barlow")]).catch(() => {});
+  const write = (text: string, x: number, at: number, size: number, colour: string, bold = false, width = W - SIDE - x) => {
+    c.font = `${bold ? 600 : 400} ${size}px Barlow, system-ui, sans-serif`;
+    c.fillStyle = colour;
+    let short = text;
+    while (short.length > 1 && c.measureText(short).width > width) short = `${short.slice(0, short.endsWith("…") ? -2 : -1)}…`;
+    c.fillText(short, x, at);
+  };
+  const TEXT = "#eeebe3", SOFT = "#a9b1bf", ACCENT = "#8fd0ea";
+  c.fillStyle = "#262b34"; c.fillRect(0, 0, W, H);
+  write(`My ${y.year} in comics`, SIDE, 140, 76, TEXT, true);
+  figuresOf(y).forEach(([name, value], i) => {
+    const x = SIDE + (i % 3) * 320, top = 240 + Math.floor(i / 3) * 140;
+    write(value, x, top, 54, TEXT, true, 300);
+    write(name, x, top + 40, 28, SOFT, false, 300);
+  });
+  const most = Math.max(...y.months, 1), step = (W - 2 * SIDE) / 12;
+  y.months.forEach((seconds, i) => {
+    const h = (seconds / most) * 180;
+    c.fillStyle = ACCENT; c.beginPath(); c.roundRect(SIDE + i * step + 14, 690 - h, step - 28, h, [6, 6, 0, 0]); c.fill();
+    write(month(i), SIDE + i * step + 14, 726, 24, SOFT, false, step);
+  });
+  c.fillStyle = "#3d4654"; c.fillRect(SIDE, 690, W - 2 * SIDE, 2);
+  ([["Top series", y.top_series], ["Top authors", y.top_authors]] as const).forEach(([name, list], i) => {
+    const x = SIDE + i * 480;
+    if (list.length) write(name, x, 810, 30, SOFT);
+    list.slice(0, 3).forEach(([value], n) => write(value, x, 856 + n * 44, 34, TEXT, n === 0, 440));
+  });
+  const covers = (await Promise.all(y.covers.slice(-6).map((k) => picture(coverUrl(k as Comic, 400))))).filter((i) => i !== null);
+  covers.forEach((image, i) => {
+    const w = 146, h = 219, x = SIDE + i * (w + 12), scale = Math.max(w / image.naturalWidth, h / image.naturalHeight), cut = [w / scale, h / scale] as const;
+    c.drawImage(image, (image.naturalWidth - cut[0]) / 2, (image.naturalHeight - cut[1]) / 2, cut[0], cut[1], x, 1010, w, h);
+  });
+  write("PanelGlide", SIDE, 1296, 28, SOFT);
+  return new Promise<Blob>((done, no) => canvas.toBlob((b) => (b ? done(b) : no(new Error("The picture could not be made"))), "image/png"));
+}
+
+export function YourYear() {
+  const [chosen, choose] = useState(0), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
+  const { data, error } = useLoad<Year>(chosen ? `stats/year?year=${chosen}` : "stats/year");
+  const [shown, setShown] = useState<Year | null>(null);
+  // The year before stays until the other one is here
+  if (data && data !== shown) setShown(data);
+  const y = data ?? shown;
+  if (!y) return error ? <section><h2>Your year</h2><p class="problem">{error}</p></section> : null;
+  const most = Math.max(...y.months), busiest = y.months.indexOf(most), some = !!(y.seconds || y.finished);
+  const tell = (seconds: number, i: number) => `${month(i, LONG)}: ${seconds ? duration(seconds) : "no reading"}`;
+  const share = async () => {
+    setBusy(true);
+    try {
+      const url = URL.createObjectURL(await draw(y)), link = document.createElement("a");
+      link.href = url;
+      link.download = `panelglide-${y.year}.png`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    setBusy(false);
+  };
+  const Top = ({ name, list, href }: { name: string; list: [string, number][]; href?: (value: string) => string }) => !list.length ? null : (
+    <section><h3>{name}</h3><ol>{list.map(([value, seconds]) => (
+      <li key={value}>{href ? <a href={href(value)}>{value}<span>{duration(seconds)}</span></a> : <p>{value}<span>{duration(seconds)}</span></p>}</li>
+    ))}</ol></section>
+  );
+  return (
+    <section class="your-year" aria-label="Your year">
+      <div class="year-head">
+        <h2>Your year</h2>
+        <select aria-label="Year" value={y.year} onChange={(e) => choose(Number(e.currentTarget.value))}>{y.years.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+        {some && <button class="button" disabled={busy} onClick={share}>Save as picture</button>}
+      </div>
+      {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
+      {!some ? <p>No reading in {y.year} yet.</p> : (
+        <>
+          <dl class="figures">{figuresOf(y).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+          {!!most && (
+            <div class="week months" role="img" aria-label={y.months.map(tell).join("; ")}>
+              {y.months.map((seconds, i) => (
+                <div key={i} title={tell(seconds, i)}>
+                  <span>{i === busiest ? duration(seconds) : ""}</span>
+                  <span class="plot" style={{ height: "100%" }}><i style={{ height: `${(seconds / most) * 100}%` }} /></span>
+                  <span>{month(i)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div class="tops">
+            <Top name="Top series" list={y.top_series} />
+            <Top name="Top authors" list={y.top_authors} href={(a) => to("authors", a)} />
+            <Top name="Top genres" list={y.top_genres} href={(g) => to("library", "genre", g)} />
+          </div>
+          {!!y.covers.length && (
+            <><h3>Finished in {y.year}</h3><div class="done">{y.covers.map((c) => (
+              <a key={c.id} href={to("comic", c.id)} title={c.title}><img alt={c.title} loading="lazy" src={coverUrl(c as Comic, 200)} /></a>
+            ))}</div></>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

@@ -372,7 +372,7 @@ def test_series_direction_finished_and_unread(page, server):
 
 
 @pytest.mark.parametrize("place", ["", "library", "series", "series/west", "comic/{}", "settings", "read/{}",
-                                   "collections", "collections/none", "authors", "authors/Zoë Kravić", "stats", "more"])
+                                   "collections", "collections/none", "authors", "authors/Zoë Kravić", "bookmarks", "stats", "more"])
 def test_phone_size_has_no_sideways_scroll(page, server, place):
     page.set_viewport_size({"width": 375, "height": 812})
     page.goto(f"{server.url}/#/{place.format(row(server, 'West 1')['id'])}")
