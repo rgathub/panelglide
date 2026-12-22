@@ -41,6 +41,7 @@ export function useKept() {
     const now = () => redraw((n) => n + 1);
     listeners.add(now);
     addEventListener("storage", now);
+    now();       // it may have changed between drawing and here
     return () => { listeners.delete(now); removeEventListener("storage", now); };
   }, []);
   return { comics: index().comics, doing, problems };
