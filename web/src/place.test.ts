@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { dropPlace, Keeper, unsaved } from "./place";
 
-let calls: unknown[][], fail: boolean, saved: boolean[], keeper: Keeper;
+let ids: string[], calls: unknown[][], fail: boolean, saved: boolean[], keeper: Keeper;
 const answer = (...call: unknown[]) => { calls.push(call); return fail ? Promise.reject(new Error("offline")) : Promise.resolve(); };
 const at = (page: number, panel = 0) => ({ page, panel });
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -9,10 +9,10 @@ const of = (kind: string) => calls.filter((c) => c[0] === kind).map((c) => c.sli
 
 beforeEach(() => {
   vi.useFakeTimers();
-  calls = []; fail = false; saved = [];
+  ids = []; calls = []; fail = false; saved = [];
   keeper = new Keeper("a", {
     place: (spot) => answer("place", spot), finished: () => answer("finished"),
-    reading: (seconds, pages) => answer("reading", seconds, pages),
+    reading: (seconds, pages, id) => { ids.push(id); return answer("reading", seconds, pages); },
   }, (value) => saved.push(value));
 });
 afterEach(() => { keeper.close(); vi.useRealTimers(); });
@@ -83,9 +83,29 @@ test("sends reading time each minute and on close, and keeps it if sending fails
   expect(of("reading")).toEqual([[60, 2]]);
   fail = false;
   await wait(60_000);
-  expect(of("reading")[1]).toEqual([120, 2]);
+  expect(of("reading")[1]).toEqual([60, 2]);      // the same again: the server may have it, and only the answer was lost
+  expect(ids[1]).toBe(ids[0]);
   keeper.active(); await wait(10_000); keeper.close();
-  expect(of("reading")[2]).toEqual([10, 0]);
+  expect(of("reading")[2]).toEqual([70, 0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+test("on leaving, what failed and what is new both go out", async () => {
+  keeper.moved(at(1)); fail = true;
+  await wait(60_000);
+  fail = false; await wait(10_000);
+  keeper.close();
+  expect(of("reading")).toEqual([[60, 1], [60, 1], [10, 0]]);
+  expect(new Set(ids).size).toBe(2);
+});
+test("a comic finished without a connection says when", async () => {
+  const when: number[] = [];
+  let down = true;
+  const other = new Keeper("c", { place: async () => {}, reading: async () => {},
+    finished: async (time) => { when.push(time); if (down) throw new Error("offline"); } }, () => {});
+  const now = Date.now();
+  other.finish(); await wait(1000); down = false; await wait(5000);
+  expect(when).toEqual([now, now]);
+  other.close();
 });
 test("opening a comic without moving saves no place", async () => {
   await wait(10_000); keeper.hidden(); keeper.close();

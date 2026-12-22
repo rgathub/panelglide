@@ -2,13 +2,13 @@ import { beforeEach, expect, test } from "vitest";
 import { dayOf, type Job, overlay, Queue } from "./queue";
 import type { OpenComic } from "./types";
 
-let kept: Map<string, string>, sent: Job[], answer: () => Promise<unknown>, queue: Queue;
+let kept: Map<string, string>, sent: Job[], ids: string[], answer: () => Promise<unknown>, queue: Queue;
 const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } };
 const place = (page: number, at: number): Job => ({ kind: "place", comic: "a", spot: { page, panel: 0 }, at });
 const read = (seconds: number, pages = 1, day = "2026-12-20"): Job => ({ kind: "reading", comic: "a", day, seconds, pages });
 beforeEach(() => {
-  kept = new Map(); sent = []; answer = () => Promise.resolve();
-  queue = new Queue(store, (job) => { sent.push(job); return answer(); }, (e) => (e as Error).message === "never");
+  kept = new Map(); sent = []; ids = []; answer = () => Promise.resolve();
+  queue = new Queue(store, (job) => { const { id, ...rest } = job as Job & { id?: string }; if (id) ids.push(id); sent.push(rest as Job); return answer(); }, (e) => (e as Error).message === "never");
 });
 
 test("the newest place wins, and time adds up by day", async () => {
@@ -33,6 +33,26 @@ test("a long time goes in parts the server takes", async () => {
   queue.put(read(1500, 30));
   await queue.flush();
   expect(sent.map((j) => j.kind === "reading" && [j.seconds, j.pages])).toEqual([[600, 30], [600, 0], [300, 0]]);
+});
+test("time goes again as it was, when the answer was lost, also after the app was closed", async () => {
+  queue.put(read(30));
+  answer = () => Promise.reject(new Error("lost"));
+  await expect(queue.flush()).rejects.toThrow("lost");
+  queue.put(read(20, 2));
+  answer = () => Promise.resolve();
+  const next = new Queue(store, (job) => { const { id, ...rest } = job as Job & { id?: string }; ids.push(id!); sent.push(rest as Job); return answer(); }, () => false);
+  await next.flush();
+  expect(sent).toEqual([read(30), read(30), read(20, 2)]);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+  expect(next.empty).toBe(true);
+});
+test("time the reader tried to send itself keeps its number", async () => {
+  queue.put(read(5));
+  queue.put({ ...read(60), id: "a" } as Job); queue.put({ ...read(61), id: "b" } as Job);
+  await queue.flush();
+  expect(sent).toEqual([read(5), read(60), read(61)]);
+  expect(ids.slice(1)).toEqual(["a", "b"]);
 });
 test("what is added while it is sent is sent too", async () => {
   queue.put(place(1, 10)); queue.put(read(30));

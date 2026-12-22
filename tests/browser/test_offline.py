@@ -198,3 +198,21 @@ def test_two_tabs_send_once(page, server):
     assert page.evaluate("localStorage.getItem('panelglide-queue')") is None
     with server.store.db() as db:
         assert db.execute("SELECT total(seconds), total(pages) FROM reading").fetchone()[:] == (1800, 9)
+
+
+def test_unread_elsewhere_stays_unread_when_the_connection_is_back(page, server):
+    comic = keep(page, server)
+    page.context.set_offline(True)
+    page.evaluate(f"location.hash = '#/read/{comic}'")
+    expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached(timeout=15_000)
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(1500)
+    wait_until(lambda: "place/" in (page.evaluate("localStorage.getItem('panelglide-queue')") or ""))
+    server.store.set_finished("admin", comic, False)
+    page.context.set_offline(False)
+    page.goto("about:blank")
+    page.goto(f"{server.url}/")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue')") is None)
+    assert row(server, "West 1")["page"] is None
+    page.problems.clear()       # requests that failed without a connection

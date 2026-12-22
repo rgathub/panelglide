@@ -3,14 +3,19 @@ import type { Mark, OpenComic, Spot } from "./types";
 
 export type Job =
   | { kind: "place"; comic: string; spot: Spot | "finished"; at: number }
-  | { kind: "reading"; comic: string; day: string; seconds: number; pages: number }
+  | { kind: "reading"; comic: string; day: string; seconds: number; pages: number;
+      /** The server counts the time with this number once. Without one, it can still grow. */ id?: string;
+      /** What of it was sent. It goes again as it was until the server answers, as only the answer may be lost. */ part?: { id: string; seconds: number; pages: number } }
   | { kind: "mark"; comic: string; page: number; panel: number; /** Nothing when the bookmark was removed. */ note: string | null; at: number };
 type Jobs = Record<string, Job>;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const NAME = "panelglide-queue", MOST = 600, MOST_PAGES = 1000;
 
-const keyOf = (j: Job) => (j.kind === "place" ? `place/${j.comic}` : j.kind === "reading" ? `reading/${j.comic}/${j.day}` : `mark/${j.comic}/${j.page}/${j.panel}`);
+const keyOf = (j: Job) => (j.kind === "place" ? `place/${j.comic}` : j.kind === "reading" ? `reading/${j.comic}/${j.day}${j.id ? `/${j.id}` : ""}` : `mark/${j.comic}/${j.page}/${j.panel}`);
+
+/** A number for some reading time. `randomUUID` needs https. */
+export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 /** A day where the reader is, as 2026-12-19. */
 export const dayOf = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
@@ -38,8 +43,8 @@ export class Queue {
   /** The newest place and note win, and reading time adds up. */
   put(job: Job) {
     const jobs = this.jobs(), key = keyOf(job), before = jobs[key];
-    jobs[key] = job.kind === "reading" && before?.kind === "reading"
-      ? { ...job, seconds: before.seconds + job.seconds, pages: before.pages + job.pages } : job;
+    jobs[key] = job.kind === "reading" && before?.kind === "reading" && !job.id
+      ? { ...before, seconds: before.seconds + job.seconds, pages: before.pages + job.pages } : job;
     this.write(jobs);
   }
 
@@ -58,10 +63,12 @@ export class Queue {
   clear() { this.store.removeItem(NAME); }
 
   /** It is on the server. What was added to it meanwhile stays. */
-  private done(sent: Job) {
-    const jobs = this.jobs(), key = keyOf(sent), now = jobs[key];
+  private done(key: string, sent: Job) {
+    const jobs = this.jobs(), now = jobs[key];
     if (!now) return;
     if (now.kind === "reading" && sent.kind === "reading") {
+      if (!now.id && now.part?.id !== sent.id) return;       // another tab was first
+      delete now.part;
       now.seconds -= sent.seconds;
       now.pages = Math.max(0, now.pages - sent.pages);
       if (now.seconds < 1) delete jobs[key];
@@ -72,7 +79,7 @@ export class Queue {
   /** Sends one at once, while the page closes. It stays here unless the answer still arrives. */
   async now(job: Job) {
     this.put(job);
-    await this.send(job).then(() => this.done(job), () => {});
+    await this.send(job).then(() => this.done(keyOf(job), job), () => {});
   }
 
   /** Sends all of it, one after the other. Returns the comics it was about; fails when the server cannot be reached. */
@@ -83,15 +90,22 @@ export class Queue {
   private async all() {
     const about = new Set<string>();
     for (;;) {
-      const job = Object.values(this.jobs())[0];
-      if (!job) return about;
-      const part: Job = job.kind === "reading" ? { ...job, seconds: Math.min(MOST, job.seconds), pages: Math.min(MOST_PAGES, job.pages) } : job;
+      const jobs = this.jobs(), [key, job] = Object.entries(jobs)[0] ?? [];
+      if (!key || !job) return about;
+      let part = job;
+      if (job.kind === "reading" && !job.id) {
+        if (!job.part) {
+          job.part = { id: newId(), seconds: Math.min(MOST, job.seconds), pages: Math.min(MOST_PAGES, job.pages) };
+          this.write(jobs);
+        }
+        part = { kind: "reading", comic: job.comic, day: job.day, ...job.part };
+      }
       try {
         await this.send(part);
       } catch (e) {
         if (!this.drop(e)) throw e;
       }
-      this.done(part);
+      this.done(key, part);
       about.add(job.comic);
     }
   }
