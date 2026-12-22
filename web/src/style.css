@@ -33,10 +33,14 @@ small { font-size: 14px; color: var(--soft); }
 .top { position: fixed; inset: 0 0 auto; height: var(--top); z-index: 5; display: flex; align-items: center; gap: 18px; padding: 0 18px; background: var(--frame); }
 .brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 20px; }
 .brand img, .sign-in img { width: 28px; height: 28px; }
-.gear { margin-left: auto; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; color: var(--soft); }
-.gear b { font-weight: 400; }
-.gear[aria-current] { color: var(--accent); }
-.rail svg, .gear svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.you { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.you a { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+.you a:hover, .you a[aria-current] { color: var(--accent); }
+.you .you-account { justify-content: space-between; gap: 12px; width: 150px; margin-left: 12px; padding: 0 12px; background: var(--field); border: 1px solid var(--ledge); border-radius: 4px; }
+.you .you-account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.you .you-account svg { flex: none; }
+.rail .stats, .by-title { display: none; }      /* both are at the top; not on a phone, see below */
+.rail svg, .you svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 .rail { position: fixed; top: var(--top); bottom: 0; left: 0; width: var(--rail); z-index: 4; background: var(--frame); }
 .rail a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 13px 0 11px; font-size: 14px; color: var(--soft); border: 0 solid transparent; border-left-width: 3px; }
 .rail a[aria-current] { color: var(--text); background: var(--bg); border-color: var(--accent); }
@@ -342,18 +346,18 @@ main.away { margin: 0; padding: env(safe-area-inset-top) 0 28px; }
   :root { --cover: 116px; --top: 56px; --rail: 0px; --side: 16px; }
   main { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   .top { gap: 10px; padding: 0 12px; }
-  .brand b, .gear b { display: none; }
+  .brand b { display: none; }
   .brand { min-width: 32px; }
   .selecting { bottom: calc(66px + env(safe-area-inset-bottom)); }
   .editing .saving { bottom: calc(66px + env(safe-area-inset-bottom)); } .leaving { bottom: calc(135px + env(safe-area-inset-bottom)); }
   .settings:not(.editing) > .leaving { bottom: calc(66px + env(safe-area-inset-bottom)); }
   .shelf-pick { flex: 0 1 34%; padding: 0 8px; } .shelf-pick select { margin-left: -36px; padding-left: 36px; }
-  .gear { margin: 0; }
+  .by-title { display: inline-flex; }
   .search { flex: 1; }
   .search input { font-size: 16px; }
   #found { left: -42px; width: calc(100vw - 24px); }
   .rail { top: auto; right: 0; width: auto; display: flex; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -4px 10px #0006; }
-  .gear, .rail .authors, .rail .bookmarks, .rail .stats { display: none; }
+  .you, .rail .authors, .rail .bookmarks, .rail .stats { display: none; }
   .rail .more { display: flex; }
   .stats { padding: 18px 16px; }
   .editor .tools { padding: 8px 12px; gap: 8px; } .editor .tools .button { padding: 8px 10px; }
@@ -520,6 +524,13 @@ body.windowed { overflow: hidden; }
   .sections .up + .settings { padding-top: 0; }
 }
 
+/* Between the two, the name has no room */
+@media (min-width: 721px) and (max-width: 1000px) {
+  .top { gap: 12px; }
+  .brand b, .you .you-account span { display: none; }
+  .you .you-account { width: 44px; margin-left: 4px; justify-content: center; }
+}
+
 /* A phone on its side, or a very low window: height is what is missing. Last, as it also changes what is for narrow screens.
    An upright phone with its keyboard open is as low, but not as wide. */
 .here { display: none; }
@@ -527,8 +538,9 @@ body.windowed { overflow: hidden; }
   :root { --cover: 104px; --top: 48px; --side: 16px; --rail: calc(56px + env(safe-area-inset-left)); }
   .top { gap: 12px; padding: 0 max(12px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); }
   .top .shelf-pick, .search input { min-height: 38px; } .top .shelf-pick select { min-height: 36px; }
-  .brand b, .gear b { display: none; }
-  .gear { display: flex; margin-left: auto; }
+  .brand b, .you .you-stats, .you .you-upload, .you .you-account { display: none; }
+  .you { display: flex; }
+  .by-title { display: inline-flex; }
   #found { left: auto; right: 0; width: max(100%, 320px); max-height: calc(100dvh - 60px); }
   .rail { top: var(--top); right: auto; bottom: 0; width: var(--rail); display: flex; flex-direction: column; padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left); overflow-y: auto; scrollbar-width: none; box-shadow: none; }
   .rail a, .rail .authors, .rail .bookmarks, .rail .stats { display: flex; flex: 1 0 36px; justify-content: center; max-height: 60px; padding: 0; border-width: 0 0 0 3px; font-size: 0; gap: 0; }

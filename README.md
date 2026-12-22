@@ -152,7 +152,7 @@ Under Settings, Libraries, you choose a folder that is not a library yet, or mak
 
 ## Uploads
 
-Comics can be added from the browser, also from a phone, to any library whose folder the app may write to. Press Upload in the library, then choose or drop files or whole folders. Each comic gets a card with its title, author, series and number, to check or change before you press Upload.
+Comics can be added from the browser, also from a phone, to any library whose folder the app may write to. Press Upload, at the top right or on a phone in the library, then choose or drop files or whole folders. Each comic gets a card with its title, author, series and number, to check or change before you press Upload.
 
 - **Where it goes:** to the library chosen at the top, in a new folder `Author/Series/Title`.
 - **Cover and details:** a `cover.jpg` (or the only picture) and a `metadata.opf`, as Calibre writes them, go with the comic in the same folder. If a folder holds several comics they are not used, as nobody can tell whose they are.

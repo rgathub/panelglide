@@ -1,4 +1,6 @@
 """Marking a comic as unread leaves nothing to continue."""
+import re
+
 import pytest
 
 from test_covers import button
@@ -70,7 +72,7 @@ def test_nor_does_one_from_a_comic_page_seen_before(page, server):
     page.goto(f"{server.url}/#/comic/{key}")
     page.get_by_role("link", name="Continue reading").click()
     listening(page)
-    page.route("**/api/comics/*/place", lambda route: (page.wait_for_timeout(1200), route.continue_()))
+    page.route("**/api/comics/*/place", lambda route: (page.wait_for_timeout(3000), route.continue_()))
     page.keyboard.press("ArrowRight")
     page.keyboard.press("Escape")
     button(page, "Mark as unread").click()
@@ -135,3 +137,53 @@ def test_another_change_leaves_the_question(page, server):
         held[0].continue_()
     page.wait_for_timeout(200)
     expect(page.get_by_text("This forgets your place.")).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [1440, 375])
+def test_a_double_click_does_not_answer_the_question(page, server, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    key = row(server, "West 1")["id"]
+    server.store.set_finished("admin", key, True)
+    page.goto(f"{server.url}/#/comic/{key}")
+    box = button(page, "Mark as unread").bounding_box()
+    page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.get_by_text("This forgets your place.")).to_be_visible()
+    page.wait_for_timeout(300)
+    assert row(server, "West 1")["finished"]
+
+
+def test_the_library_does_not_show_it_from_memory(page, server):
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    page.goto(server.url + "/#/library")
+    card = page.locator("main .card", has_text="West 1")
+    expect(card).to_have_attribute("aria-label", re.compile("% read"))
+    page.evaluate(f"location.hash = '#/comic/{key}'")
+    page.route("**/api/comics?**", lambda route: None)      # only what is remembered can show
+    button(page, "Mark as unread").click()
+    button(page, "Mark as unread").click()
+    expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
+    page.evaluate("location.hash = '#/library'")
+    expect(card).to_be_visible()
+    expect(card).not_to_have_attribute("aria-label", re.compile("% read"))
+
+
+def test_back_to_home_where_it_was_scrolled(page, server):
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    page.set_viewport_size({"width": 900, "height": 500})
+    page.reload()
+    expect(page.get_by_role("heading", name="Continue reading")).to_be_visible()
+    page.evaluate("scrollTo(0, 120)")
+    page.wait_for_timeout(300)
+    page.evaluate(f"location.hash = '#/comic/{key}'")
+    expect(button(page, "Mark as unread")).to_be_visible()
+    page.evaluate("scrollTo(0, 40)")
+    page.wait_for_timeout(200)
+    button(page, "Mark as unread").click()
+    button(page, "Mark as unread").click()
+    expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    page.wait_for_timeout(300)
+    assert page.evaluate("scrollY") == 120

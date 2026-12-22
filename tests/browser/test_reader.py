@@ -733,7 +733,7 @@ def test_sign_out(page, server):
     page.goto(server.url + "/#/settings/reading")
     page.get_by_role("button", name="Wood").click()
     assert page.evaluate("document.body.dataset.shelves") == "wood"
-    page.get_by_role("link", name="Account").click()
+    page.get_by_role("link", name="Account", exact=True).click()
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
 

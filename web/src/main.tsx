@@ -125,7 +125,7 @@ function App() {
             <Session.Provider value={{ me: away ? { ...me, admin: false, fix: false, edit: false, upload: false } : me, library: shown!, pick, locked, lock, refresh }}>
               {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} fromStart={route[2] === "start"} mark={markOf(route)} />
                 : away ? <Away onRetry={refresh} />
-                : <Frame place={route[0] ?? ""}><Screen route={route} /></Frame>}
+                : <Frame place={route[0] ?? ""} section={route[1] ?? ""}><Screen route={route} /></Frame>}
             </Session.Provider>
           )}
       </div>

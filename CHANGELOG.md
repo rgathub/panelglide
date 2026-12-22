@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Stats, Upload, Settings and your account are buttons at the top right. On a phone they stay
+  where they were.
 - On a comic's page, the question before marking it as unread takes the place of the buttons,
   so it is not missed and Continue reading is gone at once.
 - Library takes several filters at once, and has new ones for missing details and decade.

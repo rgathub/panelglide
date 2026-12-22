@@ -52,6 +52,9 @@ function Credits({ authors, roles }: { authors: string[]; roles: Record<string, 
   );
 }
 
+/** The buttons and the question take each other's place, so the second click of a double one would land on something else. */
+const once = (e: MouseEvent) => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation(); } };
+
 export function ComicPage({ id }: { id: string }) {
   const { data: c, error, reload } = useLoad<OpenComic>(`comics/${encodeURIComponent(id)}`);
   const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false), [busy, setBusy] = useState(false);
@@ -106,14 +109,13 @@ export function ComicPage({ id }: { id: string }) {
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
         {/* In place of the buttons, so that it is seen, and nothing offers to go on meanwhile */}
         {asking ? (
-          <p class="asking">
+          <p class="asking" onClickCapture={once}>
             <span>This forgets your place.</span>
             <button class="button" disabled={busy} onClick={() => finish(false)}>Mark as unread</button>
             <button class="button" ref={focused} disabled={busy} onClick={() => setAsking(false)}>Keep it</button>
           </p>
         ) : (
-          // The second click of a double one on Keep it lands on what comes back there
-          <div class="actions" onClickCapture={(e) => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation(); } }}>
+          <div class="actions" onClickCapture={once}>
             {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
             {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
             {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
