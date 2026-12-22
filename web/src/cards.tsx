@@ -106,7 +106,7 @@ export function ShelfRow({ shelf }: { shelf: Shelf }) {
 export function Fan({ name, note, href, comics, volumes }: { name: string; note?: string; href: string; comics: Comic[]; volumes?: Comic[] }) {
   const { read, of, state } = readOf(volumes ?? []);
   return (
-    <div class="stand"><a class="fan-card" href={href}>
+    <div class="stand"><a class="fan-card" href={href} title={name}>
       <span class="fan">
         {comics[0] && comics.length < 5 && <img class="backdrop" src={coverUrl(comics[0], 200)} alt="" loading="lazy" />}
         {comics.slice(0, 6).map((c, i) => (

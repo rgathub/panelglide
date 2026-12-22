@@ -122,3 +122,8 @@ def test_a_cover_seen_before_has_its_place_at_once_on_the_comics_page(page, serv
     expect(cover).to_be_visible()
     box = cover.bounding_box()
     assert abs(box["height"] - box["width"] * h / w) <= 1.5
+
+
+def test_the_whole_name_of_a_stack_is_shown_on_hover(page, server):
+    page.goto(server.url + "/#/series")
+    expect(page.locator(".fan-card").first).to_have_attribute("title", "East")
