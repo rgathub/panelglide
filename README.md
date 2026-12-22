@@ -76,7 +76,7 @@ docker build --build-arg GPU=nvidia -t panelglide:cuda .
 docker build -t panelglide .
 ```
 
-Releases after 0.4.0 have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
+Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
 
 ```sh
 image=ghcr.io/rgathub/panelglide:1.2.0
@@ -197,6 +197,10 @@ Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the a
 ## Upgrade from 0.3
 
 Nobody has to sign in again, but `/comics` is no longer one library: each folder in it is one. Until you move your comics into folders there, the library is empty and they wait, with all that was read, their tags and panels. Then add each folder under Settings, Libraries, and every comic comes back as it was. Someone who could see only some libraries gets the new one that their comics move to. A library that was mounted under `/libraries`, such as `/libraries/manga`, is now the folder `manga` in `/comics`: move its files there. One at `/uploads` is gone: move its files into a folder in `/comics` and add that. To go back to 0.3, do the same with the `panelglide-before-v9.db` (or a later number) that the upgrade made.
+
+## Upgrade from 0.4
+
+Start the new image: everything stays, and nobody has to sign in again. The first scan opens every comic once to look for its `ComicInfo.xml`. To go back to 0.4, do the same with `panelglide-before-v18.db`.
 
 ## Match
 
