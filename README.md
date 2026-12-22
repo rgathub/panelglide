@@ -123,6 +123,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 
 - Put tags on a comic's page, on a series' page for all its volumes, or on the comics you select. Only the admin sees them.
 - A comic's genres, from Calibre or `ComicInfo.xml`, show among its tags for everyone, to find related comics. They never decide what someone sees; of the tags, only the admin's own do.
+- The admin can rename, merge or remove a genre in Settings, under Tags. That holds for every library and for comics added later, and can be undone there. Your files are not changed.
 - An age limit on a profile hides comics rated older, and comics without a rating unless you allow them. It comes on top of the tags and libraries.
 - Rate comics where you tag them: Everyone, 10+, Teen 13+, Mature 17+ or Adults 18+. Until you do, the AgeRating in a comic's `ComicInfo.xml` counts, if there is one. So a file can show itself to someone with a limit, within their tags and libraries.
 - In the library, "No rating" under Show lists what is left to rate.
@@ -199,6 +200,10 @@ Each detail, such as the title, series, number, authors, publisher, year, descri
 2. The `ComicInfo.xml` inside the CBZ or CBR. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, and the comic's page says what each did. Its Genre and Tags are the genres, and a page with the type FrontCover the cover.
 3. Calibre's `metadata.opf` beside the file.
 4. The file and folder names, such as `Author/Series v03.cbz`.
+
+To leave out a folder inside a library, such as one with extras, put a file named `.ignore` in it. Scans then skip it with all that is in it. Comics that were already found there show as missing until you take the file away.
+
+Comics whose files are gone stay in the library, marked as missing. Choose Missing in the library's filter, then Clear missing comics, to take them off the lists. Places, reading time and tags stay in the database, and come back with the same file.
 
 The comic files are only read, never changed. A scan opens a file for its `ComicInfo.xml` only when the file is new or changed; the first scan after an upgrade opens each one once.
 

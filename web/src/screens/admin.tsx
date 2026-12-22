@@ -1,38 +1,15 @@
 /** Users, tags and libraries: for the admin only. */
 import { AGES, ageName } from "../ages";
-import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { Choose, focused, focusTitle, NameForm, Notice, useReturn } from "../cards";
+import { Asking, Choose, focused, NameForm, Notice, useReturn } from "../cards";
 import { countGenres } from "../library";
 import { useComics, useMe } from "../me";
 import { replace, to, useScroll } from "../route";
-import type { Libraries, Tag, User } from "../types";
+import type { Genres, Libraries, Tag, User } from "../types";
 import { createTag } from "./tags";
 
 const some = (n: number, one = "comic") => `${n} ${one}${n === 1 ? "" : "s"}`;
-
-/** A button that first asks. `what` names it for who cannot see what it stands beside. */
-function Asking({ button, what, sure, children, onYes }: { button: string; what?: string; sure: string; children: ComponentChildren; onYes: () => Promise<unknown> }) {
-  const [asking, setAsking] = useState(false), [problem, setProblem] = useState(""), opener = useReturn(asking);
-  if (!asking) return <button type="button" class="button" ref={opener} aria-label={what} onClick={() => { setAsking(true); setProblem(""); }}>{button}</button>;
-  const yes = async () => {
-    try {
-      await onYes();
-    } catch (e) {
-      return setProblem((e as Error).message);
-    }
-    focusTitle();       // what was asked about is gone, and the button with it
-  };
-  return (
-    <div class="asking">
-      <span>{children}</span>
-      <button type="button" class="button" onClick={yes}>{sure}</button>
-      <button type="button" class="button" ref={focused} onClick={() => setAsking(false)}>Cancel</button>
-      {problem && <p class="problem" role="alert">{problem}</p>}
-    </div>
-  );
-}
 
 const access = (u: User, tags: Tag[]) => {
   const names = tags.filter((t) => u.tags.includes(t.id)).map((t) => t.name).join(", ");
@@ -219,8 +196,58 @@ function Renamed({ name, onName }: { name: string; onName: (name: string) => Pro
   );
 }
 
+/** A genre, to give it another name or leave it out. Says first when it becomes one with another. */
+function GenreRow({ name, n, all, onChange }: { name: string; n: number; all: string[]; onChange: () => Promise<unknown> }) {
+  const [open, setOpen] = useState(false), [into, setInto] = useState(""), [problem, setProblem] = useState("");
+  const field = useRef<HTMLInputElement>(null), opener = useReturn(open);
+  const close = () => { setOpen(false); setInto(""); setProblem(""); };
+  const put = async (next: string) => {
+    await api("genres", { method: "PUT", body: { genre: name, name: next } });
+    await onChange();
+  };
+  const save = async (next: string) => {
+    try {
+      await put(next);
+      close();
+    } catch (e) {
+      setInto("");
+      setProblem((e as Error).message);
+    }
+  };
+  return (
+    <li>
+      <span><a href={to("library", "genre", name)}>{name}</a><small>{some(n)}</small></span>
+      <div>
+        {!open ? <button type="button" class="button" ref={opener} aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>Rename</button> : into ? (
+          <div class="asking">
+            <span>There is already a genre {into}. The two become one.</span>
+            <button type="button" class="button" onClick={() => save(into)}>Merge into {into}</button>
+            <button type="button" class="button" ref={focused} onClick={() => setInto("")}>Cancel</button>
+          </div>
+        ) : (
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const next = field.current!.value.trim().replace(/\s+/g, " "), same = all.find((g) => g !== name && g.toLowerCase() === next.toLowerCase());
+            if (!next || next === name) return close();
+            if (same && next.toLowerCase() !== name.toLowerCase()) return setInto(same);
+            void save(next);
+          }}>
+            <input ref={(el) => { if (el && !field.current) el.focus(); field.current = el; }} class="field" aria-label={`New name for ${name}`} list="all-genres" defaultValue={name} maxLength={100} required />
+            <button class="button">Save</button>
+            <button type="button" class="button" onClick={close}>Cancel</button>
+            {problem && <p class="problem" role="alert">{problem}</p>}
+          </form>
+        )}
+        {!open && <Asking button="Remove" what={`Remove ${name}`} sure={`Remove ${name}`} onYes={() => put("")}>It is taken off all comics, also ones added later. You can undo it here.</Asking>}
+      </div>
+    </li>
+  );
+}
+
 export function Tags() {
-  const { data, error, reload } = useLoad<Tag[]>("tags"), { data: comics, error: unread } = useComics(), { me, library } = useMe();
+  const { data, error, reload } = useLoad<Tag[]>("tags"), { data: comics, error: unread, reload: again } = useComics(), { me, library } = useMe();
+  const { data: known, reload: recount } = useLoad<Genres>("genres"), [undoing, setUndoing] = useState("");
+  const changed = () => Promise.all([again(), recount()]);
   const genres = countGenres(comics ?? []), where = me.libraries.find((l) => l.id === library)?.name;
   useScroll(!!data && !!(comics || unread));
   if (!data) return error ? <Notice title="The tags did not load"><p>{error}</p></Notice> : null;
@@ -249,10 +276,34 @@ export function Tags() {
         <section aria-labelledby="from-genres">
           <h2 id="from-genres">From genres</h2>
           {unread && !comics && <p class="problem" role="alert">The genres did not load: {unread}</p>}
-          <p>The genres of the comics{where && ` in ${where}`} are tags too, to find related ones. They follow the genres by themselves, and never decide what a user sees.</p>
+          <p>The genres of the comics{where && ` in ${where}`} are tags too, to find related ones. They never decide what a user sees. A new name counts in every library, also for comics added later. Your files stay as they are.</p>
+          <datalist id="all-genres">{known?.genres.map((g) => <option key={g} value={g} />)}</datalist>
           <ul class="rows">
-            {genres.map(([name, n]) => <li key={name}><span><a href={to("library", "genre", name)}>{name}</a><small>{some(n)}</small></span></li>)}
+            {genres.map(([name, n]) => <GenreRow key={name} name={name} n={n} all={known?.genres ?? []} onChange={changed} />)}
           </ul>
+        </section>
+      )}
+      {!!(known?.changed.length || undoing) && (
+        <section aria-labelledby="changed-genres">
+          <h2 id="changed-genres">Changed genres</h2>
+          <p>Undo brings back what the files say, once they are scanned. Genres typed by hand stay as they are now.</p>
+          <ul class="rows">
+            {known?.changed.map(({ genre, name }) => (
+              <li key={genre}>
+                <span>{genre}<small>{name ? `Shown as ${name}` : "Left out"}</small></span>
+                <div><button type="button" class="button" aria-label={`Undo ${genre}`} onClick={async () => {
+                  try {
+                    await api("genres/undo", { method: "POST", body: { genre } });
+                    setUndoing(`${genre} comes back as the files are scanned.`);
+                  } catch (e) {
+                    setUndoing((e as Error).message);
+                  }
+                  await changed();
+                }}>Undo</button></div>
+              </li>
+            ))}
+          </ul>
+          <p role="status">{undoing}</p>
         </section>
       )}
     </div>
@@ -260,7 +311,7 @@ export function Tags() {
 }
 
 export function LibrariesPage() {
-  const { data, error, reload } = useLoad<Libraries>("libraries"), { refresh } = useMe();
+  const { data, error, reload } = useLoad<Libraries>("libraries"), { refresh, pick } = useMe();
   const update = () => Promise.all([reload(), refresh()]);
   useScroll(!!data);
   // A library just added fills up while it is scanned
@@ -279,7 +330,8 @@ export function LibrariesPage() {
         <ul class="rows">
           {data.libraries.map((l) => (
             <li key={l.id}>
-              <span>{l.name}<small>{l.folder.toLowerCase() !== l.name.toLowerCase() && `${place(l.folder)}, `}{some(l.comics)}{l.upload && ", takes uploads"}</small>{l.error && <small class="problem">{l.error}</small>}</span>
+              <span>{l.name}<small>{l.folder.toLowerCase() !== l.name.toLowerCase() && `${place(l.folder)}, `}{some(l.comics)}{l.upload && ", takes uploads"}{!!l.skipped && `, ${some(l.skipped, "folder")} skipped`}</small>
+                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && <small class="problem">{l.error}</small>}</span>
               <div>
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
                 <Asking button="Remove" what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
@@ -289,6 +341,10 @@ export function LibrariesPage() {
             </li>
           ))}
         </ul>
+      </section>
+      <section>
+        <h2>Skipping a folder</h2>
+        <p>Put a file named .ignore in a folder inside a library, and the next scan leaves out that folder with all that is in it. Take the file away to bring its comics back, with what was read.</p>
       </section>
       <AddLibrary data={data} onAdded={update} />
       {!data.libraries.some((l) => l.upload) && (

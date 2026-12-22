@@ -60,11 +60,12 @@ CREATE TABLE IF NOT EXISTS hidden (user_id TEXT, library TEXT, series TEXT, comi
   PRIMARY KEY (user_id, library, series, comic_id));
 CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER, panel INTEGER, note TEXT NOT NULL, created REAL NOT NULL,
   PRIMARY KEY (user_id, comic_id, page, panel));
+CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 16    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 17    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -143,6 +144,8 @@ ALTER TABLE users ADD COLUMN age_limit INTEGER;
 ALTER TABLE users ADD COLUMN unrated INTEGER NOT NULL DEFAULT 0;
 DELETE FROM comic_info;
 """
+# What the admin calls a genre of the files, or nothing to leave it out. The key is the genre without capitals
+TO_VERSION_17 = "CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);"
 TO_VERSION_16 = """
 CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER, panel INTEGER, note TEXT NOT NULL, created REAL NOT NULL,
   PRIMARY KEY (user_id, comic_id, page, panel));
@@ -186,7 +189,7 @@ class Store:
                 self._copy()
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -627,13 +630,63 @@ class Store:
         with self.db() as db:
             db.executemany("UPDATE comics SET age_set=? WHERE id=?", [(age, c) for c in comic_ids])
 
+    def genres(self):
+        """Every genre in use, and those that the admin changed."""
+        with self.db() as db:
+            used = [r[0] for r in db.execute("SELECT DISTINCT tag FROM comic_tags t JOIN comics c ON c.id=t.comic_id "
+                                             "JOIN libraries l ON l.id=c.library WHERE l.removed=0 AND c.missing<2")]
+            changed = [dict(r) for r in db.execute("SELECT genre, name FROM genre_rules WHERE genre<>name")]
+        return {"genres": sorted(used, key=str.casefold), "changed": sorted(changed, key=lambda g: g["genre"].casefold())}
+
+    def name_genre(self, genre, name):
+        """Give a genre another name in all comics, also later ones, or leave it out if there is none.
+
+        False if there is no such genre. ValueError if the name is that of a genre that was changed itself."""
+        key, wanted = genre.casefold(), name.casefold()
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            spelled = [r[0] for r in db.execute("SELECT tag FROM comic_tags GROUP BY tag ORDER BY count(*) DESC, tag")]
+            if not any(s.casefold() == key for s in spelled):
+                return False
+            rules = {r["key"]: r["name"] for r in db.execute("SELECT * FROM genre_rules")}
+            if name and wanted != key:
+                if wanted in rules and rules[wanted].casefold() not in (key, wanted):
+                    raise ValueError(name)
+                name = next((s for s in spelled if s.casefold() == wanted), name)
+            # What was changed to this genre goes along
+            for k in [k for k, now in rules.items() if now and now.casefold() == key]:
+                db.execute("UPDATE genre_rules SET name=? WHERE key=?", (name, k))
+            db.execute("INSERT INTO genre_rules VALUES (?,?,?) ON CONFLICT (key) DO UPDATE SET name=excluded.name",
+                       (key, genre if genre in spelled else next(s for s in spelled if s.casefold() == key), name))
+            for r in db.execute("SELECT DISTINCT comic_id FROM comic_tags").fetchall():
+                now = details.read(db, r[0])["genres"]
+                if (new := details.renamed(now, {key: name})) != now:
+                    details.write(db, r[0], "genres", new)
+            for r in db.execute("SELECT comic_id, found FROM corrected WHERE field='genres'").fetchall():
+                db.execute("UPDATE corrected SET found=? WHERE comic_id=? AND field='genres'",
+                           (json.dumps(details.renamed(json.loads(r["found"]), {key: name})), r["comic_id"]))
+        return True
+
+    def undo_genre(self, genre):
+        """The next scan brings back what the files say."""
+        with self.db() as db:
+            return db.execute("DELETE FROM genre_rules WHERE key=?", (genre.casefold(),)).rowcount == 1
+
+    def clear(self, comic_ids, gone):
+        """Take the comics off the lists whose files are missing, if `gone` agrees. What was read stays, as for deleted ones."""
+        with self.db() as db:
+            found = [r for r in db.execute("SELECT c.*, l.folder FROM comics c JOIN libraries l ON l.id=c.library WHERE c.missing=1 AND l.removed=0")
+                     if r["id"] in comic_ids and gone(r)]
+            return sum(db.execute("UPDATE comics SET missing=2 WHERE id=? AND missing=1", (r["id"],)).rowcount for r in found)
+
     # --- libraries ---
 
     def libraries(self, user=None, removed=False):
         """Those of one user, or all of them."""
         with self.db() as db:
             rows = [dict(r) for r in db.execute(
-                "SELECT l.*, (SELECT count(*) FROM comics WHERE library=l.id AND missing=0) AS comics FROM libraries l")]
+                "SELECT l.*, (SELECT count(*) FROM comics WHERE library=l.id AND missing=0) AS comics, "
+                "(SELECT count(*) FROM comics WHERE library=l.id AND missing=1) AS missing FROM libraries l")]
             mine = {r[0] for r in db.execute("SELECT library_id FROM user_libraries WHERE user_id=?", (user["id"],))} if user else ()
         every = not user or user["id"] == ADMIN or user["all_libraries"]
         return sorted((r for r in rows if (removed or not r["removed"]) and (every or r["id"] in mine)),

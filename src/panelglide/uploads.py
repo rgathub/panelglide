@@ -20,7 +20,7 @@ from .archive import ArchiveError, decode, list_pages, read_page
 from .libraries import MARKER
 from .pages import picture
 from .details import SCANNED
-from .scan import MAX_OPF, OPF, add, fingerprint, told, unknown
+from .scan import MAX_OPF, OPF, add, fingerprint, ignored, told, unknown
 
 PIECES = ".panelglide-incoming"
 KEY = re.compile("[0-9a-f]{32}")
@@ -423,7 +423,11 @@ class Uploads:
         """A new folder for a comic: Author/Series/Title, or "Title (2)" if there is one. Notes in `made` what it makes."""
         folder = root
         for part in filter(None, (_clean(", ".join(values["authors"])), _clean(values["series"]))):
-            folder = folder / part
+            parent, n = folder, 1
+            folder = parent / part
+            while ignored(root, folder):        # scans would not see it there
+                n += 1
+                folder = parent / f"{part} ({n})"
             try:
                 folder.mkdir()
                 made.append(folder)

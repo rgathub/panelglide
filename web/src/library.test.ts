@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
-import { arrange, countGenres, filterComics, groupSeries, progress, readOf, search, sortComics } from "./library";
+import { arrange, countGenres, filterComics, groupSeries, progress, readOf, search, sortComics, withFilter } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
   id, title: id, authors: [], series: "", series_spelled: "", series_key: "", series_index: null, position: 0, direction: "ltr",
   state: "done", missing: false, error: "", page_count: 10, pages_done: 10, unsure_pages: 0, publisher: "", year: null,
-  library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, hidden: false, series_hidden: false, age: null, age_file: null, rated: false, ...more,
+  library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, hidden: false, series_hidden: false, age: null, age_file: null, rated: false, size: 1, lacks: [], ...more,
 });
 const ids = (list: Comic[]) => list.map((c) => c.id);
 
@@ -51,8 +51,8 @@ test("each filter", () => {
     comic("c", { place: { page: 1, panel: 0 }, finished: 1, state: "queued" }),
     comic("d", { state: "processing", missing: true }),
   ];
-  const by = (kind: string, value = "") => ids(filterComics(list, { kind, value } as never));
-  expect(ids(filterComics(list, null))).toEqual(["a", "b", "c", "d"]);
+  const by = (kind: string, value = "") => ids(filterComics(list, [{ kind, value } as never]));
+  expect(ids(filterComics(list, []))).toEqual(["a", "b", "c", "d"]);
   expect(by("genre", "Manga")).toEqual(["a"]);
   expect(by("tag", "t")).toEqual(["a"]);
   expect(by("tag")).toEqual(["b", "c", "d"]);
@@ -102,7 +102,31 @@ test("series are sorted and filtered", () => {
 
 test("by age rating, and without one", () => {
   const list = [comic("all", { age: 0 }), comic("teen", { age: 13 }), comic("none")];
-  expect(ids(filterComics(list, { kind: "age", value: "0" }))).toEqual(["all"]);
-  expect(ids(filterComics(list, { kind: "age", value: "13" }))).toEqual(["teen"]);
-  expect(ids(filterComics(list, { kind: "age", value: "" }))).toEqual(["none"]);
+  expect(ids(filterComics(list, [{ kind: "age", value: "0" }]))).toEqual(["all"]);
+  expect(ids(filterComics(list, [{ kind: "age", value: "13" }]))).toEqual(["teen"]);
+  expect(ids(filterComics(list, [{ kind: "age", value: "" }]))).toEqual(["none"]);
+});
+
+test("all of several filters must match, one of a kind", () => {
+  const list = [comic("a", { genres: ["War"], year: 1994, lacks: ["series"] }), comic("b", { genres: ["War"], year: 2001 }), comic("c", { year: 1990 })];
+  const war = withFilter([], { kind: "genre", value: "War" }), nineties = withFilter(war, { kind: "decade", value: "1990" });
+  expect([ids(filterComics(list, war)), ids(filterComics(list, nineties))]).toEqual([["a", "b"], ["a"]]);
+  expect(withFilter(nineties, { kind: "genre", value: "Spy" })).toEqual([{ kind: "genre", value: "Spy" }, { kind: "decade", value: "1990" }]);
+  expect(ids(filterComics(list, [{ kind: "lacks", value: "series" }]))).toEqual(["a"]);
+});
+
+test("sorting by size, pages and last read, and a leading A", () => {
+  const list = [comic("A Zoo", { size: 5, page_count: 0, updated: 9 }), comic("An Ant", { size: 9, page_count: 30 }), comic("A", { size: 7, page_count: 20, updated: 4 })];
+  expect(ids(sortComics(list, "title", false))).toEqual(["A", "An Ant", "A Zoo"]);
+  expect(ids(sortComics(list, "size", true))).toEqual(["An Ant", "A", "A Zoo"]);
+  expect(ids(sortComics(list, "pages", false))).toEqual(["A", "An Ant", "A Zoo"]);
+  expect(ids(sortComics(list, "updated", true))).toEqual(["A Zoo", "A", "An Ant"]);
+});
+
+test("a random order stays with its seed", () => {
+  const list = Array.from({ length: 30 }, (_, i) => comic(`c${i}`)), by = (seed: number) => ids(sortComics(list, "random", true, seed));
+  expect(by(1)).toEqual(by(1));
+  expect(by(1)).not.toEqual(by(2));
+  expect(by(1)).not.toEqual(ids(list));
+  expect([...by(1)].sort()).toEqual(ids(list).sort());
 });

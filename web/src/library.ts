@@ -1,10 +1,16 @@
 /** Sorting, filtering, grouping and searching the comic list. */
 import type { Comic } from "./types";
 
-export const SORTS = { title: "Title", author: "Author", added: "Date added", year: "Year", progress: "Progress" } as const;
+export const SORTS = { title: "Title", author: "Author", added: "Date added", year: "Year", progress: "Progress", updated: "Last read", started: "Date started",
+  finished: "Date finished", pages: "Page count", size: "File size", random: "Random" } as const;
 export type Sort = keyof typeof SORTS;
 export const SHOWS = ["not started", "in progress", "finished", "shown whole", "not processed", "failed", "missing"] as const;
+/** What a comic can be without, as the server calls it, and the name to show. */
+export const LACKS = { series: "No series", number: "No number in its series", author: "No author", year: "No year", publisher: "No publisher", genre: "No genre", description: "No description" } as const;
+export type Lack = keyof typeof LACKS;
 export type Filter =
+  | { kind: "lacks"; value: Lack }
+  | { kind: "decade"; /** Its first year. */ value: string }
   | { kind: "genre" | "author" | "publisher"; value: string }
   | { kind: "tag"; /** Nothing for comics without a tag. */ value: string }
   | { kind: "age"; /** Nothing for comics without a rating. */ value: string }
@@ -14,7 +20,7 @@ export type Group = { key: string; name: string; comics: Comic[] };
 
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 export const compare = (a: string, b: string) => collator.compare(a, b);
-const bare = (title: string) => title.replace(/^the\s+/i, "");
+const bare = (title: string) => title.replace(/^(the|an?)\s+(?=\S)/i, "");
 export const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export function progress(c: Comic): number {
@@ -22,10 +28,23 @@ export function progress(c: Comic): number {
   return c.place && c.page_count ? Math.min(1, (c.place.page + 1) / c.page_count) : 0;
 }
 
-export function sortComics(list: Comic[], by: Sort, descending: boolean): Comic[] {
+/** A number for each comic that looks like chance, and stays with the seed. */
+function chance(id: string, seed: number): number {
+  let h = 2166136261 ^ seed;
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+export const decade = (year: number) => String(Math.floor(year / 10) * 10);
+
+/** Comics that have no such value come last, whatever the order. */
+export function sortComics(list: Comic[], by: Sort, descending: boolean, seed = 0): Comic[] {
   const value = (c: Comic): string | number | null => {
     if (by === "title") return bare(c.title);
     if (by === "author") return c.authors[0] ?? null;
+    if (by === "random") return chance(c.id, seed);
+    if (by === "pages") return c.page_count || null;
     return by === "progress" ? progress(c) : c[by];
   };
   const sign = descending ? -1 : 1;
@@ -43,9 +62,14 @@ export function countGenres(list: Comic[]): [string, number][] {
   return [...found].sort(([a], [b]) => compare(a, b));
 }
 
-export function filterComics(list: Comic[], filter: Filter | null): Comic[] {
-  if (!filter) return list;
-  const { kind, value } = filter;
+/** With another filter: one of a kind, so a second genre takes the place of the first. */
+export const withFilter = (filters: Filter[], one: Filter): Filter[] =>
+  filters.some((f) => f.kind === one.kind) ? filters.map((f) => (f.kind === one.kind ? one : f)) : [...filters, one];
+
+/** The comics that all the filters let through. */
+export const filterComics = (list: Comic[], filters: Filter[]): Comic[] => filters.reduce(filtered, list);
+
+function filtered(list: Comic[], { kind, value }: Filter): Comic[] {
   return list.filter((c) => {
     switch (kind) {
       case "genre": return c.genres.includes(value);
@@ -54,6 +78,8 @@ export function filterComics(list: Comic[], filter: Filter | null): Comic[] {
       case "publisher": return c.publisher === value;
       case "age": return value ? c.age === Number(value) : c.age === null;
       case "direction": return c.direction === value;
+      case "lacks": return c.lacks.includes(value);
+      case "decade": return c.year !== null && decade(c.year) === value;
     }
     switch (value) {
       case "not started": return !c.place;

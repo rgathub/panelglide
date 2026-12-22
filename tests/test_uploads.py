@@ -1154,3 +1154,13 @@ def test_the_admins_age_rating_counts_for_the_same_file_sent_again(client, tmp_p
     send(kid, "again.cbz", data)
     assert titles(kid) == []
     assert "Mature" in titles(client)
+
+
+def test_never_into_a_folder_that_scans_skip(client, store, folders):
+    root = folders.mount / "uploads"
+    (root / "Alan Moore").mkdir()
+    (root / "Alan Moore" / ".ignore").touch()
+    key = card(client).json()["id"]
+    assert inside(root) == ["Alan Moore (2)/Lost Girls/Lost Girls 1/lost.cbz", "Alan Moore/.ignore"]
+    scan(store, folders, "uploads")
+    assert not client.get(f"/api/comics/{key}").json()["missing"]
