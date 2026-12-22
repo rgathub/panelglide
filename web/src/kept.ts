@@ -145,7 +145,7 @@ const going = new Map<string, Promise<unknown>>();
 export const placeSent = (comic: string) => going.get(comic);
 const queue = new Queue(globalThis.localStorage, (j: Job) => {
   const path = pathOf(j.comic), options = { keepalive: true, timeout: 15_000 };
-  if (j.kind === "reading") return api(`${path}/reading`, { ...options, method: "POST", body: { seconds: j.seconds, pages: j.pages, day: j.day } });
+  if (j.kind === "reading") return api(`${path}/reading`, { ...options, method: "POST", body: { seconds: j.seconds, pages: j.pages, day: j.day, id: j.id } });
   if (j.kind === "mark") return sendMark(j.comic, j.page, j.panel, j.note, options);
   const age = () => Math.max(0, Date.now() - j.at) / 1000;
   const sent = j.spot === "finished" ? api(`${path}/finished`, { ...options, method: "PUT", body: () => ({ finished: true, age: age() }) })
@@ -175,8 +175,9 @@ export function putPlace(comic: string, spot: Extract<Job, { kind: "place" }>["s
   queue.put(job);
   void sendWaiting();
 }
-export const putReading = (comic: string, seconds: number, pages: number) => {
-  queue.put({ kind: "reading", comic, day: dayOf(new Date()), seconds, pages });
+/** With an `id` when it was sent before, and only the answer may be missing. */
+export const putReading = (comic: string, seconds: number, pages: number, id?: string) => {
+  queue.put({ kind: "reading", comic, day: dayOf(new Date()), seconds, pages, ...(id && { id }) });
   void sendWaiting();
 };
 export const dropWaitingPlace = (comic: string) => queue.dropPlace(comic);

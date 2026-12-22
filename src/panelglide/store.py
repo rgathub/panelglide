@@ -61,16 +61,18 @@ CREATE TABLE IF NOT EXISTS hidden (user_id TEXT, library TEXT, series TEXT, comi
 CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER, panel INTEGER, note TEXT NOT NULL, created REAL NOT NULL,
   PRIMARY KEY (user_id, comic_id, page, panel));
 CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS unread (user_id TEXT, comic_id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
+CREATE TABLE IF NOT EXISTS counted (user_id TEXT, id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, id));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 17    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 18    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
                 # 13: panels are looked for by library. 14: what each user hid from Home. 15: age ratings.
-                # 16: bookmarks
+                # 16: bookmarks. 17: names of genres. 18: when a comic was marked as unread, and time counted once
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -144,6 +146,11 @@ ALTER TABLE users ADD COLUMN age_limit INTEGER;
 ALTER TABLE users ADD COLUMN unrated INTEGER NOT NULL DEFAULT 0;
 DELETE FROM comic_info;
 """
+# When a comic was marked as unread, as what was read before may arrive later. And the reading time that was counted
+TO_VERSION_18 = """
+CREATE TABLE IF NOT EXISTS unread (user_id TEXT, comic_id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
+CREATE TABLE IF NOT EXISTS counted (user_id TEXT, id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, id));
+"""
 # What the admin calls a genre of the files, or nothing to leave it out. The key is the genre without capitals
 TO_VERSION_17 = "CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);"
 TO_VERSION_16 = """
@@ -152,6 +159,8 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 """
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
+# A mark from later than now is from before the server's clock was set back, and would keep out all that is read
+NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND comic_id=? AND at>? AND at<=strftime('%s','now')+60)"
 
 
 # Not part of the store, which is copied to the worker process
@@ -189,7 +198,7 @@ class Store:
                 self._copy()
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -385,15 +394,16 @@ class Store:
         """A finished comic stays finished until it is read past its first page again.
 
         `age` is how many seconds ago the reader was there. A place that was held up, such as by a
-        lost connection, does not replace one that is newer by more than a slow request explains."""
+        lost connection, does not replace one that is newer by more than a slow request explains, and
+        does not bring back a comic marked as unread since."""
         now = time.time() - age
         with self.db() as db:
-            db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated, started) VALUES (?,?,?,?,?,?) "
+            db.execute(f"INSERT INTO progress (user_id, comic_id, page, panel, updated, started) SELECT ?,?,?,?,?,? {NOT_UNREAD_SINCE} "
                        "ON CONFLICT(user_id, comic_id) DO UPDATE SET page=excluded.page, panel=excluded.panel, "
                        "updated=excluded.updated, finished=NULL, "
                        "started=CASE WHEN finished IS NULL THEN started ELSE excluded.started END "
                        "WHERE (finished IS NULL OR excluded.page>0) AND excluded.updated>updated-30",
-                       (user_id, comic_id, page, panel, now, now))
+                       (user_id, comic_id, page, panel, now, now, user_id, comic_id, now))
 
     def set_finished(self, user_id, comic_id, finished, age=0):
         """Reading a finished comic again keeps that it was finished; marking it as unread does not.
@@ -402,11 +412,11 @@ class Store:
         now = time.time() - age
         with self.db() as db:
             if finished:
-                db.execute("INSERT INTO progress (user_id, comic_id, page, updated, started, finished) VALUES (?,?,0,?,?,?) "
+                db.execute(f"INSERT INTO progress (user_id, comic_id, page, updated, started, finished) SELECT ?,?,0,?,?,? {NOT_UNREAD_SINCE} "
                            "ON CONFLICT(user_id, comic_id) DO UPDATE SET updated=excluded.updated, finished=excluded.finished "
                            "WHERE excluded.updated>updated-30",
-                           (user_id, comic_id, now, now, now))
-                db.execute("INSERT OR IGNORE INTO finishes VALUES (?,?,?)", (user_id, comic_id, now))
+                           (user_id, comic_id, now, now, now, user_id, comic_id, now))
+                db.execute(f"INSERT OR IGNORE INTO finishes SELECT ?,?,? {NOT_UNREAD_SINCE}", (user_id, comic_id, now, user_id, comic_id, now))
             else:
                 # If reading this brought its hidden series back to Home, it stays there
                 comic = db.execute("SELECT c.library, c.series, p.updated FROM comics c JOIN progress p ON p.comic_id=c.id "
@@ -416,9 +426,15 @@ class Store:
                                (user_id, comic["library"], series_key(comic["series"]), comic["updated"]))
                 db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=?", (user_id, comic_id))
                 db.execute("DELETE FROM progress WHERE user_id=? AND comic_id=?", (user_id, comic_id))
+                db.execute("INSERT OR REPLACE INTO unread VALUES (?,?,?)", (user_id, comic_id, now))
 
-    def add_reading(self, user_id, comic_id, seconds, pages, day=None):
+    def add_reading(self, user_id, comic_id, seconds, pages, day=None, once=None):
+        """`once` is the number of this time. It is the same when it is sent again because the answer was lost."""
         with self.db() as db:
+            if once:
+                if not db.execute("INSERT OR IGNORE INTO counted VALUES (?,?,?)", (user_id, once, time.time())).rowcount:
+                    return
+                db.execute("DELETE FROM counted WHERE user_id=? AND at<?", (user_id, time.time() - 400 * 86400))      # no older day is taken
             db.execute("INSERT INTO reading VALUES (?,?,?,?,?) ON CONFLICT(user_id, comic_id, day) DO UPDATE SET "
                        "seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
                        (user_id, comic_id, day or time.strftime("%Y-%m-%d"), seconds, pages))
@@ -582,7 +598,7 @@ class Store:
     def delete_user(self, key):
         with self.db() as db:
             db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
-            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "sessions", "user_tags", "user_libraries"):
+            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "unread", "counted", "sessions", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 

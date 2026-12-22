@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A comic marked as unread stays unread when another device that was without a connection sends
+  its older place.
+- Reading time counts once when the connection drops while it is saved.
 - The panel finder has a switch for each library instead of Start and Pause, and says when new
   comics will wait because it is off.
 - Stats, Upload, Settings and your account are buttons at the top right. On a phone they stay

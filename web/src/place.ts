@@ -1,13 +1,15 @@
 /** Saves the place and the reading time of one opened comic. */
 import { api, remarkKnown, settled } from "./api";
 import { dropWaitingPlace, placeSent, renew } from "./kept";
+import { newId } from "./queue";
 import type { Spot } from "./types";
 
 export type Send = {
   /** `at` is when the reader was there. */
   place(spot: Spot, at: number): Promise<unknown>;
-  finished(): Promise<unknown>;
-  reading(seconds: number, pages: number): Promise<unknown>;
+  finished(at: number): Promise<unknown>;
+  /** `id` is the same when this time is sent `again`. */
+  reading(seconds: number, pages: number, id: string, again: boolean): Promise<unknown>;
 };
 
 const SETTLE = 500, IDLE = 120_000, MINUTE = 60_000, RETRIES = [2000, 4000, 8000, 30_000], MOST = 600, SLOW = 15_000;
@@ -50,6 +52,8 @@ export class Keeper {
   private counted = Date.now();
   private seconds = 0;
   private pages = 0;
+  /** Reading time the server has not answered for. */
+  private parts: { id: string; seconds: number; pages: number; going: boolean; again: boolean }[] = [];
   private page: number | null = null;       // the last one counted
   private landed: number | null = null;     // where the slider was left
 
@@ -107,7 +111,7 @@ export class Keeper {
     this.count();
     this.visible = false;
     this.flush();
-    this.sendTime();
+    this.sendTime(true);
   }
 
   shown() {
@@ -136,7 +140,7 @@ export class Keeper {
     if (!job || this.sending) return;   // what is waiting goes out when the one being sent is done
     this.sending = true;
     try {
-      const going = job.spot === "finished" ? this.send.finished() : this.send.place(job.spot, job.at);
+      const going = job.spot === "finished" ? this.send.finished(job.at) : this.send.place(job.spot, job.at);
       this.sent = going.catch(() => {});
       await going;
       if (this.waiting === job) this.waiting = null;
@@ -159,17 +163,19 @@ export class Keeper {
     this.counted = now;
   }
 
-  private async sendTime() {
+  /** What failed goes again as it was, as the server may have it. New time waits for that, unless the page may be `closing`. */
+  private sendTime(closing = false) {
     this.count();
-    const seconds = Math.min(MOST, this.seconds), pages = Math.min(1000, this.pages);
-    if (seconds < 1) return;
-    this.seconds -= seconds;
-    this.pages -= pages;
-    try {
-      await this.send.reading(seconds, pages);
-    } catch {
-      this.seconds += seconds;
-      this.pages += pages;
+    if (this.seconds >= 1 && (closing || this.parts.every((p) => p.going))) {
+      const seconds = Math.min(MOST, this.seconds), pages = Math.min(1000, this.pages);
+      this.seconds -= seconds;
+      this.pages -= pages;
+      this.parts.push({ id: newId(), seconds, pages, going: false, again: false });
+    }
+    for (const part of this.parts.filter((p) => !p.going)) {
+      part.going = true;
+      this.send.reading(part.seconds, part.pages, part.id, part.again).then(
+        () => { this.parts = this.parts.filter((p) => p !== part); }, () => { part.going = false; part.again = true; });
     }
   }
 }

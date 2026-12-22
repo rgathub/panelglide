@@ -148,6 +148,7 @@ class Reading(BaseModel):
     seconds: float = Field(ge=0, le=600)
     pages: int = Field(ge=0, le=1000)
     day: date | None = None     # when it was read without a connection
+    id: str | None = Field(None, pattern="^[0-9a-f]{32}$")     # the same when it is sent again
 
     @model_validator(mode="after")
     def lately(self):
@@ -982,7 +983,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.post("/api/comics/{comic_id}/reading", status_code=204)
     def reading(body: Reading, comic=Depends(wanted), me=Depends(user)):
-        store.add_reading(me["id"], comic["id"], body.seconds, body.pages, body.day and body.day.isoformat())
+        store.add_reading(me["id"], comic["id"], body.seconds, body.pages, body.day and body.day.isoformat(), body.id)
 
     @app.put("/api/comics/{comic_id}/bookmarks/{page}/{panel}", status_code=204)
     def bookmark(body: Bookmark, page: Page, panel: PanelNumber, comic=Depends(wanted), me=Depends(user)):

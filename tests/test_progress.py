@@ -59,6 +59,43 @@ def test_reading_time_adds_up_for_the_day(client, store, comic):
     assert (row["day"], row["seconds"], row["pages"]) == (date.today().isoformat(), 90.5, 5)
 
 
+def test_what_was_read_before_it_was_marked_unread_does_not_bring_it_back(client, store, comic):
+    put(client, comic + "/place", page=1)
+    put(client, comic + "/finished", finished=False)
+    # Another device was without a connection, and sends what it has only now
+    assert put(client, comic + "/place", page=1, panel=2, age=60) == 204
+    assert put(client, comic + "/finished", finished=True, age=60) == 204
+    assert progress(store) is None
+    with store.db() as db:
+        assert db.execute("SELECT count(*) FROM finishes").fetchone()[0] == 0
+    put(client, comic + "/place", page=1, panel=1)      # read again since
+    assert progress(store)["panel"] == 1
+    put(client, comic + "/finished", finished=True)
+    assert progress(store)["finished"]
+
+
+def test_reading_is_saved_after_the_clock_was_set_back(client, store, comic):
+    put(client, comic + "/finished", finished=False)
+    with store.db() as db:
+        db.execute("UPDATE unread SET at=at+3600")
+    put(client, comic + "/place", page=1)
+    assert progress(store)["page"] == 1
+
+
+def test_the_same_reading_time_counts_once(client, store, comic):
+    body = {"seconds": 60, "pages": 4, "id": "0" * 32}
+    for _ in range(2):      # the answer to the first was lost
+        assert client.post(comic + "/reading", json=body).status_code == 204
+    client.post(comic + "/reading", json=body | {"id": "1" * 32, "seconds": 5})
+    with store.db() as db:
+        assert tuple(db.execute("SELECT seconds, pages FROM reading").fetchone()) == (65, 8)
+        db.execute("UPDATE counted SET at=at-401*86400")
+    client.post(comic + "/reading", json=body | {"id": "2" * 32})
+    with store.db() as db:
+        assert [r[0] for r in db.execute("SELECT id FROM counted")] == ["2" * 32]        # not kept forever
+    assert client.post(comic + "/reading", json=body | {"id": "x"}).status_code == 422
+
+
 def test_values_out_of_range(client, comic):
     assert put(client, comic + "/place", page=-1) == put(client, comic + "/place", page=0, panel=-1) == 422
     for body in ({"seconds": 601, "pages": 0}, {"seconds": -1, "pages": 0}, {"seconds": 1, "pages": 1001}):

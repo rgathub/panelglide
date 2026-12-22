@@ -116,10 +116,10 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
     const k = keeper.current = new Keeper(comic.id, {
       // Of a kept comic, both are safe on this device first
       place: async (place, at) => isKept(comic.id) ? putPlace(comic.id, place, at) : send("place", "PUT", () => ({ ...place, age: Math.max(0, Date.now() - at) / 1000 })),
-      finished: async () => isKept(comic.id) ? putPlace(comic.id, "finished", Date.now()) : send("finished", "PUT", { finished: true }),
+      finished: async (at) => isKept(comic.id) ? putPlace(comic.id, "finished", at) : send("finished", "PUT", () => ({ finished: true, age: Math.max(0, Date.now() - at) / 1000 })),
       // The page may be closing, and would not hear that the server is away
-      reading: async (seconds, count) => isKept(comic.id) && isAway() ? putReading(comic.id, seconds, count) : send("reading", "POST", { seconds, pages: count })
-        .catch((e) => { if (!isKept(comic.id) || !unreachable(e)) throw e; putReading(comic.id, seconds, count); }),
+      reading: async (seconds, count, id, again) => isKept(comic.id) && isAway() ? putReading(comic.id, seconds, count, again ? id : undefined) : send("reading", "POST", { seconds, pages: count, id })
+        .catch((e) => { if (!isKept(comic.id) || !unreachable(e)) throw e; putReading(comic.id, seconds, count, id); }),
     }, setSaved);
     const seen = () => (document.hidden ? k.hidden() : k.shown());
     const gone = () => k.hidden();
