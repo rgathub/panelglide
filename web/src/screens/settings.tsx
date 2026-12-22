@@ -173,7 +173,7 @@ function MatchProviders() {
         {(data ?? []).map((p) => (
           <li key={p.id}>
             <span>{p.name}<small>{p.ready ? "Ready" : `Needs ${p.needs.join(" and ")}`}</small></span>
-            <label class="switch"><input type="checkbox" aria-label={`Use ${p.name}`} checked={p.on} disabled={!p.ready} onChange={(e) => turn(p, e.currentTarget.checked)} />{p.on ? "On" : "Off"}</label>
+            <label class="switch"><input type="checkbox" aria-label={`Use ${p.name}`} checked={p.ready && p.on} disabled={!p.ready} onChange={(e) => turn(p, e.currentTarget.checked)} />{p.ready && p.on ? "On" : "Off"}</label>
           </li>
         ))}
       </ul>

@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Card, Fan, focused, NameForm, Notice, useReturn } from "../cards";
 import { replace, to, useScroll } from "../route";
@@ -129,6 +129,7 @@ export function OneCollection({ id }: { id: string }) {
 export function Collect({ comics, onChange }: { comics: string[]; onChange?: () => Promise<void> }) {
   const { data = [], reload } = useLoad<Collection[]>("collections");
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
+  useEffect(() => { if (!comics.length) setOpen(false); }, [!comics.length]);
   const having = (c: Collection) => comics.filter((id) => c.comics.includes(id));
   const within = data.filter((c) => having(c).length);
   /** One after the other, so that they are in the collection in the order they have here. */
