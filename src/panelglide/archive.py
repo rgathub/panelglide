@@ -1,4 +1,6 @@
 """Read-only access to comic pages in ZIP and RAR archives."""
+import bz2
+import copy
 import errno
 import io
 import lzma
@@ -18,6 +20,7 @@ from PIL import Image
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 MAX_PAGE_BYTES = 200 * 1024 * 1024
+MAX_DICTIONARY = 128 * 1024 ** 2       # what unpacking LZMA may take. 7-Zip uses 64 MB at its strongest
 MAX_PIXELS = 100_000_000
 
 
@@ -90,6 +93,33 @@ def _zip(path):
         raise ArchiveError(str(e)) from e
 
 
+def _member(z, info, most):
+    """At most `most` bytes of a file in a ZIP, without taking much more memory than that, whatever the file says."""
+    if info.compress_type not in (zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
+        with z.open(info) as f:
+            return f.read(most)
+    # zipfile unpacks these without a limit, so here they are only read as they are, and unpacked with one
+    raw = copy.copy(info)
+    raw.compress_type, raw.file_size, raw.CRC = zipfile.ZIP_STORED, info.compress_size, None
+    with z.open(raw) as f:
+        data = f.read(MAX_PAGE_BYTES)
+    if info.compress_type == zipfile.ZIP_BZIP2:
+        unpack = bz2.BZ2Decompressor()
+    else:
+        # The version, the size of the properties, then the properties: three small numbers in one byte, and the dictionary's size
+        _, size, packed, dictionary = struct.unpack("<HHBI", data[:9])
+        if dictionary > MAX_DICTIONARY:
+            raise ArchiveError(f"needs too much memory: {info.filename}")
+        unpack = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[
+            {"id": lzma.FILTER_LZMA1, "dict_size": dictionary, "lc": packed % 9, "lp": packed // 9 % 5, "pb": packed // 45}])
+        data = data[4 + size:]
+    wanted = min(most, info.file_size)
+    out = unpack.decompress(data, wanted)
+    if len(out) < wanted or (wanted == info.file_size and zlib.crc32(out) != info.CRC):
+        raise ArchiveError(f"damaged: {info.filename}")
+    return out
+
+
 def list_pages(path):
     if _is_zip(path):
         with _zip(path) as z:
@@ -103,9 +133,10 @@ def list_pages(path):
 def read_page(path, name):
     if _is_zip(path):
         with _zip(path) as z:
-            if z.getinfo(name).file_size > MAX_PAGE_BYTES:
+            info = z.getinfo(name)
+            if info.file_size > MAX_PAGE_BYTES:
                 raise ArchiveError(f"page too large: {name}")
-            return z.read(name)
+            return _member(z, info, MAX_PAGE_BYTES)
     # -spd: names are literal, so brackets are not treated as wildcards
     return _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name)
 
@@ -137,8 +168,7 @@ def read_comicinfo(path):
             found = next((i for i in z.infolist() if i.filename.lower() == "comicinfo.xml"), None)
             if not found or found.file_size > MAX_INFO_BYTES:
                 return None
-            with z.open(found) as f:
-                data = f.read(MAX_INFO_BYTES + 1)
+            data = _member(z, found, MAX_INFO_BYTES + 1)
             return data if len(data) <= MAX_INFO_BYTES else None
     out = _run_7z("l", "-slt", "-ba", "-sccUTF-8", "--", str(path)).decode("utf-8", "replace")
     for block in out.replace("\r", "").split("\n\n"):

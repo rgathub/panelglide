@@ -1,12 +1,13 @@
 import io
 import struct
+import tracemalloc
 import zipfile
 import zlib
 
 import pytest
 from PIL import Image
 
-from panelglide.archive import ArchiveError, decode, list_pages, read_page
+from panelglide.archive import ArchiveError, decode, list_pages, read_comicinfo, read_page
 
 
 def image_bytes(im, fmt):
@@ -93,3 +94,49 @@ def test_a_very_long_number_in_a_name_is_sorted(tmp_path):
         for name in reversed(names):
             z.writestr(name, b"x")
     assert list_pages(path) == names
+
+
+def test_a_page_cannot_ask_for_a_huge_lzma_dictionary(tmp_path):
+    path = tmp_path / "greedy.cbz"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_LZMA) as z:
+        z.writestr("1.png", b"page")
+        z.writestr("ComicInfo.xml", b"<ComicInfo/>")
+    assert read_page(path, "1.png") == b"page"
+    data = path.read_bytes()
+    for name in (b"1.png", b"ComicInfo.xml"):
+        at = data.index(name) + len(name) + 5        # after the version, the size and the first property
+        data = data[:at] + struct.pack("<I", 2 ** 32 - 1) + data[at + 4:]
+    path.write_bytes(data)
+    with pytest.raises(ArchiveError, match="memory"):
+        read_page(path, "1.png")
+    with pytest.raises(ArchiveError, match="memory"):
+        read_comicinfo(path)
+
+
+@pytest.mark.parametrize("method", [zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_a_page_that_unpacks_to_more_than_it_says_takes_little_memory(tmp_path, method):
+    path = tmp_path / "bomb.cbz"
+    size, block = 256 * 1024 ** 2, bytes(1024 ** 2)
+    with zipfile.ZipFile(path, "w", method) as z, z.open("1.png", "w") as f:
+        for _ in range(size // len(block)):
+            f.write(block)
+    path.write_bytes(path.read_bytes().replace(struct.pack("<I", size), struct.pack("<I", 1000)))
+    tracemalloc.start()
+    try:
+        with pytest.raises(ArchiveError):       # its checksum is that of all of it
+            read_page(path, "1.png")
+        assert tracemalloc.get_traced_memory()[1] < 150 * 1024 ** 2
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.parametrize("method", [zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_reads_every_kind_of_compression(tmp_path, method):
+    path = tmp_path / "kinds.cbz"
+    files = {"1.png": bytes(range(256)) * 9000, "2.png": b"", "3.png": b"a"}
+    with zipfile.ZipFile(path, "w", method) as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+        z.writestr("ComicInfo.xml", b"<ComicInfo/>")
+    assert {name: read_page(path, name) for name in list_pages(path)} == files
+    assert read_comicinfo(path) == b"<ComicInfo/>"

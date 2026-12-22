@@ -17,6 +17,7 @@
   its box when typing again.
 - Fixed: a comic with damaged details, an unknown text encoding or an impossible cover page stopped
   the scan of its library.
+- Security: a small CBZ made to unpack to gigabytes can no longer use up the server's memory.
 - Security: released images have signed build provenance; the README shows how to check it. They
   are built and tested with a read-only token and published by a separate job.
 - Security: the images are built from pinned base images and Python packages.
