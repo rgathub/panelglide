@@ -53,6 +53,10 @@ test("search finds words from their start", () => {
   expect(found("x-men 2019")).toEqual(["X-Men (2019)"]);
   expect(found("巨人")).toEqual(["進撃の巨人"]);      // written without spaces
   expect(found("c++ (a")).toEqual(["C++ (a story"]);
+  const more = [comic("Batman 001"), comic("Saga v2"), comic("進撃のNARUTO")], by = (text: string) => ids(search(more, text).comics);
+  expect(by("batman 1")).toEqual(["Batman 001"]);
+  expect(by("saga 2")).toEqual(["Saga v2"]);
+  expect(by("naruto")).toEqual(["進撃のNARUTO"]);
 });
 
 test("grouped series are sorted by their own name when sorted by title", () => {

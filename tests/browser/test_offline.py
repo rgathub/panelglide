@@ -2,7 +2,7 @@
 import time
 
 import pytest
-from test_reader import browser, expect, page, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
+from test_reader import browser, expect, listening, page, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
 from test_users import NEW, make_kid, sign_out
 
 from panelglide.pages import PageCache
@@ -205,6 +205,7 @@ def test_unread_elsewhere_stays_unread_when_the_connection_is_back(page, server)
     page.context.set_offline(True)
     page.evaluate(f"location.hash = '#/read/{comic}'")
     expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached(timeout=15_000)
+    listening(page)
     page.keyboard.press("ArrowRight")
     page.wait_for_timeout(1500)
     wait_until(lambda: "place/" in (page.evaluate("localStorage.getItem('panelglide-queue')") or ""))

@@ -52,6 +52,18 @@ def test_covers_in_a_grouped_library_stand_on_one_shelf(wood, server):
     assert len(tops) == len(rows)
 
 
+def test_a_shelf_reaches_the_edge_after_a_comic_without_a_series(wood, server):
+    wood.set_viewport_size({"width": 740, "height": 860})
+    wood.goto(server.url + "/#/library")
+    wood.get_by_role("button", name="Group series").click()
+    expect(wood.locator(".fan-card")).to_have_count(2)
+    plain = wood.locator(".grid > .holder.one").first
+    assert plain.evaluate(SHELF)["right"] >= wood.evaluate("document.documentElement.clientWidth")
+    title, author = plain.locator("small").all()
+    colour = "e => getComputedStyle(e).color"
+    assert title.evaluate(colour) != author.evaluate(colour)
+
+
 def test_the_other_screens_have_its_colours(wood, server):
     slate = "rgb(38, 43, 52)"
     for path in ("settings/reading", "stats", "upload", "bookmarks", f"comic/{row(server, 'Plain')['id']}"):

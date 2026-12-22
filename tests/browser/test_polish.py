@@ -93,6 +93,15 @@ def test_one_picker_at_a_time_and_escape_closes_it_first(page, server):
     expect(bar).to_have_count(0)
 
 
+def test_escape_still_ends_selecting_after_a_picker_lost_its_comics(page, server):
+    bar = select(page, server, "Plain")
+    bar.get_by_role("button", name="Collections").click()
+    page.get_by_role("checkbox", name="Plain").uncheck()
+    expect(bar.get_by_role("button", name="Collections")).to_have_attribute("aria-expanded", "false")
+    page.keyboard.press("Escape")
+    expect(bar).to_have_count(0)
+
+
 def test_a_picker_leaves_the_covers_in_view_on_a_phone(page, server):
     page.set_viewport_size({"width": 375, "height": 812})
     bar = select(page, server, "Plain")
