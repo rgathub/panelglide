@@ -159,7 +159,8 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 """
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
-NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND comic_id=? AND at>?)"
+# A mark from later than now is from before the server's clock was set back, and would keep out all that is read
+NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND comic_id=? AND at>? AND at<=strftime('%s','now')+60)"
 
 
 # Not part of the store, which is copied to the worker process

@@ -8,8 +8,8 @@ export type Send = {
   /** `at` is when the reader was there. */
   place(spot: Spot, at: number): Promise<unknown>;
   finished(at: number): Promise<unknown>;
-  /** `id` is the same when this time is sent again. */
-  reading(seconds: number, pages: number, id: string): Promise<unknown>;
+  /** `id` is the same when this time is sent `again`. */
+  reading(seconds: number, pages: number, id: string, again: boolean): Promise<unknown>;
 };
 
 const SETTLE = 500, IDLE = 120_000, MINUTE = 60_000, RETRIES = [2000, 4000, 8000, 30_000], MOST = 600, SLOW = 15_000;
@@ -53,7 +53,7 @@ export class Keeper {
   private seconds = 0;
   private pages = 0;
   /** Reading time the server has not answered for. */
-  private parts: { id: string; seconds: number; pages: number; going: boolean }[] = [];
+  private parts: { id: string; seconds: number; pages: number; going: boolean; again: boolean }[] = [];
   private page: number | null = null;       // the last one counted
   private landed: number | null = null;     // where the slider was left
 
@@ -170,12 +170,12 @@ export class Keeper {
       const seconds = Math.min(MOST, this.seconds), pages = Math.min(1000, this.pages);
       this.seconds -= seconds;
       this.pages -= pages;
-      this.parts.push({ id: newId(), seconds, pages, going: false });
+      this.parts.push({ id: newId(), seconds, pages, going: false, again: false });
     }
     for (const part of this.parts.filter((p) => !p.going)) {
       part.going = true;
-      this.send.reading(part.seconds, part.pages, part.id).then(
-        () => { this.parts = this.parts.filter((p) => p !== part); }, () => { part.going = false; });
+      this.send.reading(part.seconds, part.pages, part.id, part.again).then(
+        () => { this.parts = this.parts.filter((p) => p !== part); }, () => { part.going = false; part.again = true; });
     }
   }
 }

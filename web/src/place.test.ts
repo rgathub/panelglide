@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { dropPlace, Keeper, unsaved } from "./place";
 
-let ids: string[], calls: unknown[][], fail: boolean, saved: boolean[], keeper: Keeper;
+let ids: string[], repeats: string[], calls: unknown[][], fail: boolean, saved: boolean[], keeper: Keeper;
 const answer = (...call: unknown[]) => { calls.push(call); return fail ? Promise.reject(new Error("offline")) : Promise.resolve(); };
 const at = (page: number, panel = 0) => ({ page, panel });
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -9,10 +9,10 @@ const of = (kind: string) => calls.filter((c) => c[0] === kind).map((c) => c.sli
 
 beforeEach(() => {
   vi.useFakeTimers();
-  ids = []; calls = []; fail = false; saved = [];
+  ids = []; repeats = []; calls = []; fail = false; saved = [];
   keeper = new Keeper("a", {
     place: (spot) => answer("place", spot), finished: () => answer("finished"),
-    reading: (seconds, pages, id) => { ids.push(id); return answer("reading", seconds, pages); },
+    reading: (seconds, pages, id, again) => { ids.push(id); if (again) repeats.push(id); return answer("reading", seconds, pages); },
   }, (value) => saved.push(value));
 });
 afterEach(() => { keeper.close(); vi.useRealTimers(); });
@@ -85,6 +85,7 @@ test("sends reading time each minute and on close, and keeps it if sending fails
   await wait(60_000);
   expect(of("reading")[1]).toEqual([60, 2]);      // the same again: the server may have it, and only the answer was lost
   expect(ids[1]).toBe(ids[0]);
+  expect(repeats).toEqual([ids[0]]);
   keeper.active(); await wait(10_000); keeper.close();
   expect(of("reading")[2]).toEqual([70, 0]);
   expect(ids[2]).not.toBe(ids[0]);

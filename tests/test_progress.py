@@ -74,6 +74,14 @@ def test_what_was_read_before_it_was_marked_unread_does_not_bring_it_back(client
     assert progress(store)["finished"]
 
 
+def test_reading_is_saved_after_the_clock_was_set_back(client, store, comic):
+    put(client, comic + "/finished", finished=False)
+    with store.db() as db:
+        db.execute("UPDATE unread SET at=at+3600")
+    put(client, comic + "/place", page=1)
+    assert progress(store)["page"] == 1
+
+
 def test_the_same_reading_time_counts_once(client, store, comic):
     body = {"seconds": 60, "pages": 4, "id": "0" * 32}
     for _ in range(2):      # the answer to the first was lost
