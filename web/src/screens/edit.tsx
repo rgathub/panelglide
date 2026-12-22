@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { changes, type Draft, draftOf, valuesOf } from "../edit";
 import { Chips } from "../chips";
+import { MakeCover, type Words } from "./making";
 import { MatchTab } from "./match";
 import { compare } from "../library";
 import { useMe } from "../me";
@@ -91,6 +92,7 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { 
   const before = details.values, options = useSuggestions();
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
   const [cover, setCover] = useState<Cover>(details.own_cover ? "own" : details.cover_page), goOn = useGoOn();
+  const [making, setMaking] = useState(false);        // a cover that was not used yet
   const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
   const set = <K extends Field>(field: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [field]: value }));
@@ -106,12 +108,16 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { 
   const first = details.own_cover ? "own" : details.cover_page;
   const corrected = (Object.keys(details.found) as Field[]).filter((f) => !back.includes(f));
   const changed = Object.fromEntries(Object.entries(changes(before, valuesOf(draft))).filter(([f]) => !back.includes(f as Field)));
-  const any = !!Object.keys(changed).length || !!back.length || cover !== first;
+  const any = !!Object.keys(changed).length || !!back.length || cover !== first || making;
   report.current = any;
   const closing = useRef(false);
 
   const submit = async (e: Event) => {
     e.preventDefault();
+    if (making) {
+      onTab("cover");
+      return setProblem({ text: "Your new cover is not used yet. Choose “Use this cover” or “Not now” first" });
+    }
     closing.current = (e as SubmitEvent).submitter?.dataset.close === "yes";
     setSaving(true);
     try {
@@ -163,7 +169,9 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { 
         {row("description", <textarea class="field" aria-label="Description" rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
       </div>
       <div hidden={tab !== "cover"}>
-        <CoverPicker id={id} details={details} cover={cover} onCover={(next) => { setCover(next); setProblem(null); }} />
+        <CoverPicker id={id} details={details} cover={cover} onCover={(next) => { setCover(next); setProblem(null); }}
+          words={() => ({ title: draft.title, number: draft.series.trim() ? draft.series_index : "", author: valuesOf(draft).authors.join(", ") })}
+          onMaking={(on) => { setMaking(on); if (!on) setProblem(null); }} />
       </div>
       <div hidden={tab !== "match"}>
         <MatchTab id={id} draft={draft} onApply={(next, ticked, picture) => {
@@ -190,7 +198,10 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { 
 /** The found one, a page, the picture uploaded before, or a new picture. */
 type Cover = null | number | "own" | File;
 
-function CoverPicker({ id, details, cover, onCover }: { id: string; details: Details; cover: Cover; onCover: (cover: Cover) => void }) {
+type Picking = { id: string; details: Details; cover: Cover; onCover: (cover: Cover) => void; /** For a new cover, as they stand in the form. */ words: () => Words; onMaking: (making: boolean) => void };
+function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) {
+  const [made, setMade] = useState<Words | null>(null), [making, setMaking] = useState(false), touched = useRef(false);
+  const make = (open: boolean) => { setMaking(open); onMaking(open && touched.current); };
   const [open, setOpen] = useState(false), input = useRef<HTMLInputElement>(null), [preview, setPreview] = useState(""), [opened] = useState(Date.now);
   const [link, setLink] = useState(""), [fetching, setFetching] = useState(false), [refused, setRefused] = useState("");
   /** PanelGlide fetches it, so the browser only ever sees a picture it checked. */
@@ -223,7 +234,7 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
   return (
     <div class="detail" role="group" aria-label="Cover">
       <h2>Cover</h2>
-      <p>{cover === null ? "The one that was found." : cover === "own" ? "Your own picture." : cover instanceof File ? cover.name === "picture.jpg" ? "A picture from a link." : `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
+      <p>{cover === null ? "The one that was found." : cover === "own" ? "Your own picture." : cover instanceof File ? cover.name === "picture.jpg" ? "A picture from a link." : cover.name === "made.jpg" ? "A cover you made." : `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
       {preview && <img class="preview" src={preview} alt="The new cover" />}
       <div class="actions">
         {details.pages > 0 && <button type="button" class="button" aria-expanded={open} onClick={() => setOpen(!open)}>Choose a page</button>}
@@ -233,6 +244,7 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
           e.currentTarget.value = "";
         }} />
         <button type="button" class="button" onClick={() => input.current!.click()}>Upload a picture</button>
+        <button type="button" class="button" aria-expanded={making} onClick={() => { if (!made) setMade(words()); make(!making); }}>Make a cover</button>
         {cover !== null && !open && <button type="button" class="button" onClick={() => onCover(null)}>Use the found cover</button>}
       </div>
       <div class="adding">
@@ -242,6 +254,8 @@ function CoverPicker({ id, details, cover, onCover }: { id: string; details: Det
         <button type="button" class="button" disabled={!link.trim() || fetching} onClick={fromLink}>{fetching ? "Fetching…" : "Use the link"}</button>
       </div>
       {refused && <p class="problem" role="alert">{refused}</p>}
+      {made && <MakeCover id={id} start={typeof cover === "number" ? cover : 0} words={made} open={making} onTouched={() => { touched.current = true; onMaking(true); }}
+        onUse={(file) => { touched.current = false; make(false); onCover(file); }} onClose={() => make(false)} />}
       {open && (
         <div class="pages">
           {details.own_cover && choice("own", "Your picture", `/api/comics/${id}/cover?width=200&v=own-${opened}`)}

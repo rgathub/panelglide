@@ -1,0 +1,170 @@
+"""Making a cover from a panel, in Edit details."""
+import io
+
+import pytest
+from PIL import Image
+from test_editing import SAVE, box, expect, open_form, window
+from test_reader import BLUE, GREEN, RED, browser, page, server, sign_in  # noqa: F401 (fixtures)
+
+pytestmark = pytest.mark.browser
+
+
+def maker(page):
+    return page.get_by_role("group", name="Make a cover")
+
+
+def open_maker(page, server, title="West 1"):
+    key = open_form(page, server, title)
+    page.get_by_role("tab", name="Cover").click()
+    page.get_by_role("button", name="Make a cover").click()
+    expect(maker(page).get_by_role("button", name="Panel 1")).to_be_visible()
+    expect(maker(page).get_by_label("Colour 1")).to_be_checked()
+    return key
+
+
+def drawn(page, x, y):
+    """The colour there on the preview, as parts of its size."""
+    return tuple(page.evaluate("""([x, y]) => { const c = document.querySelector('.making canvas');
+        return [...c.getContext('2d').getImageData(x * c.width, y * c.height, 1, 1).data].slice(0, 3); }""", [x, y]))
+
+
+def near(a, b, by=12):
+    return all(abs(p - q) <= by for p, q in zip(a, b))
+
+
+def wait_for(page, x, y, colour):
+    for _ in range(50):
+        if near(drawn(page, x, y), colour):
+            return
+        page.wait_for_timeout(100)
+    assert drawn(page, x, y) == colour
+
+
+def saved(page, key):
+    data = page.request.get(f"{page.url.split('#')[0]}api/comics/{key}/cover?width=800").body()
+    return Image.open(io.BytesIO(data)).convert("RGB")
+
+
+def test_a_panel_becomes_the_cover(page, server):
+    key = open_maker(page, server)
+    make = maker(page)
+    expect(make.get_by_label("Title on the cover")).to_have_value("West 1")
+    expect(make.get_by_label("Number on the cover")).to_have_value("1")
+    expect(make.get_by_label("Author on the cover")).to_have_value("Zoë Kravić")
+    make.get_by_role("button", name="Panel 2").click()
+    expect(make.get_by_role("button", name="Panel 2")).to_have_attribute("aria-pressed", "true")
+    wait_for(page, .5, .3, GREEN)
+    make.get_by_label("Picture only").check()
+    make.get_by_role("button", name="Use this cover").click()
+    expect(make).to_be_hidden()
+    expect(page.get_by_text("A cover you made.")).to_be_visible()
+    page.get_by_role("button", name=SAVE).click()
+    expect(window(page)).to_have_count(0)
+    cover = saved(page, key)
+    assert cover.size == (800, 1200) and near(cover.getpixel((400, 600)), GREEN)
+    assert server.store.details(key)[1] == {}, "the details were not to change"
+
+
+def test_the_text_is_what_is_typed_and_changes_no_details(page, server):
+    key = open_form(page, server, "West 1")
+    box(page, "Title").fill("Wild West")
+    page.get_by_role("tab", name="Cover").click()
+    page.get_by_role("button", name="Make a cover").click()
+    title = maker(page).get_by_label("Title on the cover")
+    expect(title).to_have_value("Wild West")        # as it stands in the form
+    look = "document.querySelector('.making canvas').toDataURL()"
+    page.wait_for_timeout(300)
+    before = page.evaluate(look)
+    title.fill("Another")
+    title.press("Enter")        # not a save
+    expect(window(page)).to_be_visible()
+    page.wait_for_function(f"(before) => {look} !== before", arg=before)
+    maker(page).get_by_role("button", name="Use this cover").click()
+    page.get_by_role("button", name=SAVE).click()
+    expect(window(page)).to_have_count(0)
+    assert server.store.details(key)[0]["title"] == "Wild West"
+
+
+def test_the_picture_moves_and_grows(page, server):
+    open_maker(page, server)
+    make, canvas = maker(page), page.locator(".making canvas")
+    make.get_by_label("Picture only").check()
+    size = make.get_by_label("Size of the picture")
+    size.fill("2")
+    canvas.scroll_into_view_if_needed()
+    at = canvas.bounding_box()
+    page.mouse.move(at["x"] + 20, at["y"] + 20)
+    page.mouse.down()
+    page.mouse.move(at["x"] + at["width"] * 3, at["y"] + at["height"] * 3, steps=4)      # to its top left corner
+    page.mouse.up()
+    wait_for(page, .5, .5, RED)
+    canvas.focus()
+    for _ in range(80):
+        page.keyboard.press("ArrowDown")        # looks further down
+    wait_for(page, .5, .5, BLUE)
+    expect(page.get_by_role("heading", name="Edit details")).to_be_visible()
+
+
+def test_another_page_and_the_whole_page(page, server):
+    key = open_maker(page, server)
+    make = maker(page)
+    make.get_by_role("button", name="Panel 1").click()
+    make.get_by_role("button", name="Another page").click()
+    make.get_by_label("Page 2").check()
+    version = server.store.comic(key)["fingerprint"]
+    expect(make.locator(".panels img")).to_have_attribute("src", f"/api/comics/{key}/pages/1?width=800&v={version}")
+    expect(make.get_by_role("button", name="Whole page")).to_have_attribute("aria-pressed", "true")
+    make.get_by_label("Title only").check()
+    expect(make.get_by_label("Size of the picture")).to_have_count(0)
+
+
+def test_a_comic_without_panels_offers_the_whole_page(page, server):
+    open_form(page, server, "Waiting")
+    page.get_by_role("tab", name="Cover").click()
+    page.get_by_role("button", name="Make a cover").click()
+    make = maker(page)
+    expect(make.get_by_role("button", name="Whole page")).to_be_visible()
+    expect(make.get_by_role("button", name="Panel 1")).to_have_count(0)
+    make.get_by_label("Picture only").check()
+    make.get_by_role("button", name="Use this cover").click()
+    expect(page.get_by_text("A cover you made.")).to_be_visible()
+
+
+def test_what_was_not_used_is_not_lost_silently(page, server):
+    key = open_maker(page, server)
+    maker(page).get_by_label("Framed").check()
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("Use this cover")
+    page.keyboard.press("Escape")
+    page.get_by_role("alertdialog").get_by_role("button", name="Keep editing").click()
+    maker(page).get_by_role("button", name="Not now").click()
+    expect(page.get_by_role("alert")).to_have_count(0)
+    page.get_by_role("button", name="Make a cover").click()
+    expect(maker(page).get_by_label("Framed")).to_be_checked()      # still there
+    maker(page).get_by_role("button", name="Not now").click()
+    page.get_by_role("button", name=SAVE).click()
+    expect(window(page)).to_have_count(0)
+    assert not server.store.comic(key)["own_cover"]
+
+
+def test_the_found_cover_comes_back(page, server):
+    key = open_maker(page, server)
+    maker(page).get_by_role("button", name="Use this cover").click()
+    page.get_by_role("button", name=SAVE).click()
+    expect(window(page)).to_have_count(0)
+    assert server.store.comic(key)["own_cover"]
+    page.get_by_role("link", name="Edit details").click()
+    page.get_by_role("tab", name="Cover").click()
+    page.get_by_role("button", name="Use the found cover").click()
+    page.get_by_role("button", name=SAVE).click()
+    expect(window(page)).to_have_count(0)
+    assert not server.store.comic(key)["own_cover"]
+
+
+@pytest.mark.parametrize("width, height", [(375, 667), (844, 390), (1440, 860)])
+def test_nothing_sticks_out(page, server, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    open_maker(page, server)
+    assert page.evaluate("(() => { const p = document.querySelector('.edit-window .pane'); return p.scrollWidth <= p.clientWidth; })()")
+    small = page.evaluate("[...document.querySelectorAll('.making :is(button:not(.panels *), input[type=text], .styles label, .colours label)')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 40).length")
+    assert small == 0
