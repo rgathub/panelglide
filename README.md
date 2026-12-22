@@ -95,11 +95,21 @@ docker run -d --name panelglide --gpus all -p 8080:8080 \
 
 Or with Docker Compose: put your folders in `docker-compose.nvidia.yml` and run `docker compose -f docker-compose.nvidia.yml up -d`. For an Intel GPU or the CPU, use `docker-compose.yml`.
 
-- Unraid: add `--runtime=nvidia`. If `/data` is a host folder, it must be writable by the container user; set one with `--user 99:100`.
+- Unraid: see [below](#unraid).
+- If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
 - Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
 - Finding panels is off in each new library. Switch it on in Settings, under Panel finder, where you can also scan only that library. While it is off, new comics wait.
 - `/data` must be on a local disk, because it holds a SQLite database.
+
+### Unraid
+
+1. In Apps (Community Applications), search for **PanelGlide**, press Install and choose CPU only, Intel GPU or NVIDIA GPU. NVIDIA needs the Nvidia Driver plugin.
+2. Set *Comics folder* to your share, such as `/mnt/user/media/comics`, with your comics in folders in it. To upload comics from the browser, set its access mode to Read/Write.
+3. Press Apply. Then put the two [panel models](#panel-models) in a folder named `models` in the data folder, which is `/mnt/user/appdata/panelglide` unless you changed it, and restart the container.
+4. Open the WebUI and sign in as `admin` with the password `panelglide`. Add your libraries under Settings, Libraries, and switch on the panel finder for each.
+
+The template is in [rgathub/aesthete-unraid-template](https://github.com/rgathub/aesthete-unraid-template). To add the container by hand instead, set *Extra Parameters* to `--user 99:100`, and for NVIDIA also `--runtime=nvidia` with the `cuda` image.
 
 ### Panel models
 
