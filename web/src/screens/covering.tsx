@@ -1,14 +1,13 @@
 /** Around a page with covers: which comics are selected, the bar for them, and the menu of one. */
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { api } from "../api";
 import { focused, focusTitle, useReturn } from "../cards";
 import { choose } from "../edit";
 import { keepFocus } from "../focus";
 import { useMe } from "../me";
 import { openEdit } from "../opened";
 import { Covers, readable, touchOnly } from "../picking";
-import { dropPlace } from "../place";
+import { setFinished } from "../place";
 import { to } from "../route";
 import type { Comic } from "../types";
 import { Collect } from "./collections";
@@ -21,9 +20,8 @@ const some = (n: number) => `${n} ${n === 1 ? "comic" : "comics"}`;
 async function mark(comics: Comic[], finished: boolean) {
   let failed = 0, why = "";
   for (const c of comics) {
-    dropPlace(c.id);
     try {
-      await api(`comics/${c.id}/finished`, { method: "PUT", body: { finished } });
+      await setFinished(c.id, finished);
     } catch (e) {
       failed++;
       why = (e as Error).message;

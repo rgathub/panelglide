@@ -1,5 +1,6 @@
 /** Saves the place and the reading time of one opened comic. */
-import { dropWaitingPlace } from "./kept";
+import { api, forgetEarlier, settled } from "./api";
+import { dropWaitingPlace, renew } from "./kept";
 import type { Spot } from "./types";
 
 export type Send = {
@@ -24,6 +25,15 @@ export const anyUnsaved = () => [...keepers.values()].some((k) => k.waiting);
 
 /** Gives up on an unsaved place, because something newer was decided elsewhere. */
 export const dropPlace = (comic: string) => { keepers.get(comic)?.stop(); dropWaitingPlace(comic); };
+
+/** Marks a comic as finished or unread, whatever its place was. */
+export async function setFinished(comic: string, finished: boolean) {
+  dropPlace(comic);
+  await settled();      // a place on its way would come after this, and bring it back
+  await api(`comics/${comic}/finished`, { method: "PUT", body: { finished } });
+  forgetEarlier();
+  void renew(comic);
+}
 
 export class Keeper {
   waiting: Job | null = null;

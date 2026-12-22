@@ -183,7 +183,7 @@ export async function mark(comic: string, page: number, panel: number, note: str
 }
 
 /** Takes over what changed about a kept comic. */
-async function renew(id: string) {
+export async function renew(id: string) {
   if (!isKept(id)) return;
   try {
     const c = await api<OpenComic>(pathOf(id), { timeout: 15_000 });

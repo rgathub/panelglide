@@ -61,3 +61,77 @@ def test_the_old_buttons_do_not_flash_back(page, server):
     button(page, "Mark as unread").click()
     expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
     assert page.evaluate("window.seen") == 0
+
+
+def test_nor_does_one_from_a_comic_page_seen_before(page, server):
+    """Its buttons show at once then, without waiting for the place."""
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    page.goto(f"{server.url}/#/comic/{key}")
+    page.get_by_role("link", name="Continue reading").click()
+    listening(page)
+    page.route("**/api/comics/*/place", lambda route: (page.wait_for_timeout(1200), route.continue_()))
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Escape")
+    button(page, "Mark as unread").click()
+    button(page, "Mark as unread").click()
+    expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible(timeout=8000)
+    page.wait_for_timeout(300)
+    assert row(server, "West 1")["page"] is None
+
+
+def test_home_does_not_show_it_from_memory(page, server):
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    page.reload()
+    expect(page.get_by_role("heading", name="Continue reading")).to_be_visible()
+    page.evaluate(f"location.hash = '#/comic/{key}'")
+    button(page, "Mark as unread").click()
+    button(page, "Mark as unread").click()
+    expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
+    page.evaluate("""() => { window.seen = 0; new MutationObserver(() => { if (document.querySelector("main")?.textContent.includes("Continue reading")) window.seen++; })
+        .observe(document.body, { subtree: true, childList: true }); }""")
+    page.evaluate("location.hash = '#/'")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    assert page.evaluate("window.seen") == 0
+
+
+def test_the_question_waits_for_the_answer(page, server):
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    page.goto(f"{server.url}/#/comic/{key}")
+    held = []
+    page.route("**/api/comics/*/finished", held.append)
+    button(page, "Mark as unread").click()
+    button(page, "Mark as unread").click()
+    expect(button(page, "Keep it")).to_be_disabled()
+    wait_until(lambda: page.wait_for_timeout(50) or held)
+    held[0].continue_()
+    expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
+
+
+def test_a_double_click_on_keep_it_marks_nothing(page, server):
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    page.goto(f"{server.url}/#/comic/{key}")
+    button(page, "Mark as unread").click()
+    box = button(page, "Keep it").bounding_box()
+    page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
+    page.wait_for_timeout(300)
+    assert not row(server, "West 1")["finished"] and row(server, "West 1")["page"] == 1
+
+
+def test_another_change_leaves_the_question(page, server):
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    page.goto(f"{server.url}/#/comic/{key}")
+    held = []
+    page.route("**/api/comics/*/direction", held.append)
+    button(page, "Right to left").click()
+    button(page, "Mark as unread").click()
+    wait_until(lambda: page.wait_for_timeout(50) or held)
+    with page.expect_response(lambda r: r.url.endswith(f"/comics/{key}")):
+        held[0].continue_()
+    page.wait_for_timeout(200)
+    expect(page.get_by_text("This forgets your place.")).to_be_visible()

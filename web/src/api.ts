@@ -43,7 +43,7 @@ export function track<T>(change: Promise<T>) {
 }
 
 /** Waits for changes still on their way, such as the place of a comic just closed, but not for long. */
-async function settled() {
+export async function settled() {
   const end = Date.now() + 2000;
   while (changes.size && Date.now() < end) {
     await Promise.race([Promise.allSettled(changes), new Promise((r) => setTimeout(r, end - Date.now()))]);
@@ -88,7 +88,12 @@ export async function signIn(name: string, password: string) {
   signedIn = waiting = null;
 }
 
-const known = new Map<string, unknown>();
+const known = new Map<string, unknown>(), shown = new Map<string, number>();
+
+/** Something was read or marked: lists and comics from earlier screens would show how it was before. */
+export function forgetEarlier() {
+  for (const path of known.keys()) if (/^(home|comics|stats)/.test(path) && !shown.get(path)) known.delete(path);
+}
 
 /** Loads a path, if there is one, showing what it gave last time until the new answer is there. */
 export function useLoad<T>(path: string) {
@@ -106,7 +111,12 @@ export function useLoad<T>(path: string) {
     }
     redraw((n) => n + 1);
   };
-  useEffect(() => { setError(""); load(); }, [path]);
+  useEffect(() => {
+    setError("");
+    load();
+    shown.set(path, (shown.get(path) ?? 0) + 1);
+    return () => { shown.set(path, shown.get(path)! - 1); };
+  }, [path]);
   return { data: known.get(path) as T | undefined, error, /** Loaded since this screen is open, so not from an earlier one. */ fresh: loaded.current.has(path), reload: load };
 }
 
