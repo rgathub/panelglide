@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Notice } from "../cards";
 import { choose } from "../edit";
+import { emptyTitle, searchFor } from "../match";
 import { openEdit } from "../opened";
 import { beside, type Fields, type Found, fromNames, fromOpf, gather, type Group, isPicture, type Known, place, toSend, typed, wrong } from "../gather";
 import { useMe, within } from "../me";
@@ -152,12 +153,14 @@ function Uploading() {
     looking.current = looking.current.then(async () => {
       const c = now.current.find((x) => x.key === card.key) ?? card;
       if (!here.current || removed.current.has(card.key)) return;
+      if (emptyTitle(c.fields.title) && !c.fields.series.trim())
+        return change(card.key, { busy: false, problem: `Type the series first: “${c.fields.title.trim()}” alone finds other comics` });
       try {
-        const q = new URLSearchParams({ provider: provider.id, q: c.fields.title.trim(), series: c.fields.series.trim(), number: c.fields.series_index.trim() });
+        const q = new URLSearchParams({ provider: provider.id, q: searchFor(c.fields.title, c.fields.series), series: c.fields.series.trim(), number: c.fields.series_index.trim() });
         let [best] = await api<Result[]>(`match/search?${q}`);
         if (best && !best.full) best = await api<Result>(`match/results/${best.provider}/${encodeURIComponent(best.id)}`);
         if (!best) return change(card.key, { busy: false, problem: `${provider.name} found nothing. Try another title` });
-        const found = typed(best), fields: Fields = { title: found.title || c.fields.title, authors: found.authors || c.fields.authors,
+        const found = typed(best), fields: Fields = { title: (emptyTitle(found.title) && c.fields.title.trim()) || found.title || c.fields.title, authors: found.authors || c.fields.authors,
           series: found.series || c.fields.series, series_index: (found.series && found.series_index) || c.fields.series_index };
         // One that nobody asked for on this card counts as a guess, so what the comic itself says comes first
         const known: Known = asked ? c.known : { title: fields.title, authors: best.authors.length ? best.authors : c.known.authors, series: fields.series,

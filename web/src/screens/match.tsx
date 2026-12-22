@@ -3,7 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import type { Draft } from "../edit";
 import { limited } from "../limited";
-import { apply, differing } from "../match";
+import { apply, differing, emptyTitle, searchFor } from "../match";
 import { useMe } from "../me";
 import type { Field, Provider, Result } from "../types";
 
@@ -44,7 +44,8 @@ type Props = { id: string; draft: Draft; onApply: (draft: Draft, ticked: Field[]
 export function MatchTab({ id, draft, onApply }: Props) {
   const { me } = useMe(), { data: providers } = useLoad<Provider[]>("match/providers");
   const usable = (providers ?? []).filter((p) => p.ready && p.on);
-  const [provider, setProvider] = useState(""), [query, setQuery] = useState(draft.title);
+  const [provider, setProvider] = useState(""), [typed, setTyped] = useState<string | null>(null);
+  const start = searchFor(draft.title, draft.series), query = typed ?? start;
   const [results, setResults] = useState<Result[] | null>(null), [picked, setPicked] = useState<Result | null>(null);
   const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
   const chosen = provider || usable[0]?.id || "";
@@ -71,7 +72,8 @@ export function MatchTab({ id, draft, onApply }: Props) {
     setProblem("");
     setPicked(null);
     try {
-      const q = new URLSearchParams({ provider: chosen, q: query.trim(), series: draft.series.trim(), number: draft.series_index.trim() });
+      const own = query.trim() === start;     // something else that was typed is not about the form's series and number
+      const q = new URLSearchParams({ provider: chosen, q: query.trim(), series: own ? draft.series.trim() : "", number: own ? draft.series_index.trim() : "" });
       setResults(await api<Result[]>(`comics/${encodeURIComponent(id)}/match?${q}`));
     } catch (x) {
       setProblem((x as Error).message);
@@ -101,7 +103,7 @@ export function MatchTab({ id, draft, onApply }: Props) {
             {usable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         )}
-        <input class="field" aria-label="Search for" value={query} maxLength={500} onInput={(e) => setQuery(e.currentTarget.value)}
+        <input class="field" aria-label="Search for" value={query} maxLength={500} onInput={(e) => setTyped(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === "Enter") void search(e); }} />
         <button type="button" class="button" disabled={busy || !query.trim()} onClick={search}>{busy ? "Searching…" : "Search"}</button>
       </div>
@@ -126,7 +128,7 @@ export function MatchTab({ id, draft, onApply }: Props) {
 
 function Picked({ result, draft, onBack, onApply }: { result: Result; draft: Draft; onBack: () => void } & Pick<Props, "onApply" | "draft">) {
   const fields = differing(draft, result);
-  const [ticked, setTicked] = useState<Field[]>(fields), [takeCover, setTakeCover] = useState(!!result.cover);
+  const [ticked, setTicked] = useState<Field[]>(fields.filter((f) => f !== "title" || !draft.title.trim() || !emptyTitle(result.title))), [takeCover, setTakeCover] = useState(!!result.cover);
   const picture = usePicture(result.cover);
   const tick = (f: Field, on: boolean) => setTicked((t) => (on ? [...t, f] : t.filter((x) => x !== f)));
   const now = draft;

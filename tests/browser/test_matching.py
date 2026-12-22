@@ -134,3 +134,33 @@ def test_a_provider_without_its_key_is_shown_as_off(page, server):
     expect(row_.get_by_text("Needs PANELGLIDE_GOOGLE_KEY")).to_be_visible()
     expect(row_.get_by_role("checkbox")).not_to_be_checked()
     expect(row_.get_by_text("Off", exact=True)).to_be_visible()
+
+
+def test_a_result_that_is_only_called_tpb_does_not_rename_the_comic(page, server):
+    server.store.set("match_google", True)
+    asked = []
+
+    def answer(route):
+        asked.append(route.request.url)
+        route.fulfill(json=[{"provider": "google", "id": "t", "title": "TPB", "series": "West", "series_index": 1, "year": 1999, "publisher": "",
+                             "description": "", "authors": [], "roles": [], "genres": [], "cover": None, "full": True}])
+    page.route("**/match?**", answer)
+    open_form(page, server, "West 1")
+    box(page, "Title").fill("v01")
+    box(page, "Series").fill("Far West")
+    edit = window(page)
+    edit.get_by_role("tab", name="Match").click()
+    expect(edit.get_by_label("Search for")).to_have_value("Far West v01")
+    edit.get_by_role("button", name="Search").click()
+    # The place of a missing cover is inside its result, not over the page's corner
+    result, gap = edit.locator(".results button").bounding_box(), edit.locator(".results .no-cover").bounding_box()
+    assert result["x"] <= gap["x"] and result["y"] <= gap["y"] and gap["y"] + gap["height"] <= result["y"] + result["height"]
+    edit.get_by_role("button", name="Pick TPB, 1999").click()
+    expect(edit.get_by_role("checkbox", name="Title")).not_to_be_checked()
+    expect(edit.get_by_role("checkbox", name="Year")).to_be_checked()
+    assert "q=Far+West+v01&series=Far+West&number=" in asked[0]
+    # Something else that is typed is what is searched, without the form's series and number
+    edit.get_by_label("Search for").fill("Batman")
+    edit.get_by_role("button", name="Search").click()
+    expect(edit.get_by_role("button", name="Pick TPB, 1999")).to_be_visible()
+    assert asked[1].endswith("q=Batman&series=&number=")

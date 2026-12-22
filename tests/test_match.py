@@ -168,7 +168,7 @@ def test_google_needs_a_key():
         none.search(Settings(match_google=True), "google", "x")
 
 
-@pytest.mark.parametrize("status, says", [(429, "Google Books allows no more searches for now"), (400, "Google Books did not accept the key"),
+@pytest.mark.parametrize("status, says", [(429, "Google Books allows no more searches for now"), (420, "Google Books allows no more searches for now"), (400, "Google Books did not accept the key"),
                                           (403, "Google Books did not accept the key"), (500, "answered 500")])
 def test_a_refusal_says_what_to_do(status, says):
     web = Web({"https://": FetchError(f"www.googleapis.com answered {status}", status)})
@@ -214,3 +214,72 @@ def test_a_long_error_of_comic_vine_is_cut():
     with pytest.raises(MatchError) as e:
         providers(web, comicvine_key="v").search(Settings(match_comicvine=True), "comicvine", "x")
     assert str(e.value).startswith("Comic Vine said: Very bad Very bad") and len(str(e.value)) < 250
+
+
+def vine_issue(key, name, series, number):
+    return {"id": key, "name": name, "issue_number": number, "volume": {"name": series}, "cover_date": "1986-01-01", "image": None}
+
+
+SAGA = {"https://comicvine.gamespot.com/api/search/?api_key=v&format=json&resources=issue": {"status_code": 1, "results": [
+            vine_issue(9, None, "Saga", "9"), vine_issue(8, None, "Saga", "8")]},
+        "https://comicvine.gamespot.com/api/search/?api_key=v&format=json&resources=volume": {"status_code": 1, "results": [
+            {"id": 50, "name": "Saga"}, {"id": 51, "name": "Saga of the Sea"}, {"id": 52, "name": "SAGA"}]},
+        "https://comicvine.gamespot.com/api/issues/": {"status_code": 1, "results": [vine_issue(3, "Beach Party", "Saga", "3")]}}
+
+
+def vine(web, *asked):
+    return [r["id"] for r in providers(web, comicvine_key="v").search(Settings(match_comicvine=True), "comicvine", *asked)]
+
+
+@pytest.mark.parametrize("asked", [("Saga 3", "Saga", "3"), ("Saga, Vol. 3",), ("Saga #3", "Sagga", "3"), ("Beach", "Saga", "3")])
+def test_comicvine_finds_an_issue_by_its_series_and_number(asked):
+    """Its search goes by the issue's own name, and leaves out many whose name is not that of the series."""
+    web = Web(SAGA)
+    assert vine(web, *asked) == ["3", "9", "8"]
+    assert "filter=volume%3A50%7C52%2Cissue_number%3A3&" in web.asked[-1][0]
+
+
+def test_comicvine_is_not_asked_more_when_the_issue_was_found():
+    web = Web(SAGA)
+    assert vine(web, "Saga 8", "Saga", "8") == ["8", "9"]       # the right one comes first
+    assert len(web.asked) == 1
+
+
+@pytest.mark.parametrize("asked", [("Saga",), ("The Long Night", "", ""), ("Saga", "Saga", "x,volume:1")])
+def test_comicvine_without_a_number_searches_once(asked):
+    web = Web(SAGA)
+    assert vine(web, *asked) == ["9", "8"] and len(web.asked) == 1
+
+
+@pytest.mark.parametrize("broken", ["resources=volume", "/issues/"])
+def test_what_comicvine_found_stays_when_the_closer_look_fails(broken):
+    web = Web({k: FetchError("answered 500", 500) if broken in k else v for k, v in SAGA.items()})
+    assert vine(web, "Saga 3", "Saga", "3") == ["9", "8"]
+
+
+LIMIT = {"status_code": 107, "error": "Rate limit exceeded", "results": []}
+
+
+def test_comicvines_own_limit_says_what_to_do_and_is_not_remembered():
+    web = Web({"https://": LIMIT})
+    match, on = providers(web, comicvine_key="v"), Settings(match_comicvine=True)
+    with pytest.raises(MatchError, match="Comic Vine allows no more searches for now"):
+        match.search(on, "comicvine", "Saga")
+    web.answers = SAGA
+    assert match.search(on, "comicvine", "Saga")
+
+
+@pytest.mark.parametrize("limit", [LIMIT, FetchError("answered 420", 420)])
+def test_a_limit_met_in_the_closer_look_is_said_when_there_is_nothing_else(limit):
+    first, volumes, _ = SAGA
+    with pytest.raises(MatchError, match="Comic Vine allows no more searches for now"):
+        vine(Web({first: {"status_code": 1, "results": []}, volumes: limit}), "Saga 3", "Saga", "3")
+    assert vine(Web({first: SAGA[first], volumes: limit}), "Saga 3", "Saga", "3") == ["9", "8"]
+
+
+@pytest.mark.parametrize("asked, sent", [(("Night Watch #4",), "series_name=Night+Watch&number=4"), (("Night Watch",), "series_name=Night+Watch"),
+                                         (("Watch 2049", "Night Watch", "1"), "series_name=Night+Watch&number=1")])
+def test_metron_is_asked_for_a_series_and_a_number(asked, sent):
+    web = everything()
+    providers(web, metron_user="u", metron_password="p").search(Settings(match_metron=True), "metron", *asked)
+    assert web.asked[0][0].endswith("/issue/?" + sent)

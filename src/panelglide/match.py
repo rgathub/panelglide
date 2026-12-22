@@ -26,6 +26,13 @@ class MatchError(Exception):
     """Says what went wrong, fit to show."""
 
 
+class TooMany(MatchError):
+    """The provider allows no more searches for a while."""
+
+    def __init__(self, name):
+        super().__init__(f"{name} allows no more searches for now. Try again later")
+
+
 class NotReady(MatchError):
     """The provider is off, or needs its keys."""
 
@@ -41,6 +48,17 @@ def _number(text):
         return number if 0 <= number <= 100_000 else None
     except ValueError:
         return None
+
+
+def _fold(name):
+    """For comparing names: without case, spaces at the ends, or marks between the words."""
+    return " ".join(re.findall(r"\w+", (name or "").casefold()))
+
+
+def _split(query):
+    """What a search is for and the number at its end: "Saga, Vol. 3" is Saga and 3."""
+    ends = re.fullmatch(r"(.*?\w)\W+(?:(?:volume|vol|v|no|issue)\W*)?(\d{1,6})", query, re.I)
+    return (ends[1], ends[2]) if ends else (query, "")
 
 
 def _https(url):
@@ -108,13 +126,15 @@ class Providers:
             answer = json.loads(data)
         except fetch.FetchError as e:
             name = next(name for host, name in HOSTS.items() if url.startswith(f"https://{host}/"))
-            if e.status == 429:
-                raise MatchError(f"{name} allows no more searches for now. Try again later") from e
+            if e.status in (420, 429):
+                raise TooMany(name) from e
             if e.status in (400, 401, 403):
                 raise MatchError(f"{name} did not accept the key or password. Check it in the container's settings") from e
             raise MatchError(f"The search did not work: {e}") from e
         except ValueError as e:
             raise MatchError("The answer could not be read") from e
+        if isinstance(answer, dict) and answer.get("status_code", 1) != 1:      # Comic Vine's way to refuse
+            return answer
         now = time.monotonic()
         with self._lock:
             self._cache.pop(url, None)       # so that the order stays that of the ends
@@ -167,6 +187,8 @@ class Providers:
     def _vine(self, path, **values):
         url = f"https://comicvine.gamespot.com/api/{path}?" + urlencode({"api_key": self._keys["comicvine"], "format": "json", **values})
         answer = self._json(url)
+        if answer.get("status_code") == 107:
+            raise TooMany("Comic Vine")
         if answer.get("status_code") != 1:
             said = " ".join(str(answer.get("error") or "no").split())
             raise MatchError(f"Comic Vine said: {said if len(said) <= 200 else said[:200] + '…'}")
@@ -181,7 +203,33 @@ class Providers:
 
     def _search_comicvine(self, query, series, number):
         found = self._vine("search/", resources="issue", query=query or f"{series} {number}".strip(), limit=10)
-        return [self._search_vine_one(issue, False) for issue in found]
+        found = [self._search_vine_one(issue, False) for issue in found]
+        name, at_end = _split(query)       # the series in the form may have a typing error that the title has not
+        wanted = _number(number or at_end)
+        names = list(dict.fromkeys(filter(None, (_fold(series), _fold(name) if at_end else ""))))
+        if wanted is None or not names:
+            return found
+        right = [f for f in found if f["series_index"] == wanted and _fold(f["series"]) in names]
+        if not right:
+            try:
+                right = self._vine_numbered(names, wanted)
+            except TooMany:
+                if not found:
+                    raise
+            except (MatchError, TypeError, KeyError, AttributeError, ValueError):
+                pass       # what was found is still good
+        first = {f["id"] for f in right}
+        return right + [f for f in found if f["id"] not in first]
+
+    def _vine_numbered(self, names, number):
+        """The issues with this number in the series with one of these names. The search knows issues only by their own names."""
+        for name in names:
+            series = self._vine("search/", resources="volume", query=name, limit=10, field_list="id,name")
+            ids = [str(int(s["id"])) for s in series if _fold(s.get("name")) == name]
+            if ids and (issues := self._vine("issues/", filter=f"volume:{'|'.join(ids)},issue_number:{number:g}", limit=5,
+                                             field_list="id,name,issue_number,volume,cover_date,image")):
+                return [self._search_vine_one(issue, False) for issue in issues]
+        return []
 
     def _one_comicvine(self, key):
         issue = self._vine(f"issue/4000-{quote(str(key))}/",
@@ -198,6 +246,8 @@ class Providers:
         return self._json(f"https://metron.cloud/api/{path}", {"Authorization": f"Basic {token}"})
 
     def _search_metron(self, query, series, number):
+        if not series and not number:
+            query, number = _split(query)
         values = {"series_name": series or query}
         if number:
             values["number"] = number
