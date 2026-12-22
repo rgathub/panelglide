@@ -125,3 +125,17 @@ def test_xml_without_definitions_is_read_in_every_encoding(store, tmp_path, enco
     opf.write_bytes(written(OPF, encoding))
     make_comic(tmp_path / "a.cbz")
     assert told(store, tmp_path / "a.cbz", "mark", opf)["title"] == "A"
+
+
+@pytest.mark.parametrize("encoding", ENCODINGS)
+@pytest.mark.parametrize("name", ["xmlns", "xmlns:p"])
+def test_a_long_namespace_is_refused(store, tmp_path, name, encoding):
+    """It is repeated in the name of every element, so it unfolds a small file as well."""
+    long = f'{name}="{"u" * 101}"'
+    assert comicinfo(written(f"<ComicInfo><Title>A</Title><Pages {long}/></ComicInfo>", encoding)) == {}
+    opf = tmp_path / "metadata.opf"
+    opf.write_bytes(written(OPF.replace("<dc:title>", f"<meta {long}/><dc:title>"), encoding))
+    make_comic(tmp_path / "a.cbz")
+    assert "title" not in told(store, tmp_path / "a.cbz", "mark", opf)
+    with pytest.raises(Problem):
+        _details(opf.read_bytes())

@@ -22,6 +22,7 @@ DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
 EDGE = 64 * 1024
 MAX_OPF = 5_000_000
+MAX_NAMESPACE = 100
 
 
 def fingerprint(path, size):
@@ -100,11 +101,16 @@ AGES = {"everyone": 0, "g": 0, "earlychildhood": 0, "kidstoadults": 0, "everyone
 
 
 def parsed(data):
-    """The root of this XML. ValueError if it is broken, or has a DOCTYPE: with what that defines, a small file can use up the memory."""
+    """The root of this XML. ValueError if it is broken, or has a DOCTYPE
+    or a long namespace: with these a small file can use up the memory."""
     def refuse(*_):
         raise ValueError("a DOCTYPE is not read")
-    check = expat.ParserCreate()        # looking for the text is not enough: the file can be in UTF-16
+    def namespace(_, uri):
+        if len(uri or "") > MAX_NAMESPACE:       # repeated in the name of every element
+            raise ValueError("a namespace is too long")
+    check = expat.ParserCreate(namespace_separator="}")        # looking for the text is not enough: the file can be in UTF-16
     check.StartDoctypeDeclHandler = refuse
+    check.StartNamespaceDeclHandler = namespace
     try:
         check.Parse(data, True)
         return ET.fromstring(data)
