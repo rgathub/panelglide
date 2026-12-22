@@ -5,6 +5,8 @@
 
 A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ or CBR and saves them as JSON. Your comic files are never changed.
 
+> **Testers wanted:** especially with different GPUs, phones and kinds of comics. See [issue #22](https://github.com/rgathub/panelglide/issues/22) for what to test and how to report.
+
 - Home with shelves: continue reading at the panel where you stopped, the next volume of a series, new volumes of series you follow, recently added. Hide what you have dropped
 - Library with search, filters, sorting, series with how far you are, and authors
 - Your own collections, in your own order
