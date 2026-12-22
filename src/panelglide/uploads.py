@@ -67,7 +67,7 @@ def _clean(stem):
 
 
 def _details(data):
-    """Refuse what is not a metadata.opf, or could be an attack with entities."""
+    """Refuse what is not a metadata.opf, or could be an attack."""
     if b"\0" in data:
         raise Problem(422, "This is not a metadata.opf that can be read")
     try:

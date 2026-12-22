@@ -1,6 +1,6 @@
 [project]
 name = "panelglide"
-version = "1.0.0"
+version = "1.0.1"
 license = "MIT"
 requires-python = ">=3.11"
 # ONNX Runtime comes in one build per device, so the Dockerfile picks it

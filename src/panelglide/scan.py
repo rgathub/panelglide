@@ -100,11 +100,11 @@ AGES = {"everyone": 0, "g": 0, "earlychildhood": 0, "kidstoadults": 0, "everyone
 
 
 def parsed(data):
-    """The root of this XML. ValueError if it is broken, or defines entities: with them a small file can use up the memory."""
+    """The root of this XML. ValueError if it is broken, or has a DOCTYPE: with what that defines, a small file can use up the memory."""
     def refuse(*_):
-        raise ValueError("entities are not read")
+        raise ValueError("a DOCTYPE is not read")
     check = expat.ParserCreate()        # looking for the text is not enough: the file can be in UTF-16
-    check.EntityDeclHandler = refuse
+    check.StartDoctypeDeclHandler = refuse
     try:
         check.Parse(data, True)
         return ET.fromstring(data)
@@ -113,7 +113,7 @@ def parsed(data):
 
 
 def comicinfo(data):
-    """The details in a ComicInfo.xml, only those it has. Empty when it is broken, or could be an attack with entities."""
+    """The details in a ComicInfo.xml, only those it has. Empty when it is broken, or could be an attack."""
     try:
         root = parsed(data or b"")
     except ValueError:
