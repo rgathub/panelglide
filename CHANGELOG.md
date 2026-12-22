@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Match in Settings shows a provider as off while its key is missing, even if it was turned on before.
 - The Wood look, under Settings, Reading, is on every screen: a wall of boards with a shelf under
   each row of covers in Home, Library, Series, Authors and Collections, and warm colors elsewhere.
 - Fixed: the headings on an author's page lay over the top bar.
