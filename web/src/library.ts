@@ -78,6 +78,30 @@ export function groupSeries(list: Comic[]): Group[] {
   return [...groups.values()];
 }
 
+/** How many volumes are read, of those that have a file. */
+export function readOf(volumes: Comic[]): { read: number; of: number; state: "not started" | "in progress" | "finished" } {
+  const here = volumes.filter((c) => !c.missing), read = here.filter((c) => c.finished).length;
+  const state = here.length && read === here.length ? "finished" : here.some((c) => c.place || c.finished) ? "in progress" : "not started";
+  return { read, of: here.length, state };
+}
+
+export const SERIES_SORTS = { name: "Name", added: "Last added", volumes: "Number of volumes", progress: "Progress" } as const;
+export type SeriesSort = keyof typeof SERIES_SORTS;
+export const SERIES_SHOWS = ["not started", "in progress", "finished"] as const;
+export type SeriesShow = "" | (typeof SERIES_SHOWS)[number];
+
+export function arrange(groups: Group[], by: SeriesSort, descending: boolean, show: SeriesShow): Group[] {
+  const value = (g: Group) => {
+    if (by === "added") return Math.max(...g.comics.map((c) => c.added));
+    if (by === "volumes") return g.comics.length;
+    const { read, of } = readOf(g.comics);
+    return by === "progress" && of ? read / of : 0;
+  };
+  const sign = descending ? -1 : 1;
+  return groups.map((g) => ({ g, v: value(g), state: readOf(g.comics).state })).filter(({ state }) => !show || state === show)
+    .sort((a, b) => (by === "name" ? sign * compare(a.g.name, b.g.name) : sign * (a.v - b.v) || compare(a.g.name, b.g.name))).map(({ g }) => g);
+}
+
 export function search(list: Comic[], text: string) {
   const words = plain(text).split(/\s+/).filter(Boolean);
   const matches = (value: string) => words.every((w) => plain(value).includes(w));

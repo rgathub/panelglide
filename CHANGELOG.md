@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Hide a comic from Continue reading, or a series from Home, in the menu on its cover. It comes
+  back when you read it again, or with Show on Home on its own page.
+- Home has New in series: volumes that came after you began the series. Discover offers only
+  comics without a series, and the first volume of series you have not begun.
+- Series show how many volumes you have read, and can be sorted and filtered. A whole
+  series can be marked as finished or unread on its page.
 - Edit details has its previous and next arrows on either side of the window.
 - The note that your comic files aren't changed is beside the Save buttons.
 - A phone on its side has its own layout: a slim top bar, a narrow menu with every

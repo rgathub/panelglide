@@ -283,9 +283,9 @@ def _take_twins(db, comic_id, before):
         db.execute("INSERT INTO reading (user_id, comic_id, day, seconds, pages) SELECT user_id, ?, day, seconds, pages FROM reading WHERE comic_id=? AND true "
                    "ON CONFLICT (user_id, comic_id, day) DO UPDATE SET seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
                    (comic_id, twin))
-        for table in ("finishes", "tagged", "collection_comics"):
+        for table in ("finishes", "tagged", "collection_comics", "hidden"):
             db.execute(f"UPDATE OR IGNORE {table} SET comic_id=? WHERE comic_id=?", (comic_id, twin))
-        for table in ("progress", "reading", "finishes", "tagged", "collection_comics"):
+        for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden"):
             db.execute(f"DELETE FROM {table} WHERE comic_id=?", (twin,))
 
 

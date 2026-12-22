@@ -49,6 +49,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
     change({ filter: text ? ({ kind: text.slice(0, at), value: text.slice(at + 1) } as Filter) : null });
     if (kind) location.hash = "#/library";
   };
+  const whole = group ? new Map(groupSeries(data).map((g) => [g.key, g.comics])) : null;       // also what is filtered out
   const heading = kind === "search" ? `${shown.length} for “${value}”`
     : filter ? `${shown.length} of ${data.length} comics` : `${data.length} comics`;
   const inOrder = group ? groupSeries(shown).flatMap((g) => g.comics) : shown;
@@ -93,7 +94,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
             if (!key) return <Card key={comics[0]!.id} comic={comics[0]!} text />;
             return (
               <Holder key={key} ids={comics.map((c) => c.id)} name={name}>
-                <Fan name={name} href={to("series", key)} comics={comics} />
+                <Fan name={name} href={to("series", key)} comics={comics} volumes={whole!.get(key)} />
               </Holder>
             );
           })}

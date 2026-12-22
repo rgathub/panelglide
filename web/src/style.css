@@ -85,8 +85,10 @@ main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 .grid.wide, .grid.grouped { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
 .fan-card { display: block; min-width: 0; }
 .fan { position: relative; display: block; height: 225px; overflow: hidden; background: var(--field); border-radius: 2px; box-shadow: 0 2px 8px #0008; }
+.fan > .progress { z-index: 8; }
 .slice { position: absolute; top: 0; width: 150px; }
 .slice .cover { border-radius: 0; box-shadow: 3px 0 8px #000a; }
+.fan-card .read-of { display: block; }
 .fan-card .name { display: block; margin-top: 7px; overflow-wrap: anywhere; }
 
 /* One comic */
@@ -109,6 +111,7 @@ dt:has(+ dd .choose) { align-self: center; }
 .selecting fieldset { max-height: 50vh; overflow: auto; }
 .selecting p { min-width: 6em; line-height: 44px; font-variant-numeric: tabular-nums; }
 .selecting .collect { margin: 0; }
+.selecting.hid { align-items: center; } .selecting.hid p { flex: 0 1 auto; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .bar .collect { margin: 0; }
 .selecting .asking, .selecting .problem { min-width: 0; line-height: 1.45; }
 

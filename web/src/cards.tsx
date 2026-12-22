@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl } from "./api";
-import { progress } from "./library";
+import { progress, readOf } from "./library";
 import { useMe } from "./me";
 import { listed } from "./opened";
 import { Holder } from "./picking";
@@ -96,8 +96,9 @@ export function ShelfRow({ shelf }: { shelf: Shelf }) {
   );
 }
 
-/** Several comics together, such as a series: their covers fanned out, and how many there are. */
-export function Fan({ name, note, href, comics }: { name: string; note?: string; href: string; comics: Comic[] }) {
+/** Several comics together, such as a series: their covers fanned out, and how many there are. `volumes` is the whole series, to show how far it is. */
+export function Fan({ name, note, href, comics, volumes }: { name: string; note?: string; href: string; comics: Comic[]; volumes?: Comic[] }) {
+  const { read, of, state } = readOf(volumes ?? []);
   return (
     <a class="fan-card" href={href}>
       <span class="fan">
@@ -108,9 +109,11 @@ export function Fan({ name, note, href, comics }: { name: string; note?: string;
           </span>
         ))}
         <span class="number count">{comics.length}</span>
+        {!!read && <span class={`progress ${state}`} style={{ width: `${(100 * read) / of}%` }} />}
       </span>
       <span class="name">{name}</span>
       <small>{note ?? [...new Set(comics.flatMap((c) => c.authors))].slice(0, 3).join(", ")}</small>
+      {!!of && <small class="read-of">{state === "finished" ? "Finished" : `${read} of ${of} read`}</small>}
     </a>
   );
 }
