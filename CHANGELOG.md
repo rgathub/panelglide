@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Security: a `ComicInfo.xml` or `metadata.opf` that defines entities is refused in every encoding. In UTF-16, a small
+  file could make the app use far more memory than its size.
+
 ## [1.0.0] - 2026-12-22
 
 The first stable release. Coming from 0.4.0, the library, the reader, editing and uploads have all

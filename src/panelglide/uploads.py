@@ -12,7 +12,6 @@ import threading
 import time
 import unicodedata
 import uuid
-import xml.etree.ElementTree as ET
 
 from .access import rule
 from .accounts import ADMIN
@@ -20,7 +19,7 @@ from .archive import ArchiveError, decode, list_pages, read_page
 from .libraries import MARKER
 from .pages import picture
 from .details import SCANNED
-from .scan import MAX_OPF, OPF, add, fingerprint, ignored, told, unknown
+from .scan import MAX_OPF, OPF, add, fingerprint, ignored, parsed, told, unknown
 
 PIECES = ".panelglide-incoming"
 KEY = re.compile("[0-9a-f]{32}")
@@ -69,12 +68,12 @@ def _clean(stem):
 
 def _details(data):
     """Refuse what is not a metadata.opf, or could be an attack with entities."""
-    if b"\0" in data or re.search(rb"<!(DOCTYPE|ENTITY)", data, re.I):
+    if b"\0" in data:
         raise Problem(422, "This is not a metadata.opf that can be read")
     try:
-        if ET.fromstring(data).tag != OPF + "package":
+        if parsed(data).tag != OPF + "package":
             raise ValueError
-    except (ET.ParseError, ValueError, LookupError) as e:
+    except ValueError as e:
         raise Problem(422, "This is not a metadata.opf that can be read") from e
     return data
 

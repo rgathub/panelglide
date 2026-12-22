@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
+from xml.parsers import expat
 
 from .access import rule
 from .archive import ArchiveError, read_comicinfo
@@ -98,13 +99,24 @@ AGES = {"everyone": 0, "g": 0, "earlychildhood": 0, "kidstoadults": 0, "everyone
         "m": 17, "ma15": 17, "mature17": 17, "r18": 18, "x18": 18, "adultsonly18": 18}      # to the stricter side
 
 
+def parsed(data):
+    """The root of this XML. ValueError if it is broken, or defines entities: with them a small file can use up the memory."""
+    def refuse(*_):
+        raise ValueError("entities are not read")
+    check = expat.ParserCreate()        # looking for the text is not enough: the file can be in UTF-16
+    check.EntityDeclHandler = refuse
+    try:
+        check.Parse(data, True)
+        return ET.fromstring(data)
+    except (ET.ParseError, expat.ExpatError, LookupError) as e:
+        raise ValueError(str(e)) from e
+
+
 def comicinfo(data):
     """The details in a ComicInfo.xml, only those it has. Empty when it is broken, or could be an attack with entities."""
-    if not data or re.search(rb"<!(DOCTYPE|ENTITY)", data, re.I):
-        return {}
     try:
-        root = ET.fromstring(data)
-    except (ET.ParseError, ValueError, LookupError):
+        root = parsed(data or b"")
+    except ValueError:
         return {}
     if root.tag.rsplit("}", 1)[-1] != "ComicInfo":
         return {}
@@ -181,8 +193,8 @@ def _opf(opf):
     try:
         if opf.stat().st_size > MAX_OPF:
             return found
-        root = ET.parse(opf).getroot()
-    except (OSError, ET.ParseError, ValueError, LookupError):
+        root = parsed(opf.read_bytes())
+    except (OSError, ValueError):
         return found
 
     def texts(tag):
