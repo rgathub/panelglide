@@ -1,5 +1,6 @@
-import { useRef, useState } from "preact/hooks";
-import { coverUrl, pageUrl, useLoad } from "../api";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { api, coverUrl, pageUrl, useLoad } from "../api";
+import { type Named, percent, type Whereabouts } from "../book";
 import { Notice, Unready } from "../cards";
 import { many } from "../library";
 import { mark, setLight } from "../kept";
@@ -37,9 +38,9 @@ export function NoteForm({ note, onSave, onCancel }: { note: string; onSave: (no
 }
 
 /** One bookmark. `named` shows whose it is. */
-function Row({ comic, m, stop, named, onChange }: { comic: Comic; m: Mark; stop: Stop; named?: boolean; onChange: () => Promise<unknown> }) {
+function Row({ comic, m, stop, at, named, onChange }: { comic: Comic; m: Mark; stop: Stop; /** In a book. */ at?: Named; named?: boolean; onChange: () => Promise<unknown> }) {
   const [writing, setWriting] = useState(false), [problem, setProblem] = useState(""), button = useRef<HTMLButtonElement>(null);
-  const part = comic.kind === "book" ? "chapter" : "page", page = `${part} ${m.page + 1}`, name = named ? `${comic.title}, ${page}` : page;
+  const page = comic.kind !== "book" ? `page ${m.page + 1}` : at ? [at.title, percent(at.share)].filter(Boolean).join(", ") : `part ${m.page + 1}`, name = named ? `${comic.title}, ${page}` : page;
   const set = async (note: string | null) => {
     try {
       await mark(comic.id, m.page, m.panel, note);
@@ -55,7 +56,7 @@ function Row({ comic, m, stop, named, onChange }: { comic: Comic; m: Mark; stop:
     <li>
       <a class="marked" href={to("read", comic.id, "at", String(m.page), String(m.panel))} aria-label={`Open ${name}`}>
         <Piece comic={comic} stop={stop} />
-        <span>{named && <b>{comic.title}</b>}<small>{part[0]!.toUpperCase() + part.slice(1)} {m.page + 1}</small>{m.note && <span class="note-text">{m.note}</span>}</span>
+        <span>{named && <b>{comic.title}</b>}<small>{page[0]!.toUpperCase() + page.slice(1)}</small>{m.note && <span class="note-text">{m.note}</span>}</span>
       </a>
       {writing ? <NoteForm note={m.note} onSave={set} onCancel={() => { setWriting(false); setTimeout(() => button.current?.focus()); }} /> : (
         <div>
@@ -109,14 +110,14 @@ export function BookLights({ book, onChange }: { book: OpenComic; onChange: () =
   );
 }
 
-export function ComicMarks({ comic: c, onChange }: { comic: OpenComic; onChange: () => Promise<unknown> }) {
+export function ComicMarks({ comic: c, names, onChange }: { comic: OpenComic; names?: Whereabouts["marks"]; onChange: () => Promise<unknown> }) {
   if (!c.bookmarks.length || !c.pages.length) return null;
   return (
     <section class="marks" aria-label="Bookmarks">
       <h2>Bookmarks</h2>
       <ul class="rows">{c.bookmarks.map((m) => {
         const page = Math.min(m.page, c.pages.length - 1), p = c.pages[page]!, box = page === m.page ? stops(p)[m.panel] : undefined;
-        return <Row key={`${m.page}/${m.panel}`} comic={c} m={m} stop={{ page, width: p.width ?? null, height: p.height ?? null, box: box ?? null }} onChange={onChange} />;
+        return <Row key={`${m.page}/${m.panel}`} comic={c} m={m} at={names?.[`${m.page}/${m.panel}`]} stop={{ page, width: p.width ?? null, height: p.height ?? null, box: box ?? null }} onChange={onChange} />;
       })}</ul>
     </section>
   );
@@ -125,13 +126,26 @@ export function ComicMarks({ comic: c, onChange }: { comic: OpenComic; onChange:
 export function Bookmarks() {
   const { data, error, reload } = useLoad<(Mark & { comic: Comic; stop: Stop })[]>(within("bookmarks", useMe().library));
   const lights = useLoad<(Light & { comic: Comic })[]>(within("highlights", useMe().library));
+  const [names, setNames] = useState<Record<string, Whereabouts["marks"]>>({}), books = [...new Set(data?.filter((m) => m.comic.kind === "book" && !m.comic.missing).map((m) => m.comic.id))];
+  // One book after the other, as each is opened for it
+  useEffect(() => {
+    let over = false;
+    void (async () => {
+      for (const id of books) {
+        if (over) return;
+        const found = await api<Whereabouts>(`comics/${id}/progress`).catch(() => null);
+        if (found && !over) setNames((all) => ({ ...all, [id]: found.marks }));
+      }
+    })();
+    return () => { over = true; };
+  }, [books.join()]);
   useScroll(!!data && !!lights.data);
   if (!data || !lights.data) return <Unready title="The bookmarks did not load" error={error || lights.error} />;
   if (!data.length && !lights.data.length) return <><div class="bar"><h1>Bookmarks</h1></div><Notice title="No bookmarks yet"><p>While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again. Select text in a book to highlight it.</p></Notice></>;
   return (
     <>
       <div class="bar"><h1>{many(data.length, "bookmark")}</h1></div>
-      {!!data.length && <section class="marks all"><ul class="rows">{data.map((m) => <Row key={`${m.comic.id}/${m.page}/${m.panel}`} named comic={m.comic} m={m} stop={m.stop} onChange={reload} />)}</ul></section>}
+      {!!data.length && <section class="marks all"><ul class="rows">{data.map((m) => <Row key={`${m.comic.id}/${m.page}/${m.panel}`} named comic={m.comic} m={m} at={names[m.comic.id]?.[`${m.page}/${m.panel}`]} stop={m.stop} onChange={reload} />)}</ul></section>}
       {!!lights.data.length && (
         <section class="marks all" aria-label="Highlights">
           <h2>{many(lights.data.length, "highlight")}</h2>

@@ -23,7 +23,7 @@ from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
 from . import chapters, fetch, files
-from .contents import Finder, look
+from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS, with_authors
 from .devices import device
@@ -159,6 +159,8 @@ class Preferences(BaseModel):
 class Place(BaseModel):
     page: int = Field(ge=0, le=100_000)
     panel: int = Field(0, ge=0, le=10_000)
+    share: float | None = Field(None, ge=0, le=1)          # of a book: how far in all its text
+    upto: int | None = Field(None, ge=0, le=100_000)       # and the last paragraph that began on the screen
     age: float = Field(0, ge=0, le=1e9)     # seconds since the reader was there
     undo: bool = False      # it counted as finished because it was closed near its end, which this takes back
 
@@ -944,6 +946,23 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         with reading_book():
             return chapters.contents(folders.path(comic), store.made_contents(comic["fingerprint"]))
 
+    @app.get("/api/comics/{comic_id}/progress")
+    def progress(comic=Depends(text_of_book), me=Depends(user)):
+        """Where this user is in a book, and their bookmarks, as its contents table has it."""
+        marks = store.bookmarks(me["id"], comic["id"])
+        now = next((r for r in store.library(me, comic["library"], beside=comic) if r["id"] == comic["id"] and r["page"] is not None), None)
+        spots = [(m["page"], m["panel"], m["panel"]) for m in marks]
+        if now:
+            spots.append((now["page"], now["panel"], now["panel"] if now["upto"] is None else now["upto"]))
+        with reading_book():
+            found = whereabouts(folders.path(comic), store.made_contents(comic["fingerprint"]), spots)
+        at = found["places"].pop() if now else None
+        if at and now["share"] is not None:
+            at["share"] = now["share"]
+        elif at:
+            store.learn_share(me["id"], comic["id"], now["page"], now["panel"], at["share"])
+        return {"entries": found["entries"], "now": at, "marks": {f"{m['page']}/{m['panel']}": place for m, place in zip(marks, found["places"]) if place}}
+
     @app.post("/api/comics/{comic_id}/contents", dependencies=editors)
     def find_contents(comic=Depends(text_of_book)):
         """Looks for the chapters of a book without a good table of its own. The file stays as it is."""
@@ -1147,7 +1166,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/comics/{comic_id}/place", status_code=204)
     def place(body: Place, comic=Depends(wanted), me=Depends(user)):
-        (store.undo_finish if body.undo else store.save_place)(me["id"], comic["id"], body.page, body.panel, body.age)
+        (store.undo_finish if body.undo else store.save_place)(me["id"], comic["id"], body.page, body.panel, body.age, body.share, body.upto)
 
     @app.put("/api/comics/{comic_id}/finished", status_code=204)
     def finished(body: Finished, comic=Depends(wanted), me=Depends(user)):

@@ -1,7 +1,7 @@
 """Finding chapters, searching, highlighting and keeping a book, in the browser."""
 import pytest
 from epubs import epub
-from test_book_reader import ADMIN, books, novel, opened, place, seen  # noqa: F401
+from test_book_reader import ADMIN, books, novel, opened, place, quiet, seen  # noqa: F401
 from test_chapters import NCX
 from test_reader import browser, expect, page, server, wait_until  # noqa: F401
 
@@ -200,3 +200,30 @@ def test_a_book_without_a_connection(page, books):
     page.goto(f"{books.url}/")
     wait_until(lambda: [h["text"] for h in books.store.highlights("admin")] == ["Second 0: other"])
     page.problems.clear()       # requests that failed without a connection
+
+
+@pytest.mark.parametrize("flow", ["pages", "scroll"])
+def test_progress_agrees_with_the_chapters_that_were_found(page, plain, flow):
+    page.goto(f"{plain.url}/#/read/{plain.key}")
+    if flow == "scroll":
+        page.get_by_role("button", name="Text and layout").click()
+        page.get_by_text("Scroll", exact=True).click()
+        page.keyboard.press("Escape")
+    page.get_by_role("button", name="Contents", exact=True).click()
+    panel = page.get_by_role("dialog", name="Contents")
+    panel.get_by_role("button", name="Find chapters").click()
+    panel.get_by_role("button", name="Chapter 4").click()
+    expect(page.get_by_role("status").filter(has_text="Chapter 4")).to_be_attached()
+    share = page.locator(".where").inner_text().split(" ")[-1]
+    page.keyboard.press("b")
+    page.keyboard.press("Enter")
+    wait_until(lambda: page.wait_for_timeout(20) or next(r for r in plain.store.library({"id": "admin"}) if r["id"] == plain.key)["share"])
+    page.goto(f"{plain.url}/#/comic/{plain.key}")
+    expect(page.locator("dt", has_text="Progress").locator("+ dd")).to_have_text(f"{share}, Chapter 4 (4 of 5)")
+    expect(page.locator("dt", has_text="Chapters").locator("+ dd")).to_have_text("5")
+    expect(page.get_by_role("region", name="Bookmarks")).to_contain_text("Chapter ")
+    page.get_by_role("button", name="Remove this list").click()
+    expect(page.locator("dt", has_text="Progress").locator("+ dd")).to_have_text(share)
+    page.goto(f"{plain.url}/#/")
+    expect(page.get_by_role("link", name=f"Continue reading Bare book, {share} read")).to_be_visible()
+    quiet(page, "422")

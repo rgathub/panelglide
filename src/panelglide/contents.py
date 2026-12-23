@@ -95,6 +95,55 @@ def blocks(html):
     return [Block(panel, tag, " ".join("".join(text).split()), start) for panel, tag, text, start in parser.found]
 
 
+class _Spots(HTMLParser):
+    """Where the paragraphs and the places with a name are in a cleaned chapter, in order, and how many letters come before."""
+
+    def __init__(self):
+        super().__init__()
+        self.paragraphs, self.named, self.seen, self.letters = {}, {}, 0, 0
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        self.seen += 1
+        if panel := attrs.get("data-p"):
+            self.paragraphs[int(panel)] = (self.seen, self.letters)
+        if name := attrs.get("id"):
+            self.named.setdefault(name.removeprefix("b-"), self.seen)
+
+    def handle_data(self, data):
+        self.letters += len(data)
+
+
+def whereabouts(path, made, spots):
+    """The entry of the contents, and how far in the book, for each of these (chapter, paragraph, last paragraph on the screen).
+
+    None for a place that is not in the book. It agrees with what the reader shows."""
+    table = contents(path, made)
+    entries, sizes, places, read = table["contents"], table["sizes"], [], {}
+    with opened(path) as book:
+        for chapter, panel, upto in spots:
+            if chapter >= len(sizes):
+                places.append(None)
+                continue
+            if chapter not in read:
+                read[chapter] = _Spots()
+                try:
+                    read[chapter].feed(cleaned(book, chapter, {}, lambda name: None))
+                    read[chapter].close()
+                except ArchiveError:        # the others may be fine
+                    pass
+            text = read[chapter]
+            after = min((at for p, (at, _) in text.paragraphs.items() if p > upto), default=text.seen + 1)
+            entry = -1
+            for i, e in enumerate(entries):
+                if e["chapter"] < chapter or (e["chapter"] == chapter and (e["panel"] <= upto if e.get("panel") else text.named.get(e["to"], 0) < after)):
+                    entry = i
+            part = text.paragraphs.get(panel, (0, 0))[1] / text.letters if text.letters else 0
+            places.append({"entry": entry, "title": entries[entry]["title"] if entry >= 0 else "",
+                           "share": (sum(sizes[:chapter]) + sizes[chapter] * part) / (sum(sizes) or 1)})
+    return {"entries": len(entries), "places": places}
+
+
 class _Line(NamedTuple):
     chapter: int
     panel: int

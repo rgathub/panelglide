@@ -205,3 +205,10 @@ test("names that match what is typed, those that begin with it first", () => {
   expect(suggest(names, "elan", 9).names).toEqual(["Élan"]);
   expect(suggest(names, "", 2)).toEqual({ names: ["Alan Moore", "Davidson"], more: 2 });
 });
+
+test("the progress of a book is by its text, not by its files", () => {
+  const book = (place: Comic["place"]) => progress(comic("b", { kind: "book", page_count: 1, place }));
+  expect(book({ page: 0, panel: 9, share: 0.4 })).toBe(0.4);
+  expect(book({ page: 0, panel: 9, share: null })).toBe(0);      // saved by an earlier version
+  expect(book(null)).toBe(0);
+});

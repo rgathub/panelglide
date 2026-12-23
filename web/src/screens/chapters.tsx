@@ -29,13 +29,13 @@ export function FindChapters({ book, about, onChange }: { book: string; about: C
 }
 
 /** The same on the page of a book. Nothing for one with a good table of its own. */
-export function BookContents({ book }: { book: Comic }) {
+export function BookContents({ book, onChange }: { book: Comic; onChange: () => void }) {
   const { data, reload } = useLoad<Contents>(`comics/${book.id}/contents`);
   if (!data?.few) return null;
   return (
     <>
       <dt>Contents</dt>
-      <dd class="keep"><span>{data.made ? `${data.contents.length} chapters, found by PanelGlide` : "None in the book, or a very short one"}</span><FindChapters book={book.id} about={data} onChange={() => void reload()} /></dd>
+      <dd class="keep"><span>{data.made ? `${data.contents.length} chapters, found by PanelGlide` : "None in the book, or a very short one"}</span><FindChapters book={book.id} about={data} onChange={() => { void reload(); onChange(); }} /></dd>
     </>
   );
 }

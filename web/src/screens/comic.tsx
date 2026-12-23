@@ -4,12 +4,13 @@ import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Cover, Direction, focused, focusTitle, Notice, useReturn } from "../cards";
 import { ageName } from "../ages";
+import { type Named, percent, type Whereabouts } from "../book";
 import { progress } from "../library";
 import { useMe } from "../me";
 import { finishedEarly, forgetEarly, keepPlace, setFinished } from "../place";
 import { Collect } from "./collections";
 import { replace, to, useScroll } from "../route";
-import type { OpenComic, Spot, Tag } from "../types";
+import type { Comic, OpenComic, Spot, Tag } from "../types";
 import { BookLights, ComicMarks } from "./bookmarks";
 import { BookContents } from "./chapters";
 import { Keep } from "./offline";
@@ -60,6 +61,7 @@ export function ComicPage({ id }: { id: string }) {
   const { data: c, error, reload } = useLoad<OpenComic>(`comics/${encodeURIComponent(id)}`);
   const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false), [busy, setBusy] = useState(false);
   const { me, library, pick } = useMe(), unread = useReturn(asking), remover = useReturn(deleting);
+  const { data: within, reload: again } = useLoad<Whereabouts>(c?.kind === "book" && !c.missing ? `comics/${encodeURIComponent(id)}/progress` : "");
   useScroll(!!c);
   // It says once that closing it near the end finished it
   const early = c?.finished ? finishedEarly(id) : undefined;
@@ -88,7 +90,7 @@ export function ComicPage({ id }: { id: string }) {
     } catch (e) {
       setProblem((e as Error).message);
     }
-    await reload();
+    await Promise.all([reload(), again()]);
     setBusy(false);
     if (!finished) setAsking(false);      // not before, or the old buttons would show for a moment
     focusTitle();
@@ -155,25 +157,30 @@ export function ComicPage({ id }: { id: string }) {
           <dl>
             <Fact name="Progress">
               {c.finished ? `Finished ${DAY.format(c.finished * 1000)}`
-                : c.place ? book ? `Chapter ${Math.min(pages, c.place.page + 1)} of ${pages}` : `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
+                : c.place ? book ? <InBook place={c} at={within?.now} of={within?.entries} /> : `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
             </Fact>
             {published && <Fact name="Published">{published}</Fact>}
             {/* Without tags of the admin's own, Tags has the same */}
             {!!(c.genres.length && c.tags.length) && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
             {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
             {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
-            {!!pages && <Fact name={book ? "Chapters" : "Pages"}>{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
+            {book ? (within?.entries ?? 0) > 1 && <Fact name="Chapters">{within!.entries}</Fact> : !!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
             {(c.state === "queued" || c.state === "processing") && !c.missing && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
             {!book && <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
               : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>}
-            {readable && book && me.edit && <BookContents book={c} />}
+            {readable && book && me.edit && <BookContents book={c} onChange={() => void again()} />}
             {readable && <Fact name="Offline"><Keep comic={c} /></Fact>}
           </dl>
           {c.description && <p class="about">{c.description}</p>}
         </div>
-        <ComicMarks comic={c} onChange={reload} />
+        <ComicMarks comic={c} names={within?.marks} onChange={reload} />
         <BookLights book={c} onChange={reload} />
       </div>
     </article>
   );
+}
+
+/** "12%, The storm (3 of 24)". The names are those of the contents. */
+function InBook({ place, at, of = 0 }: { place: Comic; at?: Named | null; of?: number }) {
+  return <>{percent(place.place?.share ?? at?.share ?? progress(place))}{!!at?.title && of > 1 && `, ${at.title} (${at.entry + 1} of ${of})`}</>;
 }

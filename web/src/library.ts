@@ -34,6 +34,7 @@ export const plain = (text: string) => text.replace(/[^ำຳ]+/g, (t) => t.norm
 
 export function progress(c: Comic): number {
   if (c.finished) return 1;
+  if (c.kind === "book") return c.place ? c.place.share ?? (c.page_count ? Math.min(1, c.place.page / c.page_count) : 0) : 0;      // its parts are not alike
   return c.place && c.page_count ? Math.min(1, (c.place.page + 1) / c.page_count) : 0;
 }
 

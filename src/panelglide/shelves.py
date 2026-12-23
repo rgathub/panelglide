@@ -60,7 +60,7 @@ def entries(rows):
         entry.update(series="", series_spelled=series_name(r["series"]), series_key=key, position=0, missing=bool(r["missing"]),
                      cover_version=f"{r['cover']}-{r['fingerprint'][:8]}" + ("" if r["cover_page"] is None else f"-{r['cover_page']}")
                      + (f"-{r['own_cover']}" if r["own_cover"] else ""),
-                     place=None if r["page"] is None else {"page": r["page"], "panel": r["panel"]})
+                     place=None if r["page"] is None else {"page": r["page"], "panel": r["panel"], **({"share": r["share"]} if r["kind"] == "book" else {})})
         entry.update(age=r.get("age") if r.get("age_set") is None else r["age_set"], age_file=r.get("age"), rated=r.get("age_set") is not None)
         since = r.get("hidden_at")
         entry.update(first_finished=r.get("first_finished"), hidden=since is not None and entry["place"] is not None and not r["finished"] and since >= r["updated"], series_hidden=False)

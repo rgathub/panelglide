@@ -162,10 +162,10 @@ def test_a_bookmark_in_a_book(page, books):
     wait_until(lambda: [b["note"] for b in books.store.bookmarks("admin", books.key)] == ["Here"])
     page.keyboard.press("Escape")
     marks = page.get_by_role("region", name="Bookmarks")
-    expect(marks).to_contain_text("Chapter 1")
+    expect(marks).to_contain_text("Part one, ")
     expect(page.get_by_text("Not started")).to_be_visible()
     page.goto(f"{books.url}/#/bookmarks")
-    page.get_by_role("link", name="Open A novel, chapter 1").click()
+    page.get_by_role("link", name="Open A novel, Part one, ").click()
     expect(page.locator(".ribbon")).to_be_visible()
 
 

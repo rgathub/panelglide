@@ -15,6 +15,7 @@ WHO = {
     "POST /api/logout": EVERYONE, "GET /api/me": EVERYONE, "PUT /api/me/password": EVERYONE, "PUT /api/me/preferences": EVERYONE,
     "GET /api/me/sessions": EVERYONE, "DELETE /api/me/sessions": EVERYONE, "DELETE /api/me/sessions/{session_id}": EVERYONE,
     "GET /api/comics/{comic_id}/file": DOWNLOADER, "GET /api/comics/{comic_id}/contents": EVERYONE,
+    "GET /api/comics/{comic_id}/progress": EVERYONE,
     "POST /api/comics/{comic_id}/contents": EDITOR, "DELETE /api/comics/{comic_id}/contents": EDITOR,
     "POST /api/libraries/{library_id}/contents": ADMIN, "DELETE /api/libraries/{library_id}/contents": ADMIN,
     "GET /api/highlights": EVERYONE, "PUT /api/comics/{comic_id}/highlights/{key}": EVERYONE, "DELETE /api/comics/{comic_id}/highlights/{key}": EVERYONE,

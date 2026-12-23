@@ -1,6 +1,6 @@
 export type Direction = "ltr" | "rtl";
 export type Box = { x: number; y: number; w: number; h: number };
-export type Spot = { page: number; panel: number; /** Kept in place of having finished by closing it near the end. */ undo?: boolean };
+export type Spot = { page: number; panel: number; /** Of a book: how far in all its text, from 0 to 1. */ share?: number | null; /** And the last paragraph that begins on the screen. */ upto?: number; /** Kept in place of having finished by closing it near the end. */ undo?: boolean };
 
 export type Comic = {
   id: string; /** A book has text, and its chapters are its pages. */ kind: "comic" | "book"; title: string; authors: string[]; series: string; /** As it is on this comic. The series has the spelling of most. */ series_spelled: string; series_key: string; series_index: number | null;

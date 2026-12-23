@@ -7,7 +7,7 @@ from test_access import kid  # noqa: F401
 from test_books import client, store, titles  # noqa: F401 (fixtures)
 from test_chapters import NCX
 
-from panelglide.contents import blocks, found_in, look, number
+from panelglide.contents import blocks, found_in, look, number, whereabouts
 
 LONG = "<p>" + "Some words that go on for a while. " * 60 + "</p>"
 READ = LONG * 3
@@ -229,3 +229,39 @@ def test_the_page_numbers_of_a_scanned_book_are_not_mixed_in(tmp_path):
             page += 1
             body += f"<p>{'word ' * 400}</p><p>{page}</p>"
     assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == list(lines)
+
+
+def test_where_one_is_in_a_book_of_a_single_file(tmp_path):
+    body = "".join(f'<p><a id="c{n}"></a>The {n}th</p>{READ}' for n in range(1, 5))       # four paragraphs each
+    path = epub(tmp_path / "a.epub", {"a.xhtml": body})
+    made = [{"title": f"Hill {n}", "chapter": 0, "to": "", "panel": n * 4, "depth": 0} for n in range(4)]
+    first, third, before = whereabouts(path, made, [(0, 1, 1), (0, 8, 8), (0, 7, 8)])["places"]
+    assert (first["entry"], first["title"]) == (0, "Hill 0") and first["share"] < .1
+    assert (third["entry"], third["title"]) == (2, "Hill 2") and .49 < third["share"] < .51
+    assert before["entry"] == 2         # the heading is on the screen, below the paragraph it opens at
+
+
+def test_where_one_is_follows_the_books_own_table(tmp_path):
+    points = "".join(f'<navPoint><navLabel><text>{t}</text></navLabel><content src="{to}"/></navPoint>' for t, to in (("One", "a.xhtml"), ("Two", "a.xhtml#two"), ("Lost", "b.xhtml#gone")))
+    ncx = f'<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>{points}</navMap></ncx>'
+    path = tmp_path / "a.epub"
+    epub(path, {"a.xhtml": f'{READ}<p id="two">x</p>{READ}', "b.xhtml": READ}, {"toc.ncx": ncx})
+    found = whereabouts(path, None, [(0, 0, 0), (0, 3, 3), (1, 0, 0), (7, 0, 0)])
+    assert found["entries"] == 3 and [p and p["title"] for p in found["places"]] == ["One", "Two", "Lost", None]
+
+
+def test_progress_of_a_book(client, plain, tmp_path, kid):  # noqa: F811
+    at = f"/api/comics/{plain}"
+    assert client.get(f"{at}/progress").json()["now"] is None
+    assert client.put(f"{at}/place", json={"page": 0, "panel": 0, "upto": 5, "share": .25}).status_code == 204
+    assert titles(client)[next(t for t, c in titles(client).items() if c["id"] == plain)]["place"]["share"] == .25
+    client.post(f"{at}/contents")
+    client.put(f"{at}/bookmarks/0/5", json={"note": ""})
+    found = client.get(f"{at}/progress").json()
+    assert found["entries"] > 1 and found["now"]["share"] == .25 and found["now"]["entry"] == found["marks"]["0/5"]["entry"] == 1
+    assert client.put(f"{at}/place", json={"page": 0, "share": 1.5}).status_code == 422
+    client.put(f"{at}/place", json={"page": 0, "panel": 5})          # an app from before does not say it
+    assert client.get(f"{at}/progress").json()["now"]["share"] == found["marks"]["0/5"]["share"]
+    assert client.get(at).json()["place"]["share"] == found["marks"]["0/5"]["share"]        # and now it is known
+    other = titles(client)["one"]["id"]
+    assert client.get(f"/api/comics/{other}/progress").status_code == 404 and kid.get(f"{at}/progress").status_code == 404

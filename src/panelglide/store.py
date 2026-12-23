@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS tagged (comic_id TEXT, tag_id TEXT, PRIMARY KEY (comi
 CREATE TABLE IF NOT EXISTS user_tags (user_id TEXT, tag_id TEXT, PRIMARY KEY (user_id, tag_id));
 CREATE TABLE IF NOT EXISTS user_libraries (user_id TEXT, library_id TEXT, PRIMARY KEY (user_id, library_id));
 CREATE TABLE IF NOT EXISTS progress (user_id TEXT, comic_id TEXT, page INTEGER NOT NULL, updated REAL NOT NULL,
-  panel INTEGER NOT NULL DEFAULT 0, started REAL, finished REAL, PRIMARY KEY (user_id, comic_id));
+  panel INTEGER NOT NULL DEFAULT 0, started REAL, finished REAL, share REAL, upto INTEGER, PRIMARY KEY (user_id, comic_id));
 CREATE TABLE IF NOT EXISTS comic_tags (comic_id TEXT, position INTEGER, tag TEXT NOT NULL,
   PRIMARY KEY (comic_id, position));
 CREATE TABLE IF NOT EXISTS comic_authors (comic_id TEXT, position INTEGER, name TEXT NOT NULL,
@@ -80,7 +80,7 @@ CREATE INDEX IF NOT EXISTS highlighted ON highlights (comic_id, user_id);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 22    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 23    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -202,6 +202,11 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 MOST_HIGHLIGHTS = 5000      # of one user in one book
+# How far in a book one is, from 0 to 1, by the length of its text, and the last paragraph that began on the screen
+TO_VERSION_23 = """
+ALTER TABLE progress ADD COLUMN share REAL;
+ALTER TABLE progress ADD COLUMN upto INTEGER;
+"""
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
 FEW = 500
 # A mark from later than now is from before the server's clock was set back, and would keep out all that is read
@@ -244,7 +249,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -415,7 +420,7 @@ class Store:
             # Not the descriptions themselves: they are longer than all the rest, and a list only tells whether there is one
             columns = ", ".join("c.description<>'' AS description" if d[0] == "description" else f"c.{d[0]}" for d in db.execute("SELECT * FROM comics LIMIT 0").description)
             rows = [dict(r) for r in db.execute(
-                f"SELECT {columns}, p.page, p.panel, p.updated, p.started, p.finished FROM comics c "
+                f"SELECT {columns}, p.page, p.panel, p.share, p.upto, p.updated, p.started, p.finished FROM comics c "
                 f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? WHERE {allowed} "
                 "ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], *values))]
             lists = {"genres": {}, "authors": {}, "tags": {}}
@@ -446,7 +451,7 @@ class Store:
             else:
                 db.execute("DELETE FROM hidden WHERE user_id=? AND library=? AND series=? AND comic_id=?", (user_id, library, series, comic_id))
 
-    def save_place(self, user_id, comic_id, page, panel, age=0):
+    def save_place(self, user_id, comic_id, page, panel, age=0, share=None, upto=None):
         """A finished comic stays finished until it is read past its first page again.
 
         `age` is how many seconds ago the reader was there. A place that was held up, such as by a
@@ -454,12 +459,17 @@ class Store:
         does not bring back a comic marked as unread since."""
         now = time.time() - age
         with self.db() as db:
-            db.execute(f"INSERT INTO progress (user_id, comic_id, page, panel, updated, started) SELECT ?,?,?,?,?,? {NOT_UNREAD_SINCE} "
-                       "ON CONFLICT(user_id, comic_id) DO UPDATE SET page=excluded.page, panel=excluded.panel, "
+            db.execute(f"INSERT INTO progress (user_id, comic_id, page, panel, share, upto, updated, started) SELECT ?,?,?,?,?,?,?,? {NOT_UNREAD_SINCE} "
+                       "ON CONFLICT(user_id, comic_id) DO UPDATE SET page=excluded.page, panel=excluded.panel, share=excluded.share, upto=excluded.upto, "
                        "updated=excluded.updated, finished=NULL, "
                        "started=CASE WHEN finished IS NULL THEN started ELSE excluded.started END "
                        "WHERE (finished IS NULL OR excluded.page>0) AND excluded.updated>updated-30",
-                       (user_id, comic_id, page, panel, now, now, user_id, comic_id, now))
+                       (user_id, comic_id, page, panel, share, upto, now, now, user_id, comic_id, now))
+
+    def learn_share(self, user_id, comic_id, page, panel, share):
+        """Of a place that was saved without it, unless it is another one by now."""
+        with self.db() as db:
+            db.execute("UPDATE progress SET share=? WHERE user_id=? AND comic_id=? AND page=? AND panel=? AND share IS NULL", (share, user_id, comic_id, page, panel))
 
     def set_finished(self, user_id, comic_id, finished, age=0):
         """Reading a finished comic again keeps that it was finished; marking it as unread does not.
@@ -484,7 +494,7 @@ class Store:
                 db.execute("DELETE FROM progress WHERE user_id=? AND comic_id=?", (user_id, comic_id))
                 db.execute("INSERT OR REPLACE INTO unread VALUES (?,?,?)", (user_id, comic_id, now))
 
-    def undo_finish(self, user_id, comic_id, page, panel, age=0):
+    def undo_finish(self, user_id, comic_id, page, panel, age=0, share=None, upto=None):
         """Takes back that a comic was just finished, and keeps the place. That it was finished earlier stays.
 
         `age` is how many seconds ago that was decided, see `save_place`."""
@@ -492,9 +502,9 @@ class Store:
         with self.db() as db:
             db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=? AND finished=(SELECT finished FROM progress "
                        "WHERE user_id=? AND comic_id=? AND updated-30<?)", (user_id, comic_id, user_id, comic_id, now))
-            db.execute(f"INSERT INTO progress (user_id, comic_id, page, panel, updated, started) SELECT ?,?,?,?,?,? {NOT_UNREAD_SINCE} ON CONFLICT(user_id, comic_id) "
-                       "DO UPDATE SET page=excluded.page, panel=excluded.panel, updated=excluded.updated, finished=NULL WHERE updated-30<excluded.updated",
-                       (user_id, comic_id, page, panel, now, now, user_id, comic_id, now))
+            db.execute(f"INSERT INTO progress (user_id, comic_id, page, panel, share, upto, updated, started) SELECT ?,?,?,?,?,?,?,? {NOT_UNREAD_SINCE} ON CONFLICT(user_id, comic_id) "
+                       "DO UPDATE SET page=excluded.page, panel=excluded.panel, share=excluded.share, upto=excluded.upto, updated=excluded.updated, finished=NULL WHERE updated-30<excluded.updated",
+                       (user_id, comic_id, page, panel, share, upto, now, now, user_id, comic_id, now))
 
     def add_reading(self, user_id, comic_id, seconds, pages, day=None, once=None):
         """`once` is the number of this time. It is the same when it is sent again because the answer was lost."""
