@@ -369,6 +369,10 @@ def reclassify(store, folders, comic, kind):
         if now["fingerprint"] == comic["fingerprint"]:
             db.execute("UPDATE comics SET kind=? WHERE id=?", (entry["kind"], comic["id"]))
             _set_kind(db, comic["id"], entry, now)
+            db.execute("DELETE FROM left_out WHERE library=? AND path=?", (now["library"], now["path"]))
+            if entry["kind"] == "book":     # where books are not included, that is where to find it again
+                db.execute("INSERT INTO left_out SELECT id, ?, ?, ?, ?, 'book' FROM libraries WHERE id=? AND books=0",
+                           (now["path"], now["size"], now["mtime"], now["fingerprint"], now["library"]))
 
 
 class LibraryUnavailable(Exception):
@@ -610,8 +614,10 @@ def scan(store, folders, library=MAIN):
             except (ArchiveError, OSError) as e:
                 print(f"cannot read {relative}: {e}", flush=True)
                 kind = "broken"
-            if kind in ("locked", "broken") or kind == "book" and not books and (not old or old["missing"] == 2):
+            hidden = kind == "book" and not books
+            if kind in ("locked", "broken") or hidden:
                 left.append((key, relative, size, mtime, mark, kind))
+            if kind in ("locked", "broken") or hidden and (not old or old["missing"] == 2):     # one that was in the list keeps what was read
                 if kind == "broken" and old:
                     found.add(relative)     # as a CBZ that is damaged stays too
                 continue

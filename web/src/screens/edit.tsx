@@ -225,7 +225,7 @@ function KindPicker({ id, kind, changed, onChange }: { id: string; kind: Comic["
       <p>{kind === "book" ? "A book, which opens as text." : "A comic, whose panels are found."}</p>
       {!asking ? <button type="button" class="button" disabled={changed} title={changed ? "Save your changes first" : undefined} onClick={() => setAsking(true)}>This is a {other}</button> : (
         <p class="asking">
-          <span>{other === "book" ? "It then opens as text, and shows only where the library includes books." : "Its pictures are then its pages, and its panels are found."} Everyone’s place and bookmarks in it start anew.</span>
+          <span>{other === "book" ? "It then opens as text, and shows only where the library includes books. Settings, Libraries lists it elsewhere." : "Its pictures are then its pages, and its panels are found."} Everyone’s place and bookmarks in it start anew.</span>
           <button type="button" class="button" disabled={busy} onClick={change}>Make it a {other}</button>
           <button type="button" class="button" onClick={() => setAsking(false)}>Keep it</button>
         </p>

@@ -103,7 +103,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
 
   // --- the place ---
   const done = useRef(false), finished = useRef(unsaved(comic.id) === "finished" || (!unsaved(comic.id) && !!comic.finished));
-  const reached = useRef<Spot | null>(null);
+  const reached = useRef<Spot | null>(null), before = useRef(false);       // whether it was read before a link was followed
   const note = (how: How) => {
     const here = read(), before = now.current;
     now.current = here;
@@ -194,8 +194,9 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
   };
   const scrolled = () => {
     const box = sheet.current!;
+    if (latest.current.at.chapter !== Number(text.current!.dataset.chapter)) return;        // the next one is on its way, and nobody scrolled
     if (!paged) {
-      if (read().part !== now.current.part) note(latest.current.at.chapter === Number(text.current!.dataset.chapter) ? "read" : "quiet");
+      if (read().part !== now.current.part) note("read");
       return;
     }
     // The browser brought something into view, such as a link that has the focus
@@ -293,7 +294,12 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     if (link) {
       e.preventDefault();
       if (link.dataset.chapter === undefined) return;
-      setFrom({ page: at.chapter, panel: shown.panel });
+      // What a link leads to is looked at, not read up to. The first of several links is where it goes back to
+      if (!from) {
+        setFrom({ page: at.chapter, panel: shown.panel });
+        before.current = !!reached.current;
+      }
+      reached.current = null;
       return go(Number(link.dataset.chapter), { to: link.dataset.to ?? "" }, "quiet");
     }
     if (swiped.current || !getSelection()?.isCollapsed) return void (swiped.current = false);
@@ -347,7 +353,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
         </Notice></div>
       )}
       {ended && <End comic={comic} onBack={() => move(false)} onClose={close} />}
-      {from && !ended && <button class="button to-return" onClick={() => { setFrom(null); go(from.page, { panel: from.panel }, "quiet"); }}>Back to where you were</button>}
+      {from && !ended && <button class="button to-return" onClick={() => { setFrom(null); go(from.page, { panel: from.panel }, before.current || reached.current ? "read" : "quiet"); }}>Back to where you were</button>}
       {mine && !ended && <span class="ribbon" aria-hidden="true" />}
       {mine && !ended && menu && (
         <div class="note" onFocusIn={used} onPointerDown={used}>

@@ -153,3 +153,22 @@ def test_reading_a_book(client, tmp_path):
     assert client.get(f"/api/comics/{titles(client)['one']['id']}/contents").status_code == 404
     assert client.put(f"/api/comics/{key}/place", json={"page": 1, "panel": 4}).status_code < 300
     assert titles(client)["Read me"]["place"] == {"page": 1, "panel": 4}
+
+
+def test_what_became_a_book_where_there_are_none_can_be_undone(client):
+    key = titles(client)["Epub comic"]["id"]
+    client.put(f"/api/comics/{key}/place", json={"page": 3})
+    out = lambda: [f["path"] for f in client.get("/api/libraries/main/left-out?q=comic").json()["files"]]
+    assert client.put(f"/api/comics/{key}/kind", json={"kind": "book"}).status_code == 204
+    assert "Epub comic" not in titles(client) and out() == ["comic.epub"]
+    client.post("/api/libraries/main/scan")
+    assert out() == ["comic.epub"]
+    assert client.post("/api/libraries/main/left-out", json={"paths": ["comic.epub"]}).status_code == 202
+    assert titles(client)["Epub comic"]["id"] == key and out() == []
+
+
+def test_books_that_were_switched_off_are_left_out_again(client):
+    include(client)
+    assert client.get("/api/libraries/main/left-out").json()["counts"] == {"locked": 1}
+    include(client, False)
+    assert client.get("/api/libraries/main/left-out").json()["counts"] == {"locked": 1, "book": 1}

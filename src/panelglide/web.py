@@ -788,8 +788,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/libraries/{library_id}/books", status_code=204, dependencies=admins)
     def include_books(body: Switch, key=Depends(shelf)):
         store.set_books(key, body.on)
-        if body.on:
-            scanner.start(key)
+        scanner.start(key)      # they come in, or into the list of what was left out
 
     @app.get("/api/libraries/{library_id}/left-out", dependencies=admins)
     def left_out(q: str = Query("", max_length=500), key=Depends(shelf)):

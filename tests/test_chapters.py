@@ -6,6 +6,8 @@ from epubs import book, epub, jpeg
 
 from panelglide.archive import ArchiveError
 from panelglide.chapters import chapter, contents, picture, sheet
+from panelglide.epub import text_of
+from panelglide.xmls import parsed
 
 
 def cleaned(tmp_path, body, files=None, **more):
@@ -135,3 +137,37 @@ def test_hostile_markup_does_not_hold_the_server_up(tmp_path, piece, end):
 def test_a_stray_bracket_is_text_and_comments_are_gone(tmp_path):
     path = epub(tmp_path / "a.epub", {"a.xhtml": "<p>1 < 2 <b>and</b> <!-- <i>no</i> -->3</p>"})
     assert chapter(path, 0, "/").strip() == '<p data-p="0">1 &lt; 2 <b>and</b> 3</p>'
+
+
+def test_defaults_in_a_doctype_are_refused():
+    """Every element gets its own copy of them, so a small file fills the memory."""
+    bomb = b'<!DOCTYPE a [<!ELEMENT a ANY><!ATTLIST e x CDATA "' + b"y" * 1000 + b'">]><a><e/><e/></a>'
+    with pytest.raises(ValueError):
+        parsed(bomb, doctype=True)
+    assert parsed(b'<!DOCTYPE a PUBLIC "x" "y"><a/>', doctype=True).tag == "a"
+
+
+def test_many_pictures_with_a_long_name_stay_small(tmp_path):
+    folder = "d" * 30_000
+    path = epub(tmp_path / "a.epub", {f"{folder}/a.xhtml": "Text" + '<img src="a.jpg"/>' * 2000}, {f"{folder}/a.jpg": jpeg()})
+    with pytest.raises((ArchiveError, IndexError)):
+        chapter(path, 0, "/")
+    path = epub(tmp_path / "b.epub", {"a.xhtml": "Text" + '<img src="a.jpg"/>' * 30_000}, {"a.jpg": jpeg()})
+    assert chapter(path, 0, "/").count("<img") == 10_000
+
+
+@pytest.mark.parametrize("name", ["punycode", "unicode_escape", "idna", "utf-7", "nothing"])
+def test_only_encodings_of_text_are_used(name):
+    started = time.perf_counter()
+    assert text_of(f'<?xml version="1.0" encoding="{name}"?>'.encode() + b"-a" * 200_000).endswith("-a")
+    assert time.perf_counter() - started < 1
+    assert text_of('<?xml version="1.0" encoding="windows-1251"?>да'.encode("cp1251")).endswith("да")
+    assert text_of('<?xml version="1.0" encoding="Shift_JIS"?>猫'.encode("shift_jis")).endswith("猫")
+
+
+@pytest.mark.parametrize("piece", ['<a b=">"', "<a b='>'", '<a b=">" ', "<a '"])
+def test_a_quoted_bracket_closes_nothing(tmp_path, piece):
+    path = epub(tmp_path / "a.epub", {"a.xhtml": '<?xml version="1.0"?><p title="a > b">Text</p>' + piece * 20_000})
+    started = time.perf_counter()
+    assert "<p" in chapter(path, 0, "/")
+    assert time.perf_counter() - started < 2

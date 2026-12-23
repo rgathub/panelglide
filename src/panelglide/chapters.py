@@ -17,6 +17,7 @@ DROPPED = {"script", "style", "title", "template", "noscript", "iframe", "object
 RENAMED = {"center": "div", "tt": "code", "strike": "s", "big": "span", "font": "span", "nav": "div", "main": "div"}
 DEEPEST = 100
 MOST_BLOCKS = 10_000        # what a place can hold
+MOST_PICTURES = 10_000
 MAX_CSS = 1_000_000         # of all style sheets together
 LOOKS = (("i", "font-style", ("italic", "oblique")), ("b", "font-weight", ("bold", "600", "700", "800", "900")), ("c", "text-align", ("center",)),
          ("r", "text-align", ("right",)), ("caps", "font-variant", ("small-caps",)), ("u", "text-decoration", ("underline",)),
@@ -53,7 +54,7 @@ class _Cleaner(HTMLParser):
     def __init__(self, name, classes, chapters, picture):
         super().__init__()
         self.name, self.classes, self.chapters, self.picture = name, classes, chapters, picture
-        self.out, self.open, self.dropping, self.blocks = [], [], [], 0
+        self.out, self.open, self.dropping, self.blocks, self.pictures = [], [], [], 0, 0
 
     def handle_starttag(self, tag, attrs):
         if self.dropping or tag in DROPPED:
@@ -123,8 +124,9 @@ class _Cleaner(HTMLParser):
             kept["start"] = attrs["start"]
         if tag == "img":
             found = within(self.name, attrs.get("src", ""))
-            if not found or not (address := self.picture(found[0])):
+            if not found or self.pictures >= MOST_PICTURES or not (address := self.picture(found[0])):
                 return None
+            self.pictures += 1
             kept |= {"src": address, "alt": attrs.get("alt", "")}
         if tag == "a" and "href" in attrs and (found := within(self.name, attrs["href"])) and found[0] in self.chapters:
             kept |= {"href": "#", "data-chapter": str(self.chapters[found[0]]), "data-to": found[1]}

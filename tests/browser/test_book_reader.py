@@ -160,7 +160,7 @@ def test_a_bookmark_in_a_book(page, books):
     page.keyboard.press("b")
     page.get_by_role("textbox", name="Note").fill("Here")
     page.keyboard.press("Enter")
-    wait_until(lambda: books.store.bookmarks("admin", books.key)[0]["note"] == "Here")
+    wait_until(lambda: [b["note"] for b in books.store.bookmarks("admin", books.key)] == ["Here"])
     page.keyboard.press("Escape")
     marks = page.get_by_role("region", name="Bookmarks")
     expect(marks).to_contain_text("Chapter 1")
@@ -280,3 +280,31 @@ def test_a_cover_made_for_a_book(page, books):
     page.get_by_role("button", name="Use this cover").click()
     page.get_by_role("button", name="Save", exact=True).click()
     wait_until(lambda: books.store.comic(books.key)["own_cover"])
+
+
+def test_a_footnote_moves_no_place_and_finishes_nothing(page, books):
+    opened(page, books)
+    for _ in range(60):
+        page.keyboard.press("ArrowRight")
+        page.wait_for_timeout(40)
+        if page.locator(".text h1").inner_text() == "The middle":
+            break
+    wait_until(lambda: place(books) == (1, 0))
+    page.locator(".text a[href]").click()
+    wait_until(lambda: "This is the " in seen(page))
+    page.wait_for_timeout(1500)
+    assert place(books) == (1, 0)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(700)
+    row = next(r for r in books.store.library(ADMIN) if r["id"] == books.key)
+    assert not row["finished"] and place(books) == (1, 0)
+
+
+def test_back_from_a_footnote_brings_the_place_back(page, books):
+    opened(page, books, "/at/1/0")
+    page.locator(".text a[href]").click()
+    wait_until(lambda: "This is the " in seen(page))
+    page.keyboard.press("ArrowLeft")        # reading on among the notes
+    wait_until(lambda: (place(books) or (0, 0))[0] == 2)
+    page.get_by_role("button", name="Back to where you were").click()
+    wait_until(lambda: place(books) == (1, 0))

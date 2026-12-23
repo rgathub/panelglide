@@ -1,4 +1,5 @@
 """What is in an EPUB: its documents in order, its pictures, and whether it is a comic or a book."""
+import codecs
 import posixpath
 import re
 from html.parser import HTMLParser
@@ -14,6 +15,8 @@ MAX_XML = 5_000_000
 MAX_DOCUMENT = 10_000_000
 PICTURES, TIMES, LETTERS = 8, 5, 60     # a comic has this many pictures, that much larger than its text, with fewer letters for each
 TEXTS = (".xhtml", ".html", ".htm", ".xml")
+MAX_NAME = 1000     # of a file in the archive. A document can repeat a long one without end
+ENCODINGS = re.compile(r"utf-(8|16|32)|ascii$|iso8859|cp\d|koi8|mac-|big5|gb|shift_jis|euc_|iso2022_|johab$|tis-620$")      # not punycode, which takes hours
 LOCKED = "This EPUB is copy-protected, so it cannot be opened"
 
 
@@ -23,9 +26,16 @@ def text_of(data):
         return data.decode("utf-16", "replace")
     said = re.match(rb"\s*<\?xml[^>]*encoding=[\"']([\w.:-]{1,40})[\"']", data)
     try:
-        return data.decode(said[1].decode() if said else "utf-8-sig", "replace").removeprefix("\ufeff")
+        encoding = codecs.lookup(said[1].decode() if said else "utf-8-sig").name
+        if not ENCODINGS.match(encoding):
+            raise LookupError(encoding)
+        return data.decode(encoding, "replace").removeprefix("\ufeff")
     except LookupError:
         return data.decode("utf-8", "replace")
+
+
+# A "<" without its ">". One in quotes does not close it. "(?>" keeps this from trying again and again
+OPEN = re.compile(r"""<(?!(?>[^<>"']*(?:"[^"<]*"[^<>"']*|'[^'<]*'[^<>"']*)*)>)""")
 
 
 def markup(data):
@@ -33,7 +43,7 @@ def markup(data):
 
     A document of nothing but such ones would keep the parser busy for hours. In a sound one there are none."""
     first, *others = text_of(data).split("<!--")
-    return re.sub(r"<(?![^<>]*>)", "&lt;", first + "".join(other.partition("-->")[2] for other in others))
+    return OPEN.sub("&lt;", first + "".join(other.partition("-->")[2] for other in others))
 
 
 def within(base, href):
@@ -82,7 +92,7 @@ class Epub:
 
     def __init__(self, z):
         self.z = z
-        self.names = {i.filename: i for i in z.infolist() if not i.is_dir()}
+        self.names = {i.filename: i for i in z.infolist() if not i.is_dir() and len(i.filename) <= MAX_NAME}
         container = self.xml(CONTAINER)
         root = next((e.get("full-path") for e in container.iter() if e.tag.rsplit("}", 1)[-1] == "rootfile" and e.get("full-path")), None)
         if not root:
