@@ -198,7 +198,7 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
         <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
         <button class="button" data-close="yes" disabled={saving}>Save and close</button>
         {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
-        {tab !== "files" && <small class="untouched">Your comic files aren't changed.</small>}
+        {tab !== "files" && <small class="untouched">Your files aren't changed.</small>}
       </div>
     </form>
   );

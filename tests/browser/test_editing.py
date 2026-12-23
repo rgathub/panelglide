@@ -553,7 +553,7 @@ def test_the_note_about_the_files_is_by_the_save_buttons(page, server, size, pla
     page.goto(f"{server.url}/#/edit/{row(server, 'West 1')['id']}")
     edit = window(page)
     expect(box(page, "Title")).to_be_visible()
-    save, note = edit.get_by_role("button", name="Save", exact=True), edit.get_by_text("Your comic files aren't changed.")
+    save, note = edit.get_by_role("button", name="Save", exact=True), edit.get_by_text("Your files aren't changed.")
     if place == "hidden":
         expect(note).to_be_hidden()
         return

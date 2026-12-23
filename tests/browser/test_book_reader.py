@@ -46,6 +46,13 @@ def place(books):
     return None if row["page"] is None else (row["page"], row["panel"])
 
 
+def quiet(page, status):
+    """Once all covers were asked for: those of what is no comic, or has no file, cannot come."""
+    page.wait_for_load_state("networkidle")
+    page.goto("about:blank")
+    page.problems[:] = [p for p in page.problems if status not in p]
+
+
 def test_pages_turn_and_the_place_is_kept(page, books):
     opened(page, books)
     first = seen(page)
@@ -219,7 +226,7 @@ def test_the_switch_and_what_was_left_out(page, server):
     expect(page.get_by_role("heading", name="3 titles")).to_be_visible()
     page.get_by_role("combobox", name="Show").select_option(label="Books")
     expect(page.get_by_role("heading", name="1 of 3 titles")).to_be_visible()
-    page.problems[:] = [p for p in page.problems if "422" not in p]        # covers of what is no comic
+    quiet(page, "422")
 
 
 def test_a_comic_that_is_a_book(page, books):
@@ -229,7 +236,7 @@ def test_a_comic_that_is_a_book(page, books):
     kind.get_by_role("button", name="Make it a comic").click()
     expect(kind).to_contain_text("A comic, whose panels are found.")
     assert books.store.comic(books.key)["kind"] == "comic"
-    page.problems[:] = [p for p in page.problems if "422" not in p]
+    quiet(page, "422")
 
 
 def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):
@@ -245,4 +252,31 @@ def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):
         page.evaluate("() => scrollTo(0, document.body.scrollHeight)")
         page.wait_for_timeout(120)
     expect(page.locator(".grid .card")).to_have_count(1200)
-    page.problems[:] = [p for p in page.problems if "404" not in p]
+    quiet(page, "404")
+
+
+def test_a_book_from_right_to_left(page, server):
+    epub(server.uploads / "h.epub", {f"c{n}.xhtml": f"<h1>פרק {n}</h1>" + "".join(f"<p>{m} " + "בראשית ברא אלהים את השמים ואת הארץ " * 9 + "</p>" for m in range(25)) for n in range(2)},
+         metadata="<dc:title>Hebrew</dc:title>")
+    server.store.set_books("uploads", True)
+    scan(server.store, server.folders, "uploads")
+    page.goto(f"{server.url}/#/read/{next(r['id'] for r in server.store.library(ADMIN) if r['title'] == 'Hebrew')}")
+    expect(page.locator(".text h1")).to_be_visible()
+    first = seen(page)
+    page.keyboard.press("ArrowLeft")        # on
+    second = seen(page)
+    assert second and not set(first) & set(second)
+    page.mouse.click(1300, 400)             # back
+    assert seen(page) == first
+    page.mouse.click(100, 400)
+    assert seen(page) == second
+
+
+def test_a_cover_made_for_a_book(page, books):
+    page.goto(f"{books.url}/#/edit/{books.key}")
+    page.get_by_role("tab", name="Cover").click()
+    page.get_by_role("button", name="Make a cover").click()
+    expect(page.get_by_role("button", name="Use this cover")).to_be_enabled()
+    page.get_by_role("button", name="Use this cover").click()
+    page.get_by_role("button", name="Save", exact=True).click()
+    wait_until(lambda: books.store.comic(books.key)["own_cover"])

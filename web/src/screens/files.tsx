@@ -7,7 +7,7 @@ import { size } from "../time";
 import type { BesideFile, BesideFiles } from "../types";
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const KINDS = { comic: "This comic", book: "The book in another format", unknown: "Not a kind the app knows", other: "" };
+const KINDS = { comic: "What you read here", book: "The book in another format", unknown: "Not a kind the app knows", other: "" };
 /** What else goes with it. */
 const LOST: Record<string, string> = {
   "cover.jpg": "The found cover is then the comic’s first page.",

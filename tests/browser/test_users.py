@@ -240,7 +240,7 @@ def test_add_switch_and_remove_a_library(page, server):
     page.get_by_role("link", name="Library", exact=True).click()
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
     switch.select_option("Manga")
-    expect(page.get_by_role("heading", name="1 comics")).to_be_visible()
+    expect(page.get_by_role("heading", name="1 comic")).to_be_visible()
     page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")        # opening a comic goes to its library
     expect(switch.locator("option:checked")).to_have_text("Comics")
     page.reload()
@@ -600,7 +600,7 @@ def test_a_genre_opens_nothing_to_a_child(page, server):
     page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
     expect(fact(page, "Tags")).to_have_text("Comics")       # not Kid: only the admin sees that
     fact(page, "Tags").get_by_role("link", name="Comics").click()
-    expect(page.get_by_role("heading", name="1 of 1 comics")).to_be_visible()       # West 2 has the genre, and stays hidden
+    expect(page.get_by_role("heading", name="1 of 1 comic")).to_be_visible()       # West 2 has the genre, and stays hidden
 
 
 def test_from_genres_is_about_the_library_in_the_top_bar(page, server):
