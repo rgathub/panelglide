@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from panelglide.devices import device
 from panelglide.store import Store
 from test_access import NEW, give, kid  # noqa: F401 (fixture)
+from test_upgrade import TWENTYONE
 from test_app import client, library, rows, sign_in, store, work  # noqa: F401 (fixtures)
 
 CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
@@ -168,12 +169,12 @@ def test_upgrade_from_19(tmp_path):
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
         for change in ("ALTER TABLE users DROP COLUMN download", "ALTER TABLE users DROP COLUMN near_end", "DROP TABLE ended", "DROP TABLE sessions",
                        "CREATE TABLE sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL)",
-                       f"INSERT INTO sessions VALUES ('t', '{user}', 9e12), ('u', '{user}', 9e12)", "PRAGMA user_version=19"):
+                       f"INSERT INTO sessions VALUES ('t', '{user}', 9e12), ('u', '{user}', 9e12)", *TWENTYONE, "PRAGMA user_version=19"):
             db.execute(change)
     db.close()
     store = Store(tmp_path)
     kid = store.user(user)
-    assert (kid["download"], kid["near_end"]) == (0, 1) and (tmp_path / "panelglide-before-v20.db").is_file()
+    assert (kid["download"], kid["near_end"]) == (0, 1) and (tmp_path / "panelglide-before-v21.db").is_file()
     with store.db() as db:
         found = db.execute("SELECT * FROM sessions").fetchall()
     assert len({s["id"] for s in found}) == 2 and all(s["id"] and s["device"] == "" and s["used"] is None for s in found)

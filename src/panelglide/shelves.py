@@ -4,6 +4,7 @@ import re
 import unicodedata
 from collections import Counter
 from datetime import datetime, timedelta
+from functools import lru_cache
 
 from .archive import natural_key
 
@@ -11,6 +12,7 @@ NEW_FOR = timedelta(days=30)
 SHELF = 20
 
 
+@lru_cache(20_000)
 def series_name(raw):
     """The name to show. Calibre turns a colon into two spaces, and some names lead with the Japanese one."""
     name = re.sub(r"\s{2,}", ": ", raw.strip())
@@ -39,6 +41,7 @@ def folded(name):
     return composed(composed(name).casefold())
 
 
+@lru_cache(20_000)     # every list asks for each of them
 def series_key(raw):
     return folded(series_name(raw))
 
@@ -50,7 +53,7 @@ def entries(rows):
         key = series_key(r["series"])
         entry = {k: r[k] for k in ("id", "title", "authors", "series_index", "direction", "state", "error", "page_count",
                                    "pages_done", "unsure_pages", "publisher", "year", "library", "genres", "tags", "added", "started",
-                                   "finished", "updated", "size")}
+                                   "finished", "updated", "size", "kind")}
         entry["lacks"] = [name for name, value in (("series", key), ("number", not key or r["series_index"] is not None), ("author", r["authors"]),
                                                    ("year", r["year"]), ("publisher", r["publisher"]), ("genre", r["genres"]),
                                                    ("description", r["description"])) if not value]

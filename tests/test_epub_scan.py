@@ -1,0 +1,157 @@
+import json
+import os
+import shutil
+
+import pytest
+from epubs import book, comic, epub, jpeg
+from test_app import make_comic, mount, rows  # noqa: F401
+from test_epub import protection
+
+from panelglide.scan import scan
+from panelglide.store import Store
+from panelglide.worker import take
+
+ADMIN = {"id": "admin"}
+SERIES = '<dc:title>The Third</dc:title><dc:creator>Someone Else</dc:creator><dc:subject>Horror</dc:subject><meta name="calibre:series" content="Night"/><meta name="calibre:series_index" content="3"/>'
+
+
+@pytest.fixture
+def root(tmp_path):
+    (tmp_path / "comics").mkdir()
+    make_comic(tmp_path / "comics" / "one.cbz")
+    return tmp_path / "comics"
+
+
+@pytest.fixture
+def store(tmp_path):
+    return mount(Store(tmp_path / "data"))
+
+
+def titles(store):
+    return [r["title"] for r in store.library(ADMIN)]
+
+
+def reasons(store):
+    return {r["path"]: r["reason"] for r in store.left_out("main")}
+
+
+def test_comics_come_in_and_books_stay_out(root, store, tmp_path):
+    comic(root / "c.epub", metadata=SERIES, rtl=True)
+    book(root / "b.epub")
+    book(root / "p.epub", chapters=4, extra=protection("http://www.w3.org/2001/04/xmlenc#aes128-cbc"))
+    (root / "x.epub").write_bytes(b"PK\3\4 nothing")
+    scan(store, tmp_path)
+    assert sorted(titles(store)) == ["The Third", "one"]
+    assert reasons(store) == {"b.epub": "book", "p.epub": "locked", "x.epub": "broken"}
+    row = rows(store)["The Third"]
+    assert (row["series"], row["series_index"], row["authors"], row["direction"], row["kind"], row["state"]) == ("Night", 3, "Someone Else", "rtl", "comic", "queued")
+
+
+def test_the_files_beside_it_say_it_better(root, store, tmp_path):
+    (root / "Someone" / "T (1)").mkdir(parents=True)
+    comic(root / "Someone" / "T (1)" / "c.epub", metadata=SERIES)
+    (root / "Someone" / "T (1)" / "metadata.opf").write_text('<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                                                            "<dc:title>By Calibre</dc:title></metadata></package>", "utf-8")
+    scan(store, tmp_path)
+    row = rows(store)["By Calibre"]
+    assert (row["series"], row["authors"]) == ("Night", "Someone Else")
+
+
+def test_the_series_of_an_epub_3(root, store, tmp_path):
+    comic(root / "c.epub", metadata='<dc:title>T</dc:title><meta property="belongs-to-collection" id="c1">Saga</meta><meta refines="#c1" property="group-position">2</meta>')
+    scan(store, tmp_path)
+    assert (rows(store)["T"]["series"], rows(store)["T"]["series_index"]) == ("Saga", 2)
+
+
+def test_books_are_included_when_the_library_says_so(root, store, tmp_path):
+    book(root / "b.epub", metadata="<dc:title>Novel</dc:title>")
+    store.set_books("main", True)
+    scan(store, tmp_path)
+    row = rows(store)["Novel"]
+    assert (row["kind"], row["state"], row["page_count"]) == ("book", "done", 3) and reasons(store) == {}
+    store.set_finding(True)
+    assert take(store, tmp_path)["title"] == "one" and take(store, tmp_path) is None        # never looked at for panels
+    store.retry(row["id"])
+    assert store.comic(row["id"])["state"] == "done"
+    store.save_place("admin", row["id"], 2, 5)
+    store.set_books("main", False)
+    assert titles(store) == ["one"] and store.libraries()[0]["comics"] == 1
+    assert scan(store, tmp_path)["missing"] == 0 and titles(store) == ["one"]
+    store.set_books("main", True)
+    assert [r["page"] for r in store.library(ADMIN) if r["title"] == "Novel"] == [2]        # nothing was lost
+
+
+def test_a_person_has_the_last_word(root, store, tmp_path):
+    book(root / "b.epub", metadata="<dc:title>Novel</dc:title>")
+    comic(root / "c.epub", metadata="<dc:title>Art</dc:title>")
+    scan(store, tmp_path)
+    store.say_kind([store.left_out("main")[0]["fingerprint"]], "comic")
+    scan(store, tmp_path)
+    assert sorted(titles(store)) == ["Art", "Novel", "one"] and rows(store)["Novel"]["state"] == "queued"
+    art = rows(store)["Art"]
+    store.save_place("admin", art["id"], 7, 2)
+    store.bookmark("admin", art["id"], 7, 2, "")
+    store.say_kind([art["fingerprint"]], "book")
+    store.set_books("main", True)
+    scan(store, tmp_path)
+    now = store.comic(art["id"])
+    assert (now["kind"], now["state"], now["page_count"]) == ("book", "done", 10)
+    assert next(r["page"] for r in store.library(ADMIN) if r["id"] == art["id"]) == 0 and store.bookmarks("admin", art["id"]) == []
+
+
+def test_a_protected_one_stays_out_whatever_is_said(root, store, tmp_path):
+    book(root / "p.epub", extra=protection("http://www.w3.org/2001/04/xmlenc#aes128-cbc"))
+    scan(store, tmp_path)
+    store.say_kind([store.left_out("main")[0]["fingerprint"]], "comic")
+    scan(store, tmp_path)
+    assert reasons(store) == {"p.epub": "locked"} and titles(store) == ["one"]
+
+
+def test_a_comic_that_is_there_as_cbz_too_appears_once(root, store, tmp_path):
+    comic(root / "Same.epub", metadata="<dc:title>Epub</dc:title>")
+    scan(store, tmp_path)
+    assert sorted(titles(store)) == ["Epub", "one"]
+    make_comic(root / "same.cbz", colour=7)
+    scan(store, tmp_path)
+    assert sorted(titles(store)) == ["one", "same"] and reasons(store) == {}
+    (root / "same.cbz").unlink()
+    scan(store, tmp_path)
+    assert "Epub" in titles(store)
+
+
+def test_only_new_and_changed_files_are_opened(root, store, tmp_path, monkeypatch):
+    book(root / "b.epub")
+    comic(root / "c.epub")
+    scan(store, tmp_path)
+    monkeypatch.setattr("panelglide.scan.look", lambda *a: pytest.fail("opened again"))
+    monkeypatch.setattr("panelglide.scan.fingerprint", lambda *a: pytest.fail("read again"))
+    scan(store, tmp_path)
+    monkeypatch.undo()
+    comic(root / "b.epub", 12, metadata="<dc:title>Now a comic</dc:title>")
+    os.utime(root / "b.epub", (1, 1))
+    scan(store, tmp_path)
+    assert "Now a comic" in titles(store) and reasons(store) == {}
+
+
+def test_a_moved_book_keeps_its_place(root, store, tmp_path):
+    book(root / "b.epub", metadata="<dc:title>Novel</dc:title>")
+    store.set_books("main", True)
+    scan(store, tmp_path)
+    key = rows(store)["Novel"]["id"]
+    store.save_place("admin", key, 1, 3)
+    (root / "sub").mkdir()
+    shutil.move(root / "b.epub", root / "sub" / "b.epub")
+    assert scan(store, tmp_path)["moved"] == 1
+    assert store.comic(key)["path"] == "sub/b.epub" and store.comic(key)["page_count"] == 3
+
+
+def test_upgrade_from_20(tmp_path):
+    store = Store(tmp_path)
+    with store.db() as db:
+        db.execute("INSERT INTO comics (id, path, size, mtime, fingerprint, title, added) VALUES ('a','a.cbz',1,2,'f','A',5)")
+        for change in ("DROP INDEX same_file", "DROP TABLE epubs", "DROP TABLE epub_kinds", "DROP TABLE left_out", "ALTER TABLE comics DROP COLUMN kind",
+                       "ALTER TABLE libraries DROP COLUMN books", "PRAGMA user_version=20"):
+            db.execute(change)
+    store = Store(tmp_path)
+    assert store.comic("a")["kind"] == "comic" and not store.libraries(removed=True)[0]["books"] and store.left_out() == []
+    assert (tmp_path / "panelglide-before-v21.db").is_file()

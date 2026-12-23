@@ -4,7 +4,7 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 
-from .archive import ArchiveError, _is_page, _member, _zip, natural_key
+from .archive import MAX_PAGE_BYTES, ArchiveError, _is_page, _member, _zip, natural_key
 from .xmls import parsed
 
 CONTAINER = "META-INF/container.xml"
@@ -87,6 +87,8 @@ class Epub:
         spine = next(self.package.iter(OPF + "spine"), None)
         order = [self.items[r.get("idref")][0] for r in spine.iter(OPF + "itemref") if r.get("idref") in self.items] if spine is not None else []
         self.spine = list(dict.fromkeys(order))
+        documents = {name for name, kind, _ in self.items.values() if kind in ("application/xhtml+xml", "text/html", "text/x-oeb1-document")}
+        self.chapters = [name for name in self.spine if name in documents or name.lower().endswith(TEXTS)]
         self.toc = spine.get("toc") if spine is not None else None
         self.direction = "rtl" if spine is not None and spine.get("page-progression-direction") == "rtl" else "ltr"
 
@@ -130,10 +132,24 @@ class Epub:
         for name in self.spine:
             if _is_page(name):
                 shown.append(name)
-            elif name.lower().endswith(TEXTS):
+            elif name in self.chapters:
                 shown += [found[0] for source in self.seen(name).pictures if (found := within(name, source))]
         shown = [name for name in dict.fromkeys(shown) if name in self.names and _is_page(name)]
         return shown or sorted(filter(_is_page, self.names), key=natural_key)
+
+    def cover(self):
+        """The name of its cover picture, or of the first one it shows."""
+        named = next((name for name, _, marks in self.items.values() if "cover-image" in marks), None)
+        if not named:
+            key = next((m.get("content") for m in self.package.iter(OPF + "meta") if m.get("name") == "cover"), None)
+            named = self.items[key][0] if key in self.items else None
+        if named and _is_page(named):
+            return named
+        for name in self.chapters[:5]:
+            for source in self.seen(name).pictures:
+                if (found := within(name, source)) and found[0] in self.names and _is_page(found[0]):
+                    return found[0]
+        return None
 
     def is_comic(self):
         pictures = [i for name, i in self.names.items() if _is_page(name)]
@@ -141,11 +157,10 @@ class Epub:
         if len(pictures) < PICTURES or sum(i.file_size for i in pictures) < TIMES * texts:
             return False
         letters, most = 0, LETTERS * len(pictures)
-        for name in self.spine:
-            if name.lower().endswith(TEXTS):
-                letters += self.seen(name).letters
-                if letters >= most:
-                    return False
+        for name in self.chapters:
+            letters += self.seen(name).letters
+            if letters >= most:
+                return False
         return True
 
 
@@ -172,8 +187,26 @@ def is_epub(z):
     return CONTAINER in z.namelist()
 
 
+def cover(path):
+    """The cover picture of a book, as it is in the file."""
+    with opened(path) as book:
+        name = book.cover()
+        if not name:
+            raise ArchiveError("this book has no cover")
+        return book.read(name, MAX_PAGE_BYTES)
+
+
+def is_one(path):
+    """Whether this file is an EPUB, whatever its name."""
+    try:
+        with _zip(path) as z:
+            return is_epub(z)
+    except ArchiveError:
+        return False
+
+
 def look(path, details=lambda package: {}):
-    """What this EPUB is: a "comic", a "book", or "locked". Also its reading direction, and what `details` finds in its package."""
+    """What this EPUB is: a "comic", a "book", or "locked". Also its reading direction, its number of chapters, and what `details` finds in its package."""
     with opened(path) as book:
         kind = "locked" if book.locked() else "comic" if book.is_comic() else "book"
-        return {"kind": kind, "direction": book.direction, "details": details(book.package)}
+        return {"kind": kind, "direction": book.direction, "chapters": len(book.chapters), "details": details(book.package)}

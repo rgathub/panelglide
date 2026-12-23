@@ -19,7 +19,8 @@ from .archive import ArchiveError, decode, list_pages, read_page
 from .libraries import MARKER
 from .pages import picture
 from .details import SCANNED
-from .scan import MAX_OPF, OPF, add, fingerprint, ignored, parsed, told, unknown
+from .epub import LOCKED
+from .scan import MAX_OPF, OPF, add, fingerprint, ignored, parsed, told, unknown, what
 
 PIECES = ".panelglide-incoming"
 KEY = re.compile("[0-9a-f]{32}")
@@ -51,8 +52,8 @@ def clean_name(name):
     name = unicodedata.normalize("NFC", re.split(r"[\\/]", name)[-1])
     stem, dot, kind = name.rpartition(".")
     kind = kind.strip().lower()
-    if not dot or kind not in ("cbz", "cbr"):
-        raise Problem(422, "Only CBZ and CBR files can be uploaded")
+    if not dot or kind not in ("cbz", "cbr", "epub"):
+        raise Problem(422, "Only CBZ, CBR and EPUB files can be uploaded")
     return f"{_clean(stem) or 'Comic'}.{kind}"
 
 
@@ -367,17 +368,32 @@ class Uploads:
         file = pieces / f"{key}.part"
         if file.stat().st_size != about["size"]:
             raise Problem(409, "Part of this file is still missing")
+        mark = fingerprint(file, about["size"])
         try:
-            pages = list_pages(file)
-            if not pages:
-                raise ArchiveError("no pages")
-            decode(read_page(file, pages[0]))
+            epub = what(self.store, file, mark)
+            if epub["kind"] == "book":
+                if not epub["chapters"]:
+                    raise ArchiveError("no chapters")
+            elif epub["kind"] == "comic":
+                pages = list_pages(file)
+                if not pages:
+                    raise ArchiveError("no pages")
+                decode(read_page(file, pages[0]))
         except ArchiveError as e:
             print(f"upload refused: {about['name']}: {e}", flush=True)
             self._drop(pieces, key)
             raise Problem(422, "This file does not open as a comic. It may be damaged or have a password") from e
+        if about["name"].endswith(".epub") != epub["epub"]:
+            self._drop(pieces, key)
+            raise Problem(422, "This file is not what its name says. Give it the ending .epub if it is an EPUB, else .cbz or .cbr")
+        if epub["kind"] == "locked":
+            self._drop(pieces, key)
+            raise Problem(422, LOCKED)
+        if epub["kind"] == "book" and not self._books(library):
+            self._drop(pieces, key)
+            raise Problem(422, "This is a book, and this library takes only comics" + (
+                ". To add it, switch on Include books in Settings, Libraries" if user["id"] == ADMIN else ""))
         with self.finishing:
-            mark = fingerprint(file, about["size"])
             if same := self._same(user, about["size"], mark):
                 self._drop(pieces, key)
                 return {"name": about["name"], "id": same, "known": True}
@@ -410,6 +426,9 @@ class Uploads:
         # "Name (2)" would tell them that there is another, which they may not see
         return {"name": name if user["id"] == ADMIN and not details else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False,
                 "place": self._shown(folder, root, user) if details else None}
+
+    def _books(self, library):
+        return any(one["id"] == library and one["books"] for one in self.store.libraries())
 
     @staticmethod
     def _shown(folder, root, user):
