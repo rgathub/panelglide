@@ -1,6 +1,7 @@
 import { useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl, useLoad } from "../api";
-import { Notice } from "../cards";
+import { Notice, Unready } from "../cards";
+import { many } from "../library";
 import { mark, setLight } from "../kept";
 import { useMe, within } from "../me";
 import { to, useScroll } from "../route";
@@ -125,15 +126,15 @@ export function Bookmarks() {
   const { data, error, reload } = useLoad<(Mark & { comic: Comic; stop: Stop })[]>(within("bookmarks", useMe().library));
   const lights = useLoad<(Light & { comic: Comic })[]>(within("highlights", useMe().library));
   useScroll(!!data && !!lights.data);
-  if (!data || !lights.data) return error || lights.error ? <Notice title="The bookmarks did not load"><p>{error || lights.error}</p></Notice> : null;
-  if (!data.length && !lights.data.length) return <Notice title="No bookmarks yet"><p>While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again. Select text in a book to highlight it.</p></Notice>;
+  if (!data || !lights.data) return <Unready title="The bookmarks did not load" error={error || lights.error} />;
+  if (!data.length && !lights.data.length) return <><div class="bar"><h1>Bookmarks</h1></div><Notice title="No bookmarks yet"><p>While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again. Select text in a book to highlight it.</p></Notice></>;
   return (
     <>
-      <div class="bar"><h1>{data.length} {data.length === 1 ? "bookmark" : "bookmarks"}</h1></div>
+      <div class="bar"><h1>{many(data.length, "bookmark")}</h1></div>
       {!!data.length && <section class="marks all"><ul class="rows">{data.map((m) => <Row key={`${m.comic.id}/${m.page}/${m.panel}`} named comic={m.comic} m={m} stop={m.stop} onChange={reload} />)}</ul></section>}
       {!!lights.data.length && (
         <section class="marks all" aria-label="Highlights">
-          <h2>{lights.data.length} {lights.data.length === 1 ? "highlight" : "highlights"}</h2>
+          <h2>{many(lights.data.length, "highlight")}</h2>
           <ul class="rows">{lights.data.map((h) => <LightRow key={h.id} named book={h.comic} light={h} onChange={lights.reload} />)}</ul>
         </section>
       )}

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl } from "./api";
 import { progress, readOf } from "./library";
 import { useMe } from "./me";
@@ -32,6 +32,7 @@ export function Cover({ comic, width = shelfWidth(), children }: { comic: Comic;
   const [shape, setShape] = useState(shapes.get(seen)), [none, setNone] = useState(false);
   return (
     <span class={shape && shape >= BROAD && !none ? "cover broad" : "cover"} style={shape && !none ? { aspectRatio: String(shape) } : undefined}>
+      {!none && !shape && <span class="no-cover soon" data-title={comic.title} aria-hidden="true" />}
       {none ? <span class="no-cover">{comic.title}</span> : (
         <img class="front" src={src} alt="" loading="lazy" onError={() => setNone(true)} onLoad={(e) => {
           const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
@@ -116,14 +117,14 @@ export function Fan({ name, note, href, comics, volumes }: { name: string; note?
   const from = `max(0px, 50% - (var(--slice) + ${comics.length - 1} * var(--fanned)) / 2)`;      // a few are in the middle
   return (
     <div class="stand"><a class="fan-card" href={href} title={name}>
-      <span class="fan">
+      <span class={comics.length === 1 ? "fan solo" : "fan"}>
         {comics[0] && few && <img class="backdrop" src={coverUrl(comics[0], 200)} alt="" loading="lazy" />}
         {comics.slice(0, 6).map((c, i) => (
           <span key={c.id} class="slice" style={{ left: `calc(${few ? from : "0px"} + ${i} * var(--fanned))`, zIndex: 6 - i }}>
             <Cover comic={{ ...c, place: null, finished: null }} />
           </span>
         ))}
-        <span class="number count">{comics.length}</span>
+        <span class="number count">{comics.length.toLocaleString()}</span>
         {!!read && <span class={`progress ${state}`} style={{ width: `${(100 * read) / of}%` }} />}
       </span>
       <span class="name">{name}</span>
@@ -150,6 +151,28 @@ export const Direction = ({ value, onChange }: { value: Reads | null; onChange: 
 export function Notice({ title, children }: { title: string; children?: ComponentChildren }) {
   return <div class="notice"><h2>{title}</h2>{children}</div>;
 }
+
+/** Until a screen has what it shows, or why it does not have it. */
+export const Unready = ({ title, error }: { title: string; error: string }) =>
+  (error ? <Notice title={title}><p>{error}</p></Notice> : <p class="loading" role="status">Loading</p>);
+
+let shut: (() => void) | null = null;
+/** Whether something beside others like it is open. Opening one closes the other. */
+export function useOnly() {
+  const [open, setOpen] = useState(false), [close] = useState(() => () => setOpen(false));
+  useEffect(() => () => { if (shut === close) shut = null; }, []);
+  return [open, (on: boolean) => {
+    if (on && shut !== close) shut?.();
+    shut = on ? close : shut === close ? null : shut;
+    setOpen(on);
+  }] as const;
+}
+/** Puts the keyboard in what was just opened. */
+export const enter = (box: HTMLElement | null) => {
+  if (!box || box.dataset.met) return;
+  box.dataset.met = "1";
+  box.querySelector<HTMLElement>("input, button")?.focus();
+};
 
 /** For the button that asks something: it has the focus again after the answer, if nothing else took it. */
 export function useReturn(asking: boolean) {

@@ -59,6 +59,12 @@ export function fromNames(folder: string, name: string): Known {
   return { title, authors: author ? [author] : [], series: number?.[1]!.trim() ?? "", series_index: number ? Number(number[2]) : null };
 }
 
+/** "Saga v02 - Some One" names its author, when that is one of these. Else it can be the title of the volume. */
+export function credited(k: Known, authors: Iterable<string>): Known {
+  const end = /^(.+\d) - ([^-]+)$/.exec(k.title), who = end && !k.authors.length && [...authors].find((a) => a.toLowerCase() === end[2]!.toLowerCase());
+  return who ? { ...k, title: end[1]!, authors: [who] } : k;
+}
+
 const cut = (s: string, most: number) => [...s].slice(0, most).join("");
 /** Not more than the server takes: what a file says about itself can be any length. */
 export function fitting(k: Partial<Known>): Partial<Known> {

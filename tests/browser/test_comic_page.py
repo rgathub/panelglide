@@ -49,3 +49,19 @@ def test_all_buttons_are_on_one_row_when_there_is_room(page, server):
 def test_facts_without_a_story_start_at_the_left(page, server):
     at = boxes(page, server, 1600, story="")
     assert abs(at["facts"]["x"] - page.locator(".item h1").bounding_box()["x"]) < 1
+
+
+def test_one_picker_at_a_time_below_buttons_that_stay_in_place(page, server):
+    page.goto(f"{server.url}/#/comic/{row(server, 'Plain')['id']}")
+    names = ("Collections", "Tags", "Age rating")
+    buttons = [page.locator(".pickers").get_by_role("button", name=name, exact=True) for name in names]
+    expect(buttons[0]).to_be_visible()
+    before = [b.bounding_box() for b in buttons]
+    for name, button in zip(names, buttons):
+        button.click()
+        box = page.get_by_role("group", name=name, exact=True)
+        expect(box).to_be_visible()
+        expect(page.locator(".pickers fieldset")).to_have_count(1)
+        assert [b.bounding_box() for b in buttons] == before
+        assert box.bounding_box()["y"] >= before[-1]["y"] + before[-1]["height"]
+        assert box.evaluate("e => e.contains(document.activeElement)")

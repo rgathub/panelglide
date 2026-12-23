@@ -176,3 +176,44 @@ def test_the_parts_of_an_authors_page_have_their_heading_above_them(page, server
     head = page.get_by_role("region", name="Series").get_by_role("heading", name="Series", exact=True)
     bar, b, grid = page.locator(".bar").bounding_box(), head.bounding_box(), page.locator(".grid").first.bounding_box()
     assert bar["y"] + bar["height"] <= b["y"] and b["y"] + b["height"] <= grid["y"] + 1
+
+
+@pytest.mark.parametrize("size", [(1280, 900), (390, 844), (844, 390)])
+def test_the_bar_for_selected_comics_is_at_the_bottom(page, server, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.goto(f"{server.url}/#/library")
+    button(page, "Select").click()
+    page.evaluate("() => scrollTo(0, document.body.scrollHeight)")
+    bar = page.locator(".selecting").bounding_box()
+    foot = page.locator(".rail").bounding_box()["y"] if size[0] == 390 else size[1]
+    assert abs(bar["y"] + bar["height"] - foot) <= 4
+
+
+@pytest.mark.parametrize("width", [360, 390])
+def test_the_library_toolbar_of_a_phone_has_two_rows(page, server, width):
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"{server.url}/#/library")
+    expect(page.get_by_role("button", name="Group series")).to_be_visible()
+    rows = page.locator(".bar > *").evaluate_all("(all) => [...new Set(all.map((e) => Math.round((e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 20)))].length")
+    assert rows == 2
+
+
+def test_the_past_year_names_months_and_weekdays(page, server):
+    page.goto(f"{server.url}/#/stats")
+    grid = page.locator(".past .year")
+    expect(grid.locator("i")).to_have_count(365)
+    assert 11 <= grid.locator("span").count() <= 13
+    assert sorted(page.locator(".weekdays span").all_text_contents()) == ["Fri", "Mon", "Wed"]
+    tops = grid.locator("i").evaluate_all("(all) => new Set(all.map((e) => e.offsetTop)).size")
+    assert tops == 7
+
+
+def test_adding_a_user_says_so_at_the_top_of_their_page(page, server):
+    page.goto(f"{server.url}/#/settings/users/new")
+    page.get_by_label("Name", exact=True).fill("Robin")
+    page.get_by_label("Password", exact=True).fill("robins-own-one")
+    page.get_by_role("button", name="Add user").click()
+    expect(page.get_by_text("Added. Robin can sign in now")).to_be_in_viewport()
+    page.reload()
+    expect(page.get_by_role("heading", name="Robin")).to_be_visible()
+    expect(page.get_by_text("Added. Robin")).to_have_count(0)

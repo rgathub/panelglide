@@ -108,7 +108,7 @@ def test_series_and_single_comics_stand_on_one_line(page, server, shapes, look, 
         return Object.values(rows).map((r) => Math.max(...r) - Math.min(...r)); }"""
     wait_until(lambda: max(page.evaluate(lines)) <= 1.5)
     widths = page.locator(".slice .cover").evaluate_all("all => all.map((e) => e.getBoundingClientRect().width)")
-    assert widths and all(abs(w - (116 if size[0] < 720 else 150)) <= 0.5 for w in widths)
+    assert widths and all(abs(w - (116 if size[0] < 720 else 104 if size[1] < 480 else 150)) <= 0.5 for w in widths)
 
 
 def test_a_cover_seen_before_has_its_place_at_once_on_the_comics_page(page, server, shapes):

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { NameForm } from "../cards";
+import { enter, NameForm, useOnly } from "../cards";
 import { AGES, ageName } from "../ages";
 import type { Comic, Tag } from "../types";
 
@@ -9,7 +9,7 @@ export const createTag = (name: string) => api<{ id: string }>("tags", { method:
 /** The admin's tags on one or more comics. A box is half ticked when only some of them have the tag. */
 export function TagPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "tags">[]; onChange: () => Promise<void> }) {
   const { data = [], reload } = useLoad<Tag[]>("tags");
-  const [open, setOpen] = useState(false), [problem, setProblem] = useState("");
+  const [open, setOpen] = useOnly(), [problem, setProblem] = useState("");
   const put = async (tag: string, tagged: boolean) => {
     await api(`tags/${tag}/comics`, { method: "PUT", body: { comics: comics.map((c) => c.id), tagged } });
     await reload();        // first, as the comic's page shows the names from it
@@ -22,7 +22,7 @@ export function TagPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ta
     <div class="collect">
       <button class="button" aria-expanded={open} disabled={!comics.length} onClick={() => setOpen(!open)}>Tags{!!used && ` (${used})`}</button>
       {open && !!comics.length && (
-        <fieldset aria-label="Tags">
+        <fieldset ref={enter} aria-label="Tags">
           {data.map((t) => {
             const n = having(t.id);
             return (
@@ -49,7 +49,7 @@ export function TagPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ta
 
 /** The admin's age rating of one or more comics, which decides who may see them. */
 export function AgePicker({ comics, onChange }: { comics: Pick<Comic, "id" | "age" | "age_file" | "rated">[]; onChange: () => Promise<void> }) {
-  const [open, setOpen] = useState(false), [problem, setProblem] = useState("");
+  const [open, setOpen] = useOnly(), [problem, setProblem] = useState("");
   const first = comics[0], same = !!first && comics.every((c) => c.age === first.age);
   const files = first && comics.every((c) => c.age_file === first.age_file) ? ` (${ageName(first.age_file)})` : "";
   const put = async (age: number | null) => {
@@ -70,7 +70,7 @@ export function AgePicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ag
       <button type="button" class="button" aria-expanded={open} disabled={!first} onClick={() => setOpen(!open)}>
         Age rating{same && first.age !== null && `: ${ageName(first.age)}`}</button>
       {open && !!first && (
-        <fieldset class="ages" aria-label="Age rating">
+        <fieldset ref={enter} class="ages" aria-label="Age rating">
           {AGES.map(([age, name]) => choice(age, name, comics.every((c) => c.rated && c.age === age)))}
           {choice(null, `As the file says${files}`, comics.every((c) => !c.rated))}
           {problem && <p class="problem" role="alert">{problem}</p>}

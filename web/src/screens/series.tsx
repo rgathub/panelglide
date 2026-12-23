@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from "preact/hooks";
 import { listed } from "../opened";
 import { api } from "../api";
-import { Card, Direction, Fan, Notice } from "../cards";
+import { Card, Direction, Fan, Notice, Unready } from "../cards";
 import { choose } from "../edit";
-import { arrange, groupSeries, SERIES_SHOWS, SERIES_SORTS, type SeriesShow, type SeriesSort } from "../library";
+import { arrange, groupSeries, many, SERIES_SHOWS, SERIES_SORTS, type SeriesShow, type SeriesSort } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
@@ -22,14 +22,14 @@ export function Series() {
   const shown = useMemo(() => arrange(groups, sort, descending, show), [groups, sort, descending, show]);
   const { some, end } = useMore(shown, `${useMe().library} ${sort} ${descending} ${show}`);
   useScroll(!!data);
-  if (!data) return error ? <Notice title="The series did not load"><p>{error}</p></Notice> : null;
+  if (!data) return <Unready title="The series did not load" error={error} />;
   if (!groups.length) {
     return <Notice title="No series yet"><p>Comics join a series through their Calibre details or their file names.</p></Notice>;
   }
   return (
     <>
       <div class="bar">
-        <h1>{show ? `${shown.length} of ${groups.length} series` : `${groups.length} series`}</h1>
+        <h1>{show ? `${shown.length.toLocaleString()} of ${many(groups.length, "series", "series")}` : many(groups.length, "series", "series")}</h1>
         <select aria-label="Show" value={show} onChange={(e) => change({ show: e.currentTarget.value as SeriesShow })}>
           <option value="">All series</option>
           {SERIES_SHOWS.map((s) => <option key={s} value={s}>{s[0]!.toUpperCase() + s.slice(1)}</option>)}
@@ -56,8 +56,8 @@ export function OneSeries({ series }: { series: string }) {
   const volumes = data && groupSeries(data.filter((c) => c.series_key === series))[0]?.comics;
   const first = volumes?.[0], looking = useElsewhere(list, (c) => c.series_key === series);
   useScroll(!!data && !looking);
-  if (looking) return null;
-  if (!data) return error ? <Notice title="The series did not load"><p>{error}</p></Notice> : null;
+  if (looking) return <Unready title="" error="" />;
+  if (!data) return <Unready title="The series did not load" error={error} />;
   if (!first) return <Notice title="There is no such series"><a class="button" href="#/series">All series</a></Notice>;
   const here = volumes.filter((c) => !c.missing);
   listed(volumes.map((c) => c.id));      // for the edit window

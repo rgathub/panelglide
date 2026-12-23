@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arrange, called, countGenres, filterComics, groupSeries, groupsOf, progress, readOf, search, sortComics, withFilter } from "./library";
+import { arrange, arrangeAuthors, called, countGenres, filterComics, groupSeries, groupsOf, letterOf, many, progress, readOf, search, sortComics, suggest, withFilter } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
@@ -171,4 +171,37 @@ test("comics and books can be told apart, and are called what they are", () => {
   const a = comic("a"), b = comic("b", { kind: "book" });
   expect(ids(filterComics([a, b], [{ kind: "kind", value: "book" }]))).toEqual(["b"]);
   expect([called([a]), called([a, a]), called([b]), called([b, b]), called([a, b]), called([])]).toEqual(["1 comic", "2 comics", "1 book", "2 books", "2 titles", "0 comics"]);
+});
+
+test("signs before a name do not decide its place", () => {
+  const list = ["“Zebra”", "...And Justice", "#1 Fan", "¿Beta?", "???", "'The Cat'", "Dog"].map((t) => comic(t));
+  expect(ids(sortComics(list, "title", false))).toEqual(["???", "#1 Fan", "...And Justice", "¿Beta?", "'The Cat'", "Dog", "“Zebra”"]);
+  const authors = [comic("a", { authors: ["Zed"] }), comic("b", { authors: ["(Ann) Lee"] })];
+  expect(ids(sortComics(authors, "author", false))).toEqual(["b", "a"]);
+});
+
+test("large numbers are easy to read", () => {
+  expect(called([comic("a")], 21255)).toBe(`${(21255).toLocaleString()} comics`);
+  expect(many(1, "comic")).toBe("1 comic");
+  expect(many(2000, "series", "series")).toBe(`${(2000).toLocaleString()} series`);
+});
+
+test("the letter a name is found under", () => {
+  expect(["Élan", "“zoo”", "9 Lives", "Ørsted", "Ann", "進撃", "???"].map(letterOf)).toEqual(["E", "Z", "0–9", "O", "A", "Others", "Others"]);
+});
+
+test("authors by name, by how many titles they have, and by letter", () => {
+  const authors: [string, Comic[]][] = [["Cy", [comic("1", { added: 1 })]], ["“Al”", [comic("2", { added: 9 })]], ["Bo", [comic("3", { added: 2 }), comic("4", { added: 3 })]]];
+  const names = (...how: [Parameters<typeof arrangeAuthors>[1], boolean, string]) => arrangeAuthors(authors, ...how).map(([n]) => n);
+  expect(names("name", false, "")).toEqual(["“Al”", "Bo", "Cy"]);
+  expect(names("titles", true, "")).toEqual(["Bo", "“Al”", "Cy"]);
+  expect(names("added", true, "")).toEqual(["“Al”", "Bo", "Cy"]);
+  expect(names("name", false, "B")).toEqual(["Bo"]);
+});
+
+test("names that match what is typed, those that begin with it first", () => {
+  const names = ["Alan Moore", "Davidson", "Moore, A", "Élan"];
+  expect(suggest(names, "moo", 9)).toEqual({ names: ["Moore, A", "Alan Moore"], more: 0 });
+  expect(suggest(names, "elan", 9).names).toEqual(["Élan"]);
+  expect(suggest(names, "", 2)).toEqual({ names: ["Alan Moore", "Davidson"], more: 2 });
 });

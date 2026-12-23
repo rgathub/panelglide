@@ -7,7 +7,7 @@ import type { Box, Comic, Page } from "../types";
 type Free = { x: number; y: number; scale: number };
 type Sheet = { page: Page | undefined; number: number };
 type Props = {
-  comic: Comic; /** The pages from left to right: one, or two side by side. */ sheets: Sheet[]; box: Box | null; full: boolean;
+  comic: Comic; /** The pages from left to right: one, or two side by side. */ sheets: Sheet[]; box: Box | null; full: boolean; /** Whether the controls show, which a whole page is not to be behind. */ bars: boolean;
   /** The size of a page that came without one. */ onSize: (number: number, size: Size) => void;
   onTap: (x: number) => void; onInput: () => void; onSkip: () => void; onBack: () => void; onClose: () => void;
 };
@@ -58,7 +58,7 @@ function useSharp(comic: Comic, { sheet, width, setWidth, setSource, state }: Re
 }
 
 /** One page, or two side by side: glides to the box, and can be zoomed and moved by hand. Give it a new key for other pages. */
-export function Stage({ comic, sheets, box, full, onSize, onTap, onInput, onSkip, onBack, onClose }: Props) {
+export function Stage({ comic, sheets, box, full, bars, onSize, onTap, onInput, onSkip, onBack, onClose }: Props) {
   const [screen, setScreen] = useState(screenSize);
   const pair = sheets.length > 1;
   const one = usePicture(comic, sheets[0], full, pair, onSize), other = usePicture(comic, sheets[1], full, pair, onSize);
@@ -77,7 +77,16 @@ export function Stage({ comic, sheets, box, full, onSize, onTap, onInput, onSkip
     return () => removeEventListener("resize", resize);
   }, []);
 
-  const target: Frame | null = natural && frame(natural, box, screen);
+  // A panel is in the middle, and seldom reaches them
+  const [between, setBetween] = useState({ top: 0, bottom: 0 }), placed = useRef(false);
+  useLayoutEffect(() => {
+    const high = (which: string) => (bars ? layer.current!.closest(".reader")?.querySelector<HTMLElement>(`.controls.${which}`)?.offsetHeight ?? 0 : 0);
+    if (placed.current) setGlide(true);
+    placed.current = true;
+    setBetween({ top: high("upper"), bottom: high("lower") });
+  }, [bars, screen]);
+  const fitted = natural && frame(natural, box, box ? screen : { w: screen.w, h: Math.max(1, screen.h - between.top - between.bottom) });
+  const target: Frame | null = fitted && (box ? fitted : { ...fitted, y: fitted.y + between.top });
   const view = target && { ...target, ...free };
   const now = useRef(view);
   now.current = view;

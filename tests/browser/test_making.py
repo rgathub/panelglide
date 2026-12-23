@@ -156,6 +156,16 @@ def test_what_was_not_used_is_not_lost_silently(page, server):
     assert not server.store.comic(key)["own_cover"]
 
 
+def test_a_made_cover_that_was_not_touched_is_asked_about_too(page, server):
+    key = open_maker(page, server)
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("Use this cover")
+    maker(page).get_by_role("button", name="Use this cover").click()
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible()
+    assert server.store.comic(key)["own_cover"]
+
+
 def test_the_found_cover_comes_back(page, server):
     key = open_maker(page, server)
     maker(page).get_by_role("button", name="Use this cover").click()

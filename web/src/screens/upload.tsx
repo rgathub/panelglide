@@ -6,15 +6,14 @@ import { choose } from "../edit";
 import { inside } from "../epub";
 import { emptyTitle, providersFor, searchFor } from "../match";
 import { openEdit } from "../opened";
-import { beside, type Fields, type Found, fromNames, fromOpf, gather, type Group, isEpub, isPicture, type Known, place, toSend, typed, wrong } from "../gather";
+import { beside, credited, type Fields, type Found, fromNames, fromOpf, gather, type Group, isEpub, isPicture, type Known, place, toSend, typed, wrong } from "../gather";
 import { called } from "../library";
 import { useMe, within } from "../me";
 import { to, useScroll } from "../route";
-import type { Provider, Result } from "../types";
+import { size } from "../time";
+import type { Comic, Provider, Result } from "../types";
 import { type Entry, type Item, Queue } from "../upload";
 import { Leaving } from "./edit";
-
-const size = (bytes: number) => (bytes < 1e9 ? `${Math.max(.1, bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
 
 type Card = Group & { key: number; /** An EPUB that opens as text. */ book: boolean; known: Known; fields: Fields; busy: boolean; problem: string; /** Its key in the queue, once it is sent. */ sent: number | null };
 
@@ -24,9 +23,20 @@ export function Upload() {
   return <Uploading />;
 }
 
+let asked: Promise<string[]> | null = null;
+/** The authors there are. Many files at once ask only once. */
+function authorsNow() {
+  if (!asked) {
+    asked = api<Comic[]>("comics").then((all) => [...new Set(all.flatMap((c) => c.authors))], () => []);
+    setTimeout(() => { asked = null; }, 30_000);
+  }
+  return asked;
+}
+
 /** Whether it is a book, and what its files say about it. */
 async function read(group: Group): Promise<{ book: boolean; known: Known }> {
-  const names = fromNames(group.folder, group.file.name);
+  let names = fromNames(group.folder, group.file.name);
+  if (!names.authors.length && /\d - /.test(names.title)) names = credited(names, await authorsNow());
   const opf = group.opf && group.opf.size <= 5_000_000 ? fromOpf(await group.opf.text().catch(() => "")) : {};
   if (!isEpub(group.file)) return { book: false, known: { ...names, ...opf } };
   const { book, opf: own } = await inside(group.file);

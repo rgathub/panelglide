@@ -117,15 +117,16 @@ function PanelFinder() {
       <ul class="rows finder">
         {s?.libraries.map((l) => {
           const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, left = total - done - (l.counts.failed ?? 0), current = s.current?.library === l.id ? s.current : null;
+          const books = !total && !l.missing && comics.some((c) => c.library === l.id && c.kind === "book");
           const doing = current ? `${current.title}: page ${current.pages_done} of ${current.page_count || "?"}`
-            : !l.running ? `Off, ${!left ? "so new comics get no panels" : left === 1 ? "1 comic without panels" : `${left} comics without panels`}`
+            : !l.running ? `Off, ${!left ? "so new comics get no panels" : left === 1 ? "1 comic without panels" : `${left.toLocaleString()} comics without panels`}`
             : !left ? (total ? "Nothing left to do" : "") : s.current ? "Waiting for another library" : "Getting ready";
           const failed = comics.filter((c) => c.library === l.id && c.state === "failed" && !c.missing);
           return (
             <li key={l.id} role="group" aria-label={l.name}>
               <span>
                 {l.name}
-                <small aria-live="polite">{[total ? `${done} of ${total} comics done.` : l.missing ? "No comics here now." : "No comics yet.", doing && `${doing}.`].filter(Boolean).join(" ")}{!!l.missing && <> <a href="#/library/show/missing" onClick={() => pick(l.id)}>{l.missing.toLocaleString()} {l.missing === 1 ? "file" : "files"} missing</a>.</>}</small>
+                <small aria-live="polite">{[total ? `${done.toLocaleString()} of ${total.toLocaleString()} comics done.` : l.missing ? "No comics here now." : books ? "Only books, which need no panels." : "No comics yet.", doing && !books && `${doing}.`].filter(Boolean).join(" ")}{!!l.missing && <> <a href="#/library/show/missing" onClick={() => pick(l.id)}>{l.missing.toLocaleString()} {l.missing === 1 ? "file" : "files"} missing</a>.</>}</small>
                 {!!total && <progress max={total} value={done} aria-label={`Comics done in ${l.name}`} />}
                 {l.error && <small><span class="problem">{sentence(l.error)}</span> <a href={to("settings", "libraries", l.id)}>See {l.name} in Libraries</a></small>}
               </span>

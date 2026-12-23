@@ -9,6 +9,12 @@ Your data is kept, and a copy of the old database is saved in `/data` first, as 
 - Search in a book, with the button or the / key.
 - Highlights in books, in four colors, with notes. Each user has their own, listed on the book's page and in Bookmarks.
 - Keep on this device works for books too, with search and highlights while there is no connection.
+- Large libraries: Home and the lists show that they are loading, the filter finds series, authors and genres by typing, and Authors can be
+  sorted and opened at a letter.
+- Edit details asks before it closes over a made cover or ticked matches that are not applied, and says when it has saved.
+- The reader's controls no longer cover text or a whole page, and pictures in books keep their shape.
+- Stats counts books, and names the months and weekdays of the past year.
+- Fixed: the panel finder stopped at file names in some scripts, chapters had the name of another one, and grouped series had wide gaps.
 
 ## [1.2.0] - 2026-12-23
 

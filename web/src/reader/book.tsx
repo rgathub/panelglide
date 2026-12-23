@@ -118,7 +118,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
   const done = useRef(false), finished = useRef(unsaved(comic.id) === "finished" || (!unsaved(comic.id) && !!comic.finished));
   const reached = useRef<Spot | null>(null), before = useRef(false);       // whether it was read before a link was followed
   const note = (how: How) => {
-    if (how === "read") sought.current = null;
+    if (how === "read") { sought.current = null; setWritingAt(""); }
     const here = read(), before = now.current;
     now.current = here;
     if (here.screen !== before.screen || here.screens !== before.screens || here.part !== before.part || here.panel !== before.panel) setShown(here);
@@ -137,6 +137,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     setOpen("");
     setChosen("");
     setPicked(null);
+    setWritingAt("");
     setAt({ chapter, goal, how });
   };
   /** To what a link or a find leads to, which is looked at, not read up to. The first of several is where it goes back to. */
@@ -482,6 +483,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
   /** Whether the screen is at this entry of the chapter, or past it. */
   function reachedIt(e: Entry) {
     const el = text.current?.querySelector(e.panel ? `[data-p="${e.panel}"]` : `#${CSS.escape(`b-${e.to}`)}`), where = el && sheet.current && whereOf(el);
+    if (!el) return true;      // the text has no such place, so it is the whole chapter
     return where !== null && where !== undefined && where <= (paged ? shown.screen : (sheet.current?.scrollTop ?? 0) + 20);
   }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useLoad } from "../api";
 import { useMe, within } from "../me";
-import { Notice } from "../cards";
+import { Unready } from "../cards";
 import { Version } from "../frame";
 import { to, useScroll } from "../route";
 import { daysBack, duration, FULL_DAY, level, size } from "../time";
@@ -9,6 +9,7 @@ import type { Stats } from "../types";
 import { YourYear } from "./year";
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+const MONTH = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
 const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" });
 const NUMBER = new Intl.NumberFormat();
 
@@ -18,16 +19,19 @@ export function StatsPage() {
   const year = useRef<HTMLDivElement>(null);
   useScroll(!!s);
   useEffect(() => { if (year.current) year.current.scrollLeft = year.current.scrollWidth; }, [!!s]);
-  if (!s) return error ? <Notice title="The stats did not load"><p>{error}</p></Notice> : null;
+  if (!s) return <Unready title="The stats did not load" error={error} />;
 
   const read = new Map(s.days.map((d) => [d.day, d]));
   const seconds = (day: string) => read.get(day)?.seconds ?? 0;
   const week = daysBack(s.today, 7), days = daysBack(s.today, 365);
   const most = Math.max(...week.map(seconds), FULL_DAY);
+  // A column is a week, from Sunday. Each month is named above its first whole week
+  const first = new Date(days[0]!).getUTCDay(), column = (i: number) => Math.floor((i + first) / 7) + 1;
+  const months = days.flatMap((day, i) => (Number(day.slice(8)) <= 7 && (i + first) % 7 === 0 ? [{ day, at: column(i) }] : []));
   const total = (list: string[]) => list.reduce((sum, day) => sum + seconds(day), 0);
   const tell = (day: string) => `${DATE.format(new Date(day))}: ${seconds(day) ? duration(seconds(day)) : "no reading"}`;
   const figures: [string, string][] = [
-    ["Comics", NUMBER.format(s.comics)], ...(s.counted ? [["Pages", NUMBER.format(s.pages)] as [string, string]] : []), ["Series", NUMBER.format(s.series)],
+    [!s.books ? "Comics" : s.books === s.comics ? "Books" : "Comics and books", NUMBER.format(s.comics)], ...(s.counted ? [["Pages", NUMBER.format(s.pages)] as [string, string]] : []), ["Series", NUMBER.format(s.series)],
     ["Authors", NUMBER.format(s.authors)], ["Size", size(s.bytes)],
   ];
   const reading: [string, string][] = [
@@ -38,7 +42,7 @@ export function StatsPage() {
   const Figures = ({ list }: { list: [string, string][] }) =>
     <dl class="figures">{list.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
   const Top = ({ name, list, href }: { name: string; list: [string, number][]; href: (value: string) => string }) => !list.length ? null : (
-    <section><h2>{name}</h2><ol>{list.map(([value, n]) => <li key={value}><a href={href(value)}>{value}<span>{n}</span></a></li>)}</ol></section>
+    <section><h2>{name}</h2><ol>{list.map(([value, n]) => <li key={value}><a href={href(value)}>{value}<span>{NUMBER.format(n)}</span></a></li>)}</ol></section>
   );
   return (
     <div class="stats">
@@ -58,12 +62,16 @@ export function StatsPage() {
       </section>
       <section>
         <h2>The past year</h2>
+        <div class="past">
+        <div class="weekdays" aria-hidden="true">{week.map((day) => new Date(day)).filter((d) => d.getUTCDay() % 2).map((d) => <span key={d.getUTCDay()} style={{ gridRowStart: d.getUTCDay() + 2 }}>{WEEKDAY.format(d)}</span>)}</div>
         <div class="year" ref={year} role="img" aria-label={`${duration(total(days))} of reading in the last 365 days`}
           onPointerOver={(e) => setShown((e.target as HTMLElement).dataset.day ?? "")} onPointerLeave={(e) => { if (e.pointerType !== "touch") setShown(""); }}>
+          {months.map(({ day, at }) => <span key={day} style={{ gridColumnStart: at }}>{MONTH.format(new Date(day))}</span>)}
           {days.map((day, i) => (
             <i key={day} class={`l${level(seconds(day))}`} data-day={day}
-              style={i ? undefined : { gridRowStart: new Date(day).getUTCDay() + 1 }} />
+              style={{ gridRowStart: ((i + first) % 7) + 2, gridColumnStart: column(i) }} />
           ))}
+        </div>
         </div>
         <p class="readout">{shown ? tell(shown) : "Point at a day, or tap it, to see its reading time"}</p>
         <p class="key">None <span class="year">{[0, 1, 2, 3, 4].map((l) => <i key={l} class={`l${l}`} />)}</span> an hour or more</p>
@@ -79,7 +87,7 @@ export function StatsPage() {
       </section>
       <YourYear />
       <section><h2>Library</h2><Figures list={figures} />
-        {s.counted < s.comics && <p class="key">{s.counted ? `Pages of ${NUMBER.format(s.counted)} of the ${NUMBER.format(s.comics)} comics. The others are counted when their panels are found.` : "Pages are counted when panels are found."}</p>}
+        {s.counted < s.comics - s.books && <p class="key">{s.counted ? `Pages of ${NUMBER.format(s.counted)} of the ${NUMBER.format(s.comics - s.books)} comics. The others are counted when their panels are found.` : "Pages are counted when panels are found."}</p>}
       </section>
       <div class="tops">
         <Top name="Top genres" list={s.top_genres} href={(g) => to("library", "genre", g)} />

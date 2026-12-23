@@ -142,6 +142,7 @@ def test_the_standard_password_must_be_replaced(page, server):
     page.reload()
     sign_in(page, "panelglide")
     expect(page.get_by_role("heading", name="Choose a new password")).to_be_visible()
+    expect(page.get_by_label("New password", exact=True)).to_be_focused()
     page.goto(server.url + "/#/library")
     expect(page.get_by_role("heading", name="Choose a new password")).to_be_visible()
     page.get_by_label("New password", exact=True).fill(NEW)
@@ -233,7 +234,7 @@ def test_add_switch_and_remove_a_library(page, server):
     expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")      # the only folder
     page.get_by_label("Name", exact=True).fill("Manga")
     page.get_by_role("button", name="Add library").click()
-    expect(page.get_by_role("status")).to_have_text("Added Manga. Its comics appear as the folder is scanned.")
+    expect(page.get_by_role("status")).to_have_text("Added Manga. Its comics appear as the folder is scanned. Panels are not found in it until you switch that on under Panel finder.")
     expect(page.get_by_role("listitem").filter(has_text="Manga")).to_contain_text("1 comic", timeout=12_000)
     expect(page.get_by_text("Folder comics")).to_have_count(0)      # named as its folder
     switch = page.get_by_role("combobox", name="Library")
@@ -389,7 +390,7 @@ def test_a_library_in_a_new_folder(page, server):
     page.get_by_label("Name", exact=True).fill("For the kids")
     page.get_by_role("button", name="Add library").click()
     expect(page.get_by_text("Folder Kids, 0 comics")).to_be_visible()
-    expect(page.get_by_role("status")).to_have_text("Added For the kids, in the new folder Kids. Put comics in it, or upload them.")
+    expect(page.get_by_role("status")).to_have_text("Added For the kids, in the new folder Kids. Put comics in it, or upload them. Panels are not found in it until you switch that on under Panel finder.")
     assert (server.folders.mount / "Kids").is_dir()
     expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")      # the form starts again
     page.get_by_label("Folder", exact=True).select_option(label="New folder…")

@@ -215,7 +215,10 @@ def found_in(path):
         depth = lambda line: levels[line.level]
     else:
         starts, tops = _without_lists(starts), not_everywhere(tops)
-        counted = _counting(_without_lists(plain)) if sum(bool(LABEL.fullmatch(line.text)) for line in starts) < FEWEST else []
+        counted = []
+        if sum(bool(LABEL.fullmatch(line.text)) for line in starts) < FEWEST:
+            plain = _without_lists(plain)       # the numbers of printed pages can stand between chapters with a name
+            counted = max(_counting(plain), _counting([line for line in plain if not PLAIN.fullmatch(line.text)]), key=len)
         tops = tops if len(tops) >= FEWEST and len(counted) < len(tops) / 2 else []
         chosen = sorted({(line.chapter, line.panel): line for line in (*tops, *starts, *counted)}.values())
         if sum(not NAMED.fullmatch(line.text) for line in chosen) < FEWEST:

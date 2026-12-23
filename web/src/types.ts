@@ -67,7 +67,7 @@ export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", num
 export type Collection = { id: string; name: string; comics: string[] };
 export type Day = { day: string; seconds: number; pages: number };
 export type Stats = {
-  comics: number; pages: number; /** Comics whose pages are known. */ counted: number; bytes: number; series: number; authors: number; today: string; days: Day[];
+  /** With the books. */ comics: number; books: number; pages: number; /** Comics whose pages are known. */ counted: number; bytes: number; series: number; authors: number; today: string; days: Day[];
   top_genres: [string, number][]; top_authors: [string, number][];
   finished: { all: number; year: number }; run: { now: number; longest: number };
 };

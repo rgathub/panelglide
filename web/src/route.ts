@@ -14,6 +14,8 @@ const parse = () => routeOf(location.hash);
 export const to = (...parts: string[]) => `#/${parts.map(encodeURIComponent).join("/")}`;
 
 const scrolled = new Map<string, number>();
+/** Where the screen just opened goes, until it is there. The browser may move the page while that screen has nothing yet, which does not count. */
+let aim: number | null = null, awaited = false;
 let replacing = false, now = location.hash;
 
 /** How many screens of the app are behind this one. Kept with each step of the history, so Back and a new tab know it too. */
@@ -60,21 +62,31 @@ export function useRoute() {
         history.pushState({ behind: ++behind }, "", now || "#/");
         return guard();
       }
-      replacing = false; now = location.hash; setRoute(parse());
+      replacing = false; now = location.hash; aim = scrolled.get(now) ?? 0; awaited = false; setRoute(parse());
     };
     // The browser may scroll before the new screen is drawn, so only note it for the screen still shown
-    const scroll = () => { if (location.hash === now && !now.startsWith("#/read/")) scrolled.set(now, scrollY); };
+    const scroll = () => { if (aim === null && location.hash === now && !now.startsWith("#/read/")) scrolled.set(now, scrollY); };
     addEventListener("hashchange", changed);
     if (location.hash !== now) changed();      // it changed after the first screen was drawn, before this listened
     addEventListener("scroll", scroll, { passive: true });
     return () => { removeEventListener("hashchange", changed); removeEventListener("scroll", scroll); };
   }, []);
+  // After the effects of the screen itself: one that does not say when it is ready is there at once
+  useEffect(() => { if (!awaited) arrive(); }, [route]);
   return route;
+}
+
+function arrive() {
+  if (aim !== null) scrollTo(0, aim);
+  aim = null;
 }
 
 /** Returns to where a screen was left, once its content is there. */
 export function useScroll(ready: boolean) {
-  useEffect(() => { if (ready) scrollTo(0, scrolled.get(location.hash) ?? 0); }, [ready, location.hash]);
+  useEffect(() => {
+    awaited = true;
+    if (ready) arrive();
+  }, [ready, location.hash]);
 }
 
 /** Goes on without leaving a step to come back to. */

@@ -3,6 +3,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { focused, focusTitle, useReturn } from "../cards";
 import { choose } from "../edit";
+import { called } from "../library";
 import { keepFocus } from "../focus";
 import { useMe } from "../me";
 import { openEdit } from "../opened";
@@ -14,20 +15,20 @@ import { Collect } from "./collections";
 import { AgePicker, TagPicker } from "./tags";
 
 const begun = (c: Comic) => !!(c.place || c.finished);
-const some = (n: number) => `${n} ${n === 1 ? "comic" : "comics"}`;
 
 /** Marks each, and says what went wrong with any. Goes on after one that failed. */
 async function mark(comics: Comic[], finished: boolean) {
-  let failed = 0, why = "";
+  const failed: Comic[] = [];
+  let why = "";
   for (const c of comics) {
     try {
       await setFinished(c.id, finished);
     } catch (e) {
-      failed++;
+      failed.push(c);
       why = (e as Error).message;
     }
   }
-  return failed ? `${some(failed)} could not be marked: ${why}` : "";
+  return failed.length ? `${called(failed)} could not be marked: ${why}` : "";
 }
 
 type Marking = { comics: Comic[]; reload: () => Promise<void>; onDone?: () => void; /** A whole series: asks before finishing too, and calls this afterwards. */ all?: () => void };
@@ -54,7 +55,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
       )}
       {asking === "finished" && !!open.length && (
         <p class="asking">
-          <span>{some(open.length)} will count as finished today in Stats.</span>
+          <span>{called(open)} will count as finished today in Stats.</span>
           <button type="button" class="button" onClick={() => go(open, true)}>Mark as finished</button>
           <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>Cancel</button>
         </p>
@@ -62,7 +63,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
       {(!one || !!started.length) && asking !== "unread" && <button type="button" class="button" ref={unread} disabled={busy || !started.length} onClick={() => setAsking("unread")}>{all ? "Mark all as unread" : "Mark as unread"}</button>}
       {asking === "unread" && !!started.length && (
         <p class="asking">
-          <span>This forgets your place{one ? "" : ` in ${some(started.length)}`}.</span>
+          <span>This forgets your place{one ? "" : ` in ${called(started)}`}.</span>
           <button type="button" class="button" onClick={() => go(started, false)}>Mark as unread</button>
           <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>Keep it</button>
         </p>
@@ -174,9 +175,9 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           // One picker at a time
           if ((e.target as Element).closest("[aria-expanded=false]")) openPicker()?.click();
         }}>
-          <p role="status">{chosen.length} selected</p>
+          <p role="status">{chosen.length.toLocaleString()} selected</p>
           <button type="button" class="button" disabled={!unique.length} onClick={() => setPicked(new Set(chosen.length < unique.length ? unique.map((c) => c.id) : []))}>
-            {chosen.length < unique.length ? `Select all ${unique.length}` : "Select none"}</button>
+            {chosen.length < unique.length ? `Select all ${unique.length.toLocaleString()}` : "Select none"}</button>
           {me.edit && <button type="button" class="button" disabled={!chosen.length} onClick={() => choose(chosen.map((c) => c.id))}>Edit details</button>}
           {me.admin && <TagPicker comics={chosen} onChange={reload} />}
           {me.admin && <AgePicker comics={chosen} onChange={reload} />}

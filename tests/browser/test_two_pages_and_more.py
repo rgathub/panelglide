@@ -440,3 +440,27 @@ def test_covers_of_any_size_fit_a_phone(page, server, size):
     expect(title).to_be_visible()
     name, picture = title.bounding_box(), title.locator("..").bounding_box()
     assert name["y"] >= picture["y"], (name, picture)
+
+
+def test_a_whole_page_is_between_the_controls_while_they_show(page, server):
+    page.goto(f"{server.url}/#/read/{row(server, 'Plain')['id']}")
+    page.get_by_role("group", name="View").get_by_text("Full page").click()
+    upper, lower, sheet = page.locator(".controls.upper"), page.locator(".controls.lower"), page.locator(".stage")
+    def fits():
+        u, l, s = upper.bounding_box(), lower.bounding_box(), sheet.bounding_box()
+        return u["y"] >= 0 and s["y"] >= u["y"] + u["height"] - 1 and s["y"] + s["height"] <= l["y"] + 1
+    wait_until(fits)
+    page.keyboard.press("m")
+    high = page.viewport_size["height"]
+    wait_until(lambda: abs(sheet.bounding_box()["height"] - high) <= 1 or sheet.bounding_box()["width"] >= page.viewport_size["width"] - 1)
+
+
+def test_a_note_box_closes_when_another_place_is_shown(page, server):
+    page.goto(f"{server.url}/#/read/{row(server, 'Plain')['id']}")
+    expect(page.get_by_role("button", name="Next", exact=True)).to_be_visible()
+    page.keyboard.press("b")
+    expect(page.locator(".note-form")).to_be_visible()
+    page.get_by_role("button", name="Next", exact=True).click()
+    expect(page.locator(".note-form")).to_have_count(0)
+    page.get_by_role("button", name="Back", exact=True).click()
+    expect(page.get_by_role("button", name="Add note")).to_be_visible()

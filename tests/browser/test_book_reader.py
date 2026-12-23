@@ -285,7 +285,7 @@ def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):
                        [(f"x{n}", f"x{n}.cbz", f"f{n}", f"Long {n:04}") for n in range(1200)])
     page.get_by_role("combobox", name="Library").select_option(label="Uploads")
     page.goto(f"{server.url}/#/library")
-    expect(page.get_by_role("heading", name="1200 comics")).to_be_visible()
+    expect(page.get_by_role("heading", name="1,200 comics")).to_be_visible()
     wait_until(lambda: page.locator(".grid .card").count() >= 200)
     assert page.locator(".grid .card").count() < 900
     for _ in range(12):
@@ -347,3 +347,25 @@ def test_back_from_a_footnote_brings_the_place_back(page, books):
     wait_until(lambda: (place(books) or (0, 0))[0] == 2)
     page.get_by_role("button", name="Back to where you were").click()
     wait_until(lambda: place(books) == (1, 0))
+
+
+@pytest.mark.parametrize("size", [(1440, 860), (375, 812), (812, 375)])
+def test_the_controls_do_not_cover_the_first_line(page, books, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    opened(page, books)
+    bar, first = page.locator(".controls.upper"), page.locator(".sheet")
+    page.keyboard.press("m")
+    page.keyboard.press("m")
+    expect(bar).to_be_visible()
+    wait_until(lambda: bar.bounding_box()["y"] == 0)
+    assert first.bounding_box()["y"] >= bar.bounding_box()["height"]
+
+
+def test_a_picture_in_a_book_keeps_its_shape(page, books):
+    opened(page, books, "/at/1/0")
+    picture = page.locator(".text img")
+    expect(picture).to_be_visible()
+    wait_until(lambda: picture.evaluate("e => e.naturalWidth") > 0)
+    box = picture.bounding_box()
+    assert abs(box["width"] / box["height"] - 1.5) < .02
+    assert page.locator(".desk").evaluate("e => getComputedStyle(e.querySelector('.sheet')).cursor") != "crosshair"

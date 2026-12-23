@@ -219,3 +219,13 @@ def test_a_stray_number_does_not_end_the_count(tmp_path):
 def test_steps_are_no_chapters(tmp_path, lines):
     near = "".join(f"<p>{line}</p>{LONG}" for line in lines)
     assert names(epub(tmp_path / "a.epub", {"a.xhtml": near})) == []
+
+
+def test_the_page_numbers_of_a_scanned_book_are_not_mixed_in(tmp_path):
+    lines, page, body = ("I. Lisele", "II Rissa", "III. Lisele", "IV. Tregare", "V. IVAN"), 0, ""
+    for line in lines:
+        body += f"<p>{line}</p>"
+        for _ in range(4):
+            page += 1
+            body += f"<p>{'word ' * 400}</p><p>{page}</p>"
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == list(lines)
