@@ -115,7 +115,12 @@ docker run -d --name panelglide --gpus all -p 8080:8080 \
   ghcr.io/rgathub/panelglide:cuda
 ```
 
-Or with Docker Compose: put your folders in `docker-compose.nvidia.yml` and run `docker compose -f docker-compose.nvidia.yml up -d`. For an Intel GPU or the CPU, use `docker-compose.yml`.
+Or with Docker Compose. Both files are in the top folder of this repository, and one of them is all you need: download it and put your folders in.
+
+- NVIDIA GPU: [`docker-compose.nvidia.yml`](docker-compose.nvidia.yml), then `docker compose -f docker-compose.nvidia.yml up -d`
+- Intel GPU, or the CPU only: [`docker-compose.yml`](docker-compose.yml), then `docker compose up -d`. Without an Intel GPU, first remove its `devices:` and `group_add:` entries
+
+Good to know, whichever way you start it:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
