@@ -32,12 +32,16 @@ def test_what_stays(tmp_path):
     "<p id='\"><img src=x onerror=alert(1)>'>x</p>", "<template><img src=x onerror=alert(1)></template>", "<textarea><img src=x onerror=alert(1)></textarea>"])
 def test_nothing_harmful_gets_through(tmp_path, body):
     html = cleaned(tmp_path, body)
-    tags = re.findall(r"<(/?)([a-z0-9]+)((?: [a-z-]+=\"[^\"<>]*\")*)>", html)
-    assert len(tags) == html.count("<")     # nothing but plain elements with quoted attributes
-    names = {name for _, _, attributes in tags for name in re.findall(r' ([a-z-]+)="', attributes)}
-    assert names <= {"id", "class", "data-p", "href", "data-chapter", "data-to", "src", "alt", "loading"}
-    assert not {name for _, name, _ in tags} & {"script", "style", "iframe", "object", "svg", "math", "form", "input", "link", "base", "meta", "template", "noscript", "textarea"}
-    values = " ".join(v for _, _, attributes in tags for name, v in re.findall(r' ([a-z-]+)="([^"]*)"', attributes) if name not in ("id",))
+    tags = []
+    for piece in html.split("<")[1:]:       # nothing but plain elements with quoted attributes
+        inside, closed, _ = piece.partition(">")
+        name, _, attributes = inside.removeprefix("/").partition(" ")
+        assert closed and name.isalnum() and re.fullmatch(r'(?:[a-z-]+="[^"]*"(?: |$))*', attributes), piece
+        tags.append((name, attributes))
+    names = {name for _, attributes in tags for name in re.findall(r'([a-z-]+)="', attributes)}
+    assert names <= {"id", "class", "data-p", "href", "data-chapter", "data-to", "src", "alt"}
+    assert not {name for name, _ in tags} & {"script", "style", "iframe", "object", "svg", "math", "form", "input", "link", "base", "meta", "template", "noscript", "textarea"}
+    values = " ".join(v for _, attributes in tags for name, v in re.findall(r'([a-z-]+)="([^"]*)"', attributes) if name not in ("id",))
     assert "evil" not in values and "alert" not in values and "script" not in values.lower()
 
 
