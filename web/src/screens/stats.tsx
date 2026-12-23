@@ -3,7 +3,7 @@ import { useLoad } from "../api";
 import { useMe, within } from "../me";
 import { Notice } from "../cards";
 import { to, useScroll } from "../route";
-import { daysBack, duration, level, size } from "../time";
+import { daysBack, duration, FULL_DAY, level, size } from "../time";
 import type { Stats } from "../types";
 import { YourYear } from "./year";
 
@@ -22,11 +22,11 @@ export function StatsPage() {
   const read = new Map(s.days.map((d) => [d.day, d]));
   const seconds = (day: string) => read.get(day)?.seconds ?? 0;
   const week = daysBack(s.today, 7), days = daysBack(s.today, 365);
-  const most = Math.max(...week.map(seconds), 1);
+  const most = Math.max(...week.map(seconds), FULL_DAY);
   const total = (list: string[]) => list.reduce((sum, day) => sum + seconds(day), 0);
   const tell = (day: string) => `${DATE.format(new Date(day))}: ${seconds(day) ? duration(seconds(day)) : "no reading"}`;
   const figures: [string, string][] = [
-    ["Comics", NUMBER.format(s.comics)], ["Pages", NUMBER.format(s.pages)], ["Series", NUMBER.format(s.series)],
+    ["Comics", NUMBER.format(s.comics)], ...(s.counted ? [["Pages", NUMBER.format(s.pages)] as [string, string]] : []), ["Series", NUMBER.format(s.series)],
     ["Authors", NUMBER.format(s.authors)], ["Size", size(s.bytes)],
   ];
   const reading: [string, string][] = [
@@ -77,7 +77,9 @@ export function StatsPage() {
         )}
       </section>
       <YourYear />
-      <section><h2>Library</h2><Figures list={figures} /></section>
+      <section><h2>Library</h2><Figures list={figures} />
+        {s.counted < s.comics && <p class="key">{s.counted ? `Pages of ${NUMBER.format(s.counted)} of the ${NUMBER.format(s.comics)} comics. The others are counted when their panels are found.` : "Pages are counted when panels are found."}</p>}
+      </section>
       <div class="tops">
         <Top name="Top genres" list={s.top_genres} href={(g) => to("library", "genre", g)} />
         <Top name="Top authors" list={s.top_authors} href={(a) => to("authors", a)} />

@@ -48,8 +48,11 @@ def test_the_reader_leaves_room_for_the_page(phone, server):
     expect(phone.get_by_label("Page", exact=True)).to_be_visible()
     upper, lower = (phone.locator(f".controls.{n}").bounding_box()["height"] for n in ("upper", "lower"))
     assert upper + lower <= phone.viewport_size["height"] / 3
-    for name in ("Back", "Next", "Full page", "Right to left", "Fix panels"):
-        assert whole(phone, phone.locator(".reader").get_by_role("button", name=name, exact=True)), name
+    for name in ("Back", "Next", "Full page", "More", "Right to left", "Fix panels"):
+        one = phone.locator(".reader").get_by_role("button", name=name, exact=True)
+        assert whole(phone, one), name
+        if name == "More":
+            one.tap()
     expect(phone.locator(".controls").get_by_text("Page 1 of 3, panel 1 of 4").filter(visible=True)).to_have_count(1)
 
 
@@ -81,8 +84,11 @@ def test_search_results_stay_on_the_screen(phone, server):
 def test_the_reader_from_right_to_left(phone, server):
     phone.goto(f"{server.url}/#/read/{row(server, 'East 1')['id']}")
     expect(phone.get_by_label("Page", exact=True)).to_be_visible()
-    for name in ("Back", "Next", "Full page", "Right to left", "Fix panels"):
-        assert whole(phone, phone.locator(".reader").get_by_role("button", name=name, exact=True)), name
+    for name in ("Back", "Next", "Full page", "More", "Right to left", "Fix panels"):
+        one = phone.locator(".reader").get_by_role("button", name=name, exact=True)
+        assert whole(phone, one), name
+        if name == "More":
+            one.tap()
 
 
 def test_the_settings_menu_scrolls_beside_a_long_section(phone, server):

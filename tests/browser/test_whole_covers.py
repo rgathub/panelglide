@@ -71,7 +71,7 @@ def test_the_buttons_are_on_the_cover(page, server, shapes, look):
         cover, over, top, low = (e.bounding_box() for e in (card(page, title).locator(".cover"), page.locator(".cover-buttons"), edit, more))
         assert abs(over["y"] + over["height"] - cover["y"] - cover["height"]) <= 1.5, title
         assert abs(over["height"] - max(cover["height"], 92)) <= 1.5, title
-        assert top["y"] + top["height"] <= low["y"], title       # they do not overlap, on however low a cover
+        assert top["y"] + top["height"] <= low["y"] or top["x"] + top["width"] <= low["x"], title       # they do not overlap, on however low a cover
 
 
 def test_a_picture_far_too_tall_does_not_fill_the_page(page, server, shapes):
@@ -108,7 +108,7 @@ def test_series_and_single_comics_stand_on_one_line(page, server, shapes, look, 
         return Object.values(rows).map((r) => Math.max(...r) - Math.min(...r)); }"""
     wait_until(lambda: max(page.evaluate(lines)) <= 1.5)
     widths = page.locator(".slice .cover").evaluate_all("all => all.map((e) => e.getBoundingClientRect().width)")
-    assert widths and all(abs(w - 150) <= 0.5 for w in widths)
+    assert widths and all(abs(w - (116 if size[0] < 720 else 150)) <= 0.5 for w in widths)
 
 
 def test_a_cover_seen_before_has_its_place_at_once_on_the_comics_page(page, server, shapes):

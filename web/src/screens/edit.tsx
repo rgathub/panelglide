@@ -164,10 +164,14 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
       <div hidden={tab !== "details"}>
         {text("title", { needed: true })}
         {row("authors", names("authors", "an author"))}
-        {text("series", { options: options.series })}
-        {text("series_index", { number: limits("series_index", NUMBER), disabled: !draft.series.trim() })}
-        {text("publisher", { options: options.publisher })}
-        {text("year", { number: limits("year", YEAR) })}
+        <div class="beside">
+          {text("series", { options: options.series })}
+          {text("series_index", { number: limits("series_index", NUMBER), disabled: !draft.series.trim() })}
+        </div>
+        <div class="beside">
+          {text("publisher", { options: options.publisher })}
+          {text("year", { number: limits("year", YEAR) })}
+        </div>
         {row("genres", <>{names("genres", "a genre")}<p><small>{MANGA}</small></p></>)}
         {row("description", <textarea class="field" aria-label="Description" rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
       </div>
@@ -241,11 +245,16 @@ function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) 
       <span>{name}</span>
     </label>
   );
+  const own = `/api/comics/${id}/cover?width=200&v=own-${opened}`, found = `/api/comics/${id}/cover?width=200&found=true&v=${details.version}-${opened}`;
+  const page = (i: number) => `/api/comics/${id}/pages/${i}?width=400&v=${details.version}`;
+  const shown = cover instanceof File ? preview : cover === "own" ? own : cover === null ? found : page(cover);
+  const first = details.own_cover ? "own" : details.cover_page;
   return (
-    <div class="detail" role="group" aria-label="Cover">
+    <div class="detail covered" role="group" aria-label="Cover">
+      <div class="now">{shown && <img key={shown} src={shown} alt={cover === first ? "The cover now" : "The new cover"} onError={(e) => { e.currentTarget.hidden = true; }} />}</div>
+      <div>
       <h2>Cover</h2>
       <p>{cover === null ? "The one that was found." : cover === "own" ? "Your own picture." : cover instanceof File ? cover.name === "picture.jpg" ? "A picture from a link." : cover.name === "made.jpg" ? "A cover you made." : `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
-      {preview && <img class="preview" src={preview} alt="The new cover" />}
       <div class="actions">
         {details.pages > 0 && <button type="button" class="button" aria-expanded={open} onClick={() => setOpen(!open)}>Choose a page</button>}
         <input ref={input} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Cover picture" onChange={(e) => {
@@ -264,13 +273,14 @@ function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) 
         <button type="button" class="button" disabled={!link.trim() || fetching} onClick={fromLink}>{fetching ? "Fetching…" : "Use the link"}</button>
       </div>
       {refused && <p class="problem" role="alert">{refused}</p>}
+      </div>
       {made && <MakeCover id={id} start={typeof cover === "number" ? cover : 0} words={words()} open={making} onTouched={() => { touched.current = true; onMaking(true); }}
         onUse={(file) => { touched.current = false; make(false); onCover(file); }} onClose={() => make(false)} />}
       {open && (
         <div class="pages">
-          {details.own_cover && choice("own", "Your picture", `/api/comics/${id}/cover?width=200&v=own-${opened}`)}
-          {choice(null, "Found", `/api/comics/${id}/cover?width=200&found=true&v=${details.version}-${opened}`)}
-          {Array.from({ length: details.pages }, (_, i) => choice(i, `Page ${i + 1}`, `/api/comics/${id}/pages/${i}?width=400&v=${details.version}`))}
+          {details.own_cover && choice("own", "Your picture", own)}
+          {choice(null, "Found", found)}
+          {Array.from({ length: details.pages }, (_, i) => choice(i, `Page ${i + 1}`, page(i)))}
         </div>
       )}
     </div>

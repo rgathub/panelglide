@@ -8,6 +8,13 @@
   a cover or notes, but never a comic or what could be a book. A comic keeps its details without `metadata.opf`. Mounted with `:ro`, nothing can be deleted.
 - A series, author or genre is no longer there twice when its accents are stored in two ways in your files.
   Updating mends what is there already.
+- Clearer screens. Under a cover is its author, and a state only when something is wrong or going on. Wide covers, such as
+  comic strips, have more room, and their buttons stay inside. Search suggestions have covers. The Cover tab shows the
+  cover. A series has its rarer buttons in a menu, and so has the reader, where "Fix panels" and the reading direction are
+  now. The reader says when a comic's panels are not found yet. Stats no longer count unknown pages as none.
+- On a phone, authors and series are two in a row, the reader's controls are lower, and search results stay on the screen.
+- In Settings, Panel finder, "Scan" is now "Look for new comics", which is what it does.
+- Home leaves out Discover while all of it is on Recently added.
 - Search finds letters that are not on every keyboard: "lodz" finds "Łódź", "strasse" finds "Straße", and "12" finds
   "１２".
 

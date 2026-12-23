@@ -1,12 +1,13 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { api, signIn } from "./api";
+import { api, coverUrl, signIn } from "./api";
 import { condition } from "./cards";
 import icon from "./icon.svg";
 import { search } from "./library";
 import { useComics, useMe } from "./me";
 import { to } from "./route";
 import { settings } from "./settings";
+import type { Comic } from "./types";
 
 const PLACES = [
   ["", "Home", "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
@@ -30,11 +31,16 @@ function Search() {
   const { data = [] } = useComics();
   const box = useRef<HTMLDivElement>(null);
   const found = open ? search(data, text) : { comics: [], series: [], authors: [] };
-  type Item = { text: string; note: string; href: string };
+  type Item = { text: string; note: string; href: string; cover?: Comic };
+  const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const volumes = (key: string) => data.filter((c) => c.series_key === key).sort((a, b) => a.position - b.position);
   const groups: [string, Item[]][] = [
-    ["Comics", found.comics.slice(0, 5).map((c) => ({ text: c.title, note: condition(c) || c.authors.join(", "), href: to("comic", c.id) }))],
-    ["Series", found.series.slice(0, 5).map((s) => ({ text: s.name, note: "", href: to("series", s.key) }))],
-    ["Authors", found.authors.slice(0, 5).map((a) => ({ text: a, note: "", href: to("authors", a) }))],
+    ["Comics", found.comics.slice(0, 5).map((c) => ({ text: c.title, note: condition(c) || c.authors.join(", "), href: to("comic", c.id), cover: c }))],
+    ["Series", found.series.slice(0, 5).map((s) => {
+      const all = volumes(s.key);
+      return { text: s.name, note: some(all.length, "volume"), href: to("series", s.key), cover: all[0] };
+    })],
+    ["Authors", found.authors.slice(0, 5).map((a) => ({ text: a, note: some(data.filter((c) => c.authors.includes(a)).length, "comic"), href: to("authors", a) }))],
   ];
   const all = groups.flatMap(([, items]) => items);
   const go = (href: string) => {
@@ -80,7 +86,8 @@ function Search() {
                 return (
                   <a key={item.href} id={`found-${n}`} role="option" aria-selected={n === chosen} href={item.href} tabIndex={-1}
                     onClick={(e) => { e.preventDefault(); go(item.href); }}>
-                    {item.text}{item.note && <small>{item.note}</small>}
+                    {item.cover && <img key={item.cover.cover_version} src={coverUrl(item.cover, 200)} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />}
+                    <span>{item.text}{item.note && <small>{item.note}</small>}</span>
                   </a>
                 );
               })}

@@ -1,13 +1,14 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { listed } from "../opened";
 import { api } from "../api";
-import { Card, Direction, Fan, focusTitle, Notice } from "../cards";
+import { Card, Direction, Fan, Notice } from "../cards";
 import { choose } from "../edit";
 import { arrange, groupSeries, SERIES_SHOWS, SERIES_SORTS, type SeriesShow, type SeriesSort } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
 import { to, useScroll } from "../route";
 import type { Comic } from "../types";
-import { Covering, Marks } from "./covering";
+import { Dots } from "../picking";
+import { Covering, Marks, MenuWindow } from "./covering";
 import { AgePicker, TagPicker } from "./tags";
 
 /** Until the page is closed. */
@@ -47,7 +48,8 @@ export function Series() {
 
 export function OneSeries({ series }: { series: string }) {
   const list = useComics(), { data, error, reload } = list, { me, library } = useMe();
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState(""), [more, setMore] = useState(false), opener = useRef<HTMLButtonElement>(null);
+  const close = () => { setMore(false); opener.current?.focus(); };
   const volumes = data && groupSeries(data.filter((c) => c.series_key === series))[0]?.comics;
   const first = volumes?.[0], looking = useElsewhere(list, (c) => c.series_key === series);
   useScroll(!!data && !looking);
@@ -61,29 +63,34 @@ export function OneSeries({ series }: { series: string }) {
     try {
       await api(`series/${path}`, { method: "PUT", body: { library, key: series, ...change } });
       setProblem("");
+      if (path === "hidden") close();
     } catch (e) {
       setProblem((e as Error).message);
     }
     await reload();
-    if (path === "hidden") focusTitle();      // the button is gone
   };
   return (
     <Covering comics={volumes} reload={reload}>
-      <div class="bar">
+      <div class="bar of-series">
         <h1>{first.series}, {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}</h1>
-        {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
         {me.edit && <button type="button" class="button" onClick={() => choose(volumes.map((c) => c.id))}>Edit details</button>}
-        {me.admin && <TagPicker comics={volumes} onChange={reload} />}
-        {me.admin && <AgePicker comics={volumes} onChange={reload} />}
-        {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>Show on Home</button>}
-        <Marks comics={here} reload={reload} all />
+        <button type="button" class="button icon" ref={opener} aria-label={`More for ${first.series}`} title="More" aria-haspopup="dialog" onClick={() => setMore(true)}><Dots /></button>
         {next && (
           <a class="button main" href={to("read", next.id)}>
             {next.place ? "Continue" : "Read"} {next.series_index === null ? next.title : `#${next.series_index}`}
           </a>
         )}
       </div>
-      {problem && <p class="problem" role="alert">{problem}</p>}
+      {more && (
+        <MenuWindow title={first.series} onClose={close}>
+          {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
+          {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>Show on Home</button>}
+          <Marks comics={here} reload={reload} all={close} />
+          {me.admin && <TagPicker comics={volumes} onChange={reload} />}
+          {me.admin && <AgePicker comics={volumes} onChange={reload} />}
+          {problem && <p class="problem" role="alert">{problem}</p>}
+        </MenuWindow>
+      )}
       <div class="grid">{volumes.map((c) => <Card key={c.id} comic={c} text />)}</div>
     </Covering>
   );

@@ -23,7 +23,7 @@ def stats(db, user, library, today, series_key):
     mine = (user["id"], *mine)
     allowed = f"user_id=? AND comic_id IN (SELECT c.id FROM comics c WHERE {allowed})"
     here = f"FROM comics c WHERE c.missing=0 AND {here}"
-    comics, pages, size = db.execute(f"SELECT count(*), total(page_count), total(size) {here}", values).fetchone()
+    comics, pages, counted, size = db.execute(f"SELECT count(*), total(page_count), total(page_count>0), total(size) {here}", values).fetchone()
     series = len({series_key(r[0]) for r in db.execute(f"SELECT DISTINCT series {here}", values)} - {""})
     here = f"SELECT c.id {here}"
 
@@ -42,7 +42,7 @@ def stats(db, user, library, today, series_key):
         (str(today.year), *mine)).fetchone()
     since = (today - timedelta(days=365)).isoformat()
     return {
-        "comics": comics, "pages": int(pages), "bytes": int(size), "series": series,
+        "comics": comics, "pages": int(pages), "counted": int(counted), "bytes": int(size), "series": series,
         "authors": db.execute(f"SELECT count(DISTINCT name) FROM comic_authors WHERE comic_id IN ({here})", values).fetchone()[0],
         "top_genres": top("comic_tags", "tag"), "top_authors": top("comic_authors", "name"),
         "finished": {"all": finished, "year": int(this_year)}, "today": today.isoformat(),

@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { openEdit } from "../opened";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { condition, Cover, Direction, focused, focusTitle, Notice, useReturn } from "../cards";
+import { Cover, Direction, focused, focusTitle, Notice, useReturn } from "../cards";
 import { ageName } from "../ages";
 import { progress } from "../library";
 import { useMe } from "../me";
@@ -151,7 +151,7 @@ export function ComicPage({ id }: { id: string }) {
             {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
             {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
             {!!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
-            {c.state !== "failed" && condition(c) && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
+            {(c.state === "queued" || c.state === "processing") && !c.missing && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
             <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
               : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>
             {readable && <Fact name="Offline"><Keep comic={c} /></Fact>}

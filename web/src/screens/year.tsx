@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { coverUrl, useLoad } from "../api";
 import { to } from "../route";
-import { duration } from "../time";
+import { duration, FULL_MONTH } from "../time";
 import type { Comic, Year } from "../types";
 
 const NUMBER = new Intl.NumberFormat(), MONTH = new Intl.DateTimeFormat(undefined, { month: "short" }), LONG = new Intl.DateTimeFormat(undefined, { month: "long" });
@@ -40,7 +40,7 @@ async function draw(y: Year) {
     write(value, x, top, 54, TEXT, true, 300);
     write(name, x, top + 40, 28, SOFT, false, 300);
   });
-  const most = Math.max(...y.months, 1), step = (W - 2 * SIDE) / 12;
+  const most = Math.max(...y.months, FULL_MONTH), step = (W - 2 * SIDE) / 12;
   y.months.forEach((seconds, i) => {
     const h = (seconds / most) * 180;
     c.fillStyle = ACCENT; c.beginPath(); c.roundRect(SIDE + i * step + 14, 690 - h, step - 28, h, [6, 6, 0, 0]); c.fill();
@@ -106,7 +106,7 @@ export function YourYear() {
               {y.months.map((seconds, i) => (
                 <div key={i} title={tell(seconds, i)}>
                   <span>{i === busiest ? duration(seconds) : ""}</span>
-                  <span class="plot" style={{ height: "100%" }}><i style={{ height: `${(seconds / most) * 100}%` }} /></span>
+                  <span class="plot" style={{ height: "100%" }}><i style={{ height: `${(seconds / Math.max(most, FULL_MONTH)) * 100}%` }} /></span>
                   <span>{month(i)}</span>
                 </div>
               ))}

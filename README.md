@@ -99,7 +99,7 @@ Or with Docker Compose: put your folders in `docker-compose.nvidia.yml` and run 
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
 - Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
-- Finding panels is off in each new library. Switch it on in Settings, under Panel finder, where you can also scan only that library. While it is off, new comics wait.
+- Finding panels is off in each new library. Switch it on in Settings, under Panel finder, where you can also look for new comics in only that library. While it is off, comics are read as full pages.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid

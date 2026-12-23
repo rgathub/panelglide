@@ -17,6 +17,7 @@ export function Bar({ comic }: { comic: Comic }) {
 /** The width of each cover seen, for one unit of height, so that it has its place at once the next time. */
 const shapes = new Map<string, number>();
 const TALLEST = 0.5;      // a strip of a web comic would be as long as the page
+const FLATTEST = 4, BROAD = 1.4;      // from there on a cover is as wide as two
 
 /** A cover, in the shape of its picture. */
 export function Cover({ comic, width = 400, children }: { comic: Comic; width?: number; children?: ComponentChildren }) {
@@ -24,12 +25,12 @@ export function Cover({ comic, width = 400, children }: { comic: Comic; width?: 
   const seen = coverUrl(comic, 0);      // the same for every width
   const [shape, setShape] = useState(shapes.get(seen)), [none, setNone] = useState(false);
   return (
-    <span class="cover" style={shape && !none ? { aspectRatio: String(shape) } : undefined}>
+    <span class={shape && shape >= BROAD && !none ? "cover broad" : "cover"} style={shape && !none ? { aspectRatio: String(shape) } : undefined}>
       {none ? <span class="no-cover">{comic.title}</span> : (
         <img class="front" src={src} alt="" loading="lazy" onError={() => setNone(true)} onLoad={(e) => {
           const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
           if (!w || !h) return;
-          shapes.set(seen, Math.max(TALLEST, w / h));
+          shapes.set(seen, Math.min(FLATTEST, Math.max(TALLEST, w / h)));
           setShape(shapes.get(seen));
         }} />
       )}
@@ -39,8 +40,9 @@ export function Cover({ comic, width = 400, children }: { comic: Comic; width?: 
   );
 }
 
+/** Only what is wrong or going on. Most comics can wait for the panel finder for good, as it can be off. */
 export const condition = (c: Comic) =>
-  c.missing ? "File missing" : c.state === "failed" ? "Failed" : c.state === "done" ? "" : "Not processed yet";
+  c.missing ? "File missing" : c.state === "failed" ? "Failed" : c.state === "processing" ? "Finding panels" : "";
 
 /** `plain` has no buttons, and cannot be selected. */
 export function Card({ comic: c, text, plain }: { comic: Comic; text?: boolean; plain?: boolean }) {
@@ -104,13 +106,14 @@ export function ShelfRow({ shelf }: { shelf: Shelf }) {
 
 /** Several comics together, such as a series: their covers fanned out, and how many there are. `volumes` is the whole series, to show how far it is. */
 export function Fan({ name, note, href, comics, volumes }: { name: string; note?: string; href: string; comics: Comic[]; volumes?: Comic[] }) {
-  const { read, of, state } = readOf(volumes ?? []);
+  const { read, of, state } = readOf(volumes ?? []), few = comics.length < 5;
+  const from = `max(0px, 50% - (var(--slice) + ${(comics.length - 1) * 44}px) / 2)`;      // a few are in the middle
   return (
     <div class="stand"><a class="fan-card" href={href} title={name}>
       <span class="fan">
-        {comics[0] && comics.length < 5 && <img class="backdrop" src={coverUrl(comics[0], 200)} alt="" loading="lazy" />}
+        {comics[0] && few && <img class="backdrop" src={coverUrl(comics[0], 200)} alt="" loading="lazy" />}
         {comics.slice(0, 6).map((c, i) => (
-          <span key={c.id} class="slice" style={{ left: `${i * 44}px`, zIndex: 6 - i }}>
+          <span key={c.id} class="slice" style={{ left: `calc(${few ? from : "0px"} + ${i * 44}px)`, zIndex: 6 - i }}>
             <Cover comic={{ ...c, place: null, finished: null }} />
           </span>
         ))}
@@ -218,7 +221,7 @@ export function Empty() {
   }
   return me.admin ? (
     <Notice title="No comics yet">
-      <p>Put CBZ or CBR files in the folder of this library, then scan it.</p>
+      <p>Put CBZ or CBR files in the folder of this library, then look for new comics in the panel finder.</p>
       <a class="button" href="#/settings/panels">Open the panel finder</a>
       <a class="button" href="#/upload">Upload</a>
     </Notice>

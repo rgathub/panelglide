@@ -116,7 +116,7 @@ function PanelFinder() {
         {s?.libraries.map((l) => {
           const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, left = total - done - (l.counts.failed ?? 0), current = s.current?.library === l.id ? s.current : null;
           const doing = current ? `${current.title}: page ${current.pages_done} of ${current.page_count || "?"}`
-            : !l.running ? `Off. ${!left ? "New comics will wait" : left === 1 ? "1 comic waits" : `${left} comics wait`}`
+            : !l.running ? `Off, ${!left ? "so new comics get no panels" : left === 1 ? "1 comic without panels" : `${left} comics without panels`}`
             : !left ? (total ? "Nothing left to do" : "") : s.current ? "Waiting for another library" : "Getting ready";
           const failed = comics.filter((c) => c.library === l.id && c.state === "failed" && !c.missing);
           return (
@@ -129,7 +129,7 @@ function PanelFinder() {
               </span>
               <div>
                 <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />Find panels in new comics</label>
-                <button type="button" class="button" aria-label={`Scan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Scanning" : "Scan"}</button>
+                <button type="button" class="button" aria-label={`Look for new comics in ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Looking" : "Look for new comics"}</button>
               </div>
               {!!failed.length && (
                 <div class="failed">

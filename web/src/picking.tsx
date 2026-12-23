@@ -22,6 +22,7 @@ export const readable = (c: Comic) => !c.missing && c.state !== "failed";
 const HOLD = 450, MOVED = 10;
 const Icon = ({ path }: { path: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
 const PLAY = "M8 5v14l11-7z", PENCIL = "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", DOTS = "M12 5v.01M12 12v.01M12 19v.01";
+export const Dots = () => <span class="dots"><Icon path={DOTS} /></span>;
 
 /** Around a cover, or several as one when there is no `comic`: those can only be selected. */
 export function Holder({ ids, name, comic: c, children }: { ids: string[]; name: string; comic?: Comic; children: ComponentChildren }) {

@@ -120,7 +120,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
           <Asking button="Clear missing comics" sure={`Clear ${missing.length}`} onYes={async () => {
             const { cleared } = await api<{ cleared: number }>("comics/clear", { method: "POST", body: { comics: missing.map((c) => c.id) } });
             await reload();
-            if (cleared < missing.length) throw new Error(`${missing.length - cleared} are not cleared, as their files are back. Scan the library to show them.`);
+            if (cleared < missing.length) throw new Error(`${missing.length - cleared} are not cleared, as their files are back. To show them, look for new comics in Settings, Panel finder.`);
           }}>{missing.length === 1 ? "This comic leaves" : `These ${missing.length} comics leave`} the library {me.libraries.find((l) => l.id === library)?.name}. What was read stays, and comes back with the same file.</Asking>
         )}
       </div>
