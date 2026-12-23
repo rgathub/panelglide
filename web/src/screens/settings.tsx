@@ -16,7 +16,7 @@ type Section = { id: string; name: string; admin?: boolean; page: (value: string
 const SECTIONS: Section[] = [
   { id: "reading", name: "Reading", page: () => <Reading /> },
   { id: "account", name: "Account", page: () => <Account /> },
-  { id: "libraries", name: "Libraries", admin: true, page: () => <LibrariesPage /> },
+  { id: "libraries", name: "Libraries", admin: true, page: (value) => <LibrariesPage asked={value} /> },
   { id: "panels", name: "Panel finder", admin: true, page: () => <PanelFinder /> },
   { id: "match", name: "Match", admin: true, page: () => <MatchProviders /> },
   { id: "users", name: "Users", admin: true, page: (value) => (value ? <OneUser key={value} id={value} /> : <Users />) },
@@ -80,7 +80,7 @@ export function SettingsPage({ section, value }: { section: string; value: strin
 function PanelFinder() {
   const { data: s, error, reload } = useLoad<Status>("status");
   const { data: comics = [], reload: reloadComics } = useLoad<Comic[]>("comics");
-  const [problem, setProblem] = useState("");
+  const [problem, setProblem] = useState(""), { pick } = useMe();
   const [turning, setTurning] = useState<Record<string, boolean>>({});        // until the server has it
   useScroll(!!s);
   // One at a time: while signed out, each one waits for the sign-in
@@ -125,9 +125,9 @@ function PanelFinder() {
             <li key={l.id} role="group" aria-label={l.name}>
               <span>
                 {l.name}
-                <small aria-live="polite">{[total ? `${done} of ${total} comics done.` : l.missing ? "No comics here now." : "No comics yet.", doing && `${doing}.`, l.missing && `${l.missing} ${l.missing === 1 ? "file" : "files"} missing.`].filter(Boolean).join(" ")}</small>
+                <small aria-live="polite">{[total ? `${done} of ${total} comics done.` : l.missing ? "No comics here now." : "No comics yet.", doing && `${doing}.`].filter(Boolean).join(" ")}{!!l.missing && <> <a href="#/library/show/missing" onClick={() => pick(l.id)}>{l.missing.toLocaleString()} {l.missing === 1 ? "file" : "files"} missing</a>.</>}</small>
                 {!!total && <progress max={total} value={done} aria-label={`Comics done in ${l.name}`} />}
-                {l.error && <small class="problem">{l.error}</small>}
+                {l.error && <small><span class="problem">{l.error}.</span> <a href={to("settings", "libraries", l.id)}>See {l.name} in Libraries</a></small>}
               </span>
               <div>
                 <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />Find panels in new comics</label>

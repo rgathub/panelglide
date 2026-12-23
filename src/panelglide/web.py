@@ -731,12 +731,13 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/libraries", dependencies=admins)
     def libraries():
         added, left = store.libraries(), store.count_left_out()
-        errors = (store.get("scan") or {}).get("errors") or {}
+        scanned = store.get("scan") or {}
+        errors, going = scanned.get("errors") or {}, scanned.get("libraries", []) if scanned.get("active") else []
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
                                "books": one["books"], "left_out": left.get(one["id"], 0),
                                "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
-                               "error": errors.get(one["id"])} for one in added],
+                               "scanning": one["id"] in going or scanner.waits(one["id"]), "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added]),
                 "writable": folders.writable()}
 

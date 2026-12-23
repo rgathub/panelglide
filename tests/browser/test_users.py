@@ -423,6 +423,26 @@ def test_the_panel_finder_of_one_library(page, server):
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
 
 
+def test_a_problem_with_a_library_leads_to_where_it_can_be_solved(page, server):
+    (server.library.parent / "manga").mkdir(exist_ok=True)
+    key = server.store.name_library("Manga", folder="manga")
+    server.store.set("scan", {"active": False, "errors": {key: "The folder A/B cannot be read: Access is denied. Nothing was changed"}})
+    page.goto(server.url + "/#/settings/panels")
+    row = page.get_by_role("group", name="Manga")
+    expect(row.get_by_text("The folder A/B cannot be read")).to_be_visible()
+    row.get_by_role("link", name="See Manga in Libraries").click()
+    there = page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text="Manga")
+    expect(there).to_be_focused()
+    expect(there).to_be_in_viewport()
+    expect(there.get_by_text("The folder A/B cannot be read")).to_be_visible()
+    there.get_by_role("button", name="Look again in Manga").click()
+    expect(there.get_by_text("cannot be read")).to_have_count(0)
+    expect(there.get_by_role("button", name="Look again in Manga")).to_have_count(0, timeout=15_000)
+    page.go_back()
+    expect(page.get_by_role("heading", name="Panel finder")).to_be_visible()
+    expect(row.get_by_role("link", name="See Manga in Libraries")).to_have_count(0)
+
+
 def test_the_panel_finder_says_if_it_is_off(page, server):
     server.store.set_finding(False)
     page.goto(server.url + "/#/settings/panels")
@@ -469,6 +489,8 @@ def test_the_panel_finder_when_every_file_is_missing(page, server):
         db.execute("UPDATE comics SET missing=1")
     page.goto(server.url + "/#/settings")
     expect(page.get_by_role("group", name="Comics", exact=True).locator("small").first).to_have_text("No comics here now. 5 files missing.")
+    page.get_by_role("link", name="5 files missing").click()
+    expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
     page.wait_for_load_state("networkidle")
     page.problems.clear()       # Home was still asking for their covers
 

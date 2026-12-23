@@ -7,7 +7,7 @@ from epubs import book, comic, epub, jpeg
 from test_app import make_comic, mount, rows  # noqa: F401
 from test_epub import protection
 
-from panelglide.scan import scan
+from panelglide.scan import LibraryUnavailable, scan
 from panelglide.store import Store
 from panelglide.worker import take
 
@@ -161,3 +161,41 @@ def test_a_book_named_like_a_comic_can_be_called_a_comic(root, store, tmp_path):
     store.say_kind([rows(store)["The novel"]["fingerprint"]], "comic")
     scan(store, tmp_path)
     assert rows(store)["The novel"]["kind"] == "comic" and sorted(titles(store)) == ["The novel", "one"] and reasons(store) == {}
+
+
+def test_folders_that_move_during_a_scan(root, store, tmp_path, monkeypatch):
+    """As Calibre does, when it gives its folders other names."""
+    for n, name in enumerate(("a", "b", "c")):
+        (root / name).mkdir()
+        make_comic(root / name / f"{name}.cbz", colour=60 + n)
+    scan(store, tmp_path)
+    make_comic(root / "a" / "new.cbz", colour=99)
+    (root / "gone").mkdir()
+    book(root / "gone" / "x.epub")
+    real = os.walk
+
+    def walk(top, onerror=None):
+        for folder, names, files in real(top, onerror=onerror):
+            yield folder, names, files
+            if folder == str(root):
+                (root / "b").rename(root / "z")         # it was listed, and is not there when its turn comes
+            if folder == str(root / "gone"):
+                shutil.rmtree(root / "gone")
+    monkeypatch.setattr("panelglide.scan.os.walk", walk)
+    with pytest.raises(LibraryUnavailable, match="moved while this library was scanned"):
+        scan(store, tmp_path)
+    monkeypatch.undo()
+    assert {"new", "a", "b", "c"} <= set(titles(store)) and not any(r["missing"] for r in store.library(ADMIN)) and reasons(store) == {}
+    key = rows(store)["b"]["id"]
+    scan(store, tmp_path)
+    assert store.comic(key)["path"] == "z/b.cbz" and sorted(titles(store)) == ["a", "b", "c", "new", "one"]
+
+
+def test_a_folder_that_cannot_be_read_is_named(root, store, tmp_path, monkeypatch):
+    def walk(top, onerror=None):
+        onerror(PermissionError(13, "Permission denied", str(root / "Closed" / "Folder")))
+        yield from ()
+    monkeypatch.setattr("panelglide.scan.os.walk", walk)
+    with pytest.raises(LibraryUnavailable) as e:
+        scan(store, tmp_path)
+    assert str(e.value) == "The folder Closed/Folder cannot be read: Permission denied. Nothing was changed"

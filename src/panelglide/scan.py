@@ -375,10 +375,6 @@ class LibraryUnavailable(Exception):
     pass
 
 
-def _raise(error):
-    raise LibraryUnavailable(f"Cannot read part of the library: {error}")
-
-
 IGNORE = ".ignore"      # a folder with this file is skipped, with all that is in it. Not the library itself
 
 
@@ -387,9 +383,17 @@ def ignored(root, folder):
     return any((f / IGNORE).is_file() for f in (folder, *folder.parents) if f != root and f.is_relative_to(root))
 
 
-def _walk(root, skipped):
-    """The comics and EPUBs in this folder, and whether each is an EPUB of a comic that is there too. Notes in `skipped` the folders that were left out."""
-    for folder, names, files in os.walk(root, onerror=_raise):
+def _walk(root, skipped, moved):
+    """The comics and EPUBs in this folder, and whether each is an EPUB of a comic that is there too. Notes in `skipped` the
+    folders that were left out, and in `moved` those that went away meanwhile."""
+    def failed(error):
+        folder = Path(error.filename or root)
+        if isinstance(error, FileNotFoundError) and folder != root and root.is_dir():
+            return moved.append(folder)
+        name = folder.relative_to(root).as_posix() if folder.is_relative_to(root) and folder != root else "of this library"
+        raise LibraryUnavailable(f"The folder {name} cannot be read: {error.strerror or error}. Nothing was changed")
+
+    for folder, names, files in os.walk(root, onerror=failed):
         if IGNORE in files and Path(folder) != root:
             names.clear()
             skipped.append(folder)
@@ -561,12 +565,12 @@ def scan(store, folders, library=MAIN):
         kinds = {**dict(db.execute("SELECT fingerprint, kind FROM epubs").fetchall()), **dict(db.execute(
             "SELECT k.fingerprint, k.kind FROM epub_kinds k JOIN epubs e ON e.fingerprint=k.fingerprint WHERE e.kind<>'locked'").fetchall())}
         said = {r[0] for r in db.execute("SELECT fingerprint FROM epub_kinds")}
-    found, new, skipped, left = set(), [], [], []
+    found, new, skipped, moved, left = set(), [], [], [], []
 
     def same_as(row, size, mtime):
         return row and (row["size"], row["mtime"]) == (size, mtime)
 
-    files, unseen = list(_walk(library, skipped)), []
+    files, unseen = list(_walk(library, skipped, moved)), []
     for path, _ in files:
         if path.suffix.lower() == EPUB:
             relative = path.relative_to(library).as_posix()
@@ -593,6 +597,8 @@ def scan(store, folders, library=MAIN):
         except OSError as e:
             if relative in known:
                 found.add(relative)
+            if isinstance(e, FileNotFoundError):
+                moved.append(path)
             print(f"skipped {relative}: {e}", flush=True)
             continue
         if not size:
@@ -602,6 +608,11 @@ def scan(store, folders, library=MAIN):
             kind = kinds.get(mark)
             try:
                 kind = kind or _epub(store, path, mark)["kind"]
+            except FileNotFoundError:
+                moved.append(path)
+                if old:
+                    found.add(relative)
+                continue
             except (ArchiveError, OSError) as e:
                 print(f"cannot read {relative}: {e}", flush=True)
                 kind = "broken"
@@ -664,7 +675,7 @@ def scan(store, folders, library=MAIN):
     with store.db() as db:
         db.execute("DELETE FROM comic_info WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")
         db.execute("DELETE FROM epubs WHERE fingerprint NOT IN (SELECT fingerprint FROM comics) AND fingerprint NOT IN (SELECT fingerprint FROM left_out)")
-        for r in gone:
+        for r in gone if not moved else ():     # else it can be where this scan had already looked
             counts["missing"] += not r["missing"]
             # Not one that was deleted, or that moved or came back since this scan began
             db.execute("UPDATE comics SET missing=1, uploaded=0 WHERE id=? AND library=? AND path=? AND missing=0 AND ?=0",
@@ -675,4 +686,6 @@ def scan(store, folders, library=MAIN):
     if held:
         raise LibraryUnavailable(f"{len(held)} files were not added: they belong to {names}, whose folder is empty or not there. "
                                  f"If you moved them here, remove {names} and they come over with all they had")
+    if moved:
+        raise LibraryUnavailable("Files were moved while this library was scanned, so some may not be found yet. Look again once the moving is done")
     return counts

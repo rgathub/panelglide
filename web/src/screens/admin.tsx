@@ -312,7 +312,8 @@ export function Tags() {
   );
 }
 
-export function LibrariesPage() {
+/** `asked` is the library that a link led to. */
+export function LibrariesPage({ asked = "" }: { asked?: string }) {
   const { data, error, reload } = useLoad<Libraries>("libraries"), { refresh, pick } = useMe();
   const update = () => Promise.all([reload(), refresh()]);
   useScroll(!!data);
@@ -323,18 +324,35 @@ export function LibrariesPage() {
     again();
     return () => { clearTimeout(timer); timer = undefined!; };
   }, []);
+  const row = useRef<HTMLLIElement>(null), [problem, setProblem] = useState("");
+  useEffect(() => {
+    if (!data || !row.current) return;
+    row.current.scrollIntoView({ block: "center" });
+    row.current.focus({ preventScroll: true });
+  }, [asked, !data]);
+  const look = async (id: string) => {
+    try {
+      await api(`libraries/${id}/scan`, { method: "POST" });
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await reload();
+  };
   if (!data) return error ? <Notice title="The libraries did not load"><p>{error}</p></Notice> : null;
   const place = (folder: string) => `Folder ${folder}`;
   return (
     <div class="settings">
       <h1>Libraries</h1>
+      {problem && <p class="problem" role="alert">{problem}</p>}
       <section>
         <ul class="rows">
           {data.libraries.map((l) => (
-            <li key={l.id}>
+            <li key={l.id} {...(l.id === asked ? { ref: row, tabIndex: -1, class: "asked" } : {})}>
               <span>{l.name}<small>{l.folder.toLowerCase() !== l.name.toLowerCase() && `${place(l.folder)}, `}{l.comics || !l.books ? some(l.comics) : ""}{!!l.books && `${l.comics ? ", " : ""}${some(l.books, "book")}`}{l.upload && ", takes uploads"}{!!l.skipped && `, ${some(l.skipped, "folder")} skipped`}</small>
-                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && <small class="problem">{l.error}</small>}</span>
+                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && !l.scanning && <small class="problem">{l.error}.</small>}{l.scanning && <small>Looking for new and moved files.</small>}</span>
               <div>
+                {(l.error || l.scanning) && <button type="button" class="button main" aria-label={`Look again in ${l.name}`} disabled={l.scanning} onClick={() => look(l.id)}>{l.scanning ? "Looking" : "Look again"}</button>}
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
                 <Asking button="Remove" what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
                   This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.

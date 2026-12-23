@@ -9,6 +9,8 @@ Coming from 1.1, your data is kept, and a copy of the old database is saved in `
 - Books in EPUB files, from the folders and from uploads, where their details have no artists. They open as text, as pages or as a scroll, with
   contents, footnotes, bookmarks, text size, font, spacing, margins and light, sepia or dark paper.
 - Libraries with tens of thousands of titles open much faster.
+- A scan goes on when folders are moved meanwhile, as Calibre does, and says so. A problem in the panel finder links to
+  its library in Settings, Libraries, where "Look again" starts a new scan.
 - Two pages side by side, in the reader's View and under Settings, Reading. The cover and wide pictures stand alone, manga
   runs right to left, and "Shift pages by one" corrects the pairs of a comic. An upright phone shows one page.
 - Closing a comic in its last tenth, with 5 pages or fewer left, counts it as finished. "Keep my place" on its page
