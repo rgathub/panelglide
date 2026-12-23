@@ -11,7 +11,7 @@ again, and a copy of the old database is saved in `/data` first, as `panelglide-
   few minutes.
 - Comics in EPUB files, with panels, covers and uploads like CBZ. A scan tells them from books by what is inside.
   Wrong about one? Change it in Edit details. Settings, Libraries lists the EPUBs that cannot be opened, and why.
-- Books in EPUB files, from the folders and from uploads, where their details have no artists. They open as text, as
+- Books in EPUB files, from the folders and from uploads. A book has authors, and no artists. They open as text, as
   pages or as a scroll, with contents, footnotes, bookmarks, text size, font, spacing, margins and light, sepia or dark
   paper.
 - Libraries with tens of thousands of titles open much faster.
