@@ -1,14 +1,15 @@
 /** Reading a book: one chapter at a time, as pages to turn or as a scroll. The server has cleaned its text. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { api, isAnswering } from "../api";
+import { isAnswering } from "../api";
 import { type Contents, type Entry, entryAt, isRtl, type Mark, nearBookEnd, overall, paragraphAt, whereIs } from "../book";
 import { Choose, Notice } from "../cards";
-import { bookPart, isAway, mark, saveContents, setLight } from "../kept";
+import { bookPart, isAway, mark, setLight } from "../kept";
 import { useMe } from "../me";
 import { forgetEarly, type Keeper, noteEarly, unsaved } from "../place";
 import { newId, sorted } from "../queue";
 import { leave, to } from "../route";
 import { NoteForm } from "../screens/bookmarks";
+import { FindChapters } from "../screens/chapters";
 import { type BookLook, remember, settings, TEXT_SIZES } from "../settings";
 import { lettersOf, paragraphOf, rangeOf } from "../text";
 import type { Light, OpenComic, Spot } from "../types";
@@ -451,7 +452,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
         {problem && <p class="problem" role="alert">{problem}</p>}
       </div>
       {open === "contents" && <ContentsPanel about={about} now={about ? entryAt(about.contents, at.chapter, (e) => reachedIt(e)) : -1} onClose={shut} edit={me.edit && !isAway()} book={comic.id}
-        onChange={(next) => { setAbout(next); void saveContents(comic.id, next).catch(() => {}); }}
+        onChange={setAbout}
         onPick={(e) => { setFrom(null); setFound(null); go(e.chapter, e.panel ? { panel: e.panel } : { to: e.to }, "looked"); root.current?.focus(); }} />}
       {open === "search" && <SearchPanel search={search} count={end + 1} onSearch={(words) => void find(words)} onClose={shut}
         onPick={(f) => { setFound(f); jump(f.chapter, { char: f.start }); root.current?.focus(); }} />}
@@ -487,19 +488,6 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
 
 function ContentsPanel({ about, now, book, edit, onChange, onPick, onClose }: { about: Contents | null; now: number; book: string; /** Whether this user may change the table. */ edit: boolean; onChange: (about: Contents) => void; onPick: (e: Entry) => void; onClose: () => void }) {
   const current = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
-  const [busy, setBusy] = useState(false), [said, setSaid] = useState("");
-  const change = async (method: "POST" | "DELETE") => {
-    setBusy(true);
-    setSaid(method === "POST" ? "Looking for chapters" : "");
-    try {
-      const next = await api<Contents | null>(`comics/${book}/contents`, { method }) ?? await api<Contents>(`comics/${book}/contents`);
-      onChange(next);
-      setSaid(method === "POST" && !next.made ? "No chapters were found in the text of this book." : "");
-    } catch (e) {
-      setSaid((e as Error).message);
-    }
-    setBusy(false);
-  };
   useEffect(() => { (current.current ?? box.current)?.focus(); current.current?.scrollIntoView({ block: "center" }); }, [about]);
   return (
     <div class="book-panel contents" role="dialog" aria-label="Contents" tabIndex={-1} ref={box}>
@@ -512,9 +500,7 @@ function ContentsPanel({ about, now, book, edit, onChange, onPick, onClose }: { 
         </ul>
       )}
       {about?.made && <p class="quiet">PanelGlide made this list from the text of the book.</p>}
-      <p class="quiet" role="status">{said}</p>
-      {about?.few && edit && (about.made ? <button class="button" disabled={busy} onClick={() => change("DELETE")}>Remove this list</button>
-        : <button class="button" disabled={busy} onClick={() => change("POST")}>Find chapters</button>)}
+      {about?.few && edit && <div class="find"><FindChapters book={book} about={about} onChange={onChange} /></div>}
     </div>
   );
 }

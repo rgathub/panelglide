@@ -4,7 +4,7 @@
 
 Your data is kept, and a copy of the old database is saved in `/data` first, as `panelglide-before-v22.db`.
 
-- Find chapters, for books without a contents table or with a poor one: under Contents in the reader, or for a whole
+- Find chapters, for books without a contents table or with a poor one: on the book's page, under Contents in the reader, or for a whole
   library in Settings, Libraries. The table is kept in the app, your files stay as they are, and it can be removed.
 - Search in a book, with the button or the / key.
 - Highlights in books, in four colors, with notes. Each user has their own, listed on the book's page and in Bookmarks.

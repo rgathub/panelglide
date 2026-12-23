@@ -4,6 +4,7 @@ import { api, coverUrl, pageUrl, Refused, track, unreachable } from "./api";
 import { type Job, overlay, Queue, dayOf } from "./queue";
 import { widthFor } from "./reader/width";
 import type { Contents } from "./book";
+import { unshown } from "./text";
 import type { Light, Me, OpenComic } from "./types";
 
 export type Entry = { id: string; title: string; bytes: number; version: string; cover_version: string; book?: boolean };
@@ -64,8 +65,8 @@ const save = async (c: OpenComic) => (await cache()).put(at(c.id, "comic"), new 
 export const readKept = async (id: string) => (await (await cache()).match(at(id, "comic")))?.json() as Promise<OpenComic | undefined>;
 
 /** The pictures in the text of a chapter: where they are, and the name to keep each under. The same in sw.ts */
-const picturesIn = (html: string) => [...html.matchAll(/ src="([^"]+)"/g)].map(([, address]) => {
-  const url = address!.replaceAll("&amp;", "&");
+const picturesIn = (html: string) => [...unshown(html).querySelectorAll("img[src]")].map((img) => {
+  const url = img.getAttribute("src")!;
   return [url, `pictures/${encodeURIComponent(new URL(url, location.origin).searchParams.get("name") ?? "")}`] as const;
 });
 

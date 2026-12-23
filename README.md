@@ -48,7 +48,7 @@ An EPUB can be a comic or a book. A comic opens panel by panel like any other. A
 
 The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
 
-Some books have no contents table, or one with a single entry. **Find chapters**, under Contents, then makes one from the headings, or from lines such as "Chapter 3". The admin can do that for all books of a library in Settings, Libraries; it takes only those whose own table has at most two entries. The table is kept in the app and your file stays as it is. It is a guess, so it can be wrong: "Remove this list" takes it away, and a book with fewer than three such lines gets none. Finding chapters takes the right to edit details.
+Some books have no contents table, or one with a single entry. **Find chapters**, on the book's page or under Contents in the reader, then makes one from the headings, or from lines such as "Chapter 3". The admin can do that for all books of a library in Settings, Libraries; it takes only those whose own table has at most two entries. The table is kept in the app and your file stays as it is. It is a guess, so it can be wrong: "Remove this list" takes it away, and a book with fewer than three such lines gets none. Finding chapters takes the right to edit details.
 
 ### Bookmarks
 

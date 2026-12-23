@@ -203,8 +203,13 @@ def found_in(path):
         chosen = sorted({(line.chapter, line.panel): line for line in (*tops, *starts, *(_counting(plain) if sum(bool(LABEL.fullmatch(line.text)) for line in starts) < FEWEST else ()))}.values())
         if sum(not NAMED.fullmatch(line.text) for line in chosen) < FEWEST:
             return []
-        parted = [bool((label := LABEL.fullmatch(line.text)) and re.fullmatch(PARTS, label[1], re.I)) for line in chosen]
-        inside = {(line.chapter, line.panel) for line, part, at in zip(chosen, parted, range(len(chosen))) if not part and any(parted[:at]) and LABEL.fullmatch(line.text)}
+        inside, parted = set(), False       # chapters belong to a part once there was one
+        for line in chosen:
+            if label := LABEL.fullmatch(line.text):
+                if re.fullmatch(PARTS, label[1], re.I):
+                    parted = True
+                elif parted:
+                    inside.add((line.chapter, line.panel))
         depth = lambda line: int((line.chapter, line.panel) in inside)
     entries, taken = [], set()
     for line in chosen:
@@ -248,7 +253,7 @@ class Finder:
                         return
                     begun = time.monotonic()
                     try:
-                        state["made"] += bool(look(self.store, self.folders.path(book), book["fingerprint"]))
+                        state["made"] += bool(look(self.store, self.folders.path(book), book["fingerprint"], again=False))
                     except (ArchiveError, OSError):     # it is gone, or cannot be read
                         pass
                     except Exception as e:      # one odd book must not keep the others from it
@@ -259,8 +264,10 @@ class Finder:
             state["active"] = False
 
 
-def look(store, path, fingerprint):
-    """Finds the chapters of a book, unless it has a good table of its own, and keeps them. Returns them, or None for a good table."""
+def look(store, path, fingerprint, again=True):
+    """Finds the chapters of a book, unless it has a good table of its own, and keeps them. Returns them, or None for a good table.
+
+    Without `again`, what a person did with this book meanwhile stays."""
     found = found_in(path) if contents(path)["few"] else None
-    store.keep_contents(fingerprint, found)
+    store.keep_contents(fingerprint, found, again)
     return found

@@ -11,6 +11,7 @@ import { Collect } from "./collections";
 import { replace, to, useScroll } from "../route";
 import type { OpenComic, Spot, Tag } from "../types";
 import { BookLights, ComicMarks } from "./bookmarks";
+import { BookContents } from "./chapters";
 import { Keep } from "./offline";
 import { AgePicker, TagPicker } from "./tags";
 
@@ -165,6 +166,7 @@ export function ComicPage({ id }: { id: string }) {
             {(c.state === "queued" || c.state === "processing") && !c.missing && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
             {!book && <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
               : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>}
+            {readable && book && me.edit && <BookContents book={c} />}
             {readable && <Fact name="Offline"><Keep comic={c} /></Fact>}
           </dl>
           {c.description && <p class="about">{c.description}</p>}

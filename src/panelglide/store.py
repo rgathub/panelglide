@@ -557,9 +557,9 @@ class Store:
             found = db.execute("SELECT entries FROM made_contents WHERE fingerprint=?", (fingerprint,)).fetchone()
         return json.loads(found[0]) if found else None
 
-    def keep_contents(self, fingerprint, entries):
+    def keep_contents(self, fingerprint, entries, again=True):
         with self.db() as db:
-            db.execute("INSERT OR REPLACE INTO made_contents VALUES (?,?)", (fingerprint, json.dumps(entries)))
+            db.execute(f"INSERT OR {'REPLACE' if again else 'IGNORE'} INTO made_contents VALUES (?,?)", (fingerprint, json.dumps(entries)))
 
     def books_to_look_at(self, library):
         """The books whose contents nobody looked at."""

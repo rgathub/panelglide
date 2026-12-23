@@ -7,7 +7,7 @@ from test_access import kid  # noqa: F401
 from test_books import client, store, titles  # noqa: F401 (fixtures)
 from test_chapters import NCX
 
-from panelglide.contents import blocks, found_in, number
+from panelglide.contents import blocks, found_in, look, number
 
 LONG = "<p>" + "Some words that go on for a while. " * 60 + "</p>"
 READ = LONG * 3
@@ -182,3 +182,17 @@ def test_lines_that_were_broken_are_no_names(tmp_path):
     assert names(epub(tmp_path / "a.epub", {"a.xhtml": body}))[0][0] == "1"
     cut = {f"c{n}.xhtml": f"<p>{word} on his task until</p>{READ}" for n, word in enumerate(("worked", "went", "slept", "ate"))}
     assert names(epub(tmp_path / "b.epub", cut)) == []
+
+
+def test_many_far_apart_lines_do_not_hold_the_server_up(tmp_path):
+    begun = time.time()
+    found = found_in(epub(tmp_path / "a.epub", {f"c{n}.xhtml": f"<p>Chapter 1</p><p>{'word ' * 42}</p>" * 7500 for n in range(14)}))
+    assert time.time() - begun < 20 and len(found) == 5000
+
+
+def test_a_run_does_not_bring_back_what_was_removed_meanwhile(client, plain, store, tmp_path):  # noqa: F811
+    waiting = next(b for b in store.books_to_look_at("main") if b["path"] == "plain.epub")
+    client.post(f"/api/comics/{plain}/contents")
+    client.delete(f"/api/comics/{plain}/contents")
+    look(store, tmp_path / "comics" / "plain.epub", waiting["fingerprint"], again=False)
+    assert store.made_contents(waiting["fingerprint"]) == []

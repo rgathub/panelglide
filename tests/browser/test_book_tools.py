@@ -2,6 +2,7 @@
 import pytest
 from epubs import epub
 from test_book_reader import ADMIN, books, novel, opened, place, seen  # noqa: F401
+from test_chapters import NCX
 from test_reader import browser, expect, page, server, wait_until  # noqa: F401
 
 from panelglide.scan import scan
@@ -82,6 +83,7 @@ def test_highlighting_with_a_note(page, books):
     page.goto(f"{books.url}/#/comic/{books.key}")
     marks = page.get_by_role("region", name="Highlights")
     expect(marks).to_contain_text("First 1: some words")
+    expect(page.get_by_label("Library", exact=True).locator("option:checked")).to_have_text("Uploads")      # that of the book
     page.goto(f"{books.url}/#/bookmarks")
     expect(page.get_by_role("heading", name="1 highlight")).to_be_visible()
     page.get_by_role("link", name="Open “First 1: some words” in A novel").click()
@@ -130,10 +132,42 @@ def test_finding_the_chapters_of_a_book(page, plain):
     expect(panel.get_by_role("button", name="Find chapters")).to_be_visible()
 
 
+def test_finding_them_on_the_page_of_the_book(page, plain):
+    page.goto(f"{plain.url}/#/comic/{plain.key}")
+    page.get_by_role("button", name="Find chapters").click()
+    expect(page.get_by_text("5 chapters, found by PanelGlide")).to_be_visible()
+    page.get_by_role("button", name="Remove this list").click()
+    expect(page.get_by_text("None in the book, or a very short one")).to_be_visible()
+    page.problems.clear()       # it has no cover
+
+
+def test_a_book_with_a_good_table_offers_nothing(page, books):
+    longer = NCX.replace("</navMap>", '<navPoint id="z"><navLabel><text>More</text></navLabel><content src="c2.xhtml"/></navPoint></navMap>')
+    epub(books.uploads / "good.epub", {f"c{n}.xhtml": f"<h1>Part {n}</h1><p>{'Some words. ' * 300}</p>" for n in range(3)}, {"toc.ncx": longer}, metadata="<dc:title>Good book</dc:title>")
+    scan(books.store, books.folders, "uploads")
+    key = next(r["id"] for r in books.store.library(ADMIN) if r["title"] == "Good book")
+    with page.expect_response(lambda r: r.url.endswith("/contents")):
+        page.goto(f"{books.url}/#/comic/{key}")
+    expect(page.get_by_role("button", name="Keep on this device")).to_be_visible()
+    expect(page.get_by_role("button", name="Find chapters")).to_have_count(0)
+    page.problems.clear()       # it has no cover
+
+
 def test_finding_the_chapters_of_a_library(page, plain):
     page.goto(f"{plain.url}/#/settings/libraries")
     page.get_by_role("button", name="Find chapters in").first.click()
     expect(page.get_by_text("Chapters found in 1 book")).to_be_visible(timeout=15_000)
+
+
+def test_keeping_a_book_that_shows_code(page, server):
+    code = '<pre>&lt;img src="https://example.com/logo.png"&gt; and src="x.js" or src="http://["</pre>'
+    epub(server.uploads / "code.epub", {"a.xhtml": f"<h1>Code</h1>{code}<p>{'Some words. ' * 300}</p>"}, metadata="<dc:title>Code book</dc:title>")
+    scan(server.store, server.folders, "uploads")
+    key = next(r["id"] for r in server.store.library(ADMIN) if r["title"] == "Code book")
+    page.goto(f"{server.url}/#/comic/{key}")
+    page.get_by_role("button", name="Keep on this device").click()
+    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
+    page.problems.clear()       # it has no cover
 
 
 def test_a_book_without_a_connection(page, books):
