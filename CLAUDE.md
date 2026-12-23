@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-PanelGlide is a self-hosted comic reader that moves panel to panel. A Python server (FastAPI, SQLite) indexes CBZ, CBR and EPUB files, and a background worker finds the panels on each page with ONNX models and classic gutter detection. A TypeScript and Preact web app reads them. It runs in one Docker container, with comics mounted read-only and its state in `/data`.
+PanelGlide is a self-hosted comic reader that moves panel to panel. A Python server (FastAPI, SQLite) indexes CBZ, CBR and EPUB files, and a background worker finds the panels on each comic page with ONNX models and classic gutter detection. A TypeScript and Preact web app reads them; EPUB books open as text. It runs in one Docker container, with comics mounted read-only and its state in `/data`.
 
 ## Commands
 
@@ -35,11 +35,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`details.py`**: a comic's details from `ComicInfo.xml`, `metadata.opf` and the name, and corrections to them.
 - **`worker.py`**, **`model.py`**, **`detect.py`**, **`leftover.py`**, **`order.py`**: panel finding, one comic and page at a time, and reading order.
 - **`pages.py`**: resized pages, cached in `/data/cache`.
+- **`fetch.py`**, **`match.py`**: fetching from the internet, never from private addresses, and details from Google Books, Comic Vine and Metron.
 - **`shelves.py`**, **`stats.py`**, **`uploads.py`**, **`files.py`**: Home shelves and series, figures, uploads in pieces, and the files beside a comic.
 
 ## Rules
 
-- Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, deleting a comic that was uploaded through the app, and the admin deleting a supporting file (never a comic or a book) in Edit details, Files.
+- Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, new library folders, the app's own `.panelglide` files, deleting a comic that was uploaded through the app, and the admin deleting a supporting file (never a comic or a book) in Edit details, Files.
 - The panel models are not in the repository or the images, and must never be added (their licenses forbid it).
 - Settings in the README's table must stay in step with the code.
 - Pin GitHub Actions to commits, base images to digests, and Python packages by hash: after changing `pyproject.toml` or a `requirements/*.in`, run `sh requirements/lock.sh`.

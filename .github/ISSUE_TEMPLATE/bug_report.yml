@@ -18,8 +18,8 @@ body:
     id: version
     attributes:
       label: Image tag or version
-      description: The tag you pulled, or `version` in pyproject.toml if you run from source.
-      placeholder: e.g. ghcr.io/rgathub/panelglide:1.0.0-cuda
+      description: The version at the bottom of the menu, and the tag you pulled.
+      placeholder: e.g. ghcr.io/rgathub/panelglide:1.2.0-cuda
     validations:
       required: true
   - type: dropdown
@@ -53,10 +53,10 @@ body:
     id: logs
     attributes:
       label: Log output
-      description: The lines around the problem, from `docker logs panelglide`. Remove any private paths or names you don't want to share.
+      description: The lines around the problem, from `docker logs panelglide` or `docker compose logs`. Remove any private paths or names you don't want to share.
       render: text
   - type: textarea
     id: comic
     attributes:
-      label: Comic involved
-      description: If one comic causes it, describe it (CBZ or CBR, page count, whether it has ComicInfo.xml). Please don't attach comics.
+      label: Comic or book involved
+      description: If one file causes it, describe it (CBZ, CBR or EPUB, page count, whether it has ComicInfo.xml). Please don't attach comics or books.

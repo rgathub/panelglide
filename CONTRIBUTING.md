@@ -12,10 +12,10 @@ version or the steps.
 
 Open an issue with the bug report form. The most useful things to include are:
 
-- the image tag (`latest`, `cuda` or a version) and how you run it (`docker run`, Compose, Unraid);
+- the version, which is at the bottom of the menu, the image tag (`latest`, `cuda` or a version), and how you run it (`docker run`, Compose, Unraid);
 - the GPU in use, or CPU;
 - the browser and device, if the problem is in the reader;
-- the log lines around the problem (`docker logs panelglide`).
+- the log lines around the problem (`docker logs panelglide`, or `docker compose logs`).
 
 Please don't attach comics. A description of the file (CBZ, CBR or EPUB, page count,
 whether it has `ComicInfo.xml`) is enough. For wrong panels, a screenshot of one
@@ -25,7 +25,7 @@ Security problems go through [SECURITY.md](SECURITY.md), not public issues.
 
 ## Setting up
 
-You need Python 3.11 or later, Node.js 24 and, for RAR files, 7-Zip.
+You need Python 3.11 or later, Node.js 24 or later and, for RAR files, 7-Zip.
 
 ```sh
 pip install -e ".[dev]"

@@ -21,13 +21,15 @@ PanelGlide speaks plain HTTP and is meant for a home network, or behind a VPN or
 a reverse proxy with HTTPS. Within that, these are in scope:
 
 - signing in without the password, or keeping a session after it should end;
-- a user seeing, reading or changing comics their tags don't allow, or acting
-  with rights their account doesn't have (editing, uploads, settings);
+- a user seeing, reading or changing comics that their tags, libraries or age
+  limit don't allow, or acting with rights their account doesn't have (editing,
+  uploads, downloads, settings);
 - reading or writing files outside the comics mount and `/data`, through a
   library folder, an upload or a crafted CBZ, CBR or EPUB (path traversal, zip bombs);
 - making the server fetch private or local addresses when it fetches pictures
   or details from the internet;
-- script injection through comic details, `ComicInfo.xml` or `metadata.opf`;
+- script injection through comic details, `ComicInfo.xml`, `metadata.opf` or the
+  text of an EPUB book, or a book loading anything from the internet;
 - the container running with more privileges than the README describes.
 
 Bugs in dependencies (FastAPI, OpenCV, Pillow, ONNX Runtime, 7-Zip) should be
