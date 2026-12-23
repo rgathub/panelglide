@@ -206,6 +206,24 @@ def test_a_chapter_that_does_not_open_can_be_tried_again(page, books):
     page.problems.clear()
 
 
+def test_forget_what_cannot_be_read(page, server):
+    for name in ("bad1.epub", "bad2.epub", "bad3.epub"):
+        (server.uploads / name).write_bytes(b"not a zip")
+    scan(server.store, server.folders, "uploads")
+    page.goto(server.url + "/#/settings/libraries")
+    page.get_by_role("button", name="EPUBs left out of Uploads").click()
+    group = page.get_by_role("group", name="Left out of Uploads")
+    expect(group.get_by_role("listitem")).to_have_count(3)
+    group.get_by_role("button", name="Forget bad1.epub").click()
+    expect(group.get_by_role("listitem")).to_have_count(2)
+    group.get_by_role("button", name="Forget all 2").click()
+    expect(page.get_by_role("button", name="EPUBs left out of Uploads")).to_have_count(0)
+    page.get_by_role("button", name="Forgotten EPUBs of Uploads").click()
+    page.get_by_role("button", name="Put back bad1.epub").click()
+    expect(page.get_by_role("button", name="EPUBs left out of Uploads")).to_have_text("1 EPUB left out")
+    assert (server.uploads / "bad2.epub").is_file()
+
+
 def test_books_beside_comics_and_what_was_left_out(page, server):
     novel(server.uploads / "novel.epub")
     comic(server.uploads / "drawn.epub", metadata="<dc:title>Drawn</dc:title>")

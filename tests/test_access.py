@@ -21,7 +21,7 @@ WHO = {
     "GET /api/highlights": EVERYONE, "PUT /api/comics/{comic_id}/highlights/{key}": EVERYONE, "DELETE /api/comics/{comic_id}/highlights/{key}": EVERYONE,
     "GET /api/comics/{comic_id}/chapters/{number}": EVERYONE, "GET /api/comics/{comic_id}/pictures": EVERYONE,
     "PUT /api/comics/{comic_id}/kind": ADMIN,
-    "GET /api/libraries/{library_id}/left-out": ADMIN,
+    "GET /api/libraries/{library_id}/left-out": ADMIN, "PUT /api/libraries/{library_id}/left-out": ADMIN,
     "GET /api/comics": EVERYONE, "GET /api/home": EVERYONE, "GET /api/stats": EVERYONE,
     "GET /api/comics/{comic_id}": EVERYONE, "GET /api/comics/{comic_id}/cover": EVERYONE,
     "GET /api/comics/{comic_id}/pages/{number}": EVERYONE, "PUT /api/comics/{comic_id}/place": EVERYONE,
@@ -35,12 +35,12 @@ WHO = {
     "DELETE /api/collections/{collection_id}/comics/{comic_id}": EVERYONE, "DELETE /api/collections/{collection_id}": EVERYONE,
     "PUT /api/comics/{comic_id}/direction": FIXER, "PUT /api/series/direction": FIXER,
     "PUT /api/comics/{comic_id}/pages/{number}/panels": FIXER, "DELETE /api/comics/{comic_id}/pages/{number}/panels": FIXER,
-    "GET /api/comics/{comic_id}/details": EDITOR, "PUT /api/comics/{comic_id}/details": EDITOR, "PUT /api/details": EDITOR, "GET /api/comics/{comic_id}/files": EDITOR, "DELETE /api/comics/{comic_id}/files/{name}": ADMIN,
+    "GET /api/comics/{comic_id}/details": EDITOR, "PUT /api/comics/{comic_id}/details": EDITOR, "PUT /api/details": EDITOR, "GET /api/comics/{comic_id}/files": EDITOR, "DELETE /api/comics/{comic_id}/files/{name}": ADMIN, "GET /api/comics/{comic_id}/files/{name}/picture": EDITOR,
     "PUT /api/comics/{comic_id}/cover": EDITOR, "POST /api/pictures": EDITOR, "PUT /api/details/rows": EDITOR, "GET /api/match/providers": EDITOR, "GET /api/match/search": EDITOR, "GET /api/match/results/{provider}/{key}": EDITOR, "PUT /api/match/providers/{provider}": ADMIN, "GET /api/comics/{comic_id}/match": EDITOR, "GET /api/comics/{comic_id}/match/{provider}/{key}": EDITOR, "DELETE /api/comics/{comic_id}/file": ADMIN,
     "GET /api/uploads": UPLOADER, "POST /api/uploads": UPLOADER, "PUT /api/uploads/{upload_id}": UPLOADER,
     "PUT /api/uploads/{upload_id}/files/{name}": UPLOADER,
     "POST /api/uploads/{upload_id}/finish": UPLOADER, "DELETE /api/uploads/{upload_id}": UPLOADER,
-    "GET /api/status": ADMIN, "PUT /api/libraries/{library_id}/finding": ADMIN, "POST /api/libraries/{library_id}/scan": ADMIN, "POST /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": ADMIN,
+    "GET /api/status": ADMIN, "PUT /api/libraries/{library_id}/finding": ADMIN, "POST /api/libraries/{library_id}/scan": ADMIN, "POST /api/scan": ADMIN, "PUT /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": ADMIN,
     "GET /api/users": ADMIN, "POST /api/users": ADMIN, "PUT /api/users/{user_id}": ADMIN, "DELETE /api/users/{user_id}": ADMIN,
     "GET /api/users/{user_id}/comics": ADMIN,
     "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,
@@ -52,6 +52,7 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
+    "PUT /api/scan": {"hours": 6}, "PUT /api/libraries/{library_id}/left-out": {"path": None, "forget": True},
     "PUT /api/stars": {"comics": ["x"], "stars": 4},
     "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/me/preferences": {"whole_page": True}, "PUT /api/comics/{comic_id}/place": {"page": 0},
     "PUT /api/comics/{comic_id}/finished": {"finished": True}, "POST /api/comics/{comic_id}/reading": {"seconds": 1, "pages": 1},

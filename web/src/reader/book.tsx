@@ -29,7 +29,7 @@ type Picked = Pick<Light, "start" | "end" | "text" | "panel" | "chapter">;
 type Panel = "" | "contents" | "search" | "look";
 type Shown = { screen: number; screens: number; /** How far in the chapter. */ part: number; panel: number; upto: number };
 
-export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic; anew: boolean; marked: Spot | null; onGone: () => void }) {
+export function BookReading({ comic, anew, marked, onRate, onGone }: { comic: OpenComic; anew: boolean; marked: Spot | null; onRate: (stars: number | null) => void; onGone: () => void }) {
   const { me } = useMe(), end = comic.pages.length - 1;
   const [at, setAt] = useState<At>(() => {
     const newer = unsaved(comic.id);
@@ -81,7 +81,9 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     if (!paged) return Math.max(0, r.top - all.top + box.scrollTop);
     return Math.max(0, Math.floor(((rtl.current ? all.right - r.right : r.left - all.left) + Math.abs(box.scrollLeft) + 2) / step()));
   };
+  const extent = useRef(0);       // how high all the text is, as a scroll
   const measure = () => {
+    extent.current = sheet.current!.scrollHeight;
     marksHere.current = [...text.current!.querySelectorAll<HTMLElement>("[data-p]")].flatMap((el) => {
       const found = whereOf(el);
       return found === null ? [] : [{ p: Number(el.dataset.p), at: found }];
@@ -179,6 +181,8 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
   useEffect(() => {
     let was = "", timer: ReturnType<typeof setTimeout>;
     const again = () => latest.current.flowed();
+    /** Many fonts are not those of the text, and must not move it under someone who scrolls. */
+    const came = () => { if (settings.book.flow === "pages" || sheet.current!.scrollHeight !== extent.current) loaded(); };
     const observer = new ResizeObserver(([e]) => {
       const size = `${e!.contentRect.width}x${e!.contentRect.height}`;
       if (was && size !== was) again();
@@ -189,8 +193,8 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     const loaded = () => { clearTimeout(timer); timer = setTimeout(again, 30); };
     text.current!.addEventListener("load", loaded, true);
     void document.fonts.ready.then(loaded);
-    document.fonts.addEventListener("loadingdone", loaded);      // a font that was just chosen, or more letters of it
-    return () => { document.fonts.removeEventListener("loadingdone", loaded); observer.disconnect(); clearTimeout(timer); text.current?.removeEventListener("load", loaded, true); };
+    document.fonts.addEventListener("loadingdone", came);      // a font that was just chosen, or more letters of it
+    return () => { document.fonts.removeEventListener("loadingdone", came); observer.disconnect(); clearTimeout(timer); text.current?.removeEventListener("load", loaded, true); };
   }, []);
 
   useKeeper(keeper, comic.id, {
@@ -433,7 +437,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
           {at.chapter < end && <button class="button" onClick={() => go(at.chapter + 1, { part: 0 }, "looked")}>Next chapter</button>}
         </Notice></div>
       )}
-      {ended && <End comic={comic} onBack={() => move(false)} onClose={close} />}
+      {ended && <End comic={comic} onRate={onRate} onBack={() => move(false)} onClose={close} />}
       {from && !ended && !picked && !box && <button class="button to-return" onClick={() => { setFrom(null); setFound(null); go(from.page, { panel: from.panel }, before.current || reached.current ? "read" : "quiet"); }}>Back to where you were</button>}
       {mine && !ended && <span class="ribbon" aria-hidden="true" />}
       {picked && !ended && (

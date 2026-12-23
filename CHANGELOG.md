@@ -11,8 +11,11 @@ Your data is kept, and a copy of the old database is saved in `/data` first, as 
 - Keep on this device works for books too, with search and highlights while there is no connection.
 - Star ratings: rate comics and books from 1 to 5, on their page, at the end of reading, or several at once with Select. Each user has their
   own. Until you rate one, the rating from Calibre or `ComicInfo.xml` shows. Sort and filter the library by rating, and see your highest of the
-  year in Stats. The first scan after the update reads the ratings in your files.
+  year in Stats. The first scan after the update reads the ratings in your files, which takes a few minutes with thousands of books.
 - Books: justified text, and four more fonts: Literata, Lora, Atkinson Hyperlegible and OpenDyslexic.
+- Each library in Settings, Libraries has a Rescan button, for new files and for changed details. Choose there how often all are scanned: from every hour to never.
+- Edit details, Files shows small versions of the pictures in the folder, such as the cover.
+- EPUBs that were left out of a library, such as damaged ones, can be forgotten, one or all, so that they are no longer listed.
 - Large libraries: Home and the lists show that they are loading, the filter finds series, authors and genres by typing, and Authors can be
   sorted and opened at a letter.
 - Edit details asks before it closes over a made cover or ticked matches that are not applied, and says when it has saved.

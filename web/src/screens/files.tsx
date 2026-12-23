@@ -14,6 +14,12 @@ const LOST: Record<string, string> = {
   "metadata.opf": "The comic keeps its details, as corrections of yours. Only a star rating in this file goes with it.",
 };
 
+/** A small one of a picture. One that cannot be read leaves its place empty. */
+function Small({ from }: { from: string }) {
+  const [bad, setBad] = useState(false);
+  return <i>{!bad && <img src={from} alt="" loading="lazy" onError={() => setBad(true)} />}</i>;
+}
+
 /** `onDeleted`: what is found about the comic can be different then. */
 export function FilesTab({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const [found, setFound] = useState<BesideFiles | null>(null), [error, setError] = useState(""), heading = useRef<HTMLHeadingElement>(null);
@@ -31,6 +37,7 @@ export function FilesTab({ id, onDeleted }: { id: string; onDeleted: () => void 
     await load();
     heading.current?.focus();       // the button is gone
   };
+  const pictures = !!found?.files.some((f) => f.picture);     // then all names line up
   return (
     <div>
       <div class="detail files" role="group" aria-label="Files">
@@ -42,6 +49,7 @@ export function FilesTab({ id, onDeleted }: { id: string; onDeleted: () => void 
             <ul>
               {found.files.map((f) => (
                 <li key={f.name}>
+                  {pictures && (f.picture ? <Small key={f.modified} from={`/api/${here}/${encodeURIComponent(f.name)}/picture?${f.size}-${f.modified}`} /> : <i />)}
                   <span><b>{f.name}</b><small>{[KINDS[f.kind], size(f.size), DAY.format(f.modified)].filter(Boolean).join(", ")}</small></span>
                   {me.admin && f.kind === "other" && !found.problem && (
                     <Asking button="Delete" what={`Delete ${f.name}`} sure="Delete the file" onYes={() => remove(f)}>

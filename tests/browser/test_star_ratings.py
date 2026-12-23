@@ -44,6 +44,10 @@ def test_rate_at_the_end(page, server):
     ended.get_by_role("button", name="5 stars").click()
     expect(ended.locator(".rate .full")).to_have_count(5)
     wait_until(lambda: own(server, "West 1") == 5)
+    ended.get_by_role("button", name="Back").click()
+    expect(ended).to_have_count(0)
+    page.keyboard.press("ArrowRight")
+    expect(ended.locator(".rate .full")).to_have_count(5)       # it is still known
 
 
 def test_sort_filter_and_rate_several(page, server):
@@ -102,6 +106,21 @@ def test_fonts_come_when_they_are_chosen(page, books, name, family):  # noqa: F8
     page.keyboard.press("Escape")
     page.reload()
     expect(page.locator(".book")).to_have_attribute("data-font", {"Atkinson Hyperlegible": "atkinson", "OpenDyslexic": "dyslexic"}.get(name, name.lower()))
+
+
+def test_other_fonts_do_not_move_the_text(page, books):  # noqa: F811
+    page.evaluate("() => localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.panelglide ?? '{}'), book: { flow: 'scroll' } }))")
+    page.reload()
+    opened(page, books)
+    page.wait_for_timeout(500)
+    page.mouse.move(700, 400)
+    page.mouse.wheel(0, 437)
+    page.wait_for_timeout(500)
+    top = page.evaluate("() => document.querySelector('.sheet').scrollTop")
+    assert top > 300
+    page.evaluate("() => document.fonts.load('600 16px Barlow', '\u1ea1')")      # as for a name in the bar
+    page.wait_for_timeout(400)
+    assert page.evaluate("() => document.querySelector('.sheet').scrollTop") == top
 
 
 def test_a_chosen_font_is_there_without_a_connection(page, books):  # noqa: F811

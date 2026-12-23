@@ -73,7 +73,7 @@ def main():
     args = (store, library, Path(setting("MODELS", str(data / "models"))), device, int(setting("THREADS", "4")))
     keeper = threading.Thread(target=keep_alive, args=(multiprocessing.get_context("spawn"), args, stopping))
     keeper.start()
-    scanner.daily()
+    scanner.repeat()
     try:
         uvicorn.run(app, host=setting("HOST", "0.0.0.0"), port=int(setting("PORT", "8080")), access_log=False,
                     timeout_graceful_shutdown=2)

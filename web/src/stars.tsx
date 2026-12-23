@@ -14,7 +14,7 @@ export const Stars = ({ value }: { value: number }) =>
   <span class="stars" role="img" aria-label={`${value} of 5 stars`} style={{ "--filled": `${value * 20}%` }} />;
 
 /** One's own rating of a comic. The same star again takes it away. */
-export function Rate({ comic, onChange }: { comic: Rated; onChange?: () => Promise<void> }) {
+export function Rate({ comic, onChange }: { comic: Rated; onChange?: (own: number | null) => unknown }) {
   const [own, setOwn] = useState(comic.stars ?? null), [problem, setProblem] = useState("");
   useEffect(() => setOwn(comic.stars ?? null), [comic.id, comic.stars]);
   const press = async (n: number) => {
@@ -27,7 +27,7 @@ export function Rate({ comic, onChange }: { comic: Rated; onChange?: () => Promi
       setOwn(before);
       return setProblem((e as Error).message);
     }
-    await onChange?.();
+    await onChange?.(now);
   };
   return (
     <span class="rate">

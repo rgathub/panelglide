@@ -28,6 +28,9 @@ def test_a_supporting_file_is_deleted(page, server, tmp_path, wide):
     expect(group.locator("li")).to_have_count(4)
     expect(group.get_by_text("Author/West 1")).to_be_visible()
     assert group.get_by_role("button").count() == 3        # not the comic
+    small = group.locator("li").filter(has_text="cover.jpg").locator("img")
+    wait_until(lambda: small.evaluate("(i) => i.complete && i.naturalWidth > 0"))
+    assert group.locator("img").count() == 1 and small.bounding_box()["height"] <= 72
     assert page.evaluate("() => { const p = document.querySelector('.pane'); return p.scrollWidth <= p.clientWidth; }")
     group.get_by_role("button", name="Delete cover.jpg").click()
     expect(group.get_by_text("then the comic’s first page")).to_be_visible()

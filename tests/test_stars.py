@@ -1,11 +1,13 @@
 """Star ratings: each user's own, and those in the files."""
+import json
 import sqlite3
 import time
 from datetime import date
 
 import pytest
+from epubs import epub
 from test_access import give, kid  # noqa: F401
-from test_app import OPF, client, library, rows, sign_in, store  # noqa: F401 (fixtures)
+from test_app import OPF, client, library, mount, rows, sign_in, store  # noqa: F401 (fixtures)
 from test_comicinfo import with_info
 
 from panelglide.scan import comicinfo, scan
@@ -109,10 +111,31 @@ def test_the_highest_of_a_year(client, store, good):  # noqa: F811
 def test_upgrade_from_23(tmp_path):
     Store(tmp_path)
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
-        for change in ("INSERT INTO comic_info VALUES ('f', '{}')", "ALTER TABLE comics DROP COLUMN stars", "DROP TABLE ratings", "PRAGMA user_version=23"):
+        for change in ("INSERT INTO comic_info VALUES ('f', '{}')", "ALTER TABLE comics DROP COLUMN stars", "DROP TABLE ratings", "DROP TABLE forgotten", "PRAGMA user_version=23"):
             db.execute(change)
     db.close()
     with Store(tmp_path).db() as db:
         assert db.execute("SELECT count(*) FROM ratings").fetchone()[0] == 0 and not db.execute("SELECT stars FROM comics").fetchall()
         assert db.execute("SELECT count(*) FROM comic_info").fetchone()[0] == 0        # so each is read again
     assert (tmp_path / "panelglide-before-v24.db").is_file()
+
+
+def test_stars_inside_epubs_that_were_looked_into_before(tmp_path):
+    comics = tmp_path / "comics"
+    comics.mkdir()
+    epub(comics / "a.epub", {"c.xhtml": "<p>" + "Many words. " * 300 + "</p>"}, metadata='<dc:title>A</dc:title><meta name="calibre:rating" content="8"/>')
+    store = mount(Store(tmp_path / "data"))
+    scan(store, tmp_path)
+    with store.db() as db:
+        assert db.execute("SELECT stars FROM comics").fetchone()[0] == 4
+        # As version 23 left it: looked into, without a word of stars
+        found = json.loads(db.execute("SELECT found FROM epubs").fetchone()[0])
+        for part in (found, *(v for v in found.values() if isinstance(v, dict))):
+            part.pop("stars", None)
+        db.execute("UPDATE epubs SET found=?", (json.dumps(found),))
+        for change in ("ALTER TABLE comics DROP COLUMN stars", "DROP TABLE ratings", "DROP TABLE forgotten", "PRAGMA user_version=23"):
+            db.execute(change)
+    store = Store(tmp_path / "data")
+    scan(store, tmp_path)
+    with store.db() as db:
+        assert [tuple(r) for r in db.execute("SELECT stars, kind FROM comics")] == [(4, "book")]

@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/rgathub/panelglide/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rgathub/panelglide/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rgathub/panelglide/badge)](https://scorecard.dev/viewer/?uri=github.com/rgathub/panelglide)
+[![Open Source Helpers](https://codetriage.com/rgathub/panelglide/badges/users.svg)](https://codetriage.com/rgathub/panelglide)
 
 A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ, CBR or EPUB comic and saves them as JSON. Your comic files are never changed.
 
@@ -140,7 +141,7 @@ Good to know:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
-- New files are found by a scan, once a day and when the app starts. To have them sooner, press Look for new comics in Settings, under Panel finder.
+- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. On a server whose disks sleep, a scan can wake them.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid
@@ -229,7 +230,7 @@ Under Settings, Libraries, you choose a folder that is not a library yet, or mak
 
 Every EPUB in a library's folder is in the library. A scan looks inside each one. One that is nearly all pictures, with hardly any text, is a comic, and gets its panels found. The rest are books, and open as text. A library with both has a filter for comics or books. Wrong about one? Press "This is a comic" or "This is a book" in its Edit details. That choice stays through scans.
 
-EPUBs that are copy-protected or cannot be read are left out, and so is an EPUB of a comic that is there as CBZ or CBR too. Settings, Libraries counts and lists them, with the reason.
+EPUBs that are copy-protected or cannot be read are left out, and so is an EPUB of a comic that is there as CBZ or CBR too. Settings, Libraries counts and lists them, with the reason. Forget takes a file, or all, off that list until it changes. The files stay as they are.
 
 The same comic is one with the same name in the same folder. It appears once, as the CBZ or CBR. A book of that name is something else, and appears too. The first scan of thousands of EPUBs takes some minutes; after that only new and changed files are looked at.
 
@@ -246,7 +247,7 @@ Mounted with `:ro`, as above, a folder can only be read, and the Upload page say
 
 - It only adds files. No file that is there is ever replaced, renamed or changed. If a folder is taken, the new one becomes "Title (2)".
 - The admin can delete a comic on its page only if it was uploaded there. That deletes its file for good, with the cover and `metadata.opf` that were uploaded with it and the folders that are empty then. Anything you put there or changed stays. A file that you moved or replaced since then counts as yours.
-- In Edit details, the Files tab lists what is in the comic's folder. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
+- In Edit details, the Files tab lists what is in the comic's folder, with small versions of the pictures. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
 The app writes nowhere outside `/comics` and `/data`. In `/comics` it only adds uploads and the small files above, makes the library folders you ask for, and deletes what the admin deletes.

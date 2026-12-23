@@ -14,6 +14,7 @@ BACKUP = ".original_"       # what Calibre calls the book as it was before a con
 # Only these can be deleted. A list of what cannot be would always miss some kind of book
 SUPPORTING = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".opf", ".xml", ".json", ".nfo", ".txt", ".md", ".url",
               ".sfv", ".md5", ".sha1", ".sha256", ".log", ".bak", ".tmp")
+PICTURES = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp", ".tif", ".tiff")      # those that can be shown
 LEFTOVERS = ("thumbs.db", "desktop.ini")        # of Windows
 ORDER = ("comic", "book", "unknown", "other")
 
@@ -53,7 +54,8 @@ def _found(store, folders, comic):
             except (UnicodeEncodeError, FileNotFoundError):
                 continue
             if stat.S_ISREG(about.st_mode) and not e.name.startswith("."):
-                files[e.name] = {"name": e.name, "kind": kind, "size": about.st_size, "modified": about.st_mtime_ns // 1_000_000}
+                files[e.name] = {"name": e.name, "kind": kind, "size": about.st_size, "modified": about.st_mtime_ns // 1_000_000,
+                                 "picture": e.name.lower().endswith(PICTURES)}
     if shared:
         files = {name: f for name, f in files.items() if PurePath(name).stem == path.stem}
     return files, shared
@@ -68,6 +70,17 @@ def files(store, folders, comic):
     return {"folder": PurePath(comic["path"]).parent.as_posix().removeprefix("."), "shared": shared,
             "files": sorted(found.values(), key=lambda f: (ORDER.index(f["kind"]), f["name"].casefold())),
             "problem": None if os.access(folder, os.W_OK | os.X_OK) else "The app may only read this folder, so nothing in it can be deleted"}
+
+
+def picture(store, folders, comic, name):
+    """The path of a listed picture, and the file as it was listed."""
+    try:
+        file = _found(store, folders, comic)[0].get(name)
+    except OSError as e:
+        raise Problem(409, "The folder of this comic is not there now") from e
+    if not file or not file["picture"]:
+        raise Problem(404, "This picture is not there")
+    return folders.path(comic).with_name(name), file
 
 
 def _is(file, name):

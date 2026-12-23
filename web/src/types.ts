@@ -38,7 +38,7 @@ export type Result = Omit<Values, "roles"> & { provider: string; id: string; rol
 export type Details = { kind: Comic["kind"]; /** Only these can be the other kind. */ epub: boolean; values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
 
 /** `modified` is in milliseconds. Only an `other` file can be deleted. `unknown`: it could be a book. */
-export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "other"; size: number; modified: number };
+export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "other"; size: number; modified: number; picture: boolean };
 /** `shared`: other comics are in this folder too, so only files with the name of this one are listed. Only the admin is told. `problem`: why nothing can be deleted. */
 export type BesideFiles = { folder: string; shared: boolean; files: BesideFile[]; problem: string | null };
 
@@ -54,10 +54,12 @@ export type Tag = { id: string; name: string; comics: number; users: string[] };
 /** All genres, and those the admin gave another name, or none to leave them out. */
 export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; scanning: boolean; error: string | null;
+  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** EPUBs that are not in it. */ left_out: number; /** Those that were taken off that list. */ forgotten: number; /** It takes uploads. */ upload: boolean; scanning: boolean; error: string | null;
     /** Looking for the chapters of its books, since the server started. */ chapters: { active: boolean; done: number; of: number; made: number } | null }[];
   /** Folders in the comics folder that are not libraries yet. */
   available: string[];
+  /** How often all are scanned. 0 is only when the app starts. */
+  scan_hours: number;
   /** The app may make folders in the comics folder. */
   writable: boolean;
 };

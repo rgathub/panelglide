@@ -58,11 +58,12 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
       </Notice></div>
     );
   }
-  if (comic?.kind === "book") return <BookReading comic={comic} anew={anew} marked={marked} onGone={() => setGone(true)} />;
-  return comic ? <Reading comic={comic} anew={anew} marked={marked} reload={load} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
+  const rate = (stars: number | null) => setComic((c) => c && { ...c, stars });
+  if (comic?.kind === "book") return <BookReading comic={comic} anew={anew} marked={marked} onRate={rate} onGone={() => setGone(true)} />;
+  return comic ? <Reading comic={comic} anew={anew} marked={marked} reload={load} onRate={rate} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
 }
 
-function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /** From the beginning. */ anew: boolean; /** Open there. The place is saved from the next step on. */ marked: Spot | null; reload: () => Promise<OpenComic>; onGone: () => void }) {
+function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (stars: number | null) => void; comic: OpenComic; /** From the beginning. */ anew: boolean; /** Open there. The place is saved from the next step on. */ marked: Spot | null; reload: () => Promise<OpenComic>; onGone: () => void }) {
   const { me } = useMe();
   const { pages } = comic;
   const [at, setAt] = useState<Spot>(() => {
@@ -269,7 +270,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
       <p class="unseen" role="status">{position}</p>
       <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} box={whole ? null : panels[panel]!} full={view === "full"} bars={menu && !ended}
         onTap={tap} onInput={active} onSkip={skip} onBack={() => step(false)} onClose={close} />
-      {ended && <End comic={comic} onBack={() => step(false)} onClose={close} />}
+      {ended && <End comic={comic} onRate={onRate} onBack={() => step(false)} onClose={close} />}
       {mine && !ended && <span class="ribbon" aria-hidden="true" />}
       {mine && !ended && menu && (
         <div class="note" onFocusIn={used} onPointerDown={used}>

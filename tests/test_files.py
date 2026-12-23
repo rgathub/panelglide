@@ -1,10 +1,12 @@
 """The files beside a comic: what is listed, and what the admin can delete."""
+import io
 import os
 from pathlib import Path
 from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from test_app import library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
 from test_uploads import sums
 
@@ -224,3 +226,24 @@ def test_a_folder_that_cannot_be_written_to_or_is_gone(client, key, at, monkeypa
         assert drop(client, key, file).status_code == 409 and (at / "cover.jpg").exists()
     at.rename(at.with_name("away"))
     assert client.get(f"/api/comics/{key}/files").status_code == 409
+
+
+def test_small_pictures_of_the_files(client, key, at, library):
+    def look(name):
+        return client.get(f"/api/comics/{key}/files/{quote(name)}/picture")
+
+    Image.new("RGB", (900, 1200), "red").save(at / "cover.jpg")
+    Image.new("RGB", (40, 60), "blue").save(at / "Back é.png")
+    before = sums(library)
+    assert {n for n, f in listed(client, key).items() if f["picture"]} == {"cover.jpg", "Back é.png"}
+    small = look("cover.jpg")
+    assert small.status_code == 200 and small.headers["content-type"] == "image/jpeg"
+    assert Image.open(io.BytesIO(small.content)).size == (200, 267)
+    assert Image.open(io.BytesIO(look("Back é.png").content)).size == (40, 60)
+    Image.new("RGB", (300, 300), "green").save(at / "cover.jpg")
+    assert Image.open(io.BytesIO(look("cover.jpg").content)).size == (200, 200)       # not the old one
+    for name in ("Title - Someone.cbz", "metadata.opf", ".hidden", "nothing.jpg", "../cover.jpg"):
+        assert look(name).status_code == 404
+    (at / "cover.jpg").write_bytes(b"not a picture")
+    assert look("cover.jpg").status_code == 422
+    assert sums(library).keys() == before.keys()

@@ -1,5 +1,8 @@
 """Several people, tags and libraries, in a real browser."""
+import re
+
 import pytest
+from test_app import OPF, make_comic
 from test_reader import BESIDE, add_comic, browser, middle, page, read, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
 
 from panelglide.scan import scan
@@ -418,10 +421,37 @@ def test_the_panel_finder_of_one_library(page, server):
     expect(switch).not_to_be_checked()
     wait_until(lambda: not server.store.finding())
     with page.expect_response(lambda r: r.url.endswith(f"/api/libraries/{key}/scan")) as asked:
-        page.get_by_role("button", name="Look for new comics in Manga").click()
+        page.get_by_role("button", name="Rescan Manga").click()
     assert asked.value.status == 202
     page.set_viewport_size({"width": 375, "height": 900})
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
+
+
+def test_choose_how_often_libraries_are_scanned(page, server):
+    page.goto(server.url + "/#/settings/libraries")
+    often = page.get_by_label("Scan all libraries")
+    expect(often).to_have_value("24")
+    often.select_option("Every 6 hours")
+    wait_until(lambda: server.store.get("scan_hours") == 6)
+    page.reload()
+    expect(often).to_have_value("6")
+    often.select_option("Never")
+    wait_until(lambda: server.store.get("scan_hours") == 0)
+
+
+def test_rescan_a_library_for_changed_details(page, server):
+    folder = server.uploads / "Changing"
+    make_comic(folder / "Changing.cbz")
+    (folder / "metadata.opf").write_text(OPF, "utf-8")
+    scan(server.store, server.folders, "uploads")
+    publisher = lambda: next(r["publisher"] for r in server.store.library({"id": "admin"}) if r["path"].endswith("Changing.cbz"))
+    assert not publisher()
+    page.goto(server.url + "/#/settings/libraries")
+    there = page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text="Uploads")
+    (folder / "metadata.opf").write_text(OPF.replace("</metadata>", "<dc:publisher>Changed House</dc:publisher></metadata>"), "utf-8")
+    there.get_by_role("button", name="Rescan Uploads").click()
+    expect(there.get_by_text("Rescanned.")).to_be_visible(timeout=15_000)
+    assert publisher() == "Changed House"
 
 
 def test_a_problem_with_a_library_leads_to_where_it_can_be_solved(page, server):
@@ -436,10 +466,11 @@ def test_a_problem_with_a_library_leads_to_where_it_can_be_solved(page, server):
     expect(there).to_be_focused()
     expect(there).to_be_in_viewport()
     expect(there.get_by_text("The folder A/B cannot be read")).to_be_visible()
-    there.get_by_role("button", name="Look again in Manga").click()
-    expect(there).to_be_focused()       # the button goes away
+    there.get_by_role("button", name="Rescan Manga").click()
+    expect(there).to_be_focused()       # the button cannot be pressed for now
     expect(there.get_by_text("cannot be read")).to_have_count(0)
-    expect(there.get_by_role("button", name="Look again in Manga")).to_have_count(0, timeout=15_000)
+    expect(there.get_by_text("Rescanned.")).to_be_visible(timeout=15_000)
+    expect(there.get_by_role("button", name="Rescan Manga")).to_be_enabled()
     page.go_back()
     expect(page.get_by_role("heading", name="Panel finder")).to_be_visible()
     expect(row.get_by_role("link", name="See Manga in Libraries")).to_have_count(0)
