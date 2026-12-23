@@ -156,8 +156,6 @@ They are not part of the image, so do not publish an image that contains them.
 | `PANELGLIDE_UPDATE_CHECK` | `on` | `off` stops asking GitHub for newer releases |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
-An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v9.db`.
-
 The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS.
 
 ## Users and tags
@@ -241,25 +239,7 @@ The version is at the bottom of the menu at the left, on a phone under More, and
 
 For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
 
-## Upgrade from 0.2
-
-Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with the `panelglide-before-v9.db` (or a later number) that the upgrade made, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`. Then move your comics into folders, as for 0.3 below.
-
-## Upgrade from 0.3
-
-Nobody has to sign in again, but `/comics` is no longer one library: each folder in it is one. Until you move your comics into folders there, the library is empty and they wait, with all that was read, their tags and panels. Then add each folder under Settings, Libraries, and every comic comes back as it was. Someone who could see only some libraries gets the new one that their comics move to. A library that was mounted under `/libraries`, such as `/libraries/manga`, is now the folder `manga` in `/comics`: move its files there. One at `/uploads` is gone: move its files into a folder in `/comics` and add that. To go back to 0.3, do the same with the `panelglide-before-v9.db` (or a later number) that the upgrade made.
-
-## Upgrade from 0.4
-
-Start the new image: everything stays, and nobody has to sign in again. The first scan opens every comic once to look for its `ComicInfo.xml`. To go back to 0.4, do the same with the `panelglide-before-v18.db` (or a later number) that the upgrade made.
-
-## Upgrade from 1.0
-
-Start the new image: everything stays, and nobody has to sign in again. To go back to 1.0, do the same with the `panelglide-before-v19.db` (or a later number) that the upgrade made.
-
-## Upgrade from 1.1
-
-Start the new image: everything stays, and nobody has to sign in again. To go back to 1.1, do the same with `panelglide-before-v21.db`.
+What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases). An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v21.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
 
 ## Match
 
