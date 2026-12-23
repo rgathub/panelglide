@@ -1374,6 +1374,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=admins)
     def process(comic=Depends(readable)):
+        if comic["state"] == "done" and not store.finding(comic["library"]):
+            raise HTTPException(409, "Switch the panel finder on for this library first, or this comic would have no panels meanwhile")
         store.retry(comic["id"])
         store.bump(comic["id"])
 

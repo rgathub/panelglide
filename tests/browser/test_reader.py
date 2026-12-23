@@ -598,6 +598,54 @@ def test_fewer_panels_than_the_place(page, server):
     assert where(page) == "Page 2 of 3, panel 1 of 4"
 
 
+def test_find_panels_again(page, server):
+    comic = row(server, "West 1")["id"]
+    open_comic = lambda: page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
+    again = page.get_by_role("button", name="Find panels again")
+    open_comic()
+    expect(page.get_by_role("heading", name="West 1")).to_be_visible()
+    expect(again).to_have_count(0)                  # nothing is shown whole
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET unsure_pages=1 WHERE id=?", (comic,))
+    page.reload()
+    server.store.set_finding(False)
+    again.click()
+    expect(page.get_by_role("alert")).to_contain_text("panel finder")
+    assert server.store.comic(comic)["state"] == "done"
+    page.problems.clear()        # the refusal, which the browser logs
+    server.store.set_finding(True)
+    again.click()
+    expect(page.get_by_text("Not found yet. You can read full pages meanwhile.")).to_be_visible()
+    expect(again).to_have_count(0)
+
+
+def test_an_unsure_page_starts_from_the_boxes_found(page, server):
+    comic = row(server, "West 1")["id"]
+    result = server.store.read_panels(comic)
+    first = result["pages"][0]
+    first.update(mode="full", reason="models unsure", maybe=first["panels"], panels=[])
+    server.store.write_json(server.store.panels / f"{comic}.json", result)
+    edit(page, server)
+    boxes = page.locator("[data-box]")
+    expect(boxes).to_have_count(4)
+    expect(page.get_by_role("status").filter(has_text="not sure of these panels")).to_be_visible()
+    page.get_by_role("button", name="Cancel").click()       # nothing to lose, and the page stays whole
+    expect(page.locator(".editor")).to_have_count(0)
+    expect(page.locator(".where")).to_have_text("Page 1 of 3")
+    assert saved(server) is None
+    further(page, "Fix panels").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    assert len(saved(server)) == 4
+    further(page, "Fix panels").click()
+    page.get_by_role("button", name="Show page whole").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3")
+    further(page, "Fix panels").click()                      # whole by choice: not suggested again
+    expect(page.get_by_text("Shown whole.")).to_be_visible()
+    expect(boxes).to_have_count(0)
+
+
 def delete_one(page):
     page.get_by_role("button", name="Panel 4").focus()
     page.keyboard.press("Delete")

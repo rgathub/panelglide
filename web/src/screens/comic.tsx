@@ -133,6 +133,7 @@ export function ComicPage({ id }: { id: string }) {
             {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
             {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
             {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
+            {c.state === "done" && !book && !c.missing && !!c.unsure_pages && me.admin && <button class="button" onClick={() => send("process", "POST")}>Find panels again</button>}
             {!c.finished && <button class="button" disabled={busy} onClick={() => finish(true)}>Mark as finished</button>}
             {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>Mark as unread</button>}
             {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}

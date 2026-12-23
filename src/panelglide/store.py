@@ -388,9 +388,9 @@ class Store:
         result = self.read_panels(comic_id)
         if result and result["direction"] != direction:
             for page in result["pages"]:
-                boxes = order([[p[k] for k in "xywh"] for p in page["panels"]], direction,
-                              page["width"] > page["height"])
-                page["panels"] = [b._asdict() for b in boxes]
+                for key in page.keys() & {"panels", "maybe"}:
+                    boxes = order([[p[k] for k in "xywh"] for p in page[key]], direction, page["width"] > page["height"])
+                    page[key] = [b._asdict() for b in boxes]
             self.write_json(self.panels / f"{comic_id}.json", {**result, "direction": direction})
             with self.db() as db:   # the panel with that number is another one now
                 db.execute("UPDATE progress SET panel=0 WHERE comic_id=?", (comic_id,))

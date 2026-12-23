@@ -84,3 +84,13 @@ A, B = [(0, 0, .5, 1), (.5, 0, .5, 1)], [(0, 0, 1, .5), (0, .5, 1, .5)]
 def test_second_opinion(first, second, boxes, mode, calls):
     found = SecondOpinion(first, second).detect(None)
     assert (found.boxes, found.mode, second.calls) == (boxes, mode, calls)
+
+
+@pytest.mark.parametrize("first, second, boxes", [
+    (Fixed([], 0), Fixed(B, .6), B),        # nothing from the first: the second model's are a better start
+    (Fixed(A[:1], .9), Fixed(B, .6), B),
+    (Fixed([], 0), Fixed(A[:1], .9), A[:1]),
+])
+def test_an_unsure_page_keeps_what_either_model_found(first, second, boxes):
+    found = SecondOpinion(first, second).detect(None)
+    assert (found.boxes, found.mode, found.reason) == (boxes, "full", "models unsure")

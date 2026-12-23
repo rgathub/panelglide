@@ -280,6 +280,45 @@ def test_changing_direction_reorders_the_saved_panels(client, store, library):
     assert client.put(url, json={"direction": "up"}).status_code == 422
 
 
+class Unsure(Detector):
+    def __init__(self, *boxes):
+        super().__init__()
+        self.boxes = list(boxes)
+
+    def detect(self, rgb):
+        return Detection(self.boxes, .55, "full", "models unsure")
+
+
+def test_an_unsure_page_is_whole_but_keeps_the_boxes_found(client, store, library):
+    sign_in(client)
+    left, right = {"x": 0, "y": 0, "w": .5, "h": 1}, {"x": .5, "y": 0, "w": .5, "h": 1}
+    comic = work(store, library, Unsure(Box(0, 0, .5, 1), Box(.5, 0, .5, 1)))["id"]
+    page = client.get(f"/api/comics/{comic}").json()["pages"][0]
+    assert (page["mode"], page["panels"], page["maybe"]) == ("full", [], [right, left])      # in reading order
+    assert store.comic(comic)["unsure_pages"] == store.comic(comic)["page_count"]
+    client.put(f"/api/comics/{comic}/direction", json={"direction": "ltr"})
+    assert store.read_panels(comic)["pages"][0]["maybe"] == [left, right]
+
+
+def test_panels_are_found_again_only_while_the_finder_is_on(client, store, library):
+    """Otherwise a finished comic would lose its panels for as long as the finder is off."""
+    sign_in(client)
+    comic = work(store, library)["id"]
+    store.set_finding(False)
+    answer = client.post(f"/api/comics/{comic}/process")
+    assert answer.status_code == 409 and "panel finder" in answer.json()["detail"] and store.comic(comic)["state"] == "done"
+    store.set_finding(True)
+    assert client.post(f"/api/comics/{comic}/process").status_code == 204
+    assert store.comic(comic)["state"] == "queued"
+
+
+@pytest.mark.parametrize("detector", [Detector(), Unsure(Box(0, 0, 1, 1)), Unsure()])
+def test_only_a_page_with_unsure_panels_keeps_boxes(store, library, detector):
+    scan(store, library.parent)
+    comic = work(store, library, detector)["id"]
+    assert not any("maybe" in p for p in store.read_panels(comic)["pages"])
+
+
 def test_changing_direction_while_processing_starts_the_comic_again(store, library):
     scan(store, library.parent)
     comic = work(store, library, Detector(lambda: store.set_direction(rows(store)["Good, Vol. 1"]["id"], "ltr")))

@@ -119,7 +119,8 @@ class SecondOpinion:
             return b
         if a.mode == b.mode == "panels" and same_panels(a.boxes, b.boxes):
             return a
-        return Detection(a.boxes, a.confidence, "full", "models unsure" if a.boxes or b.boxes else "no panels")
+        boxes = a.boxes if len(a.boxes) > 1 else b.boxes or a.boxes     # a start for whoever fixes the page
+        return Detection(boxes, a.confidence, "full", "models unsure" if boxes else "no panels")
 
 
 PROVIDERS = {"nvidia": "CUDAExecutionProvider", "intel": "OpenVINOExecutionProvider"}

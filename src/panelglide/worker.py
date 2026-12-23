@@ -50,10 +50,11 @@ def find_page(path, name, direction, detector):
     except ArchiveError as e:
         print(f"{path} {name}: {e}", flush=True)
         found = Detection(reason=UNREADABLE)
-    boxes = order(found.boxes, direction, width > height) if found.mode == "panels" else []
-    return {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
-            "confidence": round(float(found.confidence), 3),
-            "panels": [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in boxes]}
+    boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
+    page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
+            "confidence": round(float(found.confidence), 3), "panels": boxes if found.mode == "panels" else []}
+    # Never shown while reading: Fix panels starts from them. One box alone is a picture, not panels
+    return {**page, "maybe": boxes} if found.mode == "full" and len(boxes) > 1 else page
 
 
 def process(store, library, comic, detector, stopping=lambda: False):

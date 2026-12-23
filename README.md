@@ -74,6 +74,7 @@ Download, on the page of a comic or a book, saves the original file, unchanged. 
 
 Open the page in the reader, show the controls, press ⋮ and then Fix panels. The panel finder must be done with the comic first.
 
+- A page can be shown whole because the finder was not sure of its panels. Fix panels then starts from the ones it found: correct them and press Save. For a comic that was done before version 1.4, the admin first presses Find panels again on its page; the library's panel finder must be on.
 - Drag on the page to draw a panel. Drag a panel to move it, or its handles to resize it.
 - Renumber: tap the panels in reading order.
 - Show page whole: removes all panels of this page.

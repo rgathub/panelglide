@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Fix panels starts from the panels that were found when a page is shown whole because the finder was not sure of them, instead of an
+  empty page. For a comic that is already done, press the new Find panels again on its page first. The admin sees it when pages are shown whole.
+
 ## [1.3.0] - 2026-12-23
 
 Star ratings, and much more for books: search, highlights, found chapters and reading without a connection. Coming from 1.2,
