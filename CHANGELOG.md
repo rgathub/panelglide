@@ -9,7 +9,7 @@ old database is saved in `/data` first.
 
 - Make a cover, in Edit details: from a page or one of its panels, in four styles, with the title, number and author.
   Your comic files are not changed, and "Use the found cover" undoes it.
-- Files, a new tab in Edit details: all files in the comic's folder. The admin can delete supporting files there, such as
+- Files, a new tab in Edit details: the files in the comic's folder, or those named like the comic where several share one. The admin can delete supporting files there, such as
   a cover or notes, but never a comic or what could be a book. A comic keeps its details without `metadata.opf`. Mounted with `:ro`, nothing can be deleted.
 - A series, author or genre is no longer there twice when its accents are stored in two ways in your files.
   Updating mends what is there already.
