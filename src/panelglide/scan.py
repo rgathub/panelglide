@@ -6,11 +6,9 @@ import math
 import re
 import time
 import uuid
-import xml.etree.ElementTree as ET
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from xml.parsers import expat
 
 from .access import rule
 from .archive import ArchiveError, read_comicinfo
@@ -18,12 +16,12 @@ from .accounts import ADMIN
 from .details import CREATORS, FIELDS, SCANNED, change, found as corrected, keep, no_author, write
 from .libraries import MAIN, MARKER, Folders
 from .shelves import composed
+from .xmls import parsed
 
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
 EDGE = 64 * 1024
 MAX_OPF = 5_000_000
-MAX_NAMESPACE = 100
 
 
 def fingerprint(path, size):
@@ -95,28 +93,8 @@ def from_names(relative):
             "series_index": float(number[2]) if number else None, "direction": "ltr"}
 
 
-
-
 AGES = {"everyone": 0, "g": 0, "earlychildhood": 0, "kidstoadults": 0, "everyone10": 10, "pg": 10, "teen": 13,
         "m": 17, "ma15": 17, "mature17": 17, "r18": 18, "x18": 18, "adultsonly18": 18}      # to the stricter side
-
-
-def parsed(data):
-    """The root of this XML. ValueError if it is broken, or has a DOCTYPE
-    or a long namespace: with these a small file can use up the memory."""
-    def refuse(*_):
-        raise ValueError("a DOCTYPE is not read")
-    def namespace(_, uri):
-        if len(uri or "") > MAX_NAMESPACE:       # repeated in the name of every element
-            raise ValueError("a namespace is too long")
-    check = expat.ParserCreate(namespace_separator="}")        # looking for the text is not enough: the file can be in UTF-16
-    check.StartDoctypeDeclHandler = refuse
-    check.StartNamespaceDeclHandler = namespace
-    try:
-        check.Parse(data, True)
-        return ET.fromstring(data)
-    except (ET.ParseError, expat.ExpatError, LookupError) as e:
-        raise ValueError(str(e)) from e
 
 
 def comicinfo(data):
