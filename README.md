@@ -203,7 +203,7 @@ A picture of your own, or a cover you make, can be the cover of any comic, under
 
 ## Upgrade from 0.2
 
-Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with `panelglide-before-v9.db`, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`. Then move your comics into folders, as for 0.3 below.
+Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with the `panelglide-before-v9.db` (or a later number) that the upgrade made, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`. Then move your comics into folders, as for 0.3 below.
 
 ## Upgrade from 0.3
 
@@ -211,7 +211,11 @@ Nobody has to sign in again, but `/comics` is no longer one library: each folder
 
 ## Upgrade from 0.4
 
-Start the new image: everything stays, and nobody has to sign in again. The first scan opens every comic once to look for its `ComicInfo.xml`. To go back to 0.4, do the same with `panelglide-before-v18.db`.
+Start the new image: everything stays, and nobody has to sign in again. The first scan opens every comic once to look for its `ComicInfo.xml`. To go back to 0.4, do the same with the `panelglide-before-v18.db` (or a later number) that the upgrade made.
+
+## Upgrade from 1.0
+
+Start the new image: everything stays, and nobody has to sign in again. To go back to 1.0, do the same with `panelglide-before-v19.db`.
 
 ## Match
 
