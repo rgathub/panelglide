@@ -1,11 +1,11 @@
 import { useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl, useLoad } from "../api";
 import { Notice } from "../cards";
-import { mark } from "../kept";
+import { mark, setLight } from "../kept";
 import { useMe, within } from "../me";
 import { to, useScroll } from "../route";
 import { imageWidth, stops } from "../steps";
-import type { Comic, Mark, OpenComic, Stop } from "../types";
+import type { Comic, Light, Mark, OpenComic, Stop } from "../types";
 
 const HEIGHT = 84, WIDEST = 1.6;
 
@@ -67,6 +67,47 @@ function Row({ comic, m, stop, named, onChange }: { comic: Comic; m: Mark; stop:
   );
 }
 
+/** One highlight. `named` shows which book it is in. */
+function LightRow({ book, light: h, named, onChange }: { book: Comic; light: Light; named?: boolean; onChange: () => Promise<unknown> }) {
+  const [writing, setWriting] = useState(false), [problem, setProblem] = useState(""), button = useRef<HTMLButtonElement>(null);
+  const text = h.text.replace(/\s+/g, " "), start = text.length > 40 ? `${text.slice(0, 40)}…` : text, name = `“${start}”`;
+  const set = async (light: Light | null) => {
+    try {
+      await setLight(book.id, h.id, light);
+      setProblem("");
+      setWriting(false);
+    } catch (e) {
+      return setProblem((e as Error).message);
+    }
+    await onChange();
+    button.current?.focus();
+  };
+  return (
+    <li>
+      <a class="marked" href={to("read", book.id, "at", String(h.chapter), String(h.panel))} aria-label={`Open ${name}${named ? ` in ${book.title}` : ""}`}>
+        <span class={`lit ${h.color}`}>{named && <b>{book.title}</b>}<q>{text}</q>{h.note && <span class="note-text">{h.note}</span>}</span>
+      </a>
+      {writing ? <NoteForm note={h.note} onSave={(note) => set({ ...h, note })} onCancel={() => { setWriting(false); setTimeout(() => button.current?.focus()); }} /> : (
+        <div>
+          <button class="button" ref={button} aria-label={`${h.note ? "Change" : "Add"} the note of ${name}`} onClick={() => setWriting(true)}>{h.note ? "Change note" : "Add note"}</button>
+          <button class="button" aria-label={`Remove the highlight ${name}`} onClick={() => set(null)}>Remove</button>
+        </div>
+      )}
+      {problem && <p class="problem" role="alert">{problem}</p>}
+    </li>
+  );
+}
+
+export function BookLights({ book, onChange }: { book: OpenComic; onChange: () => Promise<unknown> }) {
+  if (!book.highlights.length) return null;
+  return (
+    <section class="marks" aria-label="Highlights">
+      <h2>Highlights</h2>
+      <ul class="rows">{book.highlights.map((h) => <LightRow key={h.id} book={book} light={h} onChange={onChange} />)}</ul>
+    </section>
+  );
+}
+
 export function ComicMarks({ comic: c, onChange }: { comic: OpenComic; onChange: () => Promise<unknown> }) {
   if (!c.bookmarks.length || !c.pages.length) return null;
   return (
@@ -82,13 +123,20 @@ export function ComicMarks({ comic: c, onChange }: { comic: OpenComic; onChange:
 
 export function Bookmarks() {
   const { data, error, reload } = useLoad<(Mark & { comic: Comic; stop: Stop })[]>(within("bookmarks", useMe().library));
-  useScroll(!!data);
-  if (!data) return error ? <Notice title="The bookmarks did not load"><p>{error}</p></Notice> : null;
-  if (!data.length) return <Notice title="No bookmarks yet"><p>While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again.</p></Notice>;
+  const lights = useLoad<(Light & { comic: Comic })[]>(within("highlights", useMe().library));
+  useScroll(!!data && !!lights.data);
+  if (!data || !lights.data) return error || lights.error ? <Notice title="The bookmarks did not load"><p>{error || lights.error}</p></Notice> : null;
+  if (!data.length && !lights.data.length) return <Notice title="No bookmarks yet"><p>While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again. Select text in a book to highlight it.</p></Notice>;
   return (
     <>
       <div class="bar"><h1>{data.length} {data.length === 1 ? "bookmark" : "bookmarks"}</h1></div>
-      <section class="marks all"><ul class="rows">{data.map((m) => <Row key={`${m.comic.id}/${m.page}/${m.panel}`} named comic={m.comic} m={m} stop={m.stop} onChange={reload} />)}</ul></section>
+      {!!data.length && <section class="marks all"><ul class="rows">{data.map((m) => <Row key={`${m.comic.id}/${m.page}/${m.panel}`} named comic={m.comic} m={m} stop={m.stop} onChange={reload} />)}</ul></section>}
+      {!!lights.data.length && (
+        <section class="marks all" aria-label="Highlights">
+          <h2>{lights.data.length} {lights.data.length === 1 ? "highlight" : "highlights"}</h2>
+          <ul class="rows">{lights.data.map((h) => <LightRow key={h.id} named book={h.comic} light={h} onChange={lights.reload} />)}</ul>
+        </section>
+      )}
     </>
   );
 }

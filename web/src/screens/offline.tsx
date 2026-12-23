@@ -10,13 +10,13 @@ import type { OpenComic } from "../types";
 /** Keeps one comic on this device, or removes it from there. */
 export function Keep({ comic }: { comic: OpenComic }) {
   const { me } = useMe(), { comics, doing, problems } = useKept();
-  if (!POSSIBLE) return <small>To keep comics on this device, open PanelGlide at an address that starts with https.</small>;
+  if (!POSSIBLE) return <small>To keep {comic.kind === "book" ? "books" : "comics"} on this device, open PanelGlide at an address that starts with https.</small>;
   const now = doing.get(comic.id), kept = comics.find((c) => c.id === comic.id), problem = problems.get(comic.id);
   return (
     <span class="keep">
       {now ? (
         <>
-          <span>{now.of ? `${now.done} of ${now.of} pictures` : "Starting"}</span>
+          <span>{now.of ? `${now.done} of ${now.of} ${comic.kind === "book" ? "files" : "pictures"}` : "Starting"}</span>
           <progress max={now.of || 1} value={now.done} aria-label="Keeping on this device" />
           <button class="button" onClick={now.stop}>Cancel</button>
         </>
@@ -28,15 +28,21 @@ export function Keep({ comic }: { comic: OpenComic }) {
   );
 }
 
+/** "2 comics, 1 book" */
+function counted(kept: { book?: boolean }[]) {
+  const books = kept.filter((c) => c.book).length, comics = kept.length - books;
+  return [comics && `${comics} ${comics === 1 ? "comic" : "comics"}`, books && `${books} ${books === 1 ? "book" : "books"}`].filter(Boolean).join(", ");
+}
+
 /** What is kept, for Settings. */
 export function KeptList() {
   const { comics } = useKept();
   return (
     <section>
       <h2>On this device</h2>
-      {!POSSIBLE ? <p>To keep comics here and read them without a connection, open PanelGlide at an address that starts with https.</p>
-        : !comics.length ? <p>Nothing is kept yet. Choose “Keep on this device” on a comic’s page to read it without a connection.</p>
-        : <p>{comics.length} {comics.length === 1 ? "comic" : "comics"}, {size(comics.reduce((n, c) => n + c.bytes, 0))}. You can read them without a connection. Signing out removes them.</p>}
+      {!POSSIBLE ? <p>To keep comics and books here and read them without a connection, open PanelGlide at an address that starts with https.</p>
+        : !comics.length ? <p>Nothing is kept yet. Choose “Keep on this device” on the page of a comic or a book to read it without a connection.</p>
+        : <p>{counted(comics)}, {size(comics.reduce((n, c) => n + c.bytes, 0))}. You can read them without a connection. Signing out removes them.</p>}
       {!!comics.length && (
         <ul class="rows">{comics.map((c) => (
           <li key={c.id}>
@@ -56,7 +62,7 @@ export function Away({ onRetry }: { onRetry: () => Promise<unknown> }) {
   return (
     <main class="away">
       <Notice title="No connection">
-        <p>PanelGlide cannot reach its server. You can read the comics kept on this device; what you read is sent once the server is back.</p>
+        <p>PanelGlide cannot reach its server. You can read the comics and books kept on this device; what you read is sent once the server is back.</p>
         <button class="button" disabled={busy} onClick={async () => { setBusy(true); await onRetry(); setBusy(false); }}>Try again</button>
       </Notice>
       <div class="grid">

@@ -1,0 +1,168 @@
+"""Finding chapters, searching, highlighting and keeping a book, in the browser."""
+import pytest
+from epubs import epub
+from test_book_reader import ADMIN, books, novel, opened, place, seen  # noqa: F401
+from test_reader import browser, expect, page, server, wait_until  # noqa: F401
+
+from panelglide.scan import scan
+
+pytestmark = pytest.mark.browser
+
+SELECT = """(words) => { const all = document.createTreeWalker(document.querySelector('.text'), NodeFilter.SHOW_TEXT);
+  for (let n = all.nextNode(); n; n = all.nextNode()) { const i = n.data.indexOf(words); if (i < 0) continue;
+    const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + words.length); getSelection().removeAllRanges(); getSelection().addRange(r); return; } }"""
+DRAWN = "(name) => [...CSS.highlights.get(name) ?? []].map((r) => r.toString())"
+
+
+def drawn(page, name):
+    return page.evaluate(DRAWN, name)
+
+
+def middle(page, name):
+    """The middle of what is drawn, on the screen."""
+    return page.evaluate("(name) => { const r = [...CSS.highlights.get(name)][0].getClientRects()[0]; return [r.x + r.width / 2, r.y + r.height / 2]; }", name)
+
+
+def test_searching_goes_there_and_back(page, books):
+    opened(page, books)
+    page.keyboard.press("/")
+    field = page.get_by_label("Words to find")
+    expect(field).to_be_focused()
+    field.fill("SECOND 17")
+    panel = page.get_by_role("dialog", name="Search in the book")
+    expect(panel.get_by_role("status")).to_have_text("1 place")
+    expect(panel.locator("li")).to_contain_text("Second 17: other words")
+    panel.locator("li button").click()
+    expect(page.locator(".text h1")).to_have_text("The middle")
+    wait_until(lambda: any(s.startswith("Second 17") for s in seen(page)))
+    assert drawn(page, "lit-found") == ["Second 17"]
+    page.wait_for_timeout(700)
+    assert place(books) is None
+    # What was found is still there
+    page.get_by_role("button", name="Search in the book").click()
+    expect(panel.locator("li")).to_have_count(1)
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Back to where you were").click()
+    expect(page.locator(".text h1")).to_have_text("The start")
+    assert drawn(page, "lit-found") == []
+
+
+def test_searching_for_what_is_not_there(page, books):
+    opened(page, books)
+    page.get_by_role("button", name="Search in the book").click()
+    page.get_by_label("Words to find").fill("zebra")
+    page.keyboard.press("Enter")
+    expect(page.get_by_text("Nothing found")).to_be_visible()
+
+
+def test_highlighting_with_a_note(page, books):
+    opened(page, books)
+    page.evaluate(SELECT, "First 1: some words")
+    page.get_by_role("button", name="Highlight in green").click()
+    box = page.get_by_role("dialog", name="Highlight")
+    box.get_by_role("button", name="Add note").click()
+    page.get_by_label("Note", exact=True).fill("Remember this")
+    page.get_by_role("button", name="Save note").click()
+    expect(box).to_contain_text("Remember this")
+    box.get_by_role("button", name="Done").click()
+    assert drawn(page, "lit-green") == ["First 1: some words"]
+    wait_until(lambda: [(h["text"], h["color"], h["note"], h["chapter"], h["panel"]) for h in books.store.highlights("admin")] == [("First 1: some words", "green", "Remember this", 0, 2)])
+
+    page.reload()
+    wait_until(lambda: drawn(page, "lit-green") == ["First 1: some words"])
+    before = seen(page)
+    page.mouse.click(*middle(page, "lit-green"))
+    expect(box).to_contain_text("Remember this")
+    box.get_by_role("button", name="Blue").click()
+    wait_until(lambda: drawn(page, "lit-blue") == ["First 1: some words"] and not drawn(page, "lit-green"))
+    page.keyboard.press("Escape")
+    expect(box).to_have_count(0)
+    assert seen(page) == before      # no page was turned
+
+    page.goto(f"{books.url}/#/comic/{books.key}")
+    marks = page.get_by_role("region", name="Highlights")
+    expect(marks).to_contain_text("First 1: some words")
+    page.goto(f"{books.url}/#/bookmarks")
+    expect(page.get_by_role("heading", name="1 highlight")).to_be_visible()
+    page.get_by_role("link", name="Open “First 1: some words” in A novel").click()
+    wait_until(lambda: drawn(page, "lit-blue") == ["First 1: some words"])
+    page.mouse.click(*middle(page, "lit-blue"))
+    box.get_by_role("button", name="Remove").click()
+    wait_until(lambda: books.store.highlights("admin") == [] and drawn(page, "lit-blue") == [])
+
+
+def test_letting_go_of_selected_text_turns_no_page(page, books):
+    opened(page, books)
+    before = seen(page)
+    page.evaluate(SELECT, "First 2: some")
+    expect(page.get_by_role("group", name="Selected text")).to_be_visible()
+    page.mouse.click(1300, 400)
+    expect(page.get_by_role("group", name="Selected text")).to_have_count(0)
+    assert seen(page) == before
+    page.mouse.click(1300, 400)
+    wait_until(lambda: seen(page) != before)
+
+
+@pytest.fixture
+def plain(server):
+    text = "".join(f"<p>Chapter {n}</p>" + f"<p>Words of chapter {n}. {'More of them. ' * 60}</p>" * 6 for n in range(1, 6))
+    epub(server.uploads / "bare.epub", {"a.xhtml": text}, metadata="<dc:title>Bare book</dc:title>")
+    scan(server.store, server.folders, "uploads")
+    server.key = next(r["id"] for r in server.store.library(ADMIN) if r["title"] == "Bare book")
+    return server
+
+
+def test_finding_the_chapters_of_a_book(page, plain):
+    page.goto(f"{plain.url}/#/read/{plain.key}")
+    page.get_by_role("button", name="Contents", exact=True).click()
+    panel = page.get_by_role("dialog", name="Contents")
+    expect(panel.locator("li")).to_have_count(1)
+    panel.get_by_role("button", name="Find chapters").click()
+    expect(panel.locator("li")).to_have_count(5)
+    expect(panel).to_contain_text("PanelGlide made this list")
+    panel.get_by_role("button", name="Chapter 4").click()
+    wait_until(lambda: "Chapter 4" in seen(page))
+    expect(page.get_by_role("status").filter(has_text="Chapter 4, page")).to_be_attached()
+    page.get_by_role("button", name="Contents", exact=True).click()
+    expect(panel.locator("[aria-current]")).to_have_text("Chapter 4")
+    panel.get_by_role("button", name="Remove this list").click()
+    expect(panel.locator("li")).to_have_count(1)
+    expect(panel.get_by_role("button", name="Find chapters")).to_be_visible()
+
+
+def test_finding_the_chapters_of_a_library(page, plain):
+    page.goto(f"{plain.url}/#/settings/libraries")
+    page.get_by_role("button", name="Find chapters in").first.click()
+    expect(page.get_by_text("Chapters found in 1 book")).to_be_visible(timeout=15_000)
+
+
+def test_a_book_without_a_connection(page, books):
+    page.goto(f"{books.url}/#/comic/{books.key}")
+    page.get_by_role("button", name="Keep on this device").click()
+    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
+    page.context.set_offline(True)
+    page.goto("about:blank")
+    page.goto(f"{books.url}/")
+    expect(page.get_by_role("heading", name="No connection")).to_be_visible(timeout=15_000)
+    page.get_by_role("link", name="Read A novel").click()
+    expect(page.locator(".text h1")).to_have_text("The start")
+    page.keyboard.press("/")
+    page.get_by_label("Words to find").fill("look at the note")
+    page.locator(".searching li button").click()
+    expect(page.locator(".text h1")).to_have_text("The middle")
+    picture = page.get_by_alt_text("A house")
+    wait_until(lambda: picture.evaluate("(i) => i.complete && i.naturalWidth > 0"))
+    page.get_by_role("button", name="Contents", exact=True).click()
+    expect(page.get_by_role("dialog", name="Contents").locator("li").first).to_be_visible()
+    page.keyboard.press("Escape")
+    page.evaluate(SELECT, "Second 0: other")
+    page.get_by_role("button", name="Highlight in pink").click()
+    page.goto("about:blank")
+    page.goto(f"{books.url}/#/read/{books.key}/at/1/0")
+    wait_until(lambda: drawn(page, "lit-pink") == ["Second 0: other"])
+    assert books.store.highlights("admin") == []
+    page.context.set_offline(False)
+    page.goto("about:blank")
+    page.goto(f"{books.url}/")
+    wait_until(lambda: [h["text"] for h in books.store.highlights("admin")] == ["Second 0: other"])
+    page.problems.clear()       # requests that failed without a connection

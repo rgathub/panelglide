@@ -1,18 +1,19 @@
 /** What was read and marked in kept comics, and is not on the server yet. It is on the device, so it survives closing the app. */
-import type { Mark, OpenComic, Spot } from "./types";
+import type { Light, Mark, OpenComic, Spot } from "./types";
 
 export type Job =
   | { kind: "place"; comic: string; spot: Spot | "finished"; at: number }
   | { kind: "reading"; comic: string; day: string; seconds: number; pages: number;
       /** The server counts the time with this number once. Without one, it can still grow. */ id?: string;
       /** What of it was sent. It goes again as it was until the server answers, as only the answer may be lost. */ part?: { id: string; seconds: number; pages: number } }
-  | { kind: "mark"; comic: string; page: number; panel: number; /** Nothing when the bookmark was removed. */ note: string | null; at: number };
+  | { kind: "mark"; comic: string; page: number; panel: number; /** Nothing when the bookmark was removed. */ note: string | null; at: number }
+  | { kind: "light"; comic: string; id: string; /** Nothing when the highlight was removed. */ light: Light | null; at: number };
 type Jobs = Record<string, Job>;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const NAME = "panelglide-queue", MOST = 600, MOST_PAGES = 1000;
 
-const keyOf = (j: Job) => (j.kind === "place" ? `${j.spot !== "finished" && j.spot.undo ? "undo" : "place"}/${j.comic}` : j.kind === "reading" ? `reading/${j.comic}/${j.day}${j.id ? `/${j.id}` : ""}` : `mark/${j.comic}/${j.page}/${j.panel}`);
+const keyOf = (j: Job) => (j.kind === "place" ? `${j.spot !== "finished" && j.spot.undo ? "undo" : "place"}/${j.comic}` : j.kind === "reading" ? `reading/${j.comic}/${j.day}${j.id ? `/${j.id}` : ""}` : j.kind === "light" ? `light/${j.comic}/${j.id}` : `mark/${j.comic}/${j.page}/${j.panel}`);
 
 /** A number for some reading time. `randomUUID` needs https. */
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -132,6 +133,13 @@ export function overlay(comic: OpenComic, jobs: Jobs, newest = false): OpenComic
     else marks.set(key, { page: j.page, panel: j.panel, note: j.note, created: marks.get(key)?.created ?? j.at / 1000 });
   }
   c.bookmarks = sorted([...marks.values()]);
+  const lights = new Map((c.highlights ?? []).map((h) => [h.id, h]));      // one that was kept before there were any has none
+  for (const j of Object.values(jobs)) {
+    if (j.kind !== "light" || j.comic !== c.id) continue;
+    if (j.light) lights.set(j.id, j.light);
+    else lights.delete(j.id);
+  }
+  c.highlights = [...lights.values()];
   return c;
 }
 

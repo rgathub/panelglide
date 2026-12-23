@@ -1,11 +1,12 @@
-/** Comics kept on this device, to read without a connection. The service worker, sw.ts, answers with their pages. */
+/** Comics and books kept on this device, to read without a connection. The service worker, sw.ts, answers with their pages. */
 import { useEffect, useState } from "preact/hooks";
 import { api, coverUrl, pageUrl, Refused, track, unreachable } from "./api";
 import { type Job, overlay, Queue, dayOf } from "./queue";
 import { widthFor } from "./reader/width";
-import type { Me, OpenComic } from "./types";
+import type { Contents } from "./book";
+import type { Light, Me, OpenComic } from "./types";
 
-export type Entry = { id: string; title: string; bytes: number; version: string; cover_version: string };
+export type Entry = { id: string; title: string; bytes: number; version: string; cover_version: string; book?: boolean };
 type Index = { me: Me | null; comics: Entry[] };
 export type Doing = { done: number; of: number; stop: () => void };
 
@@ -62,7 +63,33 @@ async function drop(id: string, but = new Set<string>(), part = "") {
 const save = async (c: OpenComic) => (await cache()).put(at(c.id, "comic"), new Response(JSON.stringify(c)));
 export const readKept = async (id: string) => (await (await cache()).match(at(id, "comic")))?.json() as Promise<OpenComic | undefined>;
 
-/** Downloads a comic. It counts as kept once all of it is here. */
+/** The pictures in the text of a chapter: where they are, and the name to keep each under. The same in sw.ts */
+const picturesIn = (html: string) => [...html.matchAll(/ src="([^"]+)"/g)].map(([, address]) => {
+  const url = address!.replaceAll("&amp;", "&");
+  return [url, `pictures/${encodeURIComponent(new URL(url, location.origin).searchParams.get("name") ?? "")}`] as const;
+});
+
+/** The text of a chapter, or the contents of a book: from here when it is kept, else from the server. */
+export async function bookPart<T>(book: OpenComic, what: string): Promise<T> {
+  const entry = index().comics.find((k) => k.id === book.id && k.version === book.version);
+  const saved = async () => (entry ? (await (await cache()).match(at(book.id, what)))?.json() as Promise<T> | undefined : undefined);
+  // The contents can have been made since then
+  if (entry && (isAway() || what !== "contents")) {
+    const has = await saved();
+    if (has) return has;
+  }
+  try {
+    return await api<T>(`${pathOf(book.id)}/${what}`, entry && { timeout: SOON });
+  } catch (e) {
+    const has = unreachable(e) ? await saved() : undefined;
+    if (has) return has;
+    throw entry && unreachable(e) ? new Error("This part could not be read when the book was kept") : e;
+  }
+}
+/** The contents of a kept book are others now. */
+export const saveContents = async (id: string, contents: Contents) => { if (isKept(id)) await (await cache()).put(at(id, "contents"), new Response(JSON.stringify(contents))); };
+
+/** Downloads a comic or a book. It counts as kept once all of it is here. */
 export async function keep(id: string, me: Me) {
   if (doing.has(id)) return;
   const abort = new AbortController(), had = isKept(id), state: Doing = { done: 0, of: 0, stop: () => abort.abort() };
@@ -77,7 +104,9 @@ export async function keep(id: string, me: Me) {
     void navigator.storage?.persist?.().catch(() => {});       // or the browser may clear it when space is short
     const comic = await api<OpenComic>(pathOf(id), { signal: abort.signal }), store = await cache();
     let bytes = 0;
-    const files = [[coverUrl(comic, 800), "cover"], ...comic.pages.map((p, i) => [pageUrl(comic, i, widthFor(p, false)), `pages/${i}`])] as [string, string][];
+    const book = comic.kind === "book", pictures = new Map<string, string>();
+    const files = [[coverUrl(comic, 800), "cover"], ...(book ? [[`/api/${pathOf(id)}/contents`, "contents"]] : []),
+      ...comic.pages.map((p, i) => (book ? [`/api/${pathOf(id)}/chapters/${i}`, `chapters/${i}`] : [pageUrl(comic, i, widthFor(p, false)), `pages/${i}`]))] as [string, string][];
     state.of = files.length;
     const load = async () => {
       for (let next = files.shift(); next; next = files.shift()) {
@@ -85,14 +114,21 @@ export async function keep(id: string, me: Me) {
         const [url, what] = next, response = await fetch(url, { signal: abort.signal, headers: { "PanelGlide-User": me.id } });
         if (response.ok) {
           bytes += (await response.clone().blob()).size;
+          if (what.startsWith("chapters/")) for (const [address, name] of picturesIn((await response.clone().json() as { html: string }).html)) pictures.set(address, name);
           await store.put(at(id, apart + what), response);
           stored.add(at(id, what));
-        } else if (response.status !== 422) throw new Refused(`The server answered ${response.status}`, response.status);     // 422 is a page that cannot be read anywhere
+        } else if (response.status !== 422 && !(book && what === "cover")) throw new Refused(`The server answered ${response.status}`, response.status);     // 422 is a page that cannot be read anywhere
         state.done++;
         changed();
       }
     };
-    await Promise.all(Array.from({ length: AT_ONCE }, () => load().catch((e) => { files.length = 0; throw e; })));
+    const all = () => Promise.all(Array.from({ length: AT_ONCE }, () => load().catch((e) => { files.length = 0; throw e; })));
+    await all();
+    if (pictures.size) {
+      files.push(...pictures);
+      state.of += pictures.size;
+      await all();
+    }
     abort.signal.throwIfAborted();
     if (had) for (const path of stored) {
       const from = at(id, apart) + path.slice(at(id, "").length), file = await store.match(from);
@@ -104,7 +140,7 @@ export async function keep(id: string, me: Me) {
     if (had) await drop(id, stored);
     abort.signal.throwIfAborted();      // removed, or signed out, meanwhile
     const now = index();
-    write({ me, comics: [...now.comics.filter((c) => c.id !== id), { id, title: comic.title, bytes, version: comic.version, cover_version: comic.cover_version }] });
+    write({ me, comics: [...now.comics.filter((c) => c.id !== id), { id, title: comic.title, bytes, version: comic.version, cover_version: comic.cover_version, book: comic.kind === "book" }] });
   } catch (e) {
     const stopped = abort.signal.aborted;
     abort.abort();
@@ -147,6 +183,7 @@ const queue = new Queue(globalThis.localStorage, (j: Job) => {
   const path = pathOf(j.comic), options = { keepalive: true, timeout: 15_000 };
   if (j.kind === "reading") return api(`${path}/reading`, { ...options, method: "POST", body: { seconds: j.seconds, pages: j.pages, day: j.day, id: j.id } });
   if (j.kind === "mark") return sendMark(j.comic, j.page, j.panel, j.note, options);
+  if (j.kind === "light") return sendLight(j.comic, j.id, j.light, options);
   const age = () => Math.max(0, Date.now() - j.at) / 1000;
   const sent = j.spot === "finished" ? api(`${path}/finished`, { ...options, method: "PUT", body: () => ({ finished: true, age: age() }) })
     : api(`${path}/place`, { ...options, method: "PUT", body: () => ({ ...(j.spot as object), age: age() }) });
@@ -156,6 +193,11 @@ const queue = new Queue(globalThis.localStorage, (j: Job) => {
 
 const sendMark = (comic: string, page: number, panel: number, note: string | null, options = {}) =>
   api(`${pathOf(comic)}/bookmarks/${page}/${panel}`, { ...options, ...(note === null ? { method: "DELETE" as const } : { method: "PUT" as const, body: { note } }) });
+
+const sendLight = (comic: string, id: string, light: Light | null, options = {}) => {
+  const { id: _, created: __, ...body } = light ?? {} as Partial<Light>;
+  return api(`${pathOf(comic)}/highlights/${id}`, { ...options, ...(light ? { method: "PUT" as const, body } : { method: "DELETE" as const }) });
+};
 
 let again: ReturnType<typeof setTimeout> | undefined;
 /** Sends what waits, and tries again later if that fails. */
@@ -189,6 +231,13 @@ export async function mark(comic: string, page: number, panel: number, note: str
   void sendWaiting();
 }
 
+/** Sets a highlight, or removes it with nothing in its place. */
+export async function setLight(comic: string, id: string, light: Light | null) {
+  if (!isKept(comic)) return sendLight(comic, id, light);
+  queue.put({ kind: "light", comic, id, light, at: Date.now() });
+  void sendWaiting();
+}
+
 /** Takes over what changed about a kept comic. */
 export async function renew(id: string) {
   if (!isKept(id)) return;
@@ -197,7 +246,10 @@ export async function renew(id: string) {
     const entry = index().comics.find((k) => k.id === id), me = keeperOf();
     if (!entry || !me) return;
     if (c.version !== entry.version || c.cover_version !== entry.cover_version) await keep(id, me);
-    else await save(c);
+    else {
+      await save(c);
+      if (c.kind === "book") await saveContents(id, await api<Contents>(`${pathOf(id)}/contents`, { timeout: 15_000 }));
+    }
   } catch (e) {
     if (e instanceof Refused && e.status === 404) await forget(id);     // deleted, or hidden from this user
   }

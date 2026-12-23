@@ -1,0 +1,184 @@
+"""Finding the chapters of books that have no contents table."""
+import time
+
+import pytest
+from epubs import book, epub
+from test_access import kid  # noqa: F401
+from test_books import client, store, titles  # noqa: F401 (fixtures)
+from test_chapters import NCX
+
+from panelglide.contents import blocks, found_in, number
+
+LONG = "<p>" + "Some words that go on for a while. " * 60 + "</p>"
+READ = LONG * 3
+
+
+def names(path):
+    return [(e["title"], e["chapter"], e["depth"]) for e in found_in(path)]
+
+
+def test_headings_come_first(tmp_path):
+    text = {"a.xhtml": f"<h1>Part One</h1><h2>The river</h2>{READ}<p>Chapter 9</p><h2>The hill</h2>{READ}", "b.xhtml": f"<h2>The sea</h2>{READ}"}
+    found = found_in(epub(tmp_path / "a.epub", text))
+    assert [(e["title"], e["chapter"], e["depth"]) for e in found] == [("Part One: The river", 0, 0), ("The hill", 0, 1), ("The sea", 1, 1)]
+    assert found[1]["panel"] == 6       # its heading, after two headings and four paragraphs
+    assert all(e["to"] == "" for e in found)
+
+
+def test_lines_that_begin_a_chapter(tmp_path):
+    body = "".join(f"<p>{line}</p>{READ}" for line in ("Prologue", "Chapter One", "CHAPTER 2: The hill", "Chapter III", "Epilogue"))
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == ["Prologue", "Chapter One", "CHAPTER 2: The hill", "Chapter III", "Epilogue"]
+
+
+def test_the_name_on_the_next_line_belongs_to_it(tmp_path):
+    body = "".join(f"<p>Chapter {n}</p><p>The {n}th river</p>{READ}" for n in range(1, 5))
+    assert names(epub(tmp_path / "a.epub", {"a.xhtml": body}))[0] == ("Chapter 1: The 1th river", 0, 0)
+    talk = "".join(f"<p>Chapter {n}</p><p>“Run!”</p>{READ}" for n in range(1, 5))
+    assert names(epub(tmp_path / "b.epub", {"a.xhtml": talk}))[0] == ("Chapter 1", 0, 0)
+
+
+def test_chapters_belong_to_their_part(tmp_path):
+    body = f"<p>Part One</p><p>Chapter 1</p>{READ}<p>Chapter 2</p>{READ}<p>Part Two</p><p>Chapter 1</p>{READ}"
+    assert names(epub(tmp_path / "a.epub", {"a.xhtml": body})) == [("Part One", 0, 0), ("Chapter 1", 0, 1), ("Chapter 2", 0, 1), ("Part Two", 0, 0), ("Chapter 1", 0, 1)]
+
+
+@pytest.mark.parametrize("line", ["Chapter 3 was the hardest of all to write", "Part of the plan", "Book one of the series", "Act I thought was over", "Section"])
+def test_sentences_are_no_chapters(tmp_path, line):
+    assert names(epub(tmp_path / "a.epub", {"a.xhtml": f"<p>{line}</p>{READ}" * 5})) == []
+
+
+def test_a_list_of_chapters_in_the_text_is_not_them(tmp_path):
+    listed = "".join(f"<p>Chapter {n}</p>" for n in range(1, 8))
+    body = listed + READ + "".join(f"<p>Chapter {n}</p>{READ}" for n in range(1, 8))
+    found = found_in(epub(tmp_path / "a.epub", {"a.xhtml": body}))
+    assert [e["title"] for e in found] == [f"Chapter {n}" for n in range(1, 8)] and found[0]["panel"] > 7
+    at_once = listed + "".join(f"<p>Chapter {n}</p>{READ}" for n in range(1, 8))
+    assert [e["title"] for e in found_in(epub(tmp_path / "b.epub", {"a.xhtml": at_once}))] == [f"Chapter {n}" for n in range(1, 8)]
+
+
+def test_plain_numbers_only_when_they_count_up_and_are_far_apart(tmp_path):
+    body = "".join(f"<p>{n}</p>{READ}" for n in ("I", "II", "III", "IV"))
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == ["I", "II", "III", "IV"]
+    page_numbers = "".join(f"{LONG}<p>{n}</p>" for n in range(1, 90))
+    assert names(epub(tmp_path / "b.epub", {"a.xhtml": page_numbers})) == []
+    assert names(epub(tmp_path / "c.epub", {"a.xhtml": "".join(f"<p>{n}</p>{READ}" for n in (1984, 12, 7, 300))})) == []
+
+
+def test_the_title_at_the_top_of_each_file(tmp_path):
+    text = {f"c{n}.xhtml": f"<div><p>{name}</p></div>{READ}" for n, name in enumerate(("The river", "A hill", "To the sea"))}
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", text))] == ["The river", "A hill", "To the sea"]
+    same = {f"c{n}.xhtml": f"<p>THE BOOK</p>{READ}" for n in range(5)}
+    assert names(epub(tmp_path / "b.epub", same)) == []
+    cut = {f"c{n}.xhtml": f"<p>and then it ended.</p>{READ}" for n in range(5)}
+    assert names(epub(tmp_path / "c.epub", cut)) == []
+
+
+def test_fewer_than_three_are_no_table(tmp_path):
+    assert names(epub(tmp_path / "a.epub", {"a.xhtml": f"<h1>One</h1>{READ}<h1>Two</h1>{READ}"})) == []
+
+
+def test_decoration_is_no_heading(tmp_path):
+    assert names(epub(tmp_path / "a.epub", {"a.xhtml": f"<h2>* * *</h2>{READ}" * 6})) == []
+
+
+@pytest.mark.parametrize("said, value", [("12", 12), ("XIV", 14), ("iv", 4), ("twenty-one", 21), ("Twenty one", 21), ("ninety", 90), ("Eleven", 11),
+                                         ("IIII", None), ("mix", None), ("", None), ("one two", None)])
+def test_numbers(said, value):
+    assert number(said) == value
+
+
+def test_text_belongs_to_the_innermost_block():
+    assert [(b.panel, b.text) for b in blocks('<div data-p="0">a<p data-p="1">b <i>c</i><br>d</p>e</div><p data-p="2">f</p>')] == [(0, "ae"), (1, "b c d"), (2, "f")]
+
+
+@pytest.mark.parametrize("piece", ["<p>Chapter 1</p>", "<h1>x</h1>", "<div>", "<p>1</p>", "<p>" + "I" * 79 + "</p>"])
+def test_a_hostile_book_does_not_hold_the_server_up(tmp_path, piece):
+    begun = time.time()
+    found = found_in(epub(tmp_path / "a.epub", {"a.xhtml": piece * 60_000}))
+    assert time.time() - begun < 20 and len(found) <= 5000
+
+
+# --- through the server ---
+
+def bare(tmp_path, name="plain"):
+    return epub(tmp_path / "comics" / f"{name}.epub", {"a.xhtml": f"<p>{name}</p>" + "".join(f"<p>Chapter {n}</p>{READ}" for n in range(1, 5))},
+                metadata=f"<dc:title>{name}</dc:title>")
+
+
+@pytest.fixture
+def plain(client, tmp_path):  # noqa: F811
+    bare(tmp_path)
+    client.post("/api/scan")
+    return titles(client)["plain"]["id"]
+
+
+def test_finding_and_removing_the_table_of_a_book(client, plain, tmp_path):  # noqa: F811
+    url, data = f"/api/comics/{plain}/contents", (tmp_path / "comics" / "plain.epub").read_bytes()
+    before = client.get(url).json()
+    assert [e["title"] for e in before["contents"]] == ["Part 1"] and (before["few"], before["made"]) == (True, False)
+    made = client.post(url).json()
+    assert [e["title"] for e in made["contents"]] == ["Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4"] and made["made"]
+    assert client.get(url).json() == made
+    assert (tmp_path / "comics" / "plain.epub").read_bytes() == data
+    assert client.delete(url).status_code == 204 and client.get(url).json() == before
+
+
+def test_a_book_with_a_table_of_its_own_keeps_it(client, tmp_path):  # noqa: F811
+    text = {f"c{n}.xhtml": f"<h1>Heading {n}</h1>{READ}" for n in range(3)}
+    epub(tmp_path / "comics" / "good.epub", text, {"toc.ncx": NCX.replace("</navMap>", '<navPoint id="z"><navLabel><text>More</text></navLabel><content src="c2.xhtml"/></navPoint></navMap>')},
+         metadata="<dc:title>good</dc:title>")
+    client.post("/api/scan")
+    url = f"/api/comics/{titles(client)['good']['id']}/contents"
+    assert not client.get(url).json()["few"] and client.post(url).status_code == 409
+
+
+def test_only_editors_find_chapters(client, plain, kid):  # noqa: F811
+    assert kid.post(f"/api/comics/{plain}/contents").status_code in (403, 404)
+    assert kid.delete(f"/api/comics/{plain}/contents").status_code in (403, 404)
+    assert kid.post("/api/libraries/main/contents").status_code == 403
+
+
+def done(client):  # noqa: F811
+    for _ in range(200):
+        state = client.get("/api/libraries").json()["libraries"][0]["chapters"]
+        if state and not state["active"]:
+            return state
+        time.sleep(.05)
+    raise AssertionError("still looking")
+
+
+def test_a_whole_library(client, plain, tmp_path):  # noqa: F811
+    bare(tmp_path, "other")
+    client.post("/api/scan")
+    assert client.get("/api/libraries").json()["libraries"][0]["chapters"] is None
+    assert client.post("/api/libraries/main/contents").status_code == 202
+    state = done(client)
+    assert (state["of"], state["done"], state["made"]) == (3, 3, 3)       # these two, and "Novel", which has headings and no table
+    assert client.get(f"/api/comics/{plain}/contents").json()["made"]
+    # What was removed is not made again, nor is anything looked at twice
+    client.delete(f"/api/comics/{plain}/contents")
+    client.post("/api/libraries/main/contents")
+    assert done(client)["of"] == 0 and not client.get(f"/api/comics/{plain}/contents").json()["made"]
+
+
+def test_a_table_goes_with_its_book(client, plain, store, tmp_path):  # noqa: F811
+    client.post(f"/api/comics/{plain}/contents")
+    book(tmp_path / "comics" / "plain.epub", 4, metadata="<dc:title>plain</dc:title>")       # another file in its place
+    client.post("/api/scan")
+    assert not client.get(f"/api/comics/{plain}/contents").json()["made"]
+    with store.db() as db:
+        assert db.execute("SELECT count(*) FROM made_contents").fetchone()[0] == 0
+
+
+def test_numbers_beside_a_prologue_and_an_epilogue(tmp_path):
+    body = "".join(f"<p>{line}</p>{READ}" for line in ("Introduction", "Prologue", "1", "2", "3", "Epilogue"))
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == ["Introduction", "Prologue", "1", "2", "3", "Epilogue"]
+    ends = "".join(f"<p>{line}</p>{READ}" for line in ("Introduction", "Prologue", "Epilogue"))
+    assert names(epub(tmp_path / "b.epub", {"a.xhtml": ends})) == []        # that says nothing of the chapters
+
+
+def test_lines_that_were_broken_are_no_names(tmp_path):
+    body = "".join(f'<p>{n}</p><p>The gnome said, "So this is</p>{READ}' for n in range(1, 5))
+    assert names(epub(tmp_path / "a.epub", {"a.xhtml": body}))[0][0] == "1"
+    cut = {f"c{n}.xhtml": f"<p>{word} on his task until</p>{READ}" for n, word in enumerate(("worked", "went", "slept", "ate"))}
+    assert names(epub(tmp_path / "b.epub", cut)) == []

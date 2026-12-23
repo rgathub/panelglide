@@ -1,4 +1,4 @@
-/** Answers for the server with the app's own files and the pages of kept comics, and with nothing else. Built as /sw.js, see vite.config.ts.
+/** Answers for the server with the app's own files and the pages of kept comics and the pictures of kept books, and with nothing else. Built as /sw.js, see vite.config.ts.
  * It may not import anything: browsers run it as a plain script. */
 declare const __FILES__: string[];
 type Waiting = Event & { waitUntil(what: Promise<unknown>): void };
@@ -68,7 +68,7 @@ on<Fetching>("fetch", (e) => {
     return;
   }
   if (url.pathname.startsWith("/assets/")) return e.respondWith(file(request, url.pathname));
-  const [, id, what] = /^\/api\/comics\/([^/]+)\/(pages\/\d+|cover)$/.exec(url.pathname) ?? [];
+  const [, id, what] = /^\/api\/comics\/([^/]+)\/(pages\/\d+|cover|pictures)$/.exec(url.pathname) ?? [];
   // The app asks with its user when it downloads to keep, and must get the server's own answer
-  if (id && what && !request.headers.has("PanelGlide-User") && !url.searchParams.has("found")) e.respondWith(picture(request, url, id, what));
+  if (id && what && !request.headers.has("PanelGlide-User") && !url.searchParams.has("found")) e.respondWith(picture(request, url, id, what === "pictures" ? `pictures/${encodeURIComponent(url.searchParams.get("name") ?? "")}` : what));
 });

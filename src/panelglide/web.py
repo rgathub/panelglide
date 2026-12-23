@@ -23,6 +23,7 @@ from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
 from . import chapters, fetch, files
+from .contents import Finder, look
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS, with_authors
 from .devices import device
@@ -57,6 +58,7 @@ class Ended(HTTPException):
 
 Page = Annotated[int, PathParameter(ge=0, le=100_000)]
 PanelNumber = Annotated[int, PathParameter(ge=0, le=10_000)]
+HighlightId = Annotated[str, PathParameter(pattern="^[0-9a-f]{32}$")]
 
 
 def listing(request, value):
@@ -185,6 +187,21 @@ class Reading(BaseModel):
 
 class Bookmark(BaseModel):
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+class Highlight(Bookmark):
+    chapter: int = Field(ge=0, le=100_000)
+    panel: int = Field(ge=0, le=100_000)
+    start: int = Field(ge=0, le=50_000_000)     # letters in the text of the chapter, as the browser counts them
+    end: int = Field(ge=1, le=50_000_000)
+    text: str = Field(min_length=1, max_length=5000)
+    color: Literal["yellow", "green", "blue", "pink"]
+
+    @model_validator(mode="after")
+    def forward(self):
+        if self.end <= self.start:
+            raise ValueError("a highlight ends after it starts")
+        return self
 
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -424,6 +441,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     scanner = scanner or Scanner(store, folders)
     uploads = Uploads(store, folders)
     uploads.open()
+    finder = Finder(store, folders)
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.library = folders.mount
     failures, failures_lock = {}, threading.Lock()
@@ -737,6 +755,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                                "upload": not uploads.problem(one),
                                "books": one["books"], "left_out": left.get(one["id"], 0),
                                "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
+                               "chapters": finder.state(one["id"]),
                                "scanning": one["id"] in going or scanner.waits(one["id"]), "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added]),
                 "writable": folders.writable()}
@@ -802,8 +821,18 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def scan_library(key=Depends(shelf)):
         scanner.start(key)
 
+    @app.post("/api/libraries/{library_id}/contents", status_code=202, dependencies=admins)
+    def find_chapters(key=Depends(shelf)):
+        """Looks for the chapters of all its books without a good contents table, in the background."""
+        finder.start(key)
+
+    @app.delete("/api/libraries/{library_id}/contents", status_code=204, dependencies=admins)
+    def stop_finding_chapters(key=Depends(shelf)):
+        finder.stop(key)
+
     @app.delete("/api/libraries/{library_id}", status_code=204, dependencies=admins)
     def remove_library(key=Depends(shelf)):
+        finder.stop(key)
         store.remove_library(key)
         scanner.start()     # files moved out of it can now come over
 
@@ -881,7 +910,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             roles.setdefault(name, []).append(role)
         roles = {name: sorted(roles[name], key=CREATORS.index) for name in entry["authors"] if name in roles}
         return {**entry, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
-                "bookmarks": store.bookmarks(me["id"], comic["id"]),
+                "bookmarks": store.bookmarks(me["id"], comic["id"]), "highlights": store.highlights(me["id"], comic["id"]),
                 "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
@@ -913,7 +942,22 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/comics/{comic_id}/contents", dependencies=private)
     def contents(comic=Depends(text_of_book)):
         with reading_book():
-            return chapters.contents(folders.path(comic))
+            return chapters.contents(folders.path(comic), store.made_contents(comic["fingerprint"]))
+
+    @app.post("/api/comics/{comic_id}/contents", dependencies=editors)
+    def find_contents(comic=Depends(text_of_book)):
+        """Looks for the chapters of a book without a good table of its own. The file stays as it is."""
+        with reading_book():
+            path = folders.path(comic)
+            found = look(store, path, comic["fingerprint"])
+            if found is None:
+                raise HTTPException(409, "This book has a contents table of its own")
+            return chapters.contents(path, found)
+
+    @app.delete("/api/comics/{comic_id}/contents", status_code=204, dependencies=editors)
+    def remove_contents(comic=Depends(text_of_book)):
+        """Takes away the table that was made. The book's own comes back."""
+        store.keep_contents(comic["fingerprint"], [])
 
     @app.get("/api/comics/{comic_id}/chapters/{number}", dependencies=private)
     def chapter(request: Request, number: int, comic=Depends(text_of_book)):
@@ -1140,6 +1184,22 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         seen = {e["id"]: e for e in entries(store.library(me, library))}
         return [{**{k: m[k] for k in ("page", "panel", "note", "created")}, "comic": seen[m["comic_id"]], "stop": stop(seen[m["comic_id"]], m)}
                 for m in store.bookmarks(me["id"]) if m["comic_id"] in seen]
+
+    @app.put("/api/comics/{comic_id}/highlights/{key}", status_code=204)
+    def highlight(body: Highlight, key: HighlightId, comic=Depends(text_of_book), me=Depends(user)):
+        """Keeps a highlight under the id the web app gave it, so that it can be sent again. One that is there changes its color and note."""
+        if not store.highlight(me["id"], comic["id"], key, **body.model_dump()):
+            raise HTTPException(422, "There are too many highlights in this book")
+
+    @app.delete("/api/comics/{comic_id}/highlights/{key}", status_code=204)
+    def remove_highlight(key: HighlightId, comic=Depends(wanted), me=Depends(user)):
+        store.remove_highlight(me["id"], comic["id"], key)
+
+    @app.get("/api/highlights")
+    def highlights(library: str | None = None, me=Depends(user)):
+        """All of this user's, of the books they see."""
+        seen = {e["id"]: e for e in entries(store.library(me, library))}
+        return [{**{k: v for k, v in h.items() if k != "comic_id"}, "comic": seen[h["comic_id"]]} for h in store.highlights(me["id"]) if h["comic_id"] in seen]
 
     def correctable(number: int, version: str, comic=Depends(wanted)):
         """`version` is of the file as it was opened: the same number can be another page since then."""
