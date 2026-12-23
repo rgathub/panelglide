@@ -26,7 +26,7 @@ WHO = {
     "DELETE /api/collections/{collection_id}/comics/{comic_id}": EVERYONE, "DELETE /api/collections/{collection_id}": EVERYONE,
     "PUT /api/comics/{comic_id}/direction": FIXER, "PUT /api/series/direction": FIXER,
     "PUT /api/comics/{comic_id}/pages/{number}/panels": FIXER, "DELETE /api/comics/{comic_id}/pages/{number}/panels": FIXER,
-    "GET /api/comics/{comic_id}/details": EDITOR, "PUT /api/comics/{comic_id}/details": EDITOR, "PUT /api/details": EDITOR,
+    "GET /api/comics/{comic_id}/details": EDITOR, "PUT /api/comics/{comic_id}/details": EDITOR, "PUT /api/details": EDITOR, "GET /api/comics/{comic_id}/files": EDITOR, "DELETE /api/comics/{comic_id}/files/{name}": ADMIN,
     "PUT /api/comics/{comic_id}/cover": EDITOR, "POST /api/pictures": EDITOR, "PUT /api/details/rows": EDITOR, "GET /api/match/providers": EDITOR, "GET /api/match/search": EDITOR, "GET /api/match/results/{provider}/{key}": EDITOR, "PUT /api/match/providers/{provider}": ADMIN, "GET /api/comics/{comic_id}/match": EDITOR, "GET /api/comics/{comic_id}/match/{provider}/{key}": EDITOR, "DELETE /api/comics/{comic_id}/file": ADMIN,
     "GET /api/uploads": UPLOADER, "POST /api/uploads": UPLOADER, "PUT /api/uploads/{upload_id}": UPLOADER,
     "PUT /api/uploads/{upload_id}/files/{name}": UPLOADER,

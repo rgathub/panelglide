@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { changes, type Draft, draftOf, valuesOf } from "../edit";
 import { Chips } from "../chips";
+import { FilesTab } from "./files";
 import { MakeCover, type Words } from "./making";
 import { MatchTab } from "./match";
 import { compare } from "../library";
@@ -71,7 +72,7 @@ const NAMES: Record<Field, string> = {
 const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
 const MANGA = "Adding Manga does not turn the reading direction. That has its own button on the comic’s page.";
 
-export type Tab = "details" | "cover" | "match";
+export type Tab = "details" | "cover" | "match" | "files";
 /** `changed` is set as the form is drawn, so a key pressed right after typing already knows. */
 export type Shown = { tab: Tab; onTab: (tab: Tab) => void; from: string; changed: { current: boolean }; onTitle: (title: string) => void };
 
@@ -183,13 +184,14 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { 
           onTab("details");
         }} />
       </div>
+      {tab === "files" && <FilesTab id={id} />}
       {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
       <Leaving changed={any} />
       <div class="actions saving">
         <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
         <button class="button" data-close="yes" disabled={saving}>Save and close</button>
         {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
-        <small class="untouched">Your comic files aren't changed.</small>
+        {tab !== "files" && <small class="untouched">Your comic files aren't changed.</small>}
       </div>
     </form>
   );

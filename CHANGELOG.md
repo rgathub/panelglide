@@ -4,6 +4,8 @@
 
 - Make a cover, in Edit details: from a page or one of its panels, in four styles, with the title, number and author.
   Your comic files are not changed, and "Use the found cover" undoes it.
+- Files, a new tab in Edit details: all files in the comic's folder. The admin can delete supporting files there, such as
+  a cover or notes, but never a comic or a book. Mounted with `:ro`, nothing can be deleted.
 - A series, author or genre is no longer there twice when its accents are stored in two ways in your files.
   Updating mends what is there already.
 - Search finds letters that are not on every keyboard: "lodz" finds "Łódź", "strasse" finds "Straße", and "12" finds

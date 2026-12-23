@@ -18,7 +18,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
-from . import fetch
+from . import fetch, files
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS, with_authors
 from .libraries import Folders, NameTooLong
@@ -393,7 +393,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     uploads = Uploads(store, folders)
     uploads.open()
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.library = folders.mount
+    app.state.library, app.state.scanner = folders.mount, scanner
     failures, failures_lock = {}, threading.Lock()
 
     def session_key(token):
@@ -911,6 +911,15 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         if not deletable(comic):
             raise HTTPException(409, "Only comics that were uploaded here can be deleted")
         uploads.delete(comic)
+
+    @app.get("/api/comics/{comic_id}/files", dependencies=editors)
+    def comic_files(comic=Depends(wanted)):
+        return files.files(folders, comic)
+
+    @app.delete("/api/comics/{comic_id}/files/{name}", status_code=204, dependencies=admins)
+    def delete_beside(name: str, size: int, modified: int, comic=Depends(wanted)):
+        if files.delete(folders, comic, name, size, modified):
+            scanner.start(comic["library"])     # its details came from it
 
     @app.get("/api/uploads")
     def about_uploads(library: str, me=Depends(uploader)):

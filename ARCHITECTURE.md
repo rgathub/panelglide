@@ -9,7 +9,8 @@ the development workflow.
 
 - **Comic files stay as they are.** Nothing changes, replaces or renames an existing file. What
   people correct is kept in the database or in `/data`. The only writes to the comics mount are
-  new uploads, and deleting a file that was uploaded through the app.
+  new uploads, deleting a comic that was uploaded through the app, and deleting a supporting file,
+  such as a cover or notes, when the admin asks for it.
 - **One container, no other services.** The index is SQLite, the queue is a table in it, and
   pictures are cached on disk.
 - **Unsure means whole.** Panel finding is not perfect. A page where the panels are unsure is
@@ -57,6 +58,7 @@ In `src/panelglide`:
 | `pages.py` | Pages and covers, resized and cached |
 | `shelves.py`, `stats.py` | Home's shelves and series, and the figures |
 | `uploads.py` | Uploads, which arrive in pieces |
+| `files.py` | The files beside a comic, and deleting supporting ones |
 | `fetch.py`, `match.py` | Fetching from the internet, and details from Google Books, Comic Vine and Metron |
 
 ## Scanning
