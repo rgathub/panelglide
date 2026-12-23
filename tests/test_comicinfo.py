@@ -9,6 +9,7 @@ from PIL import Image
 from test_app import library, make_comic, rows, store  # noqa: F401 (fixtures)
 from test_archive import stored_rar
 from test_edit import details, put
+from test_upgrade import TWENTYONE
 from test_uploads import client, folders, send  # noqa: F401 (fixtures)
 
 from panelglide import archive, scan as scanning
@@ -179,6 +180,8 @@ def test_comicinfo_read_before_roles_is_read_again(tmp_path):
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
         db.execute("INSERT INTO comic_info VALUES ('mark', '{}')")
         db.execute("DROP TABLE comic_roles")
+        for step in TWENTYONE:
+            db.execute(step)
         for table, column in (("libraries", "finding"), ("comics", "age"), ("comics", "age_set"), ("users", "age_limit"), ("users", "unrated"),
                               ("users", "download"), ("users", "near_end"), ("sessions", "id"), ("sessions", "device"), ("sessions", "used")):
             db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")

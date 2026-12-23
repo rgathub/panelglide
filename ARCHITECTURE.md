@@ -51,7 +51,10 @@ In `src/panelglide`:
 | `store.py` | The SQLite index, its upgrades, the queue, settings and the panel JSON files |
 | `libraries.py` | Where the libraries are: each folder directly in the mount can be one |
 | `scan.py` | Keeps the index in step with the files, and reads their details |
-| `archive.py` | Read-only access to the pages in ZIP and RAR archives |
+| `archive.py` | Read-only access to the pages in ZIP and RAR archives, and in EPUB comics |
+| `epub.py` | What an EPUB holds, and whether it is a comic or a book |
+| `chapters.py` | A book's chapters, cleaned with an allowlist, its contents and pictures |
+| `xmls.py` | Reads XML from files, without entities |
 | `details.py` | The details of a comic, and the corrections to them |
 | `worker.py` | Finds panels, one comic and one page at a time |
 | `model.py` | Runs the ONNX models, and decides between them |
@@ -74,6 +77,15 @@ nobody can tell then whether its comics are really gone.
 Details come from the file name and folder, then Calibre's `metadata.opf`, then the
 `ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over
 all of them, and the scan notes what it found beneath it, so that a correction can be undone.
+
+An EPUB is looked into to tell comics from books. The list of its files settles most: a book has few
+pictures, or pictures that are small beside its text. For the rest, the text is counted: a comic has
+under 60 letters for each picture. The answer is kept with the fingerprint, so only new and changed
+files are opened. What a person says about a file wins. Both are in the library. `left_out` has
+the EPUBs that are not, with the reason: copy-protected, broken, or a comic that is there as CBZ or CBR too.
+
+A book has `kind='book'` in the index. Its chapters take the part of pages, and its paragraphs that
+of panels, so places, bookmarks and the offline queue work the same for both.
 
 ## Finding panels
 
@@ -111,6 +123,8 @@ such as `panelglide-before-v9.db`, and then changes it step by step.
 - **Files are not trusted.** Pages, pictures and details have size limits. XML with a DOCTYPE or
   entities is refused in `ComicInfo.xml` and in uploads. RAR files are read by 7-Zip in its own
   process, with a time limit.
+- **Books are not trusted** either. `chapters.py` builds each chapter anew from an allowlist of
+  elements and attributes: no scripts, styles, event handlers or addresses outside the book.
 - **Fetching** pictures and details from the internet takes only web addresses and refuses private and
   local addresses, also after a redirect.
 - **The browser** gets a Content-Security-Policy that allows only the app's own files.
@@ -155,6 +169,6 @@ Each action is pinned to a commit.
 - **Web app** (`web/src/*.test.ts`): Vitest, for the plain modules.
 - **Both together** (`tests/browser/`): Playwright with Chromium against a real server, at the
   sizes of a computer and a phone.
-- **Fuzzing** (`fuzz/`): Atheris, for `archive.py` and the parsers in `scan.py`.
+- **Fuzzing** (`fuzz/`): Atheris, for `archive.py`, `epub.py`, `chapters.py` and the parsers in `scan.py`.
 
 No test needs a GPU or the panel models.

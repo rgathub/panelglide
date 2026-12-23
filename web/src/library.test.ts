@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import { arrange, countGenres, filterComics, groupSeries, groupsOf, progress, readOf, search, sortComics, withFilter } from "./library";
+import { arrange, called, countGenres, filterComics, groupSeries, groupsOf, progress, readOf, search, sortComics, withFilter } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
-  id, title: id, authors: [], series: "", series_spelled: "", series_key: "", series_index: null, position: 0, direction: "ltr",
+  id, kind: "comic", title: id, authors: [], series: "", series_spelled: "", series_key: "", series_index: null, position: 0, direction: "ltr",
   state: "done", missing: false, error: "", page_count: 10, pages_done: 10, unsure_pages: 0, publisher: "", year: null,
   library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, hidden: false, series_hidden: false, age: null, age_file: null, rated: false, size: 1, lacks: [], ...more,
 });
@@ -165,4 +165,10 @@ test("search finds letters that are not on every keyboard", () => {
     expect(by(typed), typed).toEqual([list[title]!.title]);
   }
   expect(ids(search([comic("กำ"), comic("กา")], "กา").comics)).toEqual(["กา"]);        // other vowels
+});
+
+test("comics and books can be told apart, and are called what they are", () => {
+  const a = comic("a"), b = comic("b", { kind: "book" });
+  expect(ids(filterComics([a, b], [{ kind: "kind", value: "book" }]))).toEqual(["b"]);
+  expect([called([a]), called([a, a]), called([b]), called([b, b]), called([a, b]), called([])]).toEqual(["1 comic", "2 comics", "1 book", "2 books", "2 titles", "0 comics"]);
 });

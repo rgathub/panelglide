@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { api, isAnswering, pageUrl, Refused, unreachable } from "../api";
-import { Choose, Cover, Direction, Notice } from "../cards";
-import { forget, isAway, isKept, mark, openComic, putPlace, putReading } from "../kept";
+import { api, isAnswering, pageUrl, Refused } from "../api";
+import { Choose, Direction, Notice } from "../cards";
+import { isAway, mark, openComic } from "../kept";
 import { useMe } from "../me";
-import { forgetEarly, Keeper, noteEarly, unsaved } from "../place";
+import { forgetEarly, type Keeper, noteEarly, unsaved } from "../place";
 import { leave, replace, to } from "../route";
 import { Dots } from "../picking";
 import { type Opening, rememberShifted, settings } from "../settings";
@@ -12,7 +12,10 @@ import { back, count, next, open, type Size, stops, type View } from "../steps";
 import { sorted } from "../queue";
 import { NoteForm } from "../screens/bookmarks";
 import type { Direction as Reads, OpenComic, Spot } from "../types";
+import { BookReading } from "./book";
 import { Editor } from "./editor";
+import { End } from "./end";
+import { useKeeper } from "./keeping";
 import { Stage } from "./stage";
 import { widthFor } from "./width";
 
@@ -54,6 +57,7 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
       </Notice></div>
     );
   }
+  if (comic?.kind === "book") return <BookReading comic={comic} anew={anew} marked={marked} onGone={() => setGone(true)} />;
   return comic ? <Reading comic={comic} anew={anew} marked={marked} reload={load} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
 }
 
@@ -118,42 +122,17 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
     void setMark(mine ?? spot, mine ? null : "");
   };
 
-  useEffect(() => {
-    const send = (path: string, method: "PUT" | "POST", body: unknown) => api(`comics/${comic.id}/${path}`, { method, body, keepalive: true })
-      .catch((e) => {
-        // Hidden from this user meanwhile: there is no use in trying again
-        if (!(e instanceof Refused) || e.status !== 404) throw e;
-        k.stop();
-        reached.current = null;
-        if (isKept(comic.id)) void forget(comic.id);
-        onGone();
-      });
-    const k = keeper.current = new Keeper(comic.id, {
-      // Of a kept comic, both are safe on this device first
-      place: async (place, at) => isKept(comic.id) ? putPlace(comic.id, place, at) : send("place", "PUT", () => ({ ...place, age: Math.max(0, Date.now() - at) / 1000 })),
-      finished: async (at) => isKept(comic.id) ? putPlace(comic.id, "finished", at) : send("finished", "PUT", () => ({ finished: true, age: Math.max(0, Date.now() - at) / 1000 })),
-      // The page may be closing, and would not hear that the server is away
-      reading: async (seconds, count, id, again) => isKept(comic.id) && isAway() ? putReading(comic.id, seconds, count, again ? id : undefined) : send("reading", "POST", { seconds, pages: count, id })
-        .catch((e) => { if (!isKept(comic.id) || !unreachable(e)) throw e; putReading(comic.id, seconds, count, id); }),
-    }, setSaved);
-    const seen = () => (document.hidden ? k.hidden() : k.shown());
-    const gone = () => k.hidden();
-    document.addEventListener("visibilitychange", seen);
-    addEventListener("pagehide", gone);
-    addEventListener("pageshow", seen);
-    return () => {
-      document.removeEventListener("visibilitychange", seen);
-      removeEventListener("pagehide", gone);
-      removeEventListener("pageshow", seen);
+  useKeeper(keeper, comic.id, {
+    onSaved: setSaved, onGone: () => { reached.current = null; onGone(); },
+    onClose: (k) => {
       const { near_end, count, last } = latest.current, was = reached.current;
       // Not without a connection, as there it could not be taken back
       if (was && near_end && !finished.current && !isAway() && isAnswering() && nearEnd(last, count)) {
         k.finish();
         noteEarly(comic.id, was, count - 1 - last);
       }
-      k.close();
-    };
-  }, [comic.id]);
+    },
+  });
 
   useEffect(() => {
     const overflow = document.documentElement.style.overflow;
@@ -350,32 +329,6 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
         setEditing(null);
         setTimeout(() => root.current?.focus());
       }} />}
-    </div>
-  );
-}
-
-function End({ comic, onBack, onClose }: { comic: OpenComic; onBack: () => void; onClose: () => void }) {
-  const [following, setFollowing] = useState<OpenComic | null>(null);
-  const button = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    if (comic.next) openComic(comic.next).then(setFollowing, () => {});
-  }, [comic.next]);
-  useEffect(() => button.current?.focus(), [following]);
-  return (
-    <div class="message" role="dialog" aria-label="Finished">
-      <p>You finished {comic.title}</p>
-      {following && <Cover comic={following} />}
-      {following && <h2>Next: {following.title}</h2>}
-      <div class="actions">
-        {/* Replaces this comic in the history, so that Close still leaves the reader */}
-        {following && (
-          <a ref={button} class="button main" href={to("read", following.id)}
-            onClick={(e) => { e.preventDefault(); replace(to("read", following.id)); }}>Read next</a>
-        )}
-        <button class="button" onClick={onBack}>Back</button>
-        <button class="button" onClick={onClose}>Close</button>
-        {!following && <a class="button" href="#/">Home</a>}
-      </div>
     </div>
   );
 }

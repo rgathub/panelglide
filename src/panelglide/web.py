@@ -1,11 +1,14 @@
 """The HTTP API, and the files of the web app."""
 import contextlib
+import gzip
 import hashlib
+import json
 import os
 import re
 import secrets
 import threading
 import time
+from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
@@ -19,20 +22,21 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
-from . import fetch, files
+from . import chapters, fetch, files
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS, with_authors
 from .devices import device
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
-from .scan import ignored, scan
-from .shelves import composed, entries, following, home, series_key, series_name
+from .scan import ignored, reclassify, scan
+from .shelves import composed, entries, folded, following, home, series_key, series_name
 from .stats import in_year, stats
 from .store import Replaced
 from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
 COOKIE = "panelglide"
+SHOWN = 200         # of the EPUBs that were left out
 SESSION_SECONDS = 90 * 24 * 3600
 USED_SECONDS = 3600      # how exactly the last use of a sign-in is known
 ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one name, for all names, and the seconds
@@ -53,6 +57,14 @@ class Ended(HTTPException):
 
 Page = Annotated[int, PathParameter(ge=0, le=100_000)]
 PanelNumber = Annotated[int, PathParameter(ge=0, le=10_000)]
+
+
+def listing(request, value):
+    """A long list as an answer. The usual way looks at every value first, which takes longer than all the rest."""
+    data, headers = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode(), {"Vary": "Accept-Encoding"}
+    if len(data) > 10_000 and "gzip" in request.headers.get("Accept-Encoding", ""):
+        data, headers = gzip.compress(data, 1), {**headers, "Content-Encoding": "gzip"}
+    return Response(data, media_type="application/json", headers=headers)
 
 
 def _whole(text):
@@ -320,6 +332,10 @@ class Rows(BaseModel):
 
 class Switch(BaseModel):
     on: bool
+
+
+class Kind(BaseModel):
+    kind: Literal["comic", "book"]
 
 
 class Link(BaseModel):
@@ -714,12 +730,14 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/libraries", dependencies=admins)
     def libraries():
-        added = store.libraries()
-        errors = (store.get("scan") or {}).get("errors") or {}
+        added, left = store.libraries(), store.count_left_out()
+        scanned = store.get("scan") or {}
+        errors, going = scanned.get("errors") or {}, scanned.get("libraries", []) if scanned.get("active") else []
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
+                               "books": one["books"], "left_out": left.get(one["id"], 0),
                                "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
-                               "error": errors.get(one["id"])} for one in added],
+                               "scanning": one["id"] in going or scanner.waits(one["id"]), "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added]),
                 "writable": folders.writable()}
 
@@ -764,6 +782,22 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         """Start or pause looking for panels in this library."""
         store.set_finding(body.running, key)
 
+    @app.get("/api/libraries/{library_id}/left-out", dependencies=admins)
+    def left_out(q: str = Query("", max_length=500), key=Depends(shelf)):
+        """The EPUBs that are not in this library, and why. There can be thousands, so only the first ones with these words."""
+        words, every = folded(q).split(), store.left_out(key)
+        found = [r for r in every if all(w in folded(r["path"]) for w in words)]
+        return {"counts": dict(Counter(r["reason"] for r in every)), "found": len(found), "files": [{k: r[k] for k in ("path", "reason", "size")} for r in found[:SHOWN]]}
+
+    @app.put("/api/comics/{comic_id}/kind", status_code=204, dependencies=admins)
+    def set_kind(body: Kind, comic=Depends(wanted)):
+        if not comic["path"].lower().endswith(".epub"):
+            raise HTTPException(409, "Only an EPUB can be a comic or a book")
+        try:
+            reclassify(store, folders, comic, body.kind)
+        except (ArchiveError, OSError) as e:
+            raise HTTPException(409, f"Cannot read this file: {e}") from e
+
     @app.post("/api/libraries/{library_id}/scan", status_code=202, dependencies=admins)
     def scan_library(key=Depends(shelf)):
         scanner.start(key)
@@ -778,7 +812,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         shown, values = rule(me)
         with store.db() as db:
             counts, missing = {}, {}
-            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND {shown} "
+            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND (c.missing OR c.kind='comic') AND {shown} "
                                 "GROUP BY c.library, c.state, c.missing", values):
                 if r[2]:
                     missing[r[0]] = missing.get(r[0], 0) + r[3]
@@ -798,21 +832,21 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         scanner.start()
 
     @app.get("/api/comics")
-    def comics(library: str | None = None, me=Depends(user)):
-        return entries(store.library(me, library))
+    def comics(request: Request, library: str | None = None, me=Depends(user)):
+        return listing(request, entries(store.library(me, library)))
 
     @app.get("/api/home")
-    def home_shelves(library: str | None = None, me=Depends(user)):
+    def home_shelves(request: Request, library: str | None = None, me=Depends(user)):
         shelves = home(entries(store.library(me, library)), date.today())
-        return [{"name": name, "comics": [{**c, "stop": stop(c)} for c in found] if name == "Continue reading" else found}
-                for name, found in shelves]
+        return listing(request, [{"name": name, "comics": [{**c, "stop": stop(c)} for c in found] if name == "Continue reading" else found}
+                                 for name, found in shelves])
 
     def stop(entry, spot=None):
         """The page and panel where reading stopped, or of this other spot, to show them."""
         spot = spot or entry["place"]
         page, panel = spot["page"], spot["panel"]
         found = {"page": page, "width": None, "height": None, "box": None}
-        pages = store.pages(entry["id"]) if entry["state"] == "done" else None
+        pages = store.pages(entry["id"]) if entry["state"] == "done" and entry["kind"] == "comic" else None
         if pages and page < len(pages):
             saved = pages[page]
             found.update(width=saved["width"], height=saved["height"])
@@ -827,14 +861,16 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def open_comic(comic=Depends(readable), me=Depends(user)):
         """Opening a comic that is still waiting moves it to the front of the queue."""
         store.bump(comic["id"])
-        found = store.pages(comic["id"]) if comic["state"] == "done" else None
+        found = store.pages(comic["id"]) if comic["state"] == "done" and comic["kind"] == "comic" else None
+        if comic["kind"] == "book":
+            found = [{"name": str(n + 1)} for n in range(comic["page_count"])]
         try:
             pages = found if found is not None else [{"name": n} for n in page_names(folders.path(comic), comic)]
         except (ArchiveError, OSError) as e:
             if comic["state"] != "failed":
                 raise HTTPException(422, f"Cannot read this comic: {e}") from e
             pages = []  # its own page still shows why it failed
-        everything = entries(store.library(me, comic["library"]))
+        everything = entries(store.library(me, comic["library"], beside=comic))
         entry = next((e for e in everything if e["id"] == comic["id"]), None)
         if not entry:       # hidden a moment ago
             raise HTTPException(404, "No such comic")
@@ -850,6 +886,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
     def page(number: int, width: int = 1600, comic=Depends(readable)):
+        if comic["kind"] == "book":
+            raise HTTPException(404, "A book has no such pages")
         try:
             data = cache.get(folders.path(comic), comic, number, width)
         except IndexError:
@@ -857,6 +895,37 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         except (ArchiveError, OSError) as e:
             raise HTTPException(422, f"Cannot read this page: {e}") from e
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+    def text_of_book(comic=Depends(readable)):
+        if comic["kind"] != "book":
+            raise HTTPException(404, "This is not a book")
+        return comic
+
+    @contextlib.contextmanager
+    def reading_book():
+        try:
+            yield
+        except IndexError:
+            raise HTTPException(404, "There is no such part in this book") from None
+        except (ArchiveError, OSError) as e:
+            raise HTTPException(422, f"Cannot read this book: {e}") from e
+
+    @app.get("/api/comics/{comic_id}/contents", dependencies=private)
+    def contents(comic=Depends(text_of_book)):
+        with reading_book():
+            return chapters.contents(folders.path(comic))
+
+    @app.get("/api/comics/{comic_id}/chapters/{number}", dependencies=private)
+    def chapter(request: Request, number: int, comic=Depends(text_of_book)):
+        """The cleaned HTML of a chapter."""
+        with reading_book():
+            return listing(request, {"html": chapters.chapter(folders.path(comic), number, f"/api/comics/{comic['id']}/pictures?v={comic['fingerprint'][:8]}&name=")})
+
+    @app.get("/api/comics/{comic_id}/pictures", dependencies=private)
+    def book_picture(name: str = Query(max_length=1000), comic=Depends(text_of_book)):
+        with reading_book():
+            data, kind = chapters.picture(folders.path(comic), name)
+        return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=2592000"})
 
     @app.get("/api/comics/{comic_id}/cover", dependencies=private)
     def cover(width: int = 400, found: bool = False, comic=Depends(readable)):
@@ -868,6 +937,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=2592000"})
 
     def pages_of(comic):
+        if comic["kind"] == "book":     # none of which can be its cover
+            return 0
         try:
             return len(page_names(folders.path(comic), comic))
         except (ArchiveError, OSError):
@@ -879,7 +950,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/comics/{comic_id}/details", dependencies=editors)
     def details(comic=Depends(wanted)):
         values, found = store.details(comic["id"])
-        return {"values": named(values), "found": named(found), "cover_page": comic["cover_page"], "own_cover": bool(comic["own_cover"]),
+        return {"kind": comic["kind"], "epub": comic["path"].lower().endswith(".epub"), "values": named(values), "found": named(found), "cover_page": comic["cover_page"], "own_cover": bool(comic["own_cover"]),
                 "pages": pages_of(comic), "version": comic["fingerprint"]}
 
     @app.put("/api/comics/{comic_id}/details", status_code=204, dependencies=editors)
@@ -966,7 +1037,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/comics/{comic_id}/files", dependencies=editors)
     def comic_files(comic=Depends(wanted), me=Depends(user)):
         """To others than the admin, not that the folder has more comics: they could be hidden from them."""
-        found = files.files(folders, comic)
+        found = files.files(store, folders, comic)
         return {**found, "shared": found["shared"] and me["id"] == ADMIN}
 
     @app.delete("/api/comics/{comic_id}/files/{name}", status_code=204, dependencies=admins)

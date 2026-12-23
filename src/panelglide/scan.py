@@ -6,24 +6,28 @@ import math
 import re
 import time
 import uuid
-import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from xml.parsers import expat
 
 from .access import rule
 from .archive import ArchiveError, read_comicinfo
+from .epub import is_one, look
 from .accounts import ADMIN
 from .details import CREATORS, FIELDS, SCANNED, change, found as corrected, keep, no_author, write
 from .libraries import MAIN, MARKER, Folders
 from .shelves import composed
+from .xmls import parsed
 
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
 EDGE = 64 * 1024
+COMICS = (".cbz", ".cbr")
+EPUB = ".epub"
+READERS = 4         # EPUBs that are looked at together
+TOGETHER = 500      # and saved together
 MAX_OPF = 5_000_000
-MAX_NAMESPACE = 100
 
 
 def fingerprint(path, size):
@@ -95,28 +99,8 @@ def from_names(relative):
             "series_index": float(number[2]) if number else None, "direction": "ltr"}
 
 
-
-
 AGES = {"everyone": 0, "g": 0, "earlychildhood": 0, "kidstoadults": 0, "everyone10": 10, "pg": 10, "teen": 13,
         "m": 17, "ma15": 17, "mature17": 17, "r18": 18, "x18": 18, "adultsonly18": 18}      # to the stricter side
-
-
-def parsed(data):
-    """The root of this XML. ValueError if it is broken, or has a DOCTYPE
-    or a long namespace: with these a small file can use up the memory."""
-    def refuse(*_):
-        raise ValueError("a DOCTYPE is not read")
-    def namespace(_, uri):
-        if len(uri or "") > MAX_NAMESPACE:       # repeated in the name of every element
-            raise ValueError("a namespace is too long")
-    check = expat.ParserCreate(namespace_separator="}")        # looking for the text is not enough: the file can be in UTF-16
-    check.StartDoctypeDeclHandler = refuse
-    check.StartNamespaceDeclHandler = namespace
-    try:
-        check.Parse(data, True)
-        return ET.fromstring(data)
-    except (ET.ParseError, expat.ExpatError, LookupError) as e:
-        raise ValueError(str(e)) from e
 
 
 def comicinfo(data):
@@ -165,9 +149,9 @@ def comicinfo(data):
     return found
 
 
-def metadata(path, relative, info=None, opf=True):
-    """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then its name."""
-    found = _calibre(path, relative, opf)
+def metadata(path, relative, info=None, opf=True, inside=None):
+    """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then what is `inside` an EPUB, then its name."""
+    found = _calibre(path, relative, opf, inside or {})
     found.update(info or {})
     found = {name: composed(value) for name, value in found.items()}
     found["from_folder"] = found["from_folder"] and "creators" not in (info or {})
@@ -176,7 +160,7 @@ def metadata(path, relative, info=None, opf=True):
     return found
 
 
-def _calibre(path, relative, opf):
+def _calibre(path, relative, opf, inside):
     found = from_names(relative)
     found.update(creators=[found["authors"]] if found["authors"] else [], tags=[], description="", publisher="",
                  year=None, added=None, cover=0, cover_page=None, age=None)
@@ -184,20 +168,33 @@ def _calibre(path, relative, opf):
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
     except OSError:
         pass
-    known = _opf(path.with_name("metadata.opf")) if opf else {}
+    known = _over(inside, _opf(path.with_name("metadata.opf")) if opf else {})
     found["from_folder"] = bool(found["creators"]) and "creators" not in known
     found.update(known)
     return found
 
 
+def _over(inside, found):
+    """What was `found`, and from `inside` the file what that does not say."""
+    return {**inside, **{name: value for name, value in found.items() if value not in (None, "", []) or name not in inside}}
+
+
+def described(store, path, relative, mark, opf=True):
+    """The details of this file, what `kind` it is, and the number of chapters of a book."""
+    epub = _epub(store, path, mark)
+    book = epub["kind"] == "book"
+    found = metadata(path, relative, {} if book else _info(store, path, mark), opf, epub["details"])
+    return {**found, "kind": epub["kind"], "chapters": epub["chapters"] if book else 0}
+
+
 def without_opf(store, path, comic):
     """What a scan will find about this comic once its metadata.opf is gone."""
-    return metadata(path, comic["path"], _info(store, path, comic["fingerprint"]), opf=False)
+    return described(store, path, comic["path"], comic["fingerprint"], opf=False)
 
 
 def told(store, path, mark, opf):
     """What the files say themselves: the ComicInfo.xml in the comic, then this metadata.opf."""
-    return {name: composed(value) for name, value in {**_opf(opf), **_info(store, path, mark)}.items()}
+    return {name: composed(value) for name, value in {**_over(_epub(store, path, mark)["details"], _opf(opf)), **_info(store, path, mark)}.items()}
 
 
 def _opf(opf):
@@ -206,9 +203,14 @@ def _opf(opf):
     try:
         if opf.stat().st_size > MAX_OPF:
             return found
-        root = parsed(opf.read_bytes())
+        return _package(parsed(opf.read_bytes()))
     except (OSError, ValueError):
         return found
+
+
+def _package(root):
+    """The details in the package of a book, which is what a metadata.opf is."""
+    found = {}
 
     def texts(tag):
         return [e.text.strip() for e in root.iter(DC + tag) if e.text and e.text.strip()]
@@ -233,9 +235,95 @@ def _opf(opf):
             found["series_index"] = number if math.isfinite(number) else None
         except (TypeError, ValueError):
             found["series_index"] = None
+    elif (series := next((e for e in root.iter(OPF + "meta") if e.get("property") == "belongs-to-collection" and (e.text or "").strip()), None)) is not None:
+        found["series"], found["series_index"] = series.text.strip(), None
+        of = f"#{series.get('id')}"
+        for e in root.iter(OPF + "meta"):
+            if e.get("property") == "group-position" and e.get("refines") == of and re.fullmatch(r"\s*\d{1,6}(\.\d+)?\s*", e.text or ""):
+                found["series_index"] = float(e.text)
     if any("manga" in s.lower() for s in texts("subject")):
         found["direction"] = "rtl"
     return found
+
+
+def inside(path):
+    """What an EPUB is and says itself, as it is kept."""
+    found = look(path, _package)
+    if found["direction"] == "rtl":
+        found["details"]["direction"] = "rtl"
+    return found
+
+
+PLAIN = {"kind": "comic", "chapters": 0, "details": {}, "epub": False}
+
+
+def what(store, path, mark):
+    """What this file is: its `kind`, the number of `chapters`, and whether it is an `epub`."""
+    return _epub(store, path, mark)
+
+
+def _epub(store, path, mark):
+    """What this file is, with what a person said. Only opened if it was not before."""
+    with store.db() as db:
+        row = db.execute("SELECT found FROM epubs WHERE fingerprint=?", (mark,)).fetchone()
+        said = db.execute("SELECT kind FROM epub_kinds WHERE fingerprint=?", (mark,)).fetchone()
+    if row:
+        found = json.loads(row[0])
+    elif path.suffix.lower() == EPUB or path.suffix.lower() not in COMICS and is_one(path):      # an upload has no such name yet
+        found = inside(path)
+        with store.db() as db:
+            _keep_epub(db, mark, found)
+    else:
+        return PLAIN
+    return {**found, "epub": True, "kind": said[0] if said and found["kind"] != "locked" else found["kind"]}
+
+
+def _keep_epub(db, mark, found):
+    db.execute("INSERT OR REPLACE INTO epubs VALUES (?,?,?)", (mark, found["kind"], json.dumps(found)))
+
+
+def _look_at(store, files):
+    """Look at these new and changed EPUBs, several at a time, as there can be thousands. Returns the fingerprint of each that could be read."""
+    marks, looked = {}, []
+
+    def one(file):
+        path, size = file
+        try:
+            mark = fingerprint(path, size)
+            with store.db() as db:
+                known = db.execute("SELECT 1 FROM epubs WHERE fingerprint=?", (mark,)).fetchone()
+            return path, mark, None if known else inside(path)
+        except ArchiveError:
+            return path, mark, None     # the scan says why
+        except OSError:
+            return path, None, None
+
+    def save():
+        with store.db() as db:
+            for mark, found in looked:
+                _keep_epub(db, mark, found)
+        looked.clear()
+
+    with ThreadPoolExecutor(READERS) as pool:
+        for path, mark, found in pool.map(one, files):
+            if mark:
+                marks[path] = mark
+            if found:
+                looked.append((mark, found))
+                if len(looked) >= TOGETHER:
+                    save()
+    save()
+    return marks
+
+
+def _set_kind(db, comic_id, entry, before):
+    """A book has nothing to find, so it is done. What was a book, or a comic, `before` begins anew: a place in one means nothing in the other."""
+    if before and before["kind"] != entry["kind"]:
+        db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, unsure_pages=0, cover_page=NULL WHERE id=?", (comic_id,))
+        db.execute("UPDATE progress SET page=0, panel=0 WHERE comic_id=?", (comic_id,))
+        db.execute("DELETE FROM bookmarks WHERE comic_id=?", (comic_id,))
+    if entry["kind"] == "book":
+        db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0 WHERE id=?", (entry["chapters"], comic_id))
 
 
 def _info(store, path, mark):
@@ -257,7 +345,7 @@ def _info(store, path, mark):
 
 
 DETAILS = "title=:title, authors=:authors, series=:series, series_index=:series_index, " \
-          "description=:description, publisher=:publisher, year=:year, cover=:cover, age=:age, added=coalesce(:added, added)"
+          "description=:description, publisher=:publisher, year=:year, cover=:cover, age=:age, added=coalesce(:added, added), kind=:kind"
 
 
 def _values(entry):
@@ -270,12 +358,21 @@ def _save_lists(db, comic_id, entry):
     write(db, comic_id, "roles", entry.get("roles", ()))
 
 
+def reclassify(store, folders, comic, kind):
+    """A person says that this EPUB is a comic, or a book. The list has it so at once."""
+    path = folders.path(comic)
+    store.say_kind([comic["fingerprint"]], kind)
+    entry = described(store, path, comic["path"], comic["fingerprint"])
+    with store.db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        now = db.execute("SELECT * FROM comics WHERE id=?", (comic["id"],)).fetchone()
+        if now["fingerprint"] == comic["fingerprint"]:
+            db.execute("UPDATE comics SET kind=? WHERE id=?", (entry["kind"], comic["id"]))
+            _set_kind(db, comic["id"], entry, now)
+
+
 class LibraryUnavailable(Exception):
     pass
-
-
-def _raise(error):
-    raise LibraryUnavailable(f"Cannot read part of the library: {error}")
 
 
 IGNORE = ".ignore"      # a folder with this file is skipped, with all that is in it. Not the library itself
@@ -286,17 +383,26 @@ def ignored(root, folder):
     return any((f / IGNORE).is_file() for f in (folder, *folder.parents) if f != root and f.is_relative_to(root))
 
 
-def _walk(root, skipped):
-    """The comics in this folder. Notes in `skipped` the folders that were left out."""
-    for folder, names, files in os.walk(root, onerror=_raise):
+def _walk(root, skipped, moved):
+    """The comics and EPUBs in this folder, and whether each is an EPUB of a comic that is there too. Notes in `skipped` the
+    folders that were left out, and in `moved` those that went away meanwhile."""
+    def failed(error):
+        folder = Path(error.filename or root)
+        if isinstance(error, FileNotFoundError) and folder != root and root.is_dir():
+            return moved.append(folder)
+        name = folder.relative_to(root).as_posix() if folder.is_relative_to(root) and folder != root else "of this library"
+        raise LibraryUnavailable(f"The folder {name} cannot be read: {error.strerror or error}. Nothing was changed")
+
+    for folder, names, files in os.walk(root, onerror=failed):
         if IGNORE in files and Path(folder) != root:
             names.clear()
             skipped.append(folder)
             continue
         names[:] = sorted(n for n in names if not n.startswith("."))
-        for name in sorted(files):
-            if name.lower().endswith((".cbz", ".cbr")) and not name.startswith("."):
-                yield Path(folder) / name
+        files = sorted(n for n in files if n.lower().endswith((*COMICS, EPUB)) and not n.startswith("."))
+        comics = {Path(n).stem.lower() for n in files if n.lower().endswith(COMICS)}
+        for name in files:
+            yield Path(folder) / name, name.lower().endswith(EPUB) and Path(name).stem.lower() in comics
 
 
 def _elsewhere(store, folders, library, same, known=lambda comic: True):
@@ -365,12 +471,14 @@ def _place(store, library, entry, before, stale=None, after=lambda db, comic_id:
             _take_twins(db, comic_id, before)
         if before:
             db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
+            _set_kind(db, comic_id, entry, before)
         else:
             db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, series, "
-                       "series_index, direction, added, description, publisher, year, cover, cover_page, age, uploaded) VALUES (:id, :library, "
+                       "series_index, direction, added, description, publisher, year, cover, cover_page, age, uploaded, kind) VALUES (:id, :library, "
                        ":path, :size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
-                       ":added, :description, :publisher, :year, :cover, :cover_page, :age, :uploaded)",
+                       ":added, :description, :publisher, :year, :cover, :cover_page, :age, :uploaded, :kind)",
                        {**values, "added": values["added"] or time.time()})
+            _set_kind(db, comic_id, entry, None)
             # The admin rated this same file before, as another copy or one that was deleted
             db.execute("UPDATE comics SET age_set=(SELECT max(age_set) FROM comics WHERE size=:size AND fingerprint=:fingerprint) WHERE id=:id", values)
         _save_lists(db, comic_id, entry)
@@ -394,8 +502,7 @@ def add(store, folders, library, relative, user, stale=(), named=None, sent=None
         known = {r["id"] for r in db.execute(f"SELECT c.id FROM comics c WHERE c.size=? AND c.fingerprint=? AND {allowed}", (*same, *values))}
         gone = db.execute("SELECT * FROM comics WHERE library=? AND size=? AND fingerprint=? ORDER BY path<>?",
                           (library, *same, relative)).fetchall()
-    info = _info(store, path, same[1])
-    entry = {"path": relative, "size": same[0], "mtime": int(stat.st_mtime), "fingerprint": same[1], **metadata(path, named or relative, info)}
+    entry = {"path": relative, "size": same[0], "mtime": int(stat.st_mtime), "fingerprint": same[1], **described(store, path, named or relative, same[1])}
     before = next((r for r in gone if r["id"] in known and (r["path"] == relative or not (root / r["path"]).exists())), None)
     if not before:
         before, left = _elsewhere(store, folders, library, same, lambda r: r["id"] in known)
@@ -408,11 +515,11 @@ def add(store, folders, library, relative, user, stale=(), named=None, sent=None
         # A scan can have seen this file a moment ago. That is no comic from before
         back = before and not (before["library"] == library and before["path"] == relative and before["id"] not in stale)
         trusted = not back or user["id"] == ADMIN or bool(user["edit"])
-        known = {**_opf(path.with_name("metadata.opf")), **info}
+        known = told(store, path, same[1], path.with_name("metadata.opf"))
         after = lambda db, comic_id: _keep_details(db, comic_id, known, sent, trusted)
     comic_id = _place(store, library, entry, before, stale, after)[0]
     if named:
-        _keep_sent(store, comic_id, metadata(path, relative, info), entry)
+        _keep_sent(store, comic_id, described(store, path, relative, same[1]), entry)
     return comic_id
 
 
@@ -454,26 +561,71 @@ def scan(store, folders, library=MAIN):
     counts = dict.fromkeys(("added", "changed", "moved", "missing"), 0)
     with store.db() as db:
         known = {r["path"]: r for r in db.execute("SELECT * FROM comics WHERE library=?", (key,))}
-    found, new, skipped = set(), [], []
-    for path in _walk(library, skipped):
+        out = {r["path"]: r for r in db.execute("SELECT * FROM left_out WHERE library=?", (key,))}
+        kinds = {**dict(db.execute("SELECT fingerprint, kind FROM epubs").fetchall()), **dict(db.execute(
+            "SELECT k.fingerprint, k.kind FROM epub_kinds k JOIN epubs e ON e.fingerprint=k.fingerprint WHERE e.kind<>'locked'").fetchall())}
+        said = {r[0] for r in db.execute("SELECT fingerprint FROM epub_kinds")}
+    found, new, skipped, moved, left = set(), [], [], [], []
+
+    def same_as(row, size, mtime):
+        return row and (row["size"], row["mtime"]) == (size, mtime)
+
+    files, unseen = list(_walk(library, skipped, moved)), []
+    for path, _ in files:
+        if path.suffix.lower() == EPUB:
+            relative = path.relative_to(library).as_posix()
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            size, mtime = stat.st_size, int(stat.st_mtime)
+            if size and not any(same_as(rows.get(relative), size, mtime) and rows[relative]["fingerprint"] in kinds for rows in (known, out)):
+                unseen.append((path, size))
+    marks = _look_at(store, unseen)
+    for path, twin in files:
         relative = path.relative_to(library).as_posix()
+        old = known.get(relative)
         try:
             stat = path.stat()
             size, mtime = stat.st_size, int(stat.st_mtime)
-            old = known.get(relative)
-            if old and old["missing"] != 2 and (old["size"], old["mtime"]) == (size, mtime):
+            if old and old["missing"] != 2 and same_as(old, size, mtime):
                 mark = old["fingerprint"]
+            elif same_as(out.get(relative), size, mtime):
+                mark = out[relative]["fingerprint"]
             else:
-                mark = fingerprint(path, size)
+                mark = marks.get(path) or fingerprint(path, size)
         except OSError as e:
-            if relative in known:
+            if isinstance(e, FileNotFoundError) and not path.is_symlink():      # a link to nothing stays one
+                moved.append(path)
+            elif relative in known:
                 found.add(relative)
             print(f"skipped {relative}: {e}", flush=True)
             continue
-        found.add(relative)
         if not size:
+            found.add(relative)
             continue    # an upload takes its name just before its file is there
-        entry = {"path": relative, "size": size, "mtime": mtime, "fingerprint": mark, **metadata(path, relative, _info(store, path, mark))}
+        if path.suffix.lower() == EPUB:
+            kind = kinds.get(mark)
+            try:
+                kind = kind or _epub(store, path, mark)["kind"]
+            except FileNotFoundError:
+                moved.append(path)
+                continue
+            except (ArchiveError, OSError) as e:
+                print(f"cannot read {relative}: {e}", flush=True)
+                kind = "broken"
+            if kind == "comic" and twin and mark not in said:      # the CBZ or CBR of it is in the list. A book of that name, whatever it is called later, is not it
+                kind = "twin"
+            if kind in ("locked", "broken", "twin"):
+                left.append((key, relative, size, mtime, mark, kind))
+                if kind == "twin" or kind == "broken" and old:
+                    found.add(relative)     # as a CBZ that is damaged stays too
+                if kind == "twin" and old and old["missing"] != 2:
+                    with store.db() as db:
+                        db.execute("UPDATE comics SET missing=2, uploaded=0 WHERE id=? AND path=?", (old["id"], relative))
+                continue
+        found.add(relative)
+        entry = {"path": relative, "size": size, "mtime": mtime, "fingerprint": mark, **described(store, path, relative, mark)}
         if not old or (old["missing"] == 2 and old["fingerprint"] != mark):     # another file than the one that was deleted
             new.append(entry)
             continue
@@ -488,10 +640,14 @@ def scan(store, folders, library=MAIN):
             db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
                        "WHERE id=:id", {**_values(entry), "id": old["id"]})
             _save_lists(db, old["id"], entry)
+            _set_kind(db, old["id"], entry, old)
             if old["fingerprint"] != mark:
                 counts["changed"] += 1
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=? "
-                           "WHERE id=?", (entry["cover_page"], old["id"]))
+                           "WHERE id=? AND kind='comic'", (entry["cover_page"], old["id"]))
+    with store.db() as db:
+        db.execute("DELETE FROM left_out WHERE library=?", (key,))
+        db.executemany("INSERT INTO left_out VALUES (?,?,?,?,?,?)", left)
     # With the marker the folder is there. But others inside it, with files of the owner, can be mounted one by one
     # Only where every comic was in a skipped folder is it no surprise that there are none
     lost = not skipped or any(not r["missing"] and not any((library / p).is_relative_to(s) for s in skipped) for p, r in known.items())
@@ -516,7 +672,8 @@ def scan(store, folders, library=MAIN):
             counts["moved" if before else "added"] += 1
     with store.db() as db:
         db.execute("DELETE FROM comic_info WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")
-        for r in gone:
+        db.execute("DELETE FROM epubs WHERE fingerprint NOT IN (SELECT fingerprint FROM comics) AND fingerprint NOT IN (SELECT fingerprint FROM left_out)")
+        for r in gone if not moved else ():     # else it can be where this scan had already looked
             counts["missing"] += not r["missing"]
             # Not one that was deleted, or that moved or came back since this scan began
             db.execute("UPDATE comics SET missing=1, uploaded=0 WHERE id=? AND library=? AND path=? AND missing=0 AND ?=0",
@@ -527,4 +684,6 @@ def scan(store, folders, library=MAIN):
     if held:
         raise LibraryUnavailable(f"{len(held)} files were not added: they belong to {names}, whose folder is empty or not there. "
                                  f"If you moved them here, remove {names} and they come over with all they had")
+    if moved:
+        raise LibraryUnavailable("Files were moved while this library was scanned, so some may not be found yet. Look again once the moving is done")
     return counts

@@ -480,11 +480,11 @@ def during_a_scan(monkeypatch, what):
     """Do this once the scan has looked at a file, but before it notes it."""
     real, done = scanning.metadata, []
 
-    def metadata(path, relative, info=None):
+    def metadata(path, relative, *more):
         if not done:
             done.append(1)
             what()
-        return real(path, relative, info)
+        return real(path, relative, *more)
     monkeypatch.setattr(scanning, "metadata", metadata)
 
 

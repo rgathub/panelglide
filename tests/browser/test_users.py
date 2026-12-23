@@ -240,7 +240,7 @@ def test_add_switch_and_remove_a_library(page, server):
     page.get_by_role("link", name="Library", exact=True).click()
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
     switch.select_option("Manga")
-    expect(page.get_by_role("heading", name="1 comics")).to_be_visible()
+    expect(page.get_by_role("heading", name="1 comic")).to_be_visible()
     page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")        # opening a comic goes to its library
     expect(switch.locator("option:checked")).to_have_text("Comics")
     page.reload()
@@ -423,6 +423,38 @@ def test_the_panel_finder_of_one_library(page, server):
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
 
 
+def test_a_problem_with_a_library_leads_to_where_it_can_be_solved(page, server):
+    (server.library.parent / "manga").mkdir(exist_ok=True)
+    key = server.store.name_library("Manga", folder="manga")
+    server.store.set("scan", {"active": False, "errors": {key: "The folder A/B cannot be read: Access is denied. Nothing was changed"}})
+    page.goto(server.url + "/#/settings/panels")
+    row = page.get_by_role("group", name="Manga")
+    expect(row.get_by_text("The folder A/B cannot be read")).to_be_visible()
+    row.get_by_role("link", name="See Manga in Libraries").click()
+    there = page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text="Manga")
+    expect(there).to_be_focused()
+    expect(there).to_be_in_viewport()
+    expect(there.get_by_text("The folder A/B cannot be read")).to_be_visible()
+    there.get_by_role("button", name="Look again in Manga").click()
+    expect(there).to_be_focused()       # the button goes away
+    expect(there.get_by_text("cannot be read")).to_have_count(0)
+    expect(there.get_by_role("button", name="Look again in Manga")).to_have_count(0, timeout=15_000)
+    page.go_back()
+    expect(page.get_by_role("heading", name="Panel finder")).to_be_visible()
+    expect(row.get_by_role("link", name="See Manga in Libraries")).to_have_count(0)
+
+
+def test_a_link_to_a_library_on_a_phone(page, server):
+    server.store.set("scan", {"active": False, "errors": {"main": "The library folder is empty, so nothing was changed. Is it mounted?"}})
+    page.set_viewport_size({"width": 375, "height": 700})
+    page.goto(server.url + "/#/settings/libraries")
+    expect(page.get_by_text("Is it mounted?", exact=False)).to_be_visible()     # what it shows is known from now on
+    page.goto(server.url + "/#/settings/panels")
+    expect(page.get_by_text("Is it mounted?.")).to_have_count(0)
+    page.get_by_role("link", name="See Comics in Libraries").click()
+    expect(page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text="Is it mounted?")).to_be_focused()
+
+
 def test_the_panel_finder_says_if_it_is_off(page, server):
     server.store.set_finding(False)
     page.goto(server.url + "/#/settings/panels")
@@ -469,6 +501,8 @@ def test_the_panel_finder_when_every_file_is_missing(page, server):
         db.execute("UPDATE comics SET missing=1")
     page.goto(server.url + "/#/settings")
     expect(page.get_by_role("group", name="Comics", exact=True).locator("small").first).to_have_text("No comics here now. 5 files missing.")
+    page.get_by_role("link", name="5 files missing").click()
+    expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
     page.wait_for_load_state("networkidle")
     page.problems.clear()       # Home was still asking for their covers
 
@@ -600,7 +634,7 @@ def test_a_genre_opens_nothing_to_a_child(page, server):
     page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
     expect(fact(page, "Tags")).to_have_text("Comics")       # not Kid: only the admin sees that
     fact(page, "Tags").get_by_role("link", name="Comics").click()
-    expect(page.get_by_role("heading", name="1 of 1 comics")).to_be_visible()       # West 2 has the genre, and stays hidden
+    expect(page.get_by_role("heading", name="1 of 1 comic")).to_be_visible()       # West 2 has the genre, and stays hidden
 
 
 def test_from_genres_is_about_the_library_in_the_top_bar(page, server):

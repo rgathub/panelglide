@@ -8,6 +8,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from . import epub
 from .archive import MAX_PIXELS, ArchiveError, decode, list_pages, read_page
 
 WIDTHS = (400, 800, 1200, 1600, 2400, 3200)
@@ -78,7 +79,7 @@ class PageCache:
                 return self._cached(f"{own.stem}-own", COVER_WIDTHS, width, own.read_bytes)
             except (ArchiveError, OSError):
                 pass
-        if comic["cover_page"] is not None and not found:
+        if comic["cover_page"] is not None and comic["kind"] == "comic" and not found:
             try:
                 name = page_names(path, comic)[comic["cover_page"]]
                 return self._cached(f"{comic['fingerprint'][:32]}-cover-{comic['cover_page']}", COVER_WIDTHS, width,
@@ -93,6 +94,8 @@ class PageCache:
                                     file.read_bytes)
         except (ArchiveError, OSError):
             pass
+        if comic["kind"] == "book":
+            return self._cached(f"{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda: epub.cover(path))
         names = page_names(path, comic)
         if not names:
             raise ArchiveError("no pages")

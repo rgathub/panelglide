@@ -3,12 +3,13 @@ import { listed } from "../opened";
 import { api, useLoad } from "../api";
 import { Asking, Card, Empty, Fan, focusTitle, Notice } from "../cards";
 import { AGES, ageName } from "../ages";
-import { compare, decade, filterComics, type Filter, groupSeries, groupsOf, type Lack, LACKS, search, SHOWS, type Sort, sortComics, SORTS, withFilter } from "../library";
+import { called, compare, decade, filterComics, type Filter, type Group, groupSeries, groupsOf, type Lack, LACKS, search, SHOWS, type Sort, sortComics, SORTS, withFilter } from "../library";
 import { useComics, useMe } from "../me";
+import { useMore } from "../more";
 import { to, useScroll } from "../route";
 import { Holder, SelectButton } from "../picking";
 import { COVER_SIZES, remember, settings, sizeCovers } from "../settings";
-import type { Tag } from "../types";
+import type { Comic, Tag } from "../types";
 import { Covering } from "./covering";
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort(compare);
@@ -25,6 +26,7 @@ const same = (a: Filter, b: Filter) => a.kind === b.kind && a.value === b.value;
 const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
   switch (kind) {
     case "show": return sentence(value);
+    case "kind": return value === "book" ? "Books" : "Comics";
     case "direction": return value === "ltr" ? "Left to right" : "Right to left";
     case "age": return value ? ageName(Number(value)) : "No rating";
     case "tag": return value ? tags.find((t) => t.id === value)?.name ?? "Tag" : "No tag";
@@ -50,8 +52,10 @@ export function Library({ kind, value }: { kind: string; value: string }) {
 
   const shown = useMemo(() => {
     const all = data ?? [];
-    return sortComics(filterComics(kind === "search" ? search(all, value).comics : all, filters), sort, descending, seed);
+    const found = filterComics(kind === "search" ? search(all, value).comics : all, filters);
+    return sortComics(found, sort, descending, seed);
   }, [data, kind, value, filters, sort, descending, seed]);
+  const mixed = useMemo(() => !!data?.some((c) => c.kind === "book") && data.some((c) => c.kind === "comic"), [data]);
   const options = useMemo(() => {
     const all = data ?? [];
     return {
@@ -60,6 +64,14 @@ export function Library({ kind, value }: { kind: string; value: string }) {
       lacks: (Object.keys(LACKS) as Lack[]).filter((l) => all.some((c) => c.lacks.includes(l))),
     };
   }, [data]);
+  // There can be thousands, which are drawn once
+  const byName = useMemo(() => (["genre", "publisher", "author"] as const).map((k) => !!options[k].length && (
+    <optgroup key={k} label={sentence(k)}>{options[k].map((v) => <option key={v} value={`${k}:${v}`}>{v}</option>)}</optgroup>
+  )), [options]);
+  const whole = useMemo(() => (group ? new Map(groupSeries(data ?? []).map((g) => [g.key, g.comics])) : null), [data, group]);       // also what is filtered out
+  const groups = useMemo(() => (group ? groupsOf(shown, sort, descending) : null), [group, shown, sort, descending]);
+  const inOrder = useMemo(() => (groups ? groups.flatMap((g) => g.comics) : shown), [groups, shown]);
+  const { some, end } = useMore<Comic | Group>(groups ?? shown, `${library} ${group} ${sort} ${descending} ${seed} ${JSON.stringify(filters)}`);
   if (!data) return error ? <Notice title="The library did not load"><p>{error}</p></Notice> : null;
   if (!data.length) return <Empty />;
   const setFilters = (next: Filter[]) => {
@@ -71,11 +83,8 @@ export function Library({ kind, value }: { kind: string; value: string }) {
     setFilters(text ? withFilter(filters, { kind: text.slice(0, at), value: text.slice(at + 1) } as Filter) : []);
   };
   const missing = me.admin && filters.some((f) => f.kind === "show" && f.value === "missing") ? shown : [];
-  const whole = group ? new Map(groupSeries(data).map((g) => [g.key, g.comics])) : null;       // also what is filtered out
   const heading = kind === "search" ? `${shown.length} for “${value}”`
-    : filters.length ? `${shown.length} of ${data.length} comics` : `${data.length} comics`;
-  const groups = group ? groupsOf(shown, sort, descending) : null;
-  const inOrder = groups ? groups.flatMap((g) => g.comics) : shown;
+    : filters.length ? `${shown.length} of ${called(data)}` : called(data);
   listed(inOrder.map((c) => c.id));      // for the edit window
   return (
     <Covering comics={inOrder} reload={reload}>
@@ -86,7 +95,8 @@ export function Library({ kind, value }: { kind: string; value: string }) {
         <SelectButton />
         <button type="button" class="button" aria-pressed={group} onClick={() => change({ group: !group })}>Group series</button>
         <select aria-label="Show" value="" onChange={(e) => { const picked = e.currentTarget.value; e.currentTarget.value = ""; pickFilter(picked); }}>
-          <option value="">{filters.length ? "Add a filter" : "All comics"}</option>
+          <option value="">{filters.length ? "Add a filter" : mixed ? "Comics and books" : "All comics"}</option>
+          {(mixed || filters.some((f) => f.kind === "kind")) && <optgroup label="Kind"><option value="kind:comic">Comics</option><option value="kind:book">Books</option></optgroup>}
           <optgroup label="Show">{SHOWS.map((s) => <option key={s} value={`show:${s}`}>{sentence(s)}</option>)}</optgroup>
           <optgroup label="Reads">
             <option value="direction:ltr">Left to right</option>
@@ -104,9 +114,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
               <option value="tag:">No tag</option>
             </optgroup>
           )}
-          {(["genre", "publisher", "author"] as const).map((k) => !!options[k].length && (
-            <optgroup key={k} label={sentence(k)}>{options[k].map((v) => <option key={v} value={`${k}:${v}`}>{v}</option>)}</optgroup>
-          ))}
+          {byName}
         </select>
         <select aria-label="Sort by" value={sort} onChange={(e) => {
           const by = e.currentTarget.value as Sort;
@@ -139,9 +147,9 @@ export function Library({ kind, value }: { kind: string; value: string }) {
           {filters.length > 1 && <li class="all"><button type="button" onClick={() => { setFilters([]); focusTitle(); }}>Clear all</button></li>}
         </ul>
       )}
-      {!shown.length ? <Notice title="Nothing matches"><button class="button" onClick={() => pickFilter("")}>Show all comics</button></Notice> : (
+      {!shown.length ? <Notice title="Nothing matches"><button class="button" onClick={() => pickFilter("")}>Show all</button></Notice> : (
         <div class={group ? "grid grouped" : "grid"}>
-          {(groups ?? shown.map((c) => ({ key: "", name: c.title, comics: [c] }))).map(({ key, name, comics }) => {
+          {some.map((one) => ("comics" in one ? one : { key: "", name: one.title, comics: [one] })).map(({ key, name, comics }) => {
             if (!key) return <Card key={comics[0]!.id} comic={comics[0]!} text />;
             return (
               <Holder key={key} ids={comics.map((c) => c.id)} name={name}>
@@ -151,6 +159,7 @@ export function Library({ kind, value }: { kind: string; value: string }) {
           })}
         </div>
       )}
+      {end}
     </Covering>
   );
 }

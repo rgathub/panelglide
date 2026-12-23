@@ -24,7 +24,7 @@ a reverse proxy with HTTPS. Within that, these are in scope:
 - a user seeing, reading or changing comics their tags don't allow, or acting
   with rights their account doesn't have (editing, uploads, settings);
 - reading or writing files outside the comics mount and `/data`, through a
-  library folder, an upload or a crafted CBZ or CBR (path traversal, zip bombs);
+  library folder, an upload or a crafted CBZ, CBR or EPUB (path traversal, zip bombs);
 - making the server fetch private or local addresses when it fetches pictures
   or details from the internet;
 - script injection through comic details, `ComicInfo.xml` or `metadata.opf`;

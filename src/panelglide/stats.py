@@ -23,7 +23,7 @@ def stats(db, user, library, today, series_key):
     mine = (user["id"], *mine)
     allowed = f"user_id=? AND comic_id IN (SELECT c.id FROM comics c WHERE {allowed})"
     here = f"FROM comics c WHERE c.missing=0 AND {here}"
-    comics, pages, counted, size = db.execute(f"SELECT count(*), total(page_count), total(page_count>0), total(size) {here}", values).fetchone()
+    comics, pages, counted, size = db.execute(f"SELECT count(*), total(iif(kind='comic', page_count, 0)), total(kind='comic' AND page_count>0), total(size) {here}", values).fetchone()
     series = len({series_key(r[0]) for r in db.execute(f"SELECT DISTINCT series {here}", values)} - {""})
     here = f"SELECT c.id {here}"
 

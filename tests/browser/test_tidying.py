@@ -114,7 +114,7 @@ def test_clear_missing_comics(page, server, width):
     page.screenshot(path=server.store.data / f"clear-{width}.png")
     button(page, "Clear 1").click()
     expect(page.get_by_text("Nothing matches")).to_be_visible()
-    button(page, "Show all comics").click()
+    button(page, "Show all").click()
     expect(page.get_by_role("heading", name="4 comics")).to_be_visible()
     away.rename(file)
     page.wait_for_load_state("networkidle")

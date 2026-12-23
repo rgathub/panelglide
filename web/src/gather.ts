@@ -11,7 +11,9 @@ export type Sent = { title: string; authors: string[]; series: string; series_in
 /** What the files say, with the authors told apart: a name can have a comma in it. */
 export type Known = { title: string; authors: string[]; series: string; series_index: number | null };
 
-const KINDS = { comic: /\.(cbz|cbr)$/i, picture: /\.(jpe?g|png|webp)$/i, opf: /\.opf$/i };
+export const isEpub = (file: File) => /\.epub$/i.test(file.name);
+
+const KINDS = { comic: /\.(cbz|cbr|epub)$/i, picture: /\.(jpe?g|png|webp)$/i, opf: /\.opf$/i };
 /** Files that systems leave in folders, not worth a word. */
 const SYSTEM = /(^|\/)(\.|__MACOSX\/|@eaDir\/|thumbs\.db$|desktop\.ini$)/i;
 
@@ -57,6 +59,12 @@ export function fromNames(folder: string, name: string): Known {
   return { title, authors: author ? [author] : [], series: number?.[1]!.trim() ?? "", series_index: number ? Number(number[2]) : null };
 }
 
+const cut = (s: string, most: number) => [...s].slice(0, most).join("");
+/** Not more than the server takes: what a file says about itself can be any length. */
+export function fitting(k: Partial<Known>): Partial<Known> {
+  return { ...k, ...(k.title && { title: cut(k.title, 500) }), ...(k.series && { series: cut(k.series, 500) }), ...(k.authors && { authors: k.authors.slice(0, 100).map((a) => cut(a, 200)) }) };
+}
+
 const DC = "http://purl.org/dc/elements/1.1/", OPF = "http://www.idpf.org/2007/opf";
 /** What a metadata.opf says, only the fields it has. */
 export function fromOpf(text: string): Partial<Known> {
@@ -67,11 +75,14 @@ export function fromOpf(text: string): Partial<Known> {
   const [title] = texts("title"), authors = texts("creator").filter((c) => c !== "Unknown"), series = meta("calibre:series");
   if (title) found.title = title;
   if (authors.length) found.authors = authors;
-  if (series) {
-    const n = parseFloat(meta("calibre:series_index") ?? "");
-    Object.assign(found, { series, series_index: Number.isFinite(n) ? n : null });
+  // EPUB 3 has its own way to say it
+  const all = [...doc.getElementsByTagNameNS(OPF, "meta")], of = all.find((e) => e.getAttribute("property") === "belongs-to-collection" && e.textContent!.trim());
+  if (series || of) {
+    const n = parseFloat((series ? meta("calibre:series_index")
+      : all.find((e) => e.getAttribute("property") === "group-position" && e.getAttribute("refines") === `#${of!.id}`)?.textContent) ?? "");
+    Object.assign(found, { series: series || of!.textContent!.trim(), series_index: Number.isFinite(n) ? n : null });
   }
-  return found;
+  return fitting(found);
 }
 
 export const typed = (k: Known): Fields => ({ ...k, authors: namesAs(k.authors), series_index: k.series_index === null ? "" : String(k.series_index) });

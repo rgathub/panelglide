@@ -1,11 +1,13 @@
-/** Adding comics from this device: choose, check the details, then upload. */
+/** Adding comics and books from this device: choose, check the details, then upload. */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Notice } from "../cards";
 import { choose } from "../edit";
-import { emptyTitle, searchFor } from "../match";
+import { inside } from "../epub";
+import { emptyTitle, providersFor, searchFor } from "../match";
 import { openEdit } from "../opened";
-import { beside, type Fields, type Found, fromNames, fromOpf, gather, type Group, isPicture, type Known, place, toSend, typed, wrong } from "../gather";
+import { beside, type Fields, type Found, fromNames, fromOpf, gather, type Group, isEpub, isPicture, type Known, place, toSend, typed, wrong } from "../gather";
+import { called } from "../library";
 import { useMe, within } from "../me";
 import { to, useScroll } from "../route";
 import type { Provider, Result } from "../types";
@@ -14,7 +16,7 @@ import { Leaving } from "./edit";
 
 const size = (bytes: number) => (bytes < 1e9 ? `${Math.max(.1, bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
 
-type Card = Group & { key: number; known: Known; fields: Fields; busy: boolean; problem: string; /** Its key in the queue, once it is sent. */ sent: number | null };
+type Card = Group & { key: number; /** An EPUB that opens as text. */ book: boolean; known: Known; fields: Fields; busy: boolean; problem: string; /** Its key in the queue, once it is sent. */ sent: number | null };
 
 export function Upload() {
   const { me, library } = useMe();
@@ -22,11 +24,13 @@ export function Upload() {
   return <Uploading />;
 }
 
-/** What the files of a comic say about it. */
-async function read(group: Group): Promise<Known> {
+/** Whether it is a book, and what its files say about it. */
+async function read(group: Group): Promise<{ book: boolean; known: Known }> {
   const names = fromNames(group.folder, group.file.name);
   const opf = group.opf && group.opf.size <= 5_000_000 ? fromOpf(await group.opf.text().catch(() => "")) : {};
-  return { ...names, ...opf };
+  if (!isEpub(group.file)) return { book: false, known: { ...names, ...opf } };
+  const { book, opf: own } = await inside(group.file);
+  return { book, known: { ...names, ...(own ? fromOpf(own) : {}), ...opf } };
 }
 
 /** Every file that was dropped, also those in folders. */
@@ -51,10 +55,11 @@ async function dropped(data: DataTransfer): Promise<Found[]> {
   return found;
 }
 
-const LABELS: [keyof Fields, string, number][] = [["title", "Title", 500], ["authors", "Author", 2000], ["series", "Series", 500], ["series_index", "Number", 20]];
+const LABELS = (book: boolean): [keyof Fields, string, number][] => [["title", "Title", 500], ["authors", book ? "Author" : "Authors and artists", 2000], ["series", "Series", 500],
+  ["series_index", book ? "Number in the series" : "Number", 20]];
 
 /** The picture that goes with a comic, and the way to choose another. */
-function Cover({ file, name, choose }: { file: File | null; name: string; choose: (file: File | null) => void }) {
+function Cover({ file, book, name, choose }: { file: File | null; book: boolean; name: string; choose: (file: File | null) => void }) {
   const [src, setSrc] = useState(""), [broken, setBroken] = useState(false), input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setBroken(false);
@@ -66,7 +71,7 @@ function Cover({ file, name, choose }: { file: File | null; name: string; choose
   return (
     <div class="card-cover">
       {src && !broken ? <img src={src} alt={`Cover of ${name}`} onError={() => setBroken(true)} />
-        : <span class="empty"><small>{broken ? "This picture cannot be shown" : "The first page will be the cover"}</small></span>}
+        : <span class="empty"><small>{broken ? "This picture cannot be shown" : book ? "The book’s own cover will be used" : "The first page will be the cover"}</small></span>}
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label={`Cover picture of ${name}`} onChange={(e) => {
         const chosen = e.currentTarget.files?.[0];
         e.currentTarget.value = "";
@@ -82,14 +87,14 @@ function Waiting({ card: c, lookUp, change, remove }: { card: Card; lookUp: (() 
   return (
     <>
       <div class="card-head">
-        <small>{c.file.name}, {size(c.file.size)}{c.opf && `, with ${c.opf.name}`}</small>
+        <small>{c.book ? "Book: " : "Comic: "}{c.file.name}, {size(c.file.size)}{c.opf && `, with ${c.opf.name}`}</small>
         <button type="button" class="button" aria-label={`Remove ${c.file.name}`} onClick={remove}>Remove</button>
       </div>
       <div class="card-body">
-      <Cover file={c.cover} name={c.file.name} choose={(cover) => change(cover && !isPicture(cover) ? { problem: "The cover must be a JPEG, PNG or WebP picture" } : { cover, problem: "" })} />
+      <Cover file={c.cover} book={c.book} name={c.file.name} choose={(cover) => change(cover && !isPicture(cover) ? { problem: "The cover must be a JPEG, PNG or WebP picture" } : { cover, problem: "" })} />
       <div>
       <div class="cells">
-        {LABELS.map(([key, label, longest]) => (
+        {LABELS(c.book).map(([key, label, longest]) => (
           <label key={key}>{label}<input class="field" value={c.fields[key]} maxLength={longest} disabled={c.busy} autocomplete="off" inputMode={key === "series_index" ? "decimal" : undefined}
             onInput={(e) => change({ fields: { ...c.fields, [key]: e.currentTarget.value }, problem: "" })} /></label>
         ))}
@@ -103,7 +108,7 @@ function Waiting({ card: c, lookUp, change, remove }: { card: Card; lookUp: (() 
   );
 }
 
-function Sending({ item: i, title, queue, remove }: { item: Item; title: string; queue: Queue; remove: () => void }) {
+function Sending({ item: i, book, title, queue, remove }: { item: Item; book: boolean; title: string; queue: Queue; remove: () => void }) {
   const { answer } = i;
   return (
     <>
@@ -117,7 +122,7 @@ function Sending({ item: i, title, queue, remove }: { item: Item; title: string;
       {i.state === "waiting" && <small>Waiting, {size(i.file.size)}</small>}
       {i.state === "sending" && <small>{size(i.sent)} of {size(i.file.size)}</small>}
       {i.state === "checking" && <small>Checking</small>}
-      {i.state === "done" && <small>{answer!.known ? "You already have this comic, so it was not added again" : answer!.id ? `Added${answer!.place ? ` to ${answer!.place}` : ""}` : "Added. You will see it once the admin has tagged it"}</small>}
+      {i.state === "done" && <small>{answer!.known ? `You already have this ${book ? "book" : "comic"}, so it was not added again` : answer!.id ? `Added${answer!.place ? ` to ${answer!.place}` : ""}` : "Added. You will see it once the admin has tagged it"}</small>}
       {i.state === "failed" && <small class="problem">{i.problem}</small>}
       {i.state === "sending" && <progress max={i.file.size || 1} value={i.sent} aria-label={`Sent of ${i.file.name}`} />}
       {!answer?.known && i.notes.map((n) => <p key={n}><small class="problem">{n}</small></p>)}
@@ -142,12 +147,15 @@ function Uploading() {
   const closed = !cards.length && (about ? about.problem : error);     // later each comic tells what went wrong
   const added = items.filter((i) => i.state === "done" && !i.answer!.known), failed = items.filter((i) => i.state === "failed").length;
   const seen = added.flatMap((i) => i.answer!.id ?? []);
-  const usable = (providers ?? []).filter((p) => p.ready && p.on), provider = usable.find((p) => p.id === picked) ?? usable[0];
+  const usable = (providers ?? []).filter((p) => p.ready && p.on), chosenOne = usable.find((p) => p.id === picked) ?? usable[0];
+  /** Where to look it up: the others know no books. */
+  const providerFor = (book: boolean) => (book ? providersFor(book, usable)[0] : chosenOne);
 
   const change = (key: number, next: Partial<Card>) => setCards((all) => all.map((c) => (c.key === key ? { ...c, ...next } : c)));
 
   /** The best result fills the fields. One after the other: providers do not like many questions at once. */
   const lookUp = (card: Card, asked = true) => {
+    const provider = providerFor(card.book);
     if (!provider) return;
     change(card.key, { busy: true, problem: "" });
     looking.current = looking.current.then(async () => {
@@ -180,15 +188,15 @@ function Uploading() {
       const card = open[0]!, more = beside(rest.map((r) => r.file)), next = { ...card, cover: more.cover ?? card.cover, opf: more.opf ?? card.opf };
       extra = rest.filter((r) => r.file !== more.cover && r.file !== more.opf);
       if (more.opf) {
-        const known = await read(next), was = typed(card.known), says = typed(known);
+        const { known } = await read(next), was = typed(card.known), says = typed(known);
         const current = now.current.find((c) => c.key === card.key)?.fields ?? card.fields;
         for (const k of Object.keys(says) as (keyof Fields)[]) if (current[k] !== was[k]) says[k] = current[k];     // what was typed stays
         change(card.key, { cover: next.cover, opf: next.opf, known, fields: says });
       } else if (more.cover) change(card.key, { cover: next.cover });
     }
     const made = await Promise.all(groups.map(async (g): Promise<Card> => {
-      const known = await read(g);
-      return { ...g, key: keys.current++, known, fields: typed(known), busy: false, problem: "", sent: null };
+      const { book, known } = await read(g);
+      return { ...g, key: keys.current++, book, known, fields: typed(known), busy: false, problem: "", sent: null };
     }));
     if (!here.current) return;
     setCards((all) => [...all, ...made]);
@@ -227,7 +235,6 @@ function Uploading() {
     setUnused([]);
     setProblem("");
   };
-  const comics = (n: number) => `${n} ${n === 1 ? "comic" : "comics"}`;
   return (
     <div class="settings uploading">
       <a class="back" href="#/library">Library</a>
@@ -239,7 +246,7 @@ function Uploading() {
         </section>
       ) : !left && (
         <section class={over ? "drop over" : "drop"} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
-          <p>CBZ and CBR files, up to 4 GB each, with a cover picture (JPEG, PNG or WebP) and metadata.opf if you have them. <span class="mouse">You can also drop files or folders here.</span></p>
+          <p>CBZ, CBR and EPUB files, up to 4 GB each, with a cover picture (JPEG, PNG or WebP) and metadata.opf if you have them. <span class="mouse">You can also drop files or folders here.</span></p>
           {/* Without `accept`: phones do not know these kinds of files, and would not let them be chosen */}
           <input ref={files} type="file" multiple hidden aria-label="Files" onChange={chosen} />
           <input ref={folder} type="file" {...{ webkitdirectory: true }} multiple hidden aria-label="Folder" onChange={chosen} />
@@ -248,12 +255,12 @@ function Uploading() {
             <button type="button" class="button mouse" onClick={() => folder.current!.click()}>Choose a folder</button>
           </div>
           {problem && <p class="problem" role="alert">{problem}.</p>}
-          {provider && (
+          {chosenOne && (
             <div class="lookup">
-              <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} /> Look up details of new comics</label>
+              <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} /> Look up details</label>
               {usable.length > 1 ? (
-                <select aria-label="Provider" value={provider.id} onChange={(e) => setPicked(e.currentTarget.value)}>{usable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-              ) : <small>In {provider.name}</small>}
+                <select aria-label="Provider" value={chosenOne.id} onChange={(e) => setPicked(e.currentTarget.value)}>{usable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              ) : <small>In {chosenOne.name}</small>}
             </div>
           )}
           {about?.hidden && <p><small>You see only certain comics, so what you add may not show up for you until the admin has tagged or rated it.</small></p>}
@@ -264,7 +271,7 @@ function Uploading() {
         <section>
           <div class="cards-head">
             <div role="status"><h2>{left ? `${items.filter((i) => i.state === "done").length} of ${items.length} done`
-              : waiting.length || !items.length ? comics(waiting.length)
+              : waiting.length || !items.length ? called(waiting.map((c) => ({ kind: c.book ? "book" : "comic" })))
               : [`${added.length} added`, failed && `${failed} failed`].filter(Boolean).join(", ")}</h2></div>
             {!left && <button type="button" class="button" onClick={reset}>{waiting.length || !items.length ? "Reset" : "Upload more"}</button>}
           </div>
@@ -273,15 +280,15 @@ function Uploading() {
             <details open={unused.length <= 5}>
               <summary>Not used: {unused.length} {unused.length === 1 ? "file" : "files"}</summary>
               <ul>{unused.map((name, i) => <li key={i}><small>{name}</small></li>)}</ul>
-              <p><small>Only CBZ and CBR files are comics. A cover and a metadata.opf go with the one comic in their folder.</small></p>
+              <p><small>Only CBZ, CBR and EPUB files can be added. A cover and a metadata.opf go with the one comic or book in their folder.</small></p>
             </details>
           )}
           {cards.map((c) => {
             const item = c.sent === null ? undefined : items.find((i) => i.key === c.sent);
             return (
               <div key={c.key} class="upload-card" role="group" aria-label={c.file.name}>
-                {item ? <Sending item={item} title={c.fields.title} queue={queue} remove={() => remove(c)} />
-                  : <Waiting card={c} lookUp={provider ? () => lookUp(c) : null} change={(next) => change(c.key, next)} remove={() => remove(c)} />}
+                {item ? <Sending item={item} book={c.book} title={c.fields.title} queue={queue} remove={() => remove(c)} />
+                  : <Waiting card={c} lookUp={providerFor(c.book) ? () => lookUp(c) : null} change={(next) => change(c.key, next)} remove={() => remove(c)} />}
               </div>
             );
           })}
@@ -297,7 +304,7 @@ function Uploading() {
         </section>
       )}
       <Leaving changed={held} label={left ? "Stop the uploads?" : "Leave without uploading?"} stay="Stay here" go="Leave"
-        text={left ? "Uploads are still going. What is not done yet is lost." : "The comics you chose are not uploaded yet."} />
+        text={left ? "Uploads are still going. What is not done yet is lost." : "What you chose is not uploaded yet."} />
     </div>
   );
 }

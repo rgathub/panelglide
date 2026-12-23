@@ -3,7 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import type { Draft } from "../edit";
 import { limited } from "../limited";
-import { apply, differing, emptyTitle, searchFor } from "../match";
+import { apply, differing, emptyTitle, providersFor, searchFor } from "../match";
 import { useMe } from "../me";
 import type { Field, Provider, Result } from "../types";
 
@@ -39,10 +39,10 @@ function Cover({ url, alt }: { url: string | null; alt: string }) {
   return src ? <img src={src} alt={alt} /> : <span class="no-cover" aria-hidden="true" />;
 }
 
-type Props = { id: string; draft: Draft; onApply: (draft: Draft, ticked: Field[], cover: File | null) => void };
+type Props = { id: string; book: boolean; draft: Draft; onApply: (draft: Draft, ticked: Field[], cover: File | null) => void };
 
-export function MatchTab({ id, draft, onApply }: Props) {
-  const { me } = useMe(), { data: providers } = useLoad<Provider[]>("match/providers");
+export function MatchTab({ id, book, draft, onApply }: Props) {
+  const { me } = useMe(), { data } = useLoad<Provider[]>("match/providers"), providers = data && providersFor(book, data);
   const usable = (providers ?? []).filter((p) => p.ready && p.on);
   const [provider, setProvider] = useState(""), [typed, setTyped] = useState<string | null>(null);
   const start = searchFor(draft.title, draft.series), query = typed ?? start;
@@ -61,8 +61,8 @@ export function MatchTab({ id, draft, onApply }: Props) {
     }
     return (
       <div class="detail matching">
-        <p>No provider is turned on, so there is nothing to search.</p>
-        {me.admin ? <p><a class="button" href="#/settings/match">Turn one on in Settings</a></p> : <p>The admin can turn one on in Settings.</p>}
+        <p>{book ? "Books are looked up in Google Books, which is not turned on." : "No provider is turned on, so there is nothing to search."}</p>
+        {me.admin ? <p><a class="button" href="#/settings/match">Turn {book ? "it" : "one"} on in Settings</a></p> : <p>The admin can turn {book ? "it" : "one"} on in Settings.</p>}
       </div>
     );
   }

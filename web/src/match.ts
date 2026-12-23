@@ -1,6 +1,9 @@
 /** What a match brings into the form: only the fields that were ticked. */
 import { type Draft, draftOf, valuesOf } from "./edit";
-import type { Field, Result } from "./types";
+import type { Field, Provider, Result } from "./types";
+
+/** Comic Vine and Metron know only comics. */
+export const providersFor = (book: boolean, all: Provider[]) => (book ? all.filter((p) => p.id === "google") : all);
 
 /** In the order they are shown. Roles come with authors. */
 export const MATCHED: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description"];

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-PanelGlide is a self-hosted comic reader that moves panel to panel. A Python server (FastAPI, SQLite) indexes CBZ and CBR files, and a background worker finds the panels on each page with ONNX models and classic gutter detection. A TypeScript and Preact web app reads them. It runs in one Docker container, with comics mounted read-only and its state in `/data`.
+PanelGlide is a self-hosted comic reader that moves panel to panel. A Python server (FastAPI, SQLite) indexes CBZ, CBR and EPUB files, and a background worker finds the panels on each page with ONNX models and classic gutter detection. A TypeScript and Preact web app reads them. It runs in one Docker container, with comics mounted read-only and its state in `/data`.
 
 ## Commands
 
@@ -30,7 +30,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`accounts.py`**: passwords and the admin account. **`devices.py`**: names for signed-in devices. **`updates.py`**: whether a newer release is out.
 - **`store.py`**: the SQLite index, the worker queue, settings, and the panel JSON files.
 - **`scan.py`** and **`libraries.py`**: keep the index in step with the comics mount, where each top-level folder is a library.
-- **`archive.py`**: read-only page access in ZIP and RAR archives.
+- **`archive.py`**: read-only page access in ZIP and RAR archives, and in EPUB comics.
+- **`epub.py`**: what an EPUB holds, and whether it is a comic or a book. **`chapters.py`**: a book's text, cleaned with an allowlist, its contents and pictures. **`xmls.py`**: reading XML from files safely.
 - **`details.py`**: a comic's details from `ComicInfo.xml`, `metadata.opf` and the name, and corrections to them.
 - **`worker.py`**, **`model.py`**, **`detect.py`**, **`leftover.py`**, **`order.py`**: panel finding, one comic and page at a time, and reading order.
 - **`pages.py`**: resized pages, cached in `/data/cache`.

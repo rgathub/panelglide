@@ -3,7 +3,7 @@ export type Box = { x: number; y: number; w: number; h: number };
 export type Spot = { page: number; panel: number; /** Kept in place of having finished by closing it near the end. */ undo?: boolean };
 
 export type Comic = {
-  id: string; title: string; authors: string[]; series: string; /** As it is on this comic. The series has the spelling of most. */ series_spelled: string; series_key: string; series_index: number | null;
+  id: string; /** A book has text, and its chapters are its pages. */ kind: "comic" | "book"; title: string; authors: string[]; series: string; /** As it is on this comic. The series has the spelling of most. */ series_spelled: string; series_key: string; series_index: number | null;
   position: number; direction: Direction; state: "queued" | "processing" | "done" | "failed"; missing: boolean;
   error: string; page_count: number; pages_done: number; unsure_pages: number; publisher: string; year: number | null;
   library: string; genres: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; /** Of its file, in bytes. */ size: number; /** The details it is without. */ lacks: string[]; cover_version: string; place: Spot | null; started: number | null;
@@ -31,7 +31,7 @@ export type Provider = { id: string; name: string; ready: boolean; needs: string
 /** What a provider found. `full` is false when `match/<provider>/<id>` has more. */
 export type Result = Omit<Values, "roles"> & { provider: string; id: string; roles: [string, string][]; cover: string | null; full: boolean };
 /** `found` is what the scan found for the fields that were corrected. `version` is of the file. */
-export type Details = { values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
+export type Details = { kind: Comic["kind"]; /** Only these can be the other kind. */ epub: boolean; values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
 
 /** `modified` is in milliseconds. Only an `other` file can be deleted. `unknown`: it could be a book. */
 export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "other"; size: number; modified: number };
@@ -50,12 +50,15 @@ export type Tag = { id: string; name: string; comics: number; users: string[] };
 /** All genres, and those the admin gave another name, or none to leave them out. */
 export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; /** It takes uploads. */ upload: boolean; error: string | null }[];
+  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; scanning: boolean; error: string | null }[];
   /** Folders in the comics folder that are not libraries yet. */
   available: string[];
   /** The app may make folders in the comics folder. */
   writable: boolean;
 };
+
+/** The EPUBs that are not in a library. There can be thousands, so `files` has only the first. */
+export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", number>>; found: number; files: { path: string; reason: "locked" | "broken" | "twin"; size: number }[] };
 
 export type Collection = { id: string; name: string; comics: string[] };
 export type Day = { day: string; seconds: number; pages: number };

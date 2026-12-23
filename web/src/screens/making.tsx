@@ -17,11 +17,14 @@ function coloursOf({ image, part }: Art) {
 
 type Props = { id: string; start: number; /** As they are in the form now. */ words: Words; open: boolean; /** Something was changed since it was last used. */ onTouched: () => void; onUse: (file: File) => void; onClose: () => void };
 export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }: Props) {
-  const { data: comic, error, reload } = useLoad<OpenComic>(`comics/${id}`);
+  const { data, error, reload } = useLoad<OpenComic>(`comics/${id}`);
+  const comic = useMemo(() => (data?.kind === "book" ? { ...data, pages: [] } : data), [data]);      // chapters are no pictures
   const [page, setPage] = useState(start), [panel, setPanel] = useState<number | null>(null), [others, setOthers] = useState(false);
   const [design, setDesign] = useState<Pick<Design, "style" | "view">>({ style: "band", view: MIDDLE }), [typed, setTyped] = useState<Partial<Words>>({}), [colour, setColour] = useState(0);
   const [loaded, setLoaded] = useState<{ image: HTMLImageElement; page: number } | null>(null), [problem, setProblem] = useState(""), [fonts, setFonts] = useState(0), [tries, setTries] = useState(0), [busy, setBusy] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null), drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const plain = !!comic && !comic.pages.length;       // there is no picture to put in it
+  useEffect(() => { if (plain) setDesign((d) => ({ ...d, style: "title" })); }, [plain]);
   const change = (next: Partial<typeof design>) => { setDesign((d) => ({ ...d, ...next })); onTouched(); };
   const address = (n: number, width: number) => `/api/comics/${id}/pages/${n}?width=${width}&v=${comic?.version}`;
 
@@ -109,7 +112,7 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
         </div>
         <div class="choices">
           <fieldset class="styles"><legend>Style</legend>
-            {STYLES.map(([style, name]) => <label key={style}><input type="radio" name={`style-${id}`} checked={design.style === style} onChange={() => change({ style })} />{name}</label>)}
+            {STYLES.filter(([style]) => !plain || style === "title").map(([style, name]) => <label key={style}><input type="radio" name={`style-${id}`} checked={design.style === style} onChange={() => change({ style })} />{name}</label>)}
           </fieldset>
           {!!comic?.pages.length && design.style !== "title" && (
             <fieldset class="picking"><legend>Picture from page {page + 1}</legend>

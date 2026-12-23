@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type Found, fromNames, gather, place, toSend, typed, wrong } from "./gather";
+import { fitting, type Found, fromNames, gather, place, toSend, typed, wrong } from "./gather";
 
 const f = (path: string): Found => {
   const at = path.lastIndexOf("/") + 1;
@@ -55,4 +55,9 @@ test("the folder, as the server names it", () => {
 test("an author with a comma stays one when another is added", () => {
   const known = { title: "A", authors: ["Moore, Alan"], series: "", series_index: null }, fields = typed(known);
   expect(toSend(known, { ...fields, authors: `${fields.authors}, Bo` }).authors).toEqual(["Moore, Alan", "Bo"]);
+});
+test("details from a file fit what the server takes", () => {
+  const long = fitting({ title: "😀".repeat(600), series: "s".repeat(600), authors: Array.from({ length: 150 }, () => "a".repeat(300)), series_index: 2 });
+  expect([[...long.title!].length, long.series!.length, long.authors!.length, long.authors![0]!.length, long.series_index]).toEqual([500, 500, 100, 200, 2]);
+  expect(fitting({ title: "A" })).toEqual({ title: "A" });
 });
