@@ -27,11 +27,21 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 | Zoom | Pinch or mouse wheel, then drag; the next step ends it |
 | Close | Escape |
 
-To see each page whole after its last panel, switch that on under Settings, Reading. It is kept for each user, on every device.
+In the controls, View chooses between panels, full pages and two pages. Settings, Reading sets how comics open on this device.
+
+- **Two pages** are side by side, as in the printed comic, and right to left in manga. The cover and wide pictures stand alone. If the pairs are off by one, press ⋮, then "Shift pages by one"; this device remembers it for that comic. An upright phone or a narrow window shows one page. Until a comic's panels are found, the shapes of its pages are only known as they load, so a pair may rearrange once.
+- **Closing a comic near its end** counts it as finished: in the last tenth, with 5 pages or fewer left. The comic's page then says so, and "Keep my place" undoes it. Only leaving the reader does this, not locking the phone or switching apps, and not without a connection. Each user can switch it off under Settings, Reading.
+- **To see each page whole** after its last panel, switch that on in the same place. Both are kept for each user, on every device.
+
+− and + in the library set the size of covers, on this device.
 
 ### Bookmarks
 
 Press Bookmark, or the B key, to mark the panel you are at, and add a note if you like. Press it again to remove the mark. Bookmarks are ticks on the page slider and a list on the comic's page, and Bookmarks in the menu has them all. Opening one leaves your place alone until you read on from there. Nobody else sees them.
+
+### Downloading a comic
+
+Download, on a comic's page, saves the original CBZ or CBR file, unchanged. The admin can always do this. Others can once the admin allows it in their profile, for the comics they can see.
 
 ### Reading without a connection
 
@@ -39,6 +49,7 @@ Press Bookmark, or the B key, to mark the panel you are at, and add a note if yo
 
 - Browsers allow this only when PanelGlide is opened at an `https` address, for example through a reverse proxy or Tailscale. At a plain `http` address the button is not offered.
 - Settings, Reading lists what is kept and its size. Signing out, or someone else signing in, removes it.
+- For a lost device, open Account on another one and sign it out there, or change your password, which signs out every other device. What is kept on it is removed when it next connects to PanelGlide, not before. If it was not used for 90 days, its sign-in has ended by itself, and it only asks for the password.
 - Whoever holds the device can open the kept comics without a password while there is no connection. A comic that you hide from a user stays on their device until it is online again.
 - Safari on an iPhone or iPad can remove kept comics after about a week in which you did not open PanelGlide.
 
@@ -131,6 +142,7 @@ They are not part of the image, so do not publish an image that contains them.
 | `PANELGLIDE_COMICVINE_KEY` | none | Your Comic Vine API key, for Match |
 | `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD` | none | Your Metron account, for Match |
 | `PANELGLIDE_GOOGLE_KEY` | none | Your Google Books API key, for Match |
+| `PANELGLIDE_UPDATE_CHECK` | `on` | `off` stops asking GitHub for newer releases |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
 An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v9.db`.
@@ -156,6 +168,9 @@ The admin adds people under Settings, Users. A profile decides which comics some
 - A new volume of a tagged series has no tag yet, so someone on Only these tags does not see it until you add one.
 - Hidden comics do not show up anywhere: not in search, stats or as the next volume, nor by their address.
 - Panels and reading directions are the same for everyone. A profile says whether that person may change them.
+- A profile also says who may download comics, as files. For everyone but the admin this is off until you allow it.
+
+Everyone sees the devices they are signed in on under Account, and can sign out one, or all the others at once. A device from before this list is an "Unknown device" until it is used again.
 
 Forgot the admin's password? This sets it back to `panelglide`, to be replaced at the next sign-in:
 
@@ -201,6 +216,12 @@ The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics`
 
 A picture of your own, or a cover you make, can be the cover of any comic, under Edit details. It is kept in `/data/covers`.
 
+## New releases
+
+The version is at the bottom of the menu at the left, on a phone under More, and on a phone on its side in Settings. When a newer release is out, the admin sees **Update** there, which opens that release on GitHub. PanelGlide does not update itself: pull the new image and start it again.
+
+For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
+
 ## Upgrade from 0.2
 
 Keep `PANELGLIDE_PASSWORD` or its file set for the first start: it becomes the admin's password. Without it the password is `panelglide`, for anyone who comes first. The name to sign in with is `admin`. Your places, collections and reading time become the admin's. To go back to 0.2, stop the container, replace `panelglide.db` in `/data` with the `panelglide-before-v9.db` (or a later number) that the upgrade made, and remove `panelglide.db-wal` and `panelglide.db-shm` if they are there. What was read since the upgrade is then lost. If you came through 0.3, the copy from 0.2 is `panelglide-before-v4.db`. Then move your comics into folders, as for 0.3 below.
@@ -215,7 +236,11 @@ Start the new image: everything stays, and nobody has to sign in again. The firs
 
 ## Upgrade from 1.0
 
-Start the new image: everything stays, and nobody has to sign in again. To go back to 1.0, do the same with `panelglide-before-v19.db`.
+Start the new image: everything stays, and nobody has to sign in again. To go back to 1.0, do the same with the `panelglide-before-v19.db` (or a later number) that the upgrade made.
+
+## Upgrade from 1.1
+
+Start the new image: everything stays, and nobody has to sign in again. To go back to 1.1, do the same with `panelglide-before-v20.db`.
 
 ## Match
 

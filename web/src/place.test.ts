@@ -155,3 +155,30 @@ test("a page reached with the slider counts once it is read", async () => {
   keeper.looked(40); keeper.finish(); await wait(60_000);
   expect(of("reading").at(-1)![1]).toBe(1);
 });
+test("two pages side by side both count as read", async () => {
+  keeper.moved(at(1), true, 2); keeper.moved(at(1, 0), true, 2); keeper.moved(at(3), true, 2);
+  keeper.looked(7, 2); keeper.moved(at(9), true, 1);
+  await wait(2000); keeper.close();
+  expect(of("reading").map((r) => r[1])).toEqual([7]);
+});
+
+test("taking back a finish is sent before what is read after it", async () => {
+  const sent: unknown[] = []; let fail = true;
+  const answer = (what: unknown) => { sent.push(what); return fail ? Promise.reject(new Error("away")) : Promise.resolve(); };
+  const make = () => new Keeper("undoing", { place: answer, finished: () => answer("finished"), reading: () => Promise.resolve() }, () => {});
+  const first = make(), undo = { page: 18, panel: 0, undo: true };
+  first.moved({ page: 17, panel: 0 });
+  first.moved(undo, false);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(sent).toEqual([undo]);
+  first.close();
+  const next = make();
+  next.moved({ page: 19, panel: 0 });
+  expect(unsaved("undoing")).toEqual({ page: 19, panel: 0 });
+  next.finish();
+  fail = false; sent.length = 0;
+  await vi.advanceTimersByTimeAsync(40_000);
+  expect(sent).toEqual([undo, "finished"]);
+  expect(unsaved("undoing")).toBe(null);
+  next.close();
+});

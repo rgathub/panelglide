@@ -3,10 +3,10 @@ import "@fontsource/barlow/600.css";
 import "./style.css";
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { actAs, api, onSignIn, unreachable } from "./api";
+import { actAs, api, onSignedOutElsewhere, onSignIn, unreachable } from "./api";
 import { Notice } from "./cards";
 import { FirstPassword, Frame, SignIn } from "./frame";
-import { connected, keeperOf, setAway } from "./kept";
+import { connected, forgetAll, keeperOf, setAway } from "./kept";
 import { current, Session, useMe } from "./me";
 import { Reader } from "./reader/reader";
 import { freshness } from "./fresh";
@@ -26,7 +26,7 @@ import { OneSeries, Series } from "./screens/series";
 import { SettingsPage } from "./screens/settings";
 import { More, StatsPage } from "./screens/stats";
 import { Upload } from "./screens/upload";
-import { remember, settings } from "./settings";
+import { remember, settings, sizeCovers } from "./settings";
 import type { Me } from "./types";
 
 function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] }) {
@@ -121,7 +121,7 @@ function App() {
         {!me ? problem && !signedOut && <Notice title="PanelGlide did not load"><p>{problem}</p><button class="button" onClick={refresh}>Try again</button></Notice>
           : me.must_change ? <FirstPassword name={me.name} onDone={refresh} />
           : (
-            <Session.Provider value={{ me: away ? { ...me, admin: false, fix: false, edit: false, upload: false } : me, library: shown!, pick, locked, lock, refresh }}>
+            <Session.Provider value={{ me: away ? { ...me, admin: false, fix: false, edit: false, upload: false, download: false } : me, library: shown!, pick, locked, lock, refresh }}>
               {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} fromStart={route[2] === "start"} mark={markOf(route)} />
                 : away ? <Away onRetry={refresh} />
                 : <Frame place={route[0] ?? ""} section={route[1] ?? ""}><Screen route={route} /></Frame>}
@@ -134,4 +134,6 @@ function App() {
 }
 
 document.body.dataset.shelves = settings.shelves;      // before the first screen is drawn
+sizeCovers();
+onSignedOutElsewhere(forgetAll);      // this device may be lost
 render(<App />, document.getElementById("app")!);

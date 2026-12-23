@@ -20,6 +20,10 @@ function askToSignIn() {
   return waiting;
 }
 
+let onEnded: () => Promise<unknown> = async () => {};
+/** Hears that this device was signed out from another one. */
+export const onSignedOutElsewhere = (then: () => Promise<unknown>) => { onEnded = then; };
+
 /** The server's answer to something it did not do. */
 export class Refused extends Error {
   constructor(message: string, readonly status: number, /** The one that is not right. */ readonly field?: string, /** Of several sent at once. */ readonly row?: number) { super(message); }
@@ -50,6 +54,12 @@ export async function settled() {
   }
 }
 
+let answering = true;
+const asked = new Set<{ at: number }>();
+/** The server was there the last time it was asked, and nothing has waited for it for long. */
+export const isAnswering = () => answering && ![...asked].some(({ at }) => Date.now() - at > SLOW);
+const SLOW = 3000;
+
 /** Calls the server. When signed out, waits for the sign-in and then goes on. */
 export function api<T = null>(path: string, options: Options = {}): Promise<T> {
   const answer = call<T>(path, options);
@@ -60,11 +70,18 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
   for (;;) {
     if (leaving) return new Promise(() => {});
     const content = typeof body === "function" ? body() : body;
+    const request = { at: Date.now() };
+    if (!file && !bytes) asked.add(request);      // those take long anyway
     const response = await fetch(`/api/${path}`, {
       method, keepalive, signal: timeout ? AbortSignal.timeout(timeout) : signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
       headers: { ...(file ? { "Content-Type": "application/octet-stream" } : body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
-    });
-    if (response.status === 401) await askToSignIn();
+    }).catch((e) => { if (e.name !== "AbortError") answering = false; throw e; }).finally(() => asked.delete(request));
+    answering = ![502, 503, 504, 530].includes(response.status);
+    if (response.status === 401) {
+      const { ended } = (await response.json().catch(() => null)) ?? {};
+      if (ended) await onEnded().catch(() => {});
+      await askToSignIn();
+    }
     else if (!response.ok) throw await problem(response);
     else if (bytes) return response.blob() as Promise<T>;
     else return response.status === 200 ? response.json() : (null as T);

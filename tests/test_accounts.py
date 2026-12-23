@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_app import client, library, rows, sign_in, store  # noqa: F401 (fixtures)
 
+from panelglide import __version__
 from panelglide.accounts import STANDARD, hashed, matches
 from panelglide.web import create_app
 
@@ -37,7 +38,7 @@ def test_fresh_install_opens_only_the_form_for_a_new_password(store, library):
     c = start(store, library)
     r = c.post("/api/login", json={"name": " Admin ", "password": STANDARD})
     assert r.json() == {"id": "admin", "must_change": True}
-    assert c.get("/api/me").json() == {"id": "admin", "name": "admin", "admin": True, "fix": True, "edit": True, "upload": False, "whole_page": False, "must_change": True, "libraries": []}
+    assert c.get("/api/me").json() == {"id": "admin", "name": "admin", "admin": True, "fix": True, "edit": True, "upload": False, "download": True, "whole_page": False, "near_end": True, "must_change": True, "version": __version__, "update": None, "libraries": []}
     for route in c.app.routes:
         if not route.path.startswith("/api/") or route.path in ("/api/health", "/api/login", "/api/logout", "/api/me", "/api/me/password"):
             continue
@@ -93,7 +94,7 @@ def test_users_are_added_changed_and_deleted(client, store):
     key = add(client, "Zoë")
     assert add(client, "ZOË") == 409 and add(client, "ADMIN") == 409
     kid = next(u for u in client.get("/api/users").json() if u["id"] == key)
-    assert kid == {"id": key, "name": "Zoë", "must_change": False, "disabled": False, "fix": False, "edit": False, "upload": False, "whole_page": False, "all_libraries": True,
+    assert kid == {"id": key, "name": "Zoë", "must_change": False, "disabled": False, "fix": False, "edit": False, "upload": False, "download": False, "whole_page": False, "near_end": True, "all_libraries": True,
                    "tag_access": "only", "age_limit": None, "unrated": False, "without_rating": 0, "comics": 0, "tags": [], "libraries": []}
     them = TestClient(client.app)
     assert sign_in(them, NEW, "zoë") == 200

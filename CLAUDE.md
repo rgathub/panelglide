@@ -17,7 +17,7 @@ cd web && npx tsc --noEmit && npm test              # web type check and unit te
 playwright install chromium && python -m pytest -m browser   # end to end, needs the built web app
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of these on every pull request and weekly, and builds both images and checks they start with `tools/check_image.sh`. Images are published only from a `v*.*.*` tag (`release.yml`), which must match the version in `pyproject.toml` and have a section in `CHANGELOG.md`: that becomes the GitHub release. RAR tests need 7-Zip.
+CI (`.github/workflows/ci.yml`) runs all of these on every pull request and weekly, and builds both images and checks they start with `tools/check_image.sh`. Images are published only from a `v*.*.*` tag (`release.yml`), which must match the version in `pyproject.toml` and `src/panelglide/__init__.py`, and have a section in `CHANGELOG.md`: that becomes the GitHub release. RAR tests need 7-Zip.
 
 ## Architecture
 
@@ -27,7 +27,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 
 - **`web.py`**: the HTTP API and the web app's files.
 - **`access.py`**: which comics a user may see. Everything that shows comics to a person goes through `rule`; new endpoints must too.
-- **`accounts.py`**: passwords and the admin account.
+- **`accounts.py`**: passwords and the admin account. **`devices.py`**: names for signed-in devices. **`updates.py`**: whether a newer release is out.
 - **`store.py`**: the SQLite index, the worker queue, settings, and the panel JSON files.
 - **`scan.py`** and **`libraries.py`**: keep the index in step with the comics mount, where each top-level folder is a library.
 - **`archive.py`**: read-only page access in ZIP and RAR archives.

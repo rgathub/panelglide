@@ -24,11 +24,13 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-AGES = ("ALTER TABLE comics DROP COLUMN age", "ALTER TABLE comics DROP COLUMN age_set", "ALTER TABLE users DROP COLUMN age_limit",
+TWENTY = ("ALTER TABLE users DROP COLUMN download", "ALTER TABLE users DROP COLUMN near_end", "ALTER TABLE sessions DROP COLUMN id",
+          "ALTER TABLE sessions DROP COLUMN device", "ALTER TABLE sessions DROP COLUMN used")
+AGES = (*TWENTY, "ALTER TABLE comics DROP COLUMN age", "ALTER TABLE comics DROP COLUMN age_set", "ALTER TABLE users DROP COLUMN age_limit",
         "ALTER TABLE users DROP COLUMN unrated")
 SEVEN = ("ALTER TABLE users DROP COLUMN upload", "ALTER TABLE comics DROP COLUMN own_cover", "ALTER TABLE comics DROP COLUMN uploaded",
          "ALTER TABLE libraries DROP COLUMN finding", *AGES)
-COPY = "panelglide-before-v19.db"
+COPY = "panelglide-before-v20.db"
 
 
 @pytest.fixture
@@ -46,7 +48,7 @@ def check(store):
     assert store.comic("a")["state"] == "done" and store.comic("a")["description"] == ""
     with store.db() as db:
         row = db.execute("SELECT * FROM progress").fetchone()
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 19
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 20
     assert (row["page"], row["panel"], row["finished"]) == (7, 0, None)
     assert row["started"] == row["updated"] == 123.5
     assert store.read_panels("a") is not None
@@ -160,7 +162,7 @@ def four(folder):
     user = store.save_user(name="Kid", password="a longer one", fix=True)
     with store.db() as db:
         db.execute("INSERT INTO comics (id, path, size, mtime, fingerprint, title, added, direction) VALUES ('a','a.cbz',1,2,'f','A',5,'rtl')")
-        db.execute("INSERT INTO sessions VALUES ('t', ?, 9e12)", (user,))
+        db.execute("INSERT INTO sessions (token, user_id, expires) VALUES ('t', ?, 9e12)", (user,))
         db.execute("INSERT INTO progress (user_id, comic_id, page, updated) VALUES (?, 'a', 3, 9)", (user,))
         for change in ("DROP TABLE corrected", "ALTER TABLE comics DROP COLUMN cover_page", "ALTER TABLE users DROP COLUMN edit",
                        "ALTER TABLE users DROP COLUMN whole_page", *SEVEN, "PRAGMA user_version=4"):
@@ -177,7 +179,7 @@ def test_upgrade_from_4_keeps_users_and_sessions(tmp_path):
     with store.db() as db:
         assert db.execute("SELECT user_id FROM sessions").fetchone()[0] == user
         assert db.execute("SELECT page FROM progress").fetchone()[0] == 3
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 19
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 20
     copy = sqlite3.connect(tmp_path / COPY)
     assert copy.execute("PRAGMA user_version").fetchone()[0] == 4
     copy.close()
@@ -198,7 +200,7 @@ def test_upgrade_from_5(tmp_path, monkeypatch):
     store = Store(tmp_path)
     user = store.save_user(name="Kid", password="a longer one", edit=True)
     with store.db() as db:
-        db.execute("INSERT INTO sessions VALUES ('t', ?, 9e12)", (user,))
+        db.execute("INSERT INTO sessions (token, user_id, expires) VALUES ('t', ?, 9e12)", (user,))
         db.execute("INSERT INTO corrected VALUES ('a', 'title', '1')")
         for change in ("ALTER TABLE users DROP COLUMN whole_page", *SEVEN):
             db.execute(change)
@@ -222,7 +224,7 @@ def test_upgrade_from_6(tmp_path, monkeypatch):
     user = store.save_user(name="Kid", password="a longer one", edit=True)
     store.save_preferences(user, True)
     with store.db() as db:
-        db.execute("INSERT INTO sessions VALUES ('t', ?, 9e12)", (user,))
+        db.execute("INSERT INTO sessions (token, user_id, expires) VALUES ('t', ?, 9e12)", (user,))
         for change in (*SEVEN, "PRAGMA user_version=6"):
             db.execute(change)
     monkeypatch.setattr("panelglide.store.TO_VERSION_7", TO_VERSION_7 + "INSERT INTO nothing VALUES (1);")
@@ -316,7 +318,8 @@ def test_upgrade_from_14_limits_nobody_and_reads_the_files_again(tmp_path):
 def test_upgrade_from_15_adds_bookmarks(tmp_path):
     Store(tmp_path)
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
-        db.execute("DROP TABLE bookmarks")
+        for change in ("DROP TABLE bookmarks", *TWENTY):
+            db.execute(change)
         db.execute("PRAGMA user_version=15")
     db.close()
     store = Store(tmp_path)
@@ -327,7 +330,8 @@ def test_upgrade_from_15_adds_bookmarks(tmp_path):
 def test_upgrade_from_17_remembers_unread_and_counts_once(tmp_path):
     Store(tmp_path)
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
-        db.execute("DROP TABLE unread")
+        for change in ("DROP TABLE unread", *TWENTY):
+            db.execute(change)
         db.execute("DROP TABLE counted")
         db.execute("PRAGMA user_version=17")
     db.close()

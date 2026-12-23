@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+Coming from 1.1, your data is kept, and a copy of the old database is saved in `/data` first.
+
+- Two pages side by side, in the reader's View and under Settings, Reading. The cover and wide pictures stand alone, manga
+  runs right to left, and "Shift pages by one" corrects the pairs of a comic. An upright phone shows one page.
+- Closing a comic in its last tenth, with 5 pages or fewer left, counts it as finished. "Keep my place" on its page
+  undoes that, and each user can switch it off under Settings, Reading.
+- Download, on a comic's page, saves its original file. The admin decides who else may, in each profile; it is off at first.
+- Account lists the devices you are signed in on, and signs out one or all others. Comics kept on such a device are
+  removed when it next connects.
+- The version is at the bottom of the menu, and the admin sees "Update" there when a newer release is on GitHub. The
+  server asks GitHub for that twice a day; `PANELGLIDE_UPDATE_CHECK=off` stops it.
+- − and + in the library change the size of covers, on each device.
+
 ## [1.1.0] - 2026-12-22
 
 Make covers, see a comic's files, and clearer screens. Coming from 1.0, your data is kept, and a copy of the
