@@ -71,7 +71,10 @@ const LINE = 1.1;
 type Measure = (text: string, size: number) => number;
 
 const SPACELESS = new RegExp(`[${UNSPACED}]`, "u"), OPENS = /[\p{Ps}\p{Pi}]$/u, LETTER = /[\p{L}\p{N}]/u;
-const segments = (text: string, by: "word" | "grapheme") => [...new Intl.Segmenter(undefined, { granularity: by }).segment(text)].map((s) => s.segment);
+// They stay with the letter before them
+const SMALL = /^[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶー々ゝゞヽヾ]/;
+// Older browsers cannot tell, and then every character is one
+const segments = (text: string, by: "word" | "grapheme") => !("Segmenter" in Intl) ? [...text] : [...new Intl.Segmenter(undefined, { granularity: by }).segment(text)].map((s) => s.segment);
 
 /** The parts of a word that can each be on another line: it has several only in a script without spaces. */
 function pieces(word: string): string[] {
@@ -80,7 +83,7 @@ function pieces(word: string): string[] {
   for (const next of segments(word, "word")) {
     const last = found.at(-1);
     // A bracket stays with what it opens, and other signs with what is before them
-    const apart = last && !OPENS.test(last) && (LETTER.test(next) || OPENS.test(next)) && (SPACELESS.test(last) || SPACELESS.test(next));
+    const apart = last && !OPENS.test(last) && !SMALL.test(next) && (LETTER.test(next) || OPENS.test(next)) && (SPACELESS.test(last) || SPACELESS.test(next));
     if (last === undefined || apart) found.push(next);
     else found[found.length - 1] = last + next;
   }
@@ -88,7 +91,7 @@ function pieces(word: string): string[] {
 }
 
 const RIGHT = "\\p{Script=Arabic}\\p{Script=Hebrew}\\p{Script=Syriac}\\p{Script=Thaana}\\p{Script=Nko}";
-const FROM_RIGHT = new RegExp(`^\\P{L}*[${RIGHT}]`, "u");
+const FROM_RIGHT = new RegExp(`^\\P{L}*(?=\\p{L})[${RIGHT}]`, "u");
 /** Its first letter is of a script that is written from right to left. */
 export const fromRight = (text: string) => FROM_RIGHT.test(text);
 
@@ -155,16 +158,16 @@ export function drawCover(canvas: HTMLCanvasElement, art: Art | null, { style, t
   const [top, high, largest] = style === "band" ? [1310, 310, 170] : style === "framed" ? [70, 340, 190] : [130, 1250, 300];
   // Arabic and Hebrew begin at the right, so the whole cover does
   const turned = fromRight(title.trim() ? title : author), start = turned ? WIDTH - SIDE : SIDE, end = WIDTH - start;
-  const write = (text: string, x: number, y: number, most?: number) => {
+  const write = (text: string, x: number, y: number, rtl: boolean, most?: number) => {
     c.textAlign = x === SIDE ? "left" : "right";
-    c.direction = fromRight(text) ? "rtl" : "ltr";
+    c.direction = rtl ? "rtl" : "ltr";
     c.fillText(text, x, y, most);
   };
   const { size, lines } = fitted(title, { w: room, h: high }, sizes(largest, 64), measure);
   c.font = font(size);
-  lines.forEach((line, i) => write(line, start, top + size * 0.85 + i * size * LINE));
+  lines.forEach((line, i) => write(line, start, top + size * 0.85 + i * size * LINE, turned));
   const foot = 1715, mark = number.trim() && `#${number.trim()}`, wide = mark ? Math.min(measure(mark, 60), room / 3) : 0;
-  if (mark) { c.font = font(60); write(mark, end, foot, room / 3); }
+  if (mark) { c.font = font(60); write(mark, end, foot, false, room / 3); }
   const [by] = fitted(author, { w: room - wide - (wide && 40), h: 60 }, [52], measure).lines;
-  if (by) { c.font = font(52); write(by, start, foot); }
+  if (by) { c.font = font(52); write(by, start, foot, fromRight(by)); }
 }

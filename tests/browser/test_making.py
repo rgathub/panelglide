@@ -217,6 +217,13 @@ def test_a_title_in_arabic_starts_at_the_right(page, server):
     page.wait_for_timeout(300)
     assert ink(.03, .22)[0] > .3 and ink(.03, .22)[1] > .85
     assert ink(.92, .97)[0] > .5        # the author goes along
+    # A line of Latin letters in such a title keeps its sign at the end, which is the left
+    said = page.evaluate("""() => { const p = CanvasRenderingContext2D.prototype, old = p.fillText; window.said = [];
+        p.fillText = function (...a) { window.said.push([a[0], this.direction]); return old.apply(this, a); }; return true; }""")
+    title.fill("سندباد Tintinnabulationists!")
+    page.wait_for_timeout(300)
+    lines = [d for t, d in page.evaluate("window.said") if t != "Cd"]
+    assert said and len(lines) > 1 and set(lines) == {"rtl"}
 
 
 @pytest.mark.parametrize("name", ["Use this cover", "Not now"])

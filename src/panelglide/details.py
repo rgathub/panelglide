@@ -55,12 +55,45 @@ def write(db, comic_id, field, value):
         db.execute("UPDATE comics SET authors=? WHERE id=?", (", ".join(value), comic_id))
 
 
+def mend(db):
+    """Store all names in one form, which older versions kept as they came. For the upgrade, in its transaction."""
+    texts = ("title", "authors", "series", "publisher", "description")
+    for row in db.execute(f"SELECT id, {', '.join(texts)} FROM comics").fetchall():
+        for name in texts:
+            if (now := composed(row[name])) != row[name]:
+                db.execute(f"UPDATE comics SET {name}=? WHERE id=?", (now, row["id"]))
+    for field, (table, column) in LISTS.items():
+        names = {}
+        for r in db.execute(f"SELECT comic_id, {column} FROM {table} ORDER BY comic_id, position"):
+            names.setdefault(r[0], []).append(r[1])
+        for comic_id, value in names.items():
+            if (now := composed(value)) != value:
+                write(db, comic_id, field, now)
+    for r in db.execute("SELECT * FROM comic_roles").fetchall():
+        if (now := composed(r["name"])) != r["name"]:
+            db.execute("DELETE FROM comic_roles WHERE comic_id=? AND name=? AND role=?", tuple(r))
+            db.execute("INSERT OR IGNORE INTO comic_roles VALUES (?,?,?)", (r["comic_id"], now, r["role"]))
+    for r in db.execute("SELECT * FROM corrected").fetchall():
+        db.execute("UPDATE corrected SET found=? WHERE comic_id=? AND field=?", (json.dumps(composed(json.loads(r["found"]))), r["comic_id"], r["field"]))
+    for r in db.execute("SELECT rowid, series FROM hidden").fetchall():
+        if (now := folded(r["series"])) != r["series"]:
+            db.execute("UPDATE OR REPLACE hidden SET series=? WHERE rowid=?", (now, r["rowid"]))
+    used = {folded(r[0]) for r in db.execute("SELECT DISTINCT tag FROM comic_tags")}
+    for r in db.execute("SELECT * FROM genre_rules").fetchall():
+        key = folded(r["key"])
+        if (key, composed(r["genre"]), composed(r["name"])) != tuple(r):
+            db.execute("DELETE FROM genre_rules WHERE key=?", (r["key"],))
+            # A genre that is still there in its other form was not left out. Nor does this one replace the rule of that form
+            if r["name"] or key not in used:
+                db.execute("INSERT OR IGNORE INTO genre_rules VALUES (?,?,?)", (key, composed(r["genre"]), composed(r["name"])))
+
+
 def renamed(genres, rules):
     """These genres by the names the admin gave them: `rules` has the new one by the old one without capitals."""
     once = {}
     for genre in genres:
         if name := rules.get(folded(genre), genre):
-            once.setdefault(name.casefold(), name)
+            once.setdefault(folded(name), name)
     return list(once.values())
 
 
@@ -95,7 +128,7 @@ def keep(db, comic_id, entry):
     row = db.execute("SELECT uploaded FROM comics WHERE id=?", (comic_id,)).fetchone()
     if row and row[0] and entry.get("from_folder"):
         entry = no_author(entry)
-    if rules := {folded(r[0]): r[1] for r in db.execute("SELECT key, name FROM genre_rules")}:
+    if rules := {r[0]: r[1] for r in db.execute("SELECT key, name FROM genre_rules")}:
         entry = {**entry, "tags": renamed(entry["tags"], rules)}
     corrected = found(db, comic_id)
     if not corrected:
@@ -104,6 +137,6 @@ def keep(db, comic_id, entry):
     for field in corrected:
         name = SCANNED.get(field, field)
         db.execute("UPDATE corrected SET found=? WHERE comic_id=? AND field=?", (json.dumps(entry[name]), comic_id, field))
-        entry[name] = composed(now[field])        # an older version kept it as it came
+        entry[name] = now[field]
     entry["authors"] = ", ".join(entry["creators"])
     return entry

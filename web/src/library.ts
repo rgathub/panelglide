@@ -21,8 +21,9 @@ export type Group = { key: string; name: string; comics: Comic[] };
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 export const compare = (a: string, b: string) => collator.compare(a, b);
 const bare = (title: string) => title.replace(/^(the|an?)\s+(?=\S)/i, "");
+// Two vowels of Thai and Lao stay whole: their first half would go as an accent does
 const ALIKE: Record<string, string> = { ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ħ: "h", ŧ: "t", ı: "i" };
-export const plain = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[ßæœøłđðþħŧı]/g, (c) => ALIKE[c]!);
+export const plain = (text: string) => text.replace(/[^ำຳ]+/g, (t) => t.normalize("NFKD")).replace(/\p{M}/gu, "").toLowerCase().replace(/[ßæœøłđðþħŧı]/g, (c) => ALIKE[c]!);
 
 export function progress(c: Comic): number {
   if (c.finished) return 1;

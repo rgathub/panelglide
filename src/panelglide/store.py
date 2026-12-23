@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NU
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 18    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 19    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -193,9 +193,10 @@ class Store:
             before = db.execute("PRAGMA user_version").fetchone()[0]
             if before >= VERSION:
                 return
-            script = SCHEMA
+            script, old = SCHEMA, False
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='comics'").fetchone():
                 self._copy()
+                old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
                          (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18))
@@ -205,6 +206,8 @@ class Store:
             # executescript would end the transaction, so run the statements one by one
             for statement in filter(str.strip, script.split(";")):
                 db.execute(statement)
+            if old:     # version 19 stores names in one form
+                details.mend(db)
             db.execute(f"PRAGMA user_version={VERSION}")
 
     def _copy(self):
@@ -664,17 +667,14 @@ class Store:
             spelled = [r[0] for r in db.execute("SELECT tag FROM comic_tags GROUP BY tag ORDER BY count(*) DESC, tag")]
             if not any(folded(s) == key for s in spelled):
                 return False
-            rules = {folded(r["key"]): r["name"] for r in db.execute("SELECT * FROM genre_rules")}
+            rules = {r["key"]: r["name"] for r in db.execute("SELECT * FROM genre_rules")}
             if name and wanted != key:
                 if wanted in rules and folded(rules[wanted]) not in (key, wanted):
                     raise ValueError(name)
                 name = next((s for s in spelled if folded(s) == wanted), name)
             # What was changed to this genre goes along
-            for r in db.execute("SELECT * FROM genre_rules").fetchall():
-                if folded(r["key"]) == key != r["key"]:        # stored by an older version
-                    db.execute("DELETE FROM genre_rules WHERE key=?", (r["key"],))
-                elif r["name"] and folded(r["name"]) == key:
-                    db.execute("UPDATE genre_rules SET name=? WHERE key=?", (name, r["key"]))
+            for k in [k for k, now in rules.items() if now and folded(now) == key]:
+                db.execute("UPDATE genre_rules SET name=? WHERE key=?", (name, k))
             db.execute("INSERT INTO genre_rules VALUES (?,?,?) ON CONFLICT (key) DO UPDATE SET name=excluded.name",
                        (key, genre if genre in spelled else next(s for s in spelled if folded(s) == key), name))
             for r in db.execute("SELECT DISTINCT comic_id FROM comic_tags").fetchall():
@@ -689,9 +689,7 @@ class Store:
     def undo_genre(self, genre):
         """The next scan brings back what the files say."""
         with self.db() as db:
-            keys = [r[0] for r in db.execute("SELECT key FROM genre_rules") if folded(r[0]) == folded(genre)]
-            db.executemany("DELETE FROM genre_rules WHERE key=?", [(k,) for k in keys])
-        return bool(keys)
+            return db.execute("DELETE FROM genre_rules WHERE key=?", (folded(genre),)).rowcount == 1
 
     def clear(self, comic_ids, gone):
         """Take the comics off the lists whose files are missing, if `gone` agrees. What was read stays, as for deleted ones."""

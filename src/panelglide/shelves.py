@@ -20,10 +20,14 @@ def series_name(raw):
     return name
 
 
+# Japanese names can need these, and the common form would make other characters of them
+KEPT = re.compile("[^\uf900-\ufaff\U0002f800-\U0002fa1f]+")
+
+
 def composed(value):
     """This text, or all text in this list, in the one form that is stored. "é" can also be an "e" and an accent, which looks the same."""
     if isinstance(value, str):
-        return unicodedata.normalize("NFC", value)
+        return KEPT.sub(lambda m: unicodedata.normalize("NFC", m[0]), value)
     if isinstance(value, list):
         now = [composed(v) for v in value]
         return now if now == value else [v for i, v in enumerate(now) if v not in now[:i]]

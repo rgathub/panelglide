@@ -164,4 +164,5 @@ test("search finds letters that are not on every keyboard", () => {
   for (const [typed, title] of [["zolta lodz", 0], ["łódź", 0], ["strasse", 1], ["STRAßE", 1], ["smorrebrod", 2], ["aenima", 3], ["dorde", 4], ["thor", 5], ["kapi", 6], ["12", 7], ["１２", 7], ["ガンダム", 8]] as const) {
     expect(by(typed), typed).toEqual([list[title]!.title]);
   }
+  expect(ids(search([comic("กำ"), comic("กา")], "กา").comics)).toEqual(["กา"]);        // other vowels
 });
