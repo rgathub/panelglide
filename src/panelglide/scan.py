@@ -595,10 +595,10 @@ def scan(store, folders, library=MAIN):
             else:
                 mark = marks.get(path) or fingerprint(path, size)
         except OSError as e:
-            if relative in known:
-                found.add(relative)
-            if isinstance(e, FileNotFoundError):
+            if isinstance(e, FileNotFoundError) and not path.is_symlink():      # a link to nothing stays one
                 moved.append(path)
+            elif relative in known:
+                found.add(relative)
             print(f"skipped {relative}: {e}", flush=True)
             continue
         if not size:
@@ -610,8 +610,6 @@ def scan(store, folders, library=MAIN):
                 kind = kind or _epub(store, path, mark)["kind"]
             except FileNotFoundError:
                 moved.append(path)
-                if old:
-                    found.add(relative)
                 continue
             except (ArchiveError, OSError) as e:
                 print(f"cannot read {relative}: {e}", flush=True)

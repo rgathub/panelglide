@@ -10,7 +10,7 @@ import type { Comic, Device, Provider, Status } from "../types";
 import { forgetAll, sendWaiting } from "../kept";
 import { KeptList } from "./offline";
 import { dayName } from "../time";
-import { LibrariesPage, OneUser, Tags, Users } from "./admin";
+import { LibrariesPage, OneUser, sentence, Tags, Users } from "./admin";
 
 type Section = { id: string; name: string; admin?: boolean; page: (value: string) => JSX.Element };
 const SECTIONS: Section[] = [
@@ -46,7 +46,7 @@ export function SettingsPage({ section, value }: { section: string; value: strin
   useEffect(() => {
     const before = visit.current.section;
     visit.current.section = section;
-    if (!phone || before === section) return;
+    if (!phone || before === section || section === "libraries" && value) return;      // the library that was asked for has it
     (section ? page.current : box.current?.querySelector<HTMLElement>(`nav a[href="${to("settings", before)}"]`))?.focus({ preventScroll: true });
   }, [section]);
   /** Back to the menu if that is the step before, so that Back does not return here. */
@@ -127,7 +127,7 @@ function PanelFinder() {
                 {l.name}
                 <small aria-live="polite">{[total ? `${done} of ${total} comics done.` : l.missing ? "No comics here now." : "No comics yet.", doing && `${doing}.`].filter(Boolean).join(" ")}{!!l.missing && <> <a href="#/library/show/missing" onClick={() => pick(l.id)}>{l.missing.toLocaleString()} {l.missing === 1 ? "file" : "files"} missing</a>.</>}</small>
                 {!!total && <progress max={total} value={done} aria-label={`Comics done in ${l.name}`} />}
-                {l.error && <small><span class="problem">{l.error}.</span> <a href={to("settings", "libraries", l.id)}>See {l.name} in Libraries</a></small>}
+                {l.error && <small><span class="problem">{sentence(l.error)}</span> <a href={to("settings", "libraries", l.id)}>See {l.name} in Libraries</a></small>}
               </span>
               <div>
                 <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />Find panels in new comics</label>

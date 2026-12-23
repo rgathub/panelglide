@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 from epubs import book, comic, epub, jpeg
@@ -199,3 +200,45 @@ def test_a_folder_that_cannot_be_read_is_named(root, store, tmp_path, monkeypatc
     with pytest.raises(LibraryUnavailable) as e:
         scan(store, tmp_path)
     assert str(e.value) == "The folder Closed/Folder cannot be read: Permission denied. Nothing was changed"
+
+
+@pytest.mark.parametrize("make", [lambda p: make_comic(p.with_suffix(".cbz"), colour=61), lambda p: book(p.with_suffix(".epub"), metadata="<dc:title>x</dc:title>")])
+def test_one_seen_at_both_places_during_a_scan_is_moved(root, store, tmp_path, monkeypatch, make):
+    for name in ("A", "M"):
+        (root / name).mkdir()
+    make(root / "A" / "x")
+    scan(store, tmp_path)
+    key = rows(store)["x"]["id"]
+    store.save_place("admin", key, 1, 0)
+    real = os.walk
+
+    def walk(top, onerror=None):
+        for folder, names, files in real(top, onerror=onerror):
+            yield folder, names, files
+            if folder == str(root / "A"):       # it was listed there, and is found again in M
+                (root / "A").rename(root / "M" / "A2")
+    monkeypatch.setattr("panelglide.scan.os.walk", walk)
+    with pytest.raises(LibraryUnavailable, match="moved while"):
+        scan(store, tmp_path)
+    monkeypatch.undo()
+    scan(store, tmp_path)
+    assert sorted(titles(store)) == ["one", "x"]
+    row = next(r for r in store.library(ADMIN) if r["title"] == "x")
+    assert (row["id"], row["page"], row["missing"]) == (key, 1, 0) and store.comic(key)["path"].startswith("M/A2/")
+
+
+def test_a_link_to_nothing_is_not_a_file_that_moved(root, store, tmp_path, monkeypatch):
+    make_comic(root / "gone.cbz", colour=62)
+    make_comic(root / "link.cbz", colour=63)
+    scan(store, tmp_path)
+    (root / "gone.cbz").unlink()
+    stat, link = Path.stat, Path.is_symlink
+    broken = lambda p: p.name == "link.cbz"
+
+    def failing(self, **more):
+        if broken(self):
+            raise FileNotFoundError(2, "No such file", str(self))
+        return stat(self, **more)
+    monkeypatch.setattr(Path, "stat", failing)
+    monkeypatch.setattr(Path, "is_symlink", lambda self: broken(self) or link(self))
+    assert scan(store, tmp_path)["missing"] == 1

@@ -436,11 +436,23 @@ def test_a_problem_with_a_library_leads_to_where_it_can_be_solved(page, server):
     expect(there).to_be_in_viewport()
     expect(there.get_by_text("The folder A/B cannot be read")).to_be_visible()
     there.get_by_role("button", name="Look again in Manga").click()
+    expect(there).to_be_focused()       # the button goes away
     expect(there.get_by_text("cannot be read")).to_have_count(0)
     expect(there.get_by_role("button", name="Look again in Manga")).to_have_count(0, timeout=15_000)
     page.go_back()
     expect(page.get_by_role("heading", name="Panel finder")).to_be_visible()
     expect(row.get_by_role("link", name="See Manga in Libraries")).to_have_count(0)
+
+
+def test_a_link_to_a_library_on_a_phone(page, server):
+    server.store.set("scan", {"active": False, "errors": {"main": "The library folder is empty, so nothing was changed. Is it mounted?"}})
+    page.set_viewport_size({"width": 375, "height": 700})
+    page.goto(server.url + "/#/settings/libraries")
+    expect(page.get_by_text("Is it mounted?", exact=False)).to_be_visible()     # what it shows is known from now on
+    page.goto(server.url + "/#/settings/panels")
+    expect(page.get_by_text("Is it mounted?.")).to_have_count(0)
+    page.get_by_role("link", name="See Comics in Libraries").click()
+    expect(page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text="Is it mounted?")).to_be_focused()
 
 
 def test_the_panel_finder_says_if_it_is_off(page, server):

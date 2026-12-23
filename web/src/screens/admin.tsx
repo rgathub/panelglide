@@ -10,6 +10,8 @@ import { size } from "../time";
 import type { Genres, LeftOut, Libraries, Tag, User } from "../types";
 import { createTag } from "./tags";
 
+/** What went wrong, with an end. */
+export const sentence = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
 const some = (n: number, one = "comic") => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 
 const access = (u: User, tags: Tag[]) => {
@@ -348,11 +350,11 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
       <section>
         <ul class="rows">
           {data.libraries.map((l) => (
-            <li key={l.id} {...(l.id === asked ? { ref: row, tabIndex: -1, class: "asked" } : {})}>
+            <li key={l.id} tabIndex={-1} {...(l.id === asked ? { ref: row, class: "asked" } : {})}>
               <span>{l.name}<small>{l.folder.toLowerCase() !== l.name.toLowerCase() && `${place(l.folder)}, `}{l.comics || !l.books ? some(l.comics) : ""}{!!l.books && `${l.comics ? ", " : ""}${some(l.books, "book")}`}{l.upload && ", takes uploads"}{!!l.skipped && `, ${some(l.skipped, "folder")} skipped`}</small>
-                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && !l.scanning && <small class="problem">{l.error}.</small>}{l.scanning && <small>Looking for new and moved files.</small>}</span>
+                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && !l.scanning && <small class="problem">{sentence(l.error)}</small>}{l.scanning && <small>Looking for new and moved files.</small>}</span>
               <div>
-                {(l.error || l.scanning) && <button type="button" class="button main" aria-label={`Look again in ${l.name}`} disabled={l.scanning} onClick={() => look(l.id)}>{l.scanning ? "Looking" : "Look again"}</button>}
+                {(l.error || l.scanning) && <button type="button" class="button main" aria-label={`Look again in ${l.name}`} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.scanning ? "Looking" : "Look again"}</button>}
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
                 <Asking button="Remove" what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
                   This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.
