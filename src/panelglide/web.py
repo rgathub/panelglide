@@ -1167,6 +1167,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/comics/{comic_id}/place", status_code=204)
     def place(body: Place, comic=Depends(wanted), me=Depends(user)):
         (store.undo_finish if body.undo else store.save_place)(me["id"], comic["id"], body.page, body.panel, body.age, body.share, body.upto)
+        if comic["kind"] == "book" and body.share is None and not comic["missing"]:       # the web app did not know the contents yet
+            with contextlib.suppress(ArchiveError, OSError, IndexError):
+                at = whereabouts(folders.path(comic), None, [(body.page, body.panel, body.panel)])["places"][0]
+                if at:
+                    store.learn_share(me["id"], comic["id"], body.page, body.panel, at["share"])
 
     @app.put("/api/comics/{comic_id}/finished", status_code=204)
     def finished(body: Finished, comic=Depends(wanted), me=Depends(user)):

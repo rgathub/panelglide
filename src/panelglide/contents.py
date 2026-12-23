@@ -101,17 +101,32 @@ class _Spots(HTMLParser):
     def __init__(self):
         super().__init__()
         self.paragraphs, self.named, self.seen, self.letters = {}, {}, 0, 0
+        self.open, self.waiting = [], []       # whether each open element is in a paragraph, and names of what has no text yet
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         self.seen += 1
         if panel := attrs.get("data-p"):
             self.paragraphs[int(panel)] = (self.seen, self.letters)
-        if name := attrs.get("id"):
-            self.named.setdefault(name.removeprefix("b-"), self.seen)
+            for name in self.waiting:       # a section begins where its heading does
+                self.named[name] = self.seen
+            self.waiting = []
+        inside = bool(panel) or bool(self.open and self.open[-1])
+        if (name := attrs.get("id", "").removeprefix("b-")) and name not in self.named:
+            self.named[name] = self.seen
+            if not inside:
+                self.waiting.append(name)
+        if tag not in EMPTY:
+            self.open.append(inside)
+
+    def handle_endtag(self, tag):
+        if self.open:
+            self.open.pop()
 
     def handle_data(self, data):
         self.letters += len(data)
+        if data.strip():
+            self.waiting = []
 
 
 def whereabouts(path, made, spots):

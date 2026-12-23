@@ -227,3 +227,20 @@ def test_progress_agrees_with_the_chapters_that_were_found(page, plain, flow):
     page.goto(f"{plain.url}/#/")
     expect(page.get_by_role("link", name=f"Continue reading Bare book, {share} read")).to_be_visible()
     quiet(page, "422")
+
+
+def test_scrolling_names_the_chapter_the_reader_names(page, plain):
+    plain.store.keep_contents(plain.store.comic(plain.key)["fingerprint"], [{"title": f"Chapter {n + 1}", "chapter": 0, "to": "", "panel": n * 7, "depth": 0} for n in range(5)])
+    page.goto(f"{plain.url}/#/read/{plain.key}")
+    page.get_by_role("button", name="Text and layout").click()
+    page.get_by_text("Scroll", exact=True).click()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(700)      # it goes back to the place once the new layout is there
+    # The next heading is on the screen, a little below its top
+    page.evaluate("""() => { const s = document.querySelector('.sheet'), h = document.querySelector('.text [data-p="14"]');
+      s.scrollTop += h.getBoundingClientRect().top - s.getBoundingClientRect().top - 150; }""")
+    wait_until(lambda: page.wait_for_timeout(20) or place(plain))
+    expect(page.get_by_role("status").filter(has_text="Chapter 2")).to_be_attached()
+    page.goto(f"{plain.url}/#/comic/{plain.key}")
+    expect(page.locator("dt", has_text="Progress").locator("+ dd")).to_contain_text("Chapter 2 (2 of 5)")
+    quiet(page, "422")

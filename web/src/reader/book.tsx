@@ -123,7 +123,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     now.current = here;
     if (here.screen !== before.screen || here.screens !== before.screens || here.part !== before.part || here.panel !== before.panel) setShown(here);
     if (how === "opened" || how === "quiet") return;
-    const { at: { chapter }, sizes, known } = latest.current, place = { page: chapter, panel: here.panel, upto: Math.max(here.upto, here.panel), ...(known && { share: overall(sizes, chapter, here.part) }) };
+    const { at: { chapter }, sizes, known } = latest.current, place = { page: chapter, panel: here.panel, upto: here.upto, ...(known && { share: overall(sizes, chapter, here.part) }) };
     reached.current = how === "read" ? place : null;
     if (how === "read") forgetEarly(comic.id);
     else keeper.current?.looked(chapter);

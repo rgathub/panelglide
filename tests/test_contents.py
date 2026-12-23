@@ -265,3 +265,18 @@ def test_progress_of_a_book(client, plain, tmp_path, kid):  # noqa: F811
     assert client.get(at).json()["place"]["share"] == found["marks"]["0/5"]["share"]        # and now it is known
     other = titles(client)["one"]["id"]
     assert client.get(f"/api/comics/{other}/progress").status_code == 404 and kid.get(f"{at}/progress").status_code == 404
+
+
+def test_a_section_begins_with_its_heading(tmp_path):
+    points = "".join(f'<navPoint><navLabel><text>{t}</text></navLabel><content src="{to}"/></navPoint>' for t, to in (("One", "a.xhtml"), ("Two", "a.xhtml#two"), ("End", "a.xhtml#end")))
+    ncx = f'<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>{points}</navMap></ncx>'
+    path = epub(tmp_path / "a.epub", {"a.xhtml": '<p>one text</p><section id="two"><h2>Two</h2><p>two text<a id="end"></a></p></section><p>last</p>'}, {"toc.ncx": ncx})
+    assert [p["title"] for p in whereabouts(path, None, [(0, n, n) for n in range(4)])["places"]] == ["One", "Two", "End", "End"]
+
+
+def test_a_place_without_its_share_gets_one(client, plain, store, tmp_path):  # noqa: F811
+    at = f"/api/comics/{plain}"
+    assert client.put(f"{at}/place", json={"page": 0, "panel": 10}).status_code == 204
+    assert .2 < client.get(at).json()["place"]["share"] < .8
+    (tmp_path / "comics" / "plain.epub").unlink()
+    assert client.put(f"{at}/place", json={"page": 0, "panel": 11}).status_code == 204       # the place counts all the same

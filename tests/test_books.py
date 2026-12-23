@@ -137,7 +137,9 @@ def test_reading_a_book(client, tmp_path):
     assert client.get(f"/api/comics/{key}/pictures", params={"name": "OEBPS/a.xhtml"}).status_code == 404
     assert client.get(f"/api/comics/{titles(client)['one']['id']}/contents").status_code == 404
     assert client.put(f"/api/comics/{key}/place", json={"page": 1, "panel": 4}).status_code < 300
-    assert titles(client)["Read me"]["place"] == {"page": 1, "panel": 4, "share": None}
+    share = titles(client)["Read me"]["place"]["share"]
+    assert .5 < share <= 1          # the second of two parts, the first of which is far longer
+    assert titles(client)["Read me"]["place"] == {"page": 1, "panel": 4, "share": share}
 
 
 def test_a_book_named_like_a_comic_shares_its_folder(client, tmp_path):
