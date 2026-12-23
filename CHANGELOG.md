@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
-Your data is kept, and a copy of the old database is saved in `/data` first, as `panelglide-before-v24.db`.
+## [1.3.0] - 2026-12-23
+
+Star ratings, and much more for books: search, highlights, found chapters and reading without a connection. Coming from 1.2,
+your data is kept, nobody has to sign in again, and a copy of the old database is saved in `/data` first, as `panelglide-before-v24.db`.
 
 - Find chapters, for books without a contents table or with a poor one: on the book's page, under Contents in the reader, or for a whole
   library in Settings, Libraries. The table is kept in the app, your files stay as they are, and it can be removed.
@@ -16,7 +19,7 @@ Your data is kept, and a copy of the old database is saved in `/data` first, as 
 - Each library in Settings, Libraries has a Rescan button, for new files and for changed details. Choose there how often all are scanned: from every hour to never.
 - Edit details, Files shows small versions of the pictures in the folder, such as the cover.
 - EPUBs that were left out of a library, such as damaged ones, can be forgotten, one or all, so that they are no longer listed.
-- Large libraries: Home and the lists show that they are loading, the filter finds series, authors and genres by typing, and Authors can be
+- Large libraries: Home and the lists show that they are loading, the filter finds authors, genres and publishers by typing, and Authors can be
   sorted and opened at a letter.
 - Edit details asks before it closes over a made cover or ticked matches that are not applied, and says when it has saved.
 - The reader's controls no longer cover text or a whole page, and pictures in books keep their shape.

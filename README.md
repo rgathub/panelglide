@@ -13,7 +13,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Your own collections, in your own order
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
-- Books too: EPUBs with text open in a reader of their own
+- Books too: EPUBs with text open in a reader of their own, with search, highlights and a choice of fonts
 - Star ratings of your own, which start with those from Calibre or `ComicInfo.xml`
 - Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
@@ -50,7 +50,7 @@ An EPUB can be a comic or a book. A comic opens panel by panel like any other. A
 
 The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
 
-Some books have no contents table, or one with a single entry. **Find chapters**, on the book's page or under Contents in the reader, then makes one from the headings, or from lines such as "Chapter 3". The admin can do that for all books of a library in Settings, Libraries; it takes only those whose own table has at most two entries. The table is kept in the app and your file stays as it is. It is a guess, so it can be wrong: "Remove this list" takes it away, and a book with fewer than three such lines gets none. Finding chapters takes the right to edit details.
+Some books have no contents table, or one with only an entry or two. **Find chapters**, on the book's page or under Contents in the reader, then makes one from the headings, or from lines such as "Chapter 3". The admin can do that for all such books of a library in Settings, Libraries. The table is kept in the app and your file stays as it is. It is a guess, so it can be wrong: "Remove this list" takes it away, and a book with fewer than three such lines gets none. Finding chapters takes the right to edit details.
 
 ### Bookmarks
 
@@ -95,7 +95,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
 
-These are the newest release. A release such as `v1.2.0` also has `1.2.0`, `1.2` and, for NVIDIA, `1.2.0-cuda` and `1.2-cuda`.
+These are the newest release. A release such as `v1.3.0` also has `1.3.0`, `1.3` and, for NVIDIA, `1.3.0-cuda` and `1.3-cuda`.
 
 To build them yourself:
 
@@ -107,8 +107,8 @@ docker build -t panelglide .
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:1.2.0
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.2.0
+image=ghcr.io/rgathub/panelglide:1.3.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.3.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -265,7 +265,7 @@ The version is at the bottom of the menu at the left, on a phone under More, and
 
 For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
 
-What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v21.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
+What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v24.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
 
 ## Match
 
@@ -322,7 +322,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.2.0`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.3.0`. The published images are exactly the ones that were checked.
 
 ## License
 
