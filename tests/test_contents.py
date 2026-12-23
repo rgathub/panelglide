@@ -7,7 +7,7 @@ from test_access import kid  # noqa: F401
 from test_books import client, store, titles  # noqa: F401 (fixtures)
 from test_chapters import NCX
 
-from panelglide.contents import blocks, found_in, look, number
+from panelglide.contents import blocks, found_in, look, number, whereabouts
 
 LONG = "<p>" + "Some words that go on for a while. " * 60 + "</p>"
 READ = LONG * 3
@@ -196,3 +196,87 @@ def test_a_run_does_not_bring_back_what_was_removed_meanwhile(client, plain, sto
     client.delete(f"/api/comics/{plain}/contents")
     look(store, tmp_path / "comics" / "plain.epub", waiting["fingerprint"], again=False)
     assert store.made_contents(waiting["fingerprint"]) == []
+
+
+def test_numbers_with_a_name(tmp_path):
+    lines = ("I. Lisele", "II. Tregare", "III.IVAN", "IV Elzh", "V.", "VI. Lisele")
+    body = "<p>A Bantam Book I June 1984</p>" + READ + "".join(f"<p>{line}</p>{READ}" for line in lines)
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == list(lines)
+    listed = "".join(f"<p>{line}</p>" for line in lines)
+    found = found_in(epub(tmp_path / "b.epub", {"a.xhtml": listed + body}))
+    assert [e["title"] for e in found] == list(lines) and found[0]["panel"] > len(lines)
+    files = {f"c{n}.xhtml": body for n, body in enumerate((f"<p>A Bantam Book</p>{READ}", *(f"<p>{line}</p>{READ}" for line in lines), f"<p>A last word</p>{READ}"))}
+    assert [n for n, *_ in names(epub(tmp_path / "c.epub", files))] == list(lines)
+
+
+def test_a_stray_number_does_not_end_the_count(tmp_path):
+    lines = ("I. Lisele", "II. Tregare", "III. Ivan", "I. Asimov", "IV. Elzh", "V. Lisele", "VI. Ivan")
+    body = "".join(f"<p>{line}</p>{READ}" for line in lines)
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == [line for line in lines if "Asimov" not in line]
+
+
+@pytest.mark.parametrize("lines", [("1. Preheat the oven", "2. Add the eggs", "3. Serve it"), ("1.5 Million", "2.5 Million", "3.5 Million")])
+def test_steps_are_no_chapters(tmp_path, lines):
+    near = "".join(f"<p>{line}</p>{LONG}" for line in lines)
+    assert names(epub(tmp_path / "a.epub", {"a.xhtml": near})) == []
+
+
+def test_the_page_numbers_of_a_scanned_book_are_not_mixed_in(tmp_path):
+    lines, page, body = ("I. Lisele", "II Rissa", "III. Lisele", "IV. Tregare", "V. IVAN"), 0, ""
+    for line in lines:
+        body += f"<p>{line}</p>"
+        for _ in range(4):
+            page += 1
+            body += f"<p>{'word ' * 400}</p><p>{page}</p>"
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == list(lines)
+
+
+def test_where_one_is_in_a_book_of_a_single_file(tmp_path):
+    body = "".join(f'<p><a id="c{n}"></a>The {n}th</p>{READ}' for n in range(1, 5))       # four paragraphs each
+    path = epub(tmp_path / "a.epub", {"a.xhtml": body})
+    made = [{"title": f"Hill {n}", "chapter": 0, "to": "", "panel": n * 4, "depth": 0} for n in range(4)]
+    first, third, before = whereabouts(path, made, [(0, 1, 1), (0, 8, 8), (0, 7, 8)])["places"]
+    assert (first["entry"], first["title"]) == (0, "Hill 0") and first["share"] < .1
+    assert (third["entry"], third["title"]) == (2, "Hill 2") and .49 < third["share"] < .51
+    assert before["entry"] == 2         # the heading is on the screen, below the paragraph it opens at
+
+
+def test_where_one_is_follows_the_books_own_table(tmp_path):
+    points = "".join(f'<navPoint><navLabel><text>{t}</text></navLabel><content src="{to}"/></navPoint>' for t, to in (("One", "a.xhtml"), ("Two", "a.xhtml#two"), ("Lost", "b.xhtml#gone")))
+    ncx = f'<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>{points}</navMap></ncx>'
+    path = tmp_path / "a.epub"
+    epub(path, {"a.xhtml": f'{READ}<p id="two">x</p>{READ}', "b.xhtml": READ}, {"toc.ncx": ncx})
+    found = whereabouts(path, None, [(0, 0, 0), (0, 3, 3), (1, 0, 0), (7, 0, 0)])
+    assert found["entries"] == 3 and [p and p["title"] for p in found["places"]] == ["One", "Two", "Lost", None]
+
+
+def test_progress_of_a_book(client, plain, tmp_path, kid):  # noqa: F811
+    at = f"/api/comics/{plain}"
+    assert client.get(f"{at}/progress").json()["now"] is None
+    assert client.put(f"{at}/place", json={"page": 0, "panel": 0, "upto": 5, "share": .25}).status_code == 204
+    assert titles(client)[next(t for t, c in titles(client).items() if c["id"] == plain)]["place"]["share"] == .25
+    client.post(f"{at}/contents")
+    client.put(f"{at}/bookmarks/0/5", json={"note": ""})
+    found = client.get(f"{at}/progress").json()
+    assert found["entries"] > 1 and found["now"]["share"] == .25 and found["now"]["entry"] == found["marks"]["0/5"]["entry"] == 1
+    assert client.put(f"{at}/place", json={"page": 0, "share": 1.5}).status_code == 422
+    client.put(f"{at}/place", json={"page": 0, "panel": 5})          # an app from before does not say it
+    assert client.get(f"{at}/progress").json()["now"]["share"] == found["marks"]["0/5"]["share"]
+    assert client.get(at).json()["place"]["share"] == found["marks"]["0/5"]["share"]        # and now it is known
+    other = titles(client)["one"]["id"]
+    assert client.get(f"/api/comics/{other}/progress").status_code == 404 and kid.get(f"{at}/progress").status_code == 404
+
+
+def test_a_section_begins_with_its_heading(tmp_path):
+    points = "".join(f'<navPoint><navLabel><text>{t}</text></navLabel><content src="{to}"/></navPoint>' for t, to in (("One", "a.xhtml"), ("Two", "a.xhtml#two"), ("End", "a.xhtml#end")))
+    ncx = f'<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>{points}</navMap></ncx>'
+    path = epub(tmp_path / "a.epub", {"a.xhtml": '<p>one text</p><section id="two"><h2>Two</h2><p>two text<a id="end"></a></p></section><p>last</p>'}, {"toc.ncx": ncx})
+    assert [p["title"] for p in whereabouts(path, None, [(0, n, n) for n in range(4)])["places"]] == ["One", "Two", "End", "End"]
+
+
+def test_a_place_without_its_share_gets_one(client, plain, store, tmp_path):  # noqa: F811
+    at = f"/api/comics/{plain}"
+    assert client.put(f"{at}/place", json={"page": 0, "panel": 10}).status_code == 204
+    assert .2 < client.get(at).json()["place"]["share"] < .8
+    (tmp_path / "comics" / "plain.epub").unlink()
+    assert client.put(f"{at}/place", json={"page": 0, "panel": 11}).status_code == 204       # the place counts all the same

@@ -108,7 +108,7 @@ def test_clear_missing_comics(page, server, width):
     page.get_by_role("link", name="1 comic missing").click()
     expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()
     button(page, "Clear missing comics").click()
-    expect(page.get_by_text("This comic leaves the library Comics")).to_be_visible()
+    expect(page.get_by_text("This title leaves the library Comics")).to_be_visible()
     page.wait_for_load_state("networkidle")
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     page.screenshot(path=server.store.data / f"clear-{width}.png")

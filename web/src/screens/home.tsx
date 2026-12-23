@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Covering } from "./covering";
-import { Empty, focusTitle, Notice, ShelfRow } from "../cards";
+import { Empty, focusTitle, ShelfRow, Unready } from "../cards";
 import { useMe, within } from "../me";
 import { useScroll } from "../route";
 import type { Comic, Shelf } from "../types";
@@ -16,7 +16,7 @@ export function Home() {
   const [gone, setGone] = useState<Hiding | null>(null), [problem, setProblem] = useState(""), undo = useRef<HTMLButtonElement>(null);
   useScroll(!!data);
   useEffect(() => { setGone(null); setProblem(""); }, [library]);
-  if (!data) return error ? <Notice title="Home did not load"><p>{error}</p></Notice> : null;
+  if (!data) return <Unready title="Home did not load" error={error} />;
   if (!data.length) return <Empty />;
   const on = (c: Comic, ...names: string[]) => data.some((s) => names.includes(s.name) && s.comics.some((o) => o.id === c.id));
   const change = async (what: Hiding, hidden: boolean) => {

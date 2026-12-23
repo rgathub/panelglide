@@ -1,10 +1,10 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { api, coverUrl, signIn } from "./api";
+import { api, coverUrl, signIn, useLoad } from "./api";
 import { condition } from "./cards";
 import icon from "./icon.svg";
-import { search } from "./library";
-import { useComics, useMe } from "./me";
+import { called, kindsOf, many, search } from "./library";
+import { useMe, within } from "./me";
 import { to } from "./route";
 import { settings } from "./settings";
 import type { Comic } from "./types";
@@ -26,21 +26,23 @@ const GEAR = "M12 9a3 3 0 100 6 3 3 0 000-6zM10 3h4l.6 2.7 1.7 1 2.6-.9 2 3.4-2 
 
 const Icon = ({ path }: { path: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
 
+const LATER = 2500;
 function Search() {
   const [text, setText] = useState(""), [open, setOpen] = useState(false), [chosen, setChosen] = useState(-1);
-  const { data = [] } = useComics();
+  // The list can be long, so the screen that opens gets what it needs first
+  const { library } = useMe(), [wanted, want] = useState(false), { data: list, error } = useLoad<Comic[]>(wanted ? within("comics", library) : ""), data = list ?? [];
+  useEffect(() => { const timer = setTimeout(() => want(true), LATER); return () => clearTimeout(timer); }, []);
   const box = useRef<HTMLDivElement>(null);
   const found = open ? search(data, text) : { comics: [], series: [], authors: [] };
   type Item = { text: string; note: string; href: string; cover?: Comic };
-  const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   const volumes = (key: string) => data.filter((c) => c.series_key === key).sort((a, b) => a.position - b.position);
   const groups: [string, Item[]][] = [
-    ["Comics", found.comics.slice(0, 5).map((c) => ({ text: c.title, note: condition(c) || c.authors.join(", "), href: to("comic", c.id), cover: c }))],
+    [kindsOf(found.comics.slice(0, 5)), found.comics.slice(0, 5).map((c) => ({ text: c.title, note: condition(c) || c.authors.join(", "), href: to("comic", c.id), cover: c }))],
     ["Series", found.series.slice(0, 5).map((s) => {
       const all = volumes(s.key);
-      return { text: s.name, note: some(all.length, "volume"), href: to("series", s.key), cover: all[0] };
+      return { text: s.name, note: many(all.length, "volume"), href: to("series", s.key), cover: all[0] };
     })],
-    ["Authors", found.authors.slice(0, 5).map((a) => ({ text: a, note: some(data.filter((c) => c.authors.includes(a)).length, "comic"), href: to("authors", a) }))],
+    ["Authors", found.authors.slice(0, 5).map((a) => ({ text: a, note: called(data.filter((c) => c.authors.includes(a))), href: to("authors", a) }))],
   ];
   const all = groups.flatMap(([, items]) => items);
   const go = (href: string) => {
@@ -68,16 +70,16 @@ function Search() {
       (e.target as HTMLElement).blur();
     } else if (e.key === "Escape") setOpen(false);
   };
-  const list = open && !!text.trim();
+  const listing = open && !!text.trim();
   return (
     <div class="search" ref={box}>
-      <input type="search" placeholder="Search comics, series, authors" aria-label="Search" value={text} role="combobox" list={undefined}
-        aria-expanded={list} aria-controls="found" aria-autocomplete="list" autocomplete="off"
-        aria-activedescendant={list && chosen >= 0 ? `found-${chosen}` : undefined} onKeyDown={key} onFocus={() => setOpen(true)}
+      <input type="search" placeholder="Search titles, series, authors" aria-label="Search" value={text} role="combobox" list={undefined}
+        aria-expanded={listing} aria-controls="found" aria-autocomplete="list" autocomplete="off"
+        aria-activedescendant={listing && chosen >= 0 ? `found-${chosen}` : undefined} onKeyDown={key} onFocus={() => { want(true); setOpen(true); }}
         onInput={(e) => { setText(e.currentTarget.value); setChosen(-1); setOpen(true); }} />
-      {list && (
+      {listing && (
         <div id="found" role="listbox" aria-label="Results">
-          {!all.length && <p>Nothing found</p>}
+          {!all.length && <p>{list ? "Nothing found" : error || "Loading"}</p>}
           {groups.map(([name, items]) => !!items.length && (
             <div role="group" aria-label={name} key={name}>
               <p>{name}</p>
@@ -218,7 +220,7 @@ export function PasswordForm({ name, forced, onDone }: { name: string; forced?: 
     <form ref={form} class="password" onSubmit={submit}>
       <input name="username" autocomplete="username" value={name} readOnly hidden />
       {!forced && <label>Current password<input class="field" type="password" name="old" autocomplete="current-password" required /></label>}
-      <label>New password<input class="field" type="password" name="password" autocomplete="new-password" minLength={8} required /></label>
+      <label>New password<input ref={(el) => { if (el && forced && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" type="password" name="password" autocomplete="new-password" minLength={8} required /></label>
       <label>New password again<input class="field" type="password" name="again" autocomplete="new-password" required /></label>
       <button class={forced ? "button main" : "button"}>{forced ? "Save and start" : "Change password"}</button>
       <p class="problem" role="alert">{problem}</p>

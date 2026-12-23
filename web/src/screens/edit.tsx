@@ -88,14 +88,16 @@ export function EditComic({ id, ...shown }: { id: string } & Shown) {
   if (error) return <p class="problem" role="alert">{/^No such|not available|missing/i.test(error) ? "This comic is not available any more." : error}</p>;
   // What is in use stays as it was, and so does what was typed
   const again = () => api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => setDetails((old) => old && { ...old, found: d.found }), () => {});
-  return details && <OneForm key={loaded} id={id} details={details} onDeleted={again} onSaved={() => { setDetails(null); setLoaded((n) => n + 1); }} {...shown} />;
+  return details && <OneForm key={loaded} id={id} details={details} saved={loaded > 0} onDeleted={again} onSaved={() => { setDetails(null); setLoaded((n) => n + 1); }} {...shown} />;
 }
 
-function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDeleted }: { id: string; details: Details; onSaved: () => void; onDeleted: () => void } & Shown) {
+function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSaved, onDeleted }: { id: string; details: Details; /** Just now, so it is said. */ saved: boolean; onSaved: () => void; onDeleted: () => void } & Shown) {
   const before = details.values, options = useSuggestions();
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
   const [cover, setCover] = useState<Cover>(details.own_cover ? "own" : details.cover_page), goOn = useGoOn();
-  const [making, setMaking] = useState(false);        // a cover that was not used yet
+  const [making, setMaking] = useState<Making>("");        // a cover that was not used yet
+  const [matching, setMatching] = useState(false);     // details that were ticked and not applied yet
+  const [now] = useState(() => `/api/comics/${id}/cover?width=200&v=now-${Date.now()}`);
   const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
   const set = <K extends Field>(field: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [field]: value }));
@@ -111,7 +113,7 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
   const first = details.own_cover ? "own" : details.cover_page;
   const corrected = (Object.keys(details.found) as Field[]).filter((f) => !back.includes(f));
   const changed = Object.fromEntries(Object.entries(changes(before, valuesOf(draft))).filter(([f]) => !back.includes(f as Field)));
-  const any = !!Object.keys(changed).length || !!back.length || cover !== first || making;
+  const any = !!Object.keys(changed).length || !!back.length || cover !== first || making === "touched" || matching;
   report.current = any;
   const closing = useRef(false);
 
@@ -120,6 +122,10 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
     if (making) {
       onTab("cover");
       return setProblem({ text: "Your new cover is not used yet. Choose “Use this cover” or “Not now” first" });
+    }
+    if (matching) {
+      onTab("match");
+      return setProblem({ text: "What you ticked is not in the details yet. Choose “Apply” or “Back to the results” first" });
     }
     closing.current = (e as SubmitEvent).submitter?.dataset.close === "yes";
     setSaving(true);
@@ -179,10 +185,10 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
       <div hidden={tab !== "cover"}>
         <CoverPicker id={id} details={details} cover={cover} onCover={(next) => { setCover(next); setProblem(null); }}
           words={() => ({ title: draft.title, number: draft.series.trim() ? draft.series_index : "", author: valuesOf(draft).authors.join(", ") })}
-          onMaking={(on) => { setMaking(on); if (!on) setProblem(null); }} />
+          onMaking={(next) => { setMaking(next); if (!next) setProblem(null); }} />
       </div>
       <div hidden={tab !== "match"}>
-        <MatchTab id={id} book={details.kind === "book"} draft={draft} onApply={(next, ticked, picture) => {
+        <MatchTab id={id} book={details.kind === "book"} draft={draft} cover={now} onTicked={(on) => { setMatching(on); if (!on) setProblem(null); }} onApply={(next, ticked, picture) => {
           const taken = new Set<Field>([...ticked, ...(ticked.includes("authors") ? ["roles" as const] : []), ...(ticked.includes("series_index") ? ["series" as const] : [])]);
           setDraft(next);
           setBack((b) => b.filter((f) => !taken.has(f)));
@@ -198,6 +204,7 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
         <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
         <button class="button" data-close="yes" disabled={saving}>Save and close</button>
         {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
+        <span class="saved" role="status">{saved && !any && !saving && !problem ? "Saved" : ""}</span>
         {tab !== "files" && <small class="untouched">Your files aren't changed.</small>}
       </div>
     </form>
@@ -238,13 +245,15 @@ function KindPicker({ id, kind, changed, onChange }: { id: string; kind: Comic["
 /** The found one, a page, the picture uploaded before, or a new picture. */
 type Cover = null | number | "own" | File;
 
-type Picking = { id: string; details: Details; cover: Cover; onCover: (cover: Cover) => void; /** For a new cover, as they stand in the form. */ words: () => Words; onMaking: (making: boolean) => void };
+/** Whether the maker is open, and something was changed in it. */
+type Making = "" | "open" | "touched";
+type Picking = { id: string; details: Details; cover: Cover; onCover: (cover: Cover) => void; /** For a new cover, as they stand in the form. */ words: () => Words; onMaking: (making: Making) => void };
 function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) {
   const [made, setMade] = useState(false), [making, setMaking] = useState(false), touched = useRef(false);
   const maker = useRef<HTMLButtonElement>(null);
   const make = (open: boolean) => {
     setMaking(open);
-    onMaking(open && touched.current);
+    onMaking(!open ? "" : touched.current ? "touched" : "open");
     if (!open) maker.current!.focus();        // what had it goes away
   };
   const [open, setOpen] = useState(false), input = useRef<HTMLInputElement>(null), [preview, setPreview] = useState("");
@@ -306,7 +315,7 @@ function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) 
       </div>
       {refused && <p class="problem" role="alert">{refused}</p>}
       </div>
-      {made && <MakeCover id={id} start={typeof cover === "number" ? cover : 0} words={words()} open={making} onTouched={() => { touched.current = true; onMaking(true); }}
+      {made && <MakeCover id={id} start={typeof cover === "number" ? cover : 0} words={words()} open={making} onTouched={() => { touched.current = true; onMaking("touched"); }}
         onUse={(file) => { touched.current = false; make(false); onCover(file); }} onClose={() => make(false)} />}
       {open && (
         <div class="pages">

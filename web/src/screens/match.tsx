@@ -39,9 +39,9 @@ function Cover({ url, alt }: { url: string | null; alt: string }) {
   return src ? <img src={src} alt={alt} /> : <span class="no-cover" aria-hidden="true" />;
 }
 
-type Props = { id: string; book: boolean; draft: Draft; onApply: (draft: Draft, ticked: Field[], cover: File | null) => void };
+type Props = { id: string; book: boolean; draft: Draft; /** The address of the one it has. */ cover: string; /** Something is ticked that is not applied. */ onTicked: (ticked: boolean) => void; onApply: (draft: Draft, ticked: Field[], cover: File | null) => void };
 
-export function MatchTab({ id, book, draft, onApply }: Props) {
+export function MatchTab({ id, book, draft, cover, onTicked, onApply }: Props) {
   const { me } = useMe(), { data } = useLoad<Provider[]>("match/providers"), providers = data && providersFor(book, data);
   const usable = (providers ?? []).filter((p) => p.ready && p.on);
   const [provider, setProvider] = useState(""), [typed, setTyped] = useState<string | null>(null);
@@ -109,7 +109,7 @@ export function MatchTab({ id, book, draft, onApply }: Props) {
       </div>
       {usable.length === 1 && <p><small>In {usable[0]!.name}</small></p>}
       {problem && <p class="problem" role="alert">{problem}</p>}
-      {picked ? <Picked result={picked} draft={draft} onBack={() => setPicked(null)} onApply={onApply} />
+      {picked ? <Picked result={picked} draft={draft} cover={cover} onTicked={onTicked} onBack={() => setPicked(null)} onApply={(...taken) => { setPicked(null); onApply(...taken); }} />
         : results && (results.length ? (
           <ul class="results">
             {results.map((r) => (
@@ -126,10 +126,13 @@ export function MatchTab({ id, book, draft, onApply }: Props) {
   );
 }
 
-function Picked({ result, draft, onBack, onApply }: { result: Result; draft: Draft; onBack: () => void } & Pick<Props, "onApply" | "draft">) {
+function Picked({ result, draft, cover, onTicked, onBack, onApply }: { result: Result; onBack: () => void } & Pick<Props, "onApply" | "draft" | "cover" | "onTicked">) {
   const fields = differing(draft, result);
   const [ticked, setTicked] = useState<Field[]>(fields.filter((f) => f !== "title" || !draft.title.trim() || !emptyTitle(result.title))), [takeCover, setTakeCover] = useState(!!result.cover);
   const picture = usePicture(result.cover);
+  const any = !!ticked.length || (takeCover && !!picture.file);
+  useEffect(() => { onTicked(any); }, [any]);
+  useEffect(() => () => onTicked(false), []);
   const tick = (f: Field, on: boolean) => setTicked((t) => (on ? [...t, f] : t.filter((x) => x !== f)));
   const now = draft;
   const current = (f: Field): unknown => (f === "authors" || f === "genres" ? now[f].list : now[f as keyof Draft]);
@@ -143,7 +146,7 @@ function Picked({ result, draft, onBack, onApply }: { result: Result; draft: Dra
             {result.cover && (
               <tr>
                 <td><label><input type="checkbox" checked={takeCover && !!picture.file} disabled={!picture.file} onChange={(e) => setTakeCover(e.currentTarget.checked)} /> Cover</label></td>
-                <td />
+                <td><img class="found-cover" src={cover} alt="The cover now" onError={(e) => { e.currentTarget.hidden = true; }} /></td>
                 <td>{picture.src ? <img class="found-cover" src={picture.src} alt="The found cover" /> : "Fetching…"}</td>
               </tr>
             )}
@@ -158,7 +161,7 @@ function Picked({ result, draft, onBack, onApply }: { result: Result; draft: Dra
         </table>
       )}
       <div class="actions">
-        <button type="button" class="button main" disabled={!ticked.length && !(takeCover && picture.file)}
+        <button type="button" class="button main" disabled={!any}
           onClick={() => onApply(apply(draft, result, ticked), ticked, takeCover ? picture.file : null)}>Apply</button>
       </div>
       <p><small>Apply puts these in the form. Nothing is saved until you save.</small></p>

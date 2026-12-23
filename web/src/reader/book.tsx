@@ -1,7 +1,7 @@
 /** Reading a book: one chapter at a time, as pages to turn or as a scroll. The server has cleaned its text. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { isAnswering } from "../api";
-import { type Contents, type Entry, entryAt, isRtl, type Mark, nearBookEnd, overall, paragraphAt, whereIs } from "../book";
+import { type Contents, type Entry, entryAt, isRtl, lastAt, type Mark, nearBookEnd, overall, paragraphAt, whereIs } from "../book";
 import { Choose, Notice } from "../cards";
 import { bookPart, isAway, mark, setLight } from "../kept";
 import { useMe } from "../me";
@@ -27,7 +27,7 @@ type How = "opened" | "read" | "looked" | "quiet";
 type At = { chapter: number; goal: Goal; how: How };
 type Picked = Pick<Light, "start" | "end" | "text" | "panel" | "chapter">;
 type Panel = "" | "contents" | "search" | "look";
-type Shown = { screen: number; screens: number; /** How far in the chapter. */ part: number; panel: number };
+type Shown = { screen: number; screens: number; /** How far in the chapter. */ part: number; panel: number; upto: number };
 
 export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic; anew: boolean; marked: Spot | null; onGone: () => void }) {
   const { me } = useMe(), end = comic.pages.length - 1;
@@ -37,7 +37,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     return { chapter: Math.min(end, spot?.page ?? 0), goal: { panel: spot && spot.page <= end ? spot.panel : 0 }, how: "opened" };
   });
   const [drawn, setDrawn] = useState<{ chapter: number; html: string } | null>(null);
-  const [shown, setShown] = useState<Shown>({ screen: 0, screens: 1, part: 0, panel: 0 });
+  const [shown, setShown] = useState<Shown>({ screen: 0, screens: 1, part: 0, panel: 0, upto: 0 });
   const [about, setAbout] = useState<Contents | null>(null), [look, setLook] = useState(settings.book);
   const [menu, setMenu] = useState(true), [open, setOpen] = useState<Panel>("");
   const [ended, setEnded] = useState(false), [saved, setSaved] = useState(true), [problem, setProblem] = useState(""), [failed, setFailed] = useState("");
@@ -91,10 +91,10 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     const box = sheet.current!;
     if (paged) {
       const screens = Math.max(1, Math.round((box.scrollWidth + GAP) / step())), screen = Math.min(screens - 1, Math.round(Math.abs(box.scrollLeft) / step()));
-      return { screen, screens, part: (screen + 1) / screens, panel: paragraphAt(marksHere.current, screen, screen + 1) };
+      return { screen, screens, part: (screen + 1) / screens, panel: paragraphAt(marksHere.current, screen, screen + 1), upto: lastAt(marksHere.current, screen) };
     }
     const { scrollTop: top, clientHeight: high, scrollHeight: all } = box;
-    return { screen: 0, screens: 1, part: Math.min(1, (top + high) / all), panel: paragraphAt(marksHere.current, top - 4, top + high * 0.6) };
+    return { screen: 0, screens: 1, part: Math.min(1, (top + high) / all), panel: paragraphAt(marksHere.current, top - 4, top + high * 0.6), upto: lastAt(marksHere.current, top + 20) };
   };
   const toScreen = (n: number) => { sheet.current!.scrollLeft = (rtl.current ? -1 : 1) * n * step(); };
   const show = (goal: Goal) => {
@@ -118,12 +118,12 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
   const done = useRef(false), finished = useRef(unsaved(comic.id) === "finished" || (!unsaved(comic.id) && !!comic.finished));
   const reached = useRef<Spot | null>(null), before = useRef(false);       // whether it was read before a link was followed
   const note = (how: How) => {
-    if (how === "read") sought.current = null;
+    if (how === "read") { sought.current = null; setWritingAt(""); }
     const here = read(), before = now.current;
     now.current = here;
     if (here.screen !== before.screen || here.screens !== before.screens || here.part !== before.part || here.panel !== before.panel) setShown(here);
     if (how === "opened" || how === "quiet") return;
-    const { chapter } = latest.current.at, place = { page: chapter, panel: here.panel };
+    const { at: { chapter }, sizes, known } = latest.current, place = { page: chapter, panel: here.panel, upto: here.upto, ...(known && { share: overall(sizes, chapter, here.part) }) };
     reached.current = how === "read" ? place : null;
     if (how === "read") forgetEarly(comic.id);
     else keeper.current?.looked(chapter);
@@ -137,6 +137,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     setOpen("");
     setChosen("");
     setPicked(null);
+    setWritingAt("");
     setAt({ chapter, goal, how });
   };
   /** To what a link or a find leads to, which is looked at, not read up to. The first of several is where it goes back to. */
@@ -334,6 +335,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     e.stopPropagation();
     used();
     opener.current = e.currentTarget as HTMLElement;
+    setMenu(true);          // pressed as the controls were leaving
     setOpen(open === which ? "" : which);
   };
   const shut = () => { setOpen(""); opener.current?.focus(); };
@@ -342,8 +344,8 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
   const toSearch = () => { used(); setMenu(true); opener.current = root.current; setOpen("search"); };
   const back = () => { if (!chosen) return close(); setChosen(""); root.current?.focus(); };
 
-  const latest = useRef({ move, back, bookmark, shut, open, at, sizes, near_end: me.near_end, flowed, toSearch });
-  latest.current = { move, back, bookmark, shut, open, at, sizes, near_end: me.near_end, flowed, toSearch };
+  const latest = useRef({ move, back, bookmark, shut, open, at, sizes, known: !!about, near_end: me.near_end, flowed, toSearch });
+  latest.current = { move, back, bookmark, shut, open, at, sizes, known: !!about, near_end: me.near_end, flowed, toSearch };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey || root.current?.closest("[inert]")) return;
@@ -482,6 +484,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
   /** Whether the screen is at this entry of the chapter, or past it. */
   function reachedIt(e: Entry) {
     const el = text.current?.querySelector(e.panel ? `[data-p="${e.panel}"]` : `#${CSS.escape(`b-${e.to}`)}`), where = el && sheet.current && whereOf(el);
+    if (!el) return true;      // the text has no such place, so it is the whole chapter
     return where !== null && where !== undefined && where <= (paged ? shown.screen : (sheet.current?.scrollTop ?? 0) + 20);
   }
 }

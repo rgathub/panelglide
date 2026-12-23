@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { Card, Fan, focused, NameForm, Notice, useReturn } from "../cards";
+import { Card, enter, Fan, focused, NameForm, Notice, Unready, useOnly, useReturn } from "../cards";
+import { many } from "../library";
 import { replace, to, useScroll } from "../route";
 import { listed } from "../opened";
 import type { Collection, Comic } from "../types";
@@ -11,19 +12,19 @@ const create = (name: string) => api<{ id: string }>("collections", { method: "P
 export function Collections() {
   const { data, error, reload } = useLoad<Collection[]>("collections"), { data: comics } = useLoad<Comic[]>("comics");
   useScroll(!!data && !!comics);
-  if (!data || !comics) return error ? <Notice title="The collections did not load"><p>{error}</p></Notice> : null;
+  if (!data || !comics) return <Unready title="The collections did not load" error={error} />;
   const known = new Map(comics.map((c) => [c.id, c]));
   return (
     <>
       <div class="bar">
-        <h1>{data.length} {data.length === 1 ? "collection" : "collections"}</h1>
+        <h1>{many(data.length, "collection")}</h1>
         <NameForm label="New collection" button="Create" onName={async (name) => {
           const { id } = await create(name);
           await reload();       // or its own screen would not know it yet
           location.hash = to("collections", id);
         }} />
       </div>
-      {!data.length && <Notice title="No collections yet"><p>Create one here, then add comics to it from their own pages.</p></Notice>}
+      {!data.length && <Notice title="No collections yet"><p>Create one here, then add comics and books to it from their own pages.</p></Notice>}
       <div class="grid wide">
         {data.map((c) => {
           const found = c.comics.flatMap((id) => known.get(id) ?? []);
@@ -41,7 +42,7 @@ export function OneCollection({ id }: { id: string }) {
   const [problem, setProblem] = useState(""), [over, setOver] = useState(""), held = useRef("");
   const saves = useRef(Promise.resolve()), remover = useReturn(doing === "delete");
   useScroll(!!data && !!comics);
-  if (!data || !comics) return error ? <Notice title="The collection did not load"><p>{error}</p></Notice> : null;
+  if (!data || !comics) return <Unready title="The collection did not load" error={error} />;
   const one = data.find((c) => c.id === id);
   if (!one) return <Notice title="There is no such collection"><a class="button" href="#/collections">All collections</a></Notice>;
   const known = new Map(comics.map((c) => [c.id, c]));
@@ -128,7 +129,7 @@ export function OneCollection({ id }: { id: string }) {
 /** Which collections these comics are in. A box is half ticked when only some of them are in it. */
 export function Collect({ comics, onChange }: { comics: string[]; onChange?: () => Promise<void> }) {
   const { data = [], reload } = useLoad<Collection[]>("collections");
-  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
+  const [open, setOpen] = useOnly(), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   useEffect(() => { if (!comics.length) setOpen(false); }, [!comics.length]);
   const having = (c: Collection) => comics.filter((id) => c.comics.includes(id));
   const within = data.filter((c) => having(c).length);
@@ -147,7 +148,7 @@ export function Collect({ comics, onChange }: { comics: string[]; onChange?: () 
     <div class="collect">
       <button type="button" class="button" aria-expanded={open} disabled={!comics.length} onClick={() => setOpen(!open)}>Collections{!!within.length && ` (${within.length})`}</button>
       {open && !!comics.length && (
-        <fieldset aria-label="Collections">
+        <fieldset ref={enter} aria-label="Collections">
           {data.map((c) => {
             const those = having(c), n = those.length;
             return (

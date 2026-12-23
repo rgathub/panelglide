@@ -2,8 +2,8 @@
 import { AGES, ageName } from "../ages";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { Asking, Choose, focused, NameForm, Notice, useReturn } from "../cards";
-import { countGenres } from "../library";
+import { Asking, Choose, focused, NameForm, Notice, useReturn, Unready } from "../cards";
+import { countGenres, many } from "../library";
 import { useComics, useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { size } from "../time";
@@ -12,7 +12,7 @@ import { createTag } from "./tags";
 
 /** What went wrong, with an end. */
 export const sentence = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
-const some = (n: number, one = "comic") => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+const some = (n: number, one = "comic") => many(n, one);
 
 const access = (u: User, tags: Tag[]) => {
   const names = tags.filter((t) => u.tags.includes(t.id)).map((t) => t.name).join(", ");
@@ -24,7 +24,7 @@ const access = (u: User, tags: Tag[]) => {
 export function Users() {
   const { data, error } = useLoad<User[]>("users"), { data: tags = [] } = useLoad<Tag[]>("tags");
   useScroll(!!data);
-  if (!data) return error ? <Notice title="The users did not load"><p>{error}</p></Notice> : null;
+  if (!data) return <Unready title="The users did not load" error={error} />;
   const others = data.filter((u) => u.id !== "admin");
   return (
     <div class="settings">
@@ -58,11 +58,15 @@ export function OneUser({ id }: { id: string }) {
   const isNew = id === "new";
   const { data: users, error, reload } = useLoad<User[]>("users");
   const { data: tags } = useLoad<Tag[]>("tags"), { data: folders } = useLoad<Libraries>("libraries");
+  useScroll(!!users && !!tags && !!folders);
   const saved = isNew ? NEW : users?.find((u) => u.id === id);
-  if (!users || !tags || !folders) return error ? <Notice title="The user did not load"><p>{error}</p></Notice> : null;
+  if (!users || !tags || !folders) return <Unready title="The user did not load" error={error} />;
   if (!saved || id === "admin") return <Notice title="There is no such user"><a class="button" href="#/settings/users">All users</a></Notice>;
   return <UserForm key={id} saved={saved} isNew={isNew} tags={tags} libraries={folders.libraries} reload={reload} />;
 }
+
+/** The user just added, whose page says so once. */
+let added = "";
 
 type Listed = { id: string; name: string };
 const Boxes = ({ label, list, chosen, onChoose }: { label: string; list: Listed[]; chosen: string[]; onChoose: (ids: string[]) => void }) => (
@@ -79,6 +83,7 @@ const Boxes = ({ label, list, chosen, onChoose }: { label: string; list: Listed[
 
 function UserForm({ saved, isNew, tags, libraries, reload }:
   { saved: User; isNew: boolean; tags: Tag[]; libraries: Libraries["libraries"]; reload: () => Promise<void> }) {
+  const [fresh] = useState(() => { const it = !!added && added === saved.id; added = ""; return it; });
   const [u, setUser] = useState(saved), [password, setPassword] = useState("");
   const [problem, setProblem] = useState(""), [note, setNote] = useState("");
   const change = (next: Partial<User>) => { setUser({ ...u, ...next }); setNote(""); };
@@ -91,6 +96,7 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
       if (isNew) {
         const made = await api<{ id: string }>("users", { method: "POST", body });
         await reload();
+        added = made.id;
         return replace(to("settings", "users", made.id));
       }
       await api(`users/${saved.id}`, { method: "PUT", body });
@@ -106,6 +112,7 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
     <div class="settings">
       <a class="back" href="#/settings/users">Users</a>
       <h1>{isNew ? "Add a user" : saved.name}</h1>
+      {fresh && <p role="status">Added. {saved.name} can sign in now, with the password you typed.</p>}
       <form class="profile" onSubmit={submit}>
         <section>
           <label>Name<input class="field" value={u.name} maxLength={100} required autocomplete="off" onInput={(e) => change({ name: e.currentTarget.value })} /></label>
@@ -201,7 +208,7 @@ function Renamed({ name, onName }: { name: string; onName: (name: string) => Pro
 }
 
 /** A genre, to give it another name or leave it out. Says first when it becomes one with another. */
-function GenreRow({ name, n, all, onChange }: { name: string; n: number; all: string[]; onChange: () => Promise<unknown> }) {
+function GenreRow({ name, n, one, all, onChange }: { name: string; /** What it is on. */ one: string; n: number; all: string[]; onChange: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false), [into, setInto] = useState(""), [problem, setProblem] = useState("");
   const field = useRef<HTMLInputElement>(null), opener = useReturn(open);
   const close = () => { setOpen(false); setInto(""); setProblem(""); };
@@ -220,7 +227,7 @@ function GenreRow({ name, n, all, onChange }: { name: string; n: number; all: st
   };
   return (
     <li>
-      <span><a href={to("library", "genre", name)}>{name}</a><small>{some(n)}</small></span>
+      <span><a href={to("library", "genre", name)}>{name}</a><small>{some(n, one)}</small></span>
       <div>
         {!open ? <button type="button" class="button" ref={opener} aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>Rename</button> : into ? (
           <div class="asking">
@@ -242,7 +249,7 @@ function GenreRow({ name, n, all, onChange }: { name: string; n: number; all: st
             {problem && <p class="problem" role="alert">{problem}</p>}
           </form>
         )}
-        {!open && <Asking button="Remove" what={`Remove ${name}`} sure={`Remove ${name}`} onYes={() => put("")}>It is taken off all comics, also ones added later. You can undo it here.</Asking>}
+        {!open && <Asking button="Remove" what={`Remove ${name}`} sure={`Remove ${name}`} onYes={() => put("")}>It is taken off all {one}s, also ones added later. You can undo it here.</Asking>}
       </div>
     </li>
   );
@@ -251,25 +258,25 @@ function GenreRow({ name, n, all, onChange }: { name: string; n: number; all: st
 export function Tags() {
   const { data, error, reload } = useLoad<Tag[]>("tags"), { data: comics, error: unread, reload: again } = useComics(), { me, library } = useMe();
   const { data: known, reload: recount } = useLoad<Genres>("genres"), [undoing, setUndoing] = useState("");
-  const changed = () => Promise.all([again(), recount()]);
+  const changed = () => Promise.all([again(), recount()]), one = comics?.some((c) => c.kind === "book") ? "title" : "comic";
   const genres = countGenres(comics ?? []), where = me.libraries.find((l) => l.id === library)?.name;
   useScroll(!!data && !!(comics || unread));
-  if (!data) return error ? <Notice title="The tags did not load"><p>{error}</p></Notice> : null;
+  if (!data) return <Unready title="The tags did not load" error={error} />;
   return (
     <div class="settings">
       <h1>Tags</h1>
       <section>
-        <p>Your own tags decide which comics a user sees. Only you see them. Put them on comics from a comic's or series' page, or with Select in the library.</p>
+        <p>Your own tags decide which comics a user sees. Only you see them. Put them on a title from its own page or that of its series, or with Select in the library.</p>
         <NameForm label="New tag" button="Create" onName={async (name) => { await createTag(name); await reload(); }} />
         <ul class="rows">
           {data.map((t) => (
             <li key={t.id}>
               <span><a href={to("library", "tag", t.id)}>{t.name}</a>
-                <small>{some(t.comics)}{!!t.users.length && `, decides what ${t.users.join(", ")} can see`}</small></span>
+                <small>{some(t.comics, one)}{!!t.users.length && `, decides what ${t.users.join(", ")} can see`}</small></span>
               <div>
                 <Renamed name={t.name} onName={async (name) => { await api(`tags/${t.id}`, { method: "PUT", body: { name } }); await reload(); }} />
                 <Asking button="Delete" what={`Delete ${t.name}`} sure={`Delete ${t.name}`} onYes={async () => { await api(`tags/${t.id}`, { method: "DELETE" }); await reload(); }}>
-                  {t.users.length ? `This changes what ${t.users.join(", ")} can see. ` : ""}It is taken off {some(t.comics)}.
+                  {t.users.length ? `This changes what ${t.users.join(", ")} can see. ` : ""}It is taken off {some(t.comics, one)}.
                 </Asking>
               </div>
             </li>
@@ -280,10 +287,10 @@ export function Tags() {
         <section aria-labelledby="from-genres">
           <h2 id="from-genres">From genres</h2>
           {unread && !comics && <p class="problem" role="alert">The genres did not load: {unread}</p>}
-          <p>The genres of the comics{where && ` in ${where}`} are tags too, to find related ones. They never decide what a user sees. A new name counts in every library, also for comics added later. Your files stay as they are.</p>
+          <p>The genres of the {one}s{where && ` in ${where}`} are tags too, to find related ones. They never decide what a user sees. A new name counts in every library, also for {one}s added later. Your files stay as they are.</p>
           <datalist id="all-genres">{known?.genres.map((g) => <option key={g} value={g} />)}</datalist>
           <ul class="rows">
-            {genres.map(([name, n]) => <GenreRow key={name} name={name} n={n} all={known?.genres ?? []} onChange={changed} />)}
+            {genres.map(([name, n]) => <GenreRow key={name} one={one} name={name} n={n} all={known?.genres ?? []} onChange={changed} />)}
           </ul>
         </section>
       )}
@@ -350,7 +357,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
     }
     await reload();
   };
-  if (!data) return error ? <Notice title="The libraries did not load"><p>{error}</p></Notice> : null;
+  if (!data) return <Unready title="The libraries did not load" error={error} />;
   const place = (folder: string) => `Folder ${folder}`;
   return (
     <div class="settings">
@@ -376,16 +383,16 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
           ))}
         </ul>
       </section>
+      <AddLibrary data={data} onAdded={update} />
       <section>
         <h2>EPUB files</h2>
         <p>An EPUB can be a comic or a book. PanelGlide looks inside: one that is nearly all pictures is a comic, and gets its panels found like any other. The rest are books, and open as text. If one is taken for the wrong kind, change it in Edit details. Only files that cannot be opened are left out, and an EPUB of a comic that is there as CBZ or CBR too.</p>
-        <p>Find chapters looks through the books that have no contents table, or one with at most two entries, and makes one from their headings. The files stay as they are. A table that is wrong can be removed in the reader, under Contents.</p>
+        <p>Find chapters looks through the books that have no contents table, or one with at most two entries, and makes one from their headings. The files stay as they are. A table that is wrong can be removed on the page of the book, or in the reader under Contents.</p>
       </section>
       <section>
         <h2>Skipping a folder</h2>
         <p>Put a file named .ignore in a folder inside a library, and the next scan leaves out that folder with all that is in it. Take the file away to bring its comics back, with what was read.</p>
       </section>
-      <AddLibrary data={data} onAdded={update} />
       {!data.libraries.some((l) => l.upload) && (
         <section>
           <h2>Uploads</h2>
@@ -472,7 +479,7 @@ function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise
           onInput={(e) => setName(e.currentTarget.value)} /></label>
         {problem && <p class="problem" role="alert">{problem}</p>}
         <button class="button" disabled={busy || (chosen === NEW_FOLDER && !data.writable)}>Add library</button>
-        <p role="status">{done}</p>
+        <p role="status">{done}{done && <> Panels are not found in it until you switch that on under <a href="#/settings/panels">Panel finder</a>.</>}</p>
       </form>
     </section>
   );

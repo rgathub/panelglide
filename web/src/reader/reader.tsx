@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { api, isAnswering, pageUrl, Refused } from "../api";
+import { api, isAnswering, pageUrl, Refused, settled } from "../api";
 import { Choose, Direction, Notice } from "../cards";
 import { isAway, mark, openComic } from "../kept";
 import { useMe } from "../me";
@@ -28,7 +28,8 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
   useEffect(() => { if (fromStart || mark) replace(to("read", id)); }, []);
   const [comic, setComic] = useState<OpenComic | null>(null);
   const [problem, setProblem] = useState(""), [gone, setGone] = useState(false);
-  const load = () => openComic(id).then((c) => {
+  // What was read just before may be on its way to the server still
+  const load = () => settled().then(() => openComic(id)).then((c) => {
     if (!c.pages.length) throw new Error(c.error || "This comic has no pages");
     setComic(c);
     return c;
@@ -181,6 +182,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
   const move = (to: Spot, read = true) => {
     const together = around(to.page), place = { page: together[0]!, panel: to.panel }, end = together.at(-1)!;
     setAt(to);
+    setWritingAt("");
     reached.current = read ? place : null;
     if (read) forgetEarly(comic.id);
     if (!read) keeper.current?.looked(place.page, together.length);
@@ -265,7 +267,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
       <div inert={editing !== null}>
       {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>Show controls</button>}
       <p class="unseen" role="status">{position}</p>
-      <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} box={whole ? null : panels[panel]!} full={view === "full"}
+      <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} box={whole ? null : panels[panel]!} full={view === "full"} bars={menu && !ended}
         onTap={tap} onInput={active} onSkip={skip} onBack={() => step(false)} onClose={close} />
       {ended && <End comic={comic} onBack={() => step(false)} onClose={close} />}
       {mine && !ended && <span class="ribbon" aria-hidden="true" />}
@@ -292,7 +294,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
         </span>
         <span class="where" dir="ltr">{position}</span>
         {none && <small class="no-panels" dir="ltr">{waiting(comic) ? "Panels not found yet" : "No panels found"}</small>}
-        {(!none || broad) && <span dir="ltr"><Choose label="View" value={two ? "two" : none ? "full" : view} choices={choices} onChange={setChosen} /></span>}
+        {(!none || broad) && <span dir="ltr"><Choose label="View" value={two ? "two" : none ? "full" : view} choices={choices} onChange={(next) => { setChosen(next); setWritingAt(""); }} /></span>}
         {!ended && (
           // The note has the focus next, not the page
           <button class="button to-mark" dir="ltr" aria-pressed={!!mine} onClick={(e) => { e.stopPropagation(); bookmark(); }}>
@@ -301,7 +303,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
         )}
         {further && (
           <span class="further" dir="ltr">
-            <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => setMore(!more)}><Dots /></button>
+            <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => { setMenu(true); setMore(!more); }}><Dots /></button>
             {more && (
               <span class={rtl ? "further-menu left" : "further-menu"} role="group" aria-label="More">
                 {two && <button class="button" onClick={() => {

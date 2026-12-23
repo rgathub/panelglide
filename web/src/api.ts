@@ -75,7 +75,7 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
     const response = await fetch(`/api/${path}`, {
       method, keepalive, signal: timeout ? AbortSignal.timeout(timeout) : signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
       headers: { ...(file ? { "Content-Type": "application/octet-stream" } : body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
-    }).catch((e) => { if (e.name !== "AbortError") answering = false; throw e; }).finally(() => asked.delete(request));
+    }).catch((e) => { if (e.name !== "AbortError") answering = false; throw e.name === "AbortError" ? e : new TypeError("PanelGlide cannot be reached"); }).finally(() => asked.delete(request));
     answering = ![502, 503, 504, 530].includes(response.status);
     if (response.status === 401) {
       const { ended } = (await response.json().catch(() => null)) ?? {};

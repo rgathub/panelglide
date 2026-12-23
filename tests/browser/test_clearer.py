@@ -247,5 +247,6 @@ def test_the_buttons_of_a_series_are_reached_in_the_order_they_are_seen(page, se
     page.goto(f"{server.url}/#/series/west")
     for size in ((1440, 860), (375, 812)):
         page.set_viewport_size({"width": size[0], "height": size[1]})
+        expect(button(page, "More for West")).to_be_visible()
         seen = page.locator(".bar a, .bar button").evaluate_all("all => all.map((e) => e.getBoundingClientRect().x)")
         assert len(seen) == 3 and seen == sorted(seen)

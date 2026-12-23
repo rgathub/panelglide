@@ -34,6 +34,14 @@ export function paragraphAt(marks: Mark[], from: number, to: number): number {
   return before;
 }
 
+/** The last paragraph that begins no later than here. */
+export const lastAt = (marks: Mark[], here: number) => marks.reduce((last, { p, at }) => (at <= here ? Math.max(last, p) : last), 0);
+
+/** Where one is, and the bookmarks are, by "page/panel", in the contents of a book. */
+export type Named = { entry: number; title: string; share: number };
+export type Whereabouts = { entries: number; now: Named | null; marks: Record<string, Named> };
+export const percent = (share: number) => `${Math.round(share * 100)}%`;
+
 /** The entry of the contents that this place belongs to. With several in a chapter, `reached` tells which of them were passed. */
 export function entryAt(contents: Entry[], chapter: number, reached: (e: Entry) => boolean = () => true): number {
   let found = -1;

@@ -234,3 +234,11 @@ def test_the_list_of_kept_comics_misses_no_change_on_a_slow_device(page, server)
     page.reload()
     expect(page.get_by_text("Nothing is kept yet")).to_be_visible(timeout=15_000)
     page.problems.clear()       # the browser logs that it is gone
+
+
+def test_a_comic_that_is_not_kept_says_so_in_plain_words(page, server):
+    page.route("**/api/comics/*", lambda r: r.abort())
+    page.goto(f"{server.url}/#/read/{row(server, 'Plain')['id']}")
+    expect(page.get_by_role("heading", name="This comic did not open")).to_be_visible()
+    expect(page.get_by_text("PanelGlide cannot be reached, and this is not kept on this device")).to_be_visible()
+    page.problems.clear()       # the browser logs what was cut off

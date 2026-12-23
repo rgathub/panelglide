@@ -2,13 +2,21 @@
 
 ## [Unreleased]
 
-Your data is kept, and a copy of the old database is saved in `/data` first, as `panelglide-before-v22.db`.
+Your data is kept, and a copy of the old database is saved in `/data` first, as `panelglide-before-v23.db`.
 
 - Find chapters, for books without a contents table or with a poor one: on the book's page, under Contents in the reader, or for a whole
   library in Settings, Libraries. The table is kept in the app, your files stay as they are, and it can be removed.
 - Search in a book, with the button or the / key.
 - Highlights in books, in four colors, with notes. Each user has their own, listed on the book's page and in Bookmarks.
 - Keep on this device works for books too, with search and highlights while there is no connection.
+- Large libraries: Home and the lists show that they are loading, the filter finds series, authors and genres by typing, and Authors can be
+  sorted and opened at a letter.
+- Edit details asks before it closes over a made cover or ticked matches that are not applied, and says when it has saved.
+- The reader's controls no longer cover text or a whole page, and pictures in books keep their shape.
+- Stats counts books, and names the months and weekdays of the past year.
+- The progress of a book is the reader's own everywhere, by the length of its text, and its page and bookmarks name the chapter as Contents does,
+  also for chapters that were found. Before, the files in the EPUB were counted.
+- Fixed: the panel finder stopped at file names in some scripts, chapters had the name of another one, and grouped series had wide gaps.
 
 ## [1.2.0] - 2026-12-23
 

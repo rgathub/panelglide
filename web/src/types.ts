@@ -1,6 +1,6 @@
 export type Direction = "ltr" | "rtl";
 export type Box = { x: number; y: number; w: number; h: number };
-export type Spot = { page: number; panel: number; /** Kept in place of having finished by closing it near the end. */ undo?: boolean };
+export type Spot = { page: number; panel: number; /** Of a book: how far in all its text, from 0 to 1. */ share?: number | null; /** And the last paragraph that begins on the screen. */ upto?: number; /** Kept in place of having finished by closing it near the end. */ undo?: boolean };
 
 export type Comic = {
   id: string; /** A book has text, and its chapters are its pages. */ kind: "comic" | "book"; title: string; authors: string[]; series: string; /** As it is on this comic. The series has the spelling of most. */ series_spelled: string; series_key: string; series_index: number | null;
@@ -67,7 +67,7 @@ export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", num
 export type Collection = { id: string; name: string; comics: string[] };
 export type Day = { day: string; seconds: number; pages: number };
 export type Stats = {
-  comics: number; pages: number; /** Comics whose pages are known. */ counted: number; bytes: number; series: number; authors: number; today: string; days: Day[];
+  /** With the books. */ comics: number; books: number; pages: number; /** Comics whose pages are known. */ counted: number; bytes: number; series: number; authors: number; today: string; days: Day[];
   top_genres: [string, number][]; top_authors: [string, number][];
   finished: { all: number; year: number }; run: { now: number; longest: number };
 };

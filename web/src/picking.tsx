@@ -80,5 +80,5 @@ export function Holder({ ids, name, comic: c, children }: { ids: string[]; name:
 /** Starts and stops selecting. */
 export function SelectButton() {
   const { picked, select } = useContext(Covers)!;
-  return <button type="button" class="button" aria-pressed={!!picked} onClick={() => select(!picked)}>Select</button>;
+  return <button type="button" class="button by-select" aria-pressed={!!picked} onClick={() => select(!picked)}>Select</button>;
 }

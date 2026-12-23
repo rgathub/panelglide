@@ -9,7 +9,7 @@ const month = (n: number, format = MONTH) => format.format(new Date(2024, n, 1))
 
 function figuresOf(y: Year): [string, string][] {
   const most = Math.max(...y.months);
-  return [["Comics finished", NUMBER.format(y.finished)], ["Reading time", duration(y.seconds)], ["Pages", NUMBER.format(y.pages)], ["Days read", NUMBER.format(y.days)],
+  return [["Finished", NUMBER.format(y.finished)], ["Reading time", duration(y.seconds)], ["Pages", NUMBER.format(y.pages)], ["Days read", NUMBER.format(y.days)],
     ["Most days in a row", NUMBER.format(y.run)], ["Busiest month", most ? month(y.months.indexOf(most), LONG) : "None"]];
 }
 
@@ -34,7 +34,7 @@ async function draw(y: Year) {
   };
   const TEXT = "#eeebe3", SOFT = "#a9b1bf", ACCENT = "#8fd0ea";
   c.fillStyle = "#262b34"; c.fillRect(0, 0, W, H);
-  write(`My ${y.year} in comics`, SIDE, 140, 76, TEXT, true);
+  write(`My ${y.year} in PanelGlide`, SIDE, 140, 76, TEXT, true);
   figuresOf(y).forEach(([name, value], i) => {
     const x = SIDE + (i % 3) * 320, top = 240 + Math.floor(i / 3) * 140;
     write(value, x, top, 54, TEXT, true, 300);

@@ -71,6 +71,34 @@ def test_a_match_fills_the_form_and_saves_nothing_by_itself(page, server):
     assert (saved["publisher"], saved["year"], saved["title"]) == ("Big House", 2011, "West 1")
 
 
+def test_saving_before_apply_does_not_lose_what_is_ticked(page, server):
+    page.route("**/api/pictures", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=blue()))
+    turn_google_on(page, server)
+    key = open_form(page, server, "West 1")
+    edit = window(page)
+    edit.get_by_role("tab", name="Match").click()
+    edit.get_by_role("button", name="Search").click()
+    edit.get_by_role("button", name="Pick The Long Night, 2011").click()
+    expect(edit.get_by_role("img", name="The cover now")).to_be_visible()
+    edit.get_by_role("tab", name="Details").click()
+    edit.get_by_role("button", name="Save", exact=True).click()
+    expect(edit.get_by_role("alert")).to_contain_text("Apply")
+    expect(edit.get_by_role("tab", name="Match")).to_have_attribute("aria-selected", "true")
+    assert server.store.details(key)[0]["publisher"] == "Press"
+    edit.get_by_role("button", name="Back to the results").click()
+    expect(edit.get_by_role("alert")).to_have_count(0)
+    edit.get_by_role("button", name="Pick The Long Night, 2011").click()
+    expect(edit.get_by_role("img", name="The cover now")).to_be_visible()
+    edit.get_by_role("button", name="Close the window").click()
+    edit.get_by_role("button", name="Keep editing").click()        # it asked first
+    edit.get_by_role("button", name="Apply").click()
+    edit.get_by_role("button", name="Save", exact=True).click()
+    expect(edit.get_by_text("Saved", exact=True)).to_be_visible()
+    assert server.store.details(key)[0]["publisher"] == "Big House"
+    box(page, "Publisher").fill("Other")
+    expect(edit.get_by_text("Saved", exact=True)).to_have_count(0)
+
+
 def test_a_provider_error_is_said_and_the_details_still_save(page, server):
     turn_google_on(page, server)
     open_form(page, server, "West 1")

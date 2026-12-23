@@ -29,6 +29,7 @@ LABEL = re.compile(rf"({PARTS}|{UNITS})\s+({NUMBER})(?![\w'’])\s*([.:)—–-]
 NAMED = re.compile(r"(?:prologue|epilogue|introduction|preface|foreword|afterword|acknowledge?ments|appendix(?: [a-z0-9])?|conclusion|interlude|about the authors?"
                    r"|author['’]s note|prolog|epilog|vorwort|nachwort|prólogo|epílogo|introducción)(?:\s*[:.—–-]\s*\S.*)?", re.I)
 PLAIN = re.compile(rf"({NUMBER})[.)]?", re.I)
+NUMBERED = (re.compile(rf"({NUMBER})[.:)]\s*([^\W\d_].*)", re.I), re.compile(r"([IVXLC]{2,9}|\d{1,3})\s+([^\W\d_].*)"))      # "IV. The hill", "IV The hill"
 QUOTES = "\"'“”‘’«»„-—–"
 
 
@@ -94,6 +95,70 @@ def blocks(html):
     return [Block(panel, tag, " ".join("".join(text).split()), start) for panel, tag, text, start in parser.found]
 
 
+class _Spots(HTMLParser):
+    """Where the paragraphs and the places with a name are in a cleaned chapter, in order, and how many letters come before."""
+
+    def __init__(self):
+        super().__init__()
+        self.paragraphs, self.named, self.seen, self.letters = {}, {}, 0, 0
+        self.open, self.waiting = [], []       # whether each open element is in a paragraph, and names of what has no text yet
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        self.seen += 1
+        if panel := attrs.get("data-p"):
+            self.paragraphs[int(panel)] = (self.seen, self.letters)
+            for name in self.waiting:       # a section begins where its heading does
+                self.named[name] = self.seen
+            self.waiting = []
+        inside = bool(panel) or bool(self.open and self.open[-1])
+        if (name := attrs.get("id", "").removeprefix("b-")) and name not in self.named:
+            self.named[name] = self.seen
+            if not inside:
+                self.waiting.append(name)
+        if tag not in EMPTY:
+            self.open.append(inside)
+
+    def handle_endtag(self, tag):
+        if self.open:
+            self.open.pop()
+
+    def handle_data(self, data):
+        self.letters += len(data)
+        if data.strip():
+            self.waiting = []
+
+
+def whereabouts(path, made, spots):
+    """The entry of the contents, and how far in the book, for each of these (chapter, paragraph, last paragraph on the screen).
+
+    None for a place that is not in the book. It agrees with what the reader shows."""
+    table = contents(path, made)
+    entries, sizes, places, read = table["contents"], table["sizes"], [], {}
+    with opened(path) as book:
+        for chapter, panel, upto in spots:
+            if chapter >= len(sizes):
+                places.append(None)
+                continue
+            if chapter not in read:
+                read[chapter] = _Spots()
+                try:
+                    read[chapter].feed(cleaned(book, chapter, {}, lambda name: None))
+                    read[chapter].close()
+                except ArchiveError:        # the others may be fine
+                    pass
+            text = read[chapter]
+            after = min((at for p, (at, _) in text.paragraphs.items() if p > upto), default=text.seen + 1)
+            entry = -1
+            for i, e in enumerate(entries):
+                if e["chapter"] < chapter or (e["chapter"] == chapter and (e["panel"] <= upto if e.get("panel") else text.named.get(e["to"], 0) < after)):
+                    entry = i
+            part = text.paragraphs.get(panel, (0, 0))[1] / text.letters if text.letters else 0
+            places.append({"entry": entry, "title": entries[entry]["title"] if entry >= 0 else "",
+                           "share": (sum(sizes[:chapter]) + sizes[chapter] * part) / (sum(sizes) or 1)})
+    return {"entries": len(entries), "places": places}
+
+
 class _Line(NamedTuple):
     chapter: int
     panel: int
@@ -112,6 +177,15 @@ def _named(line):
     if alone and then and len(then) <= LABEL_LONGEST and _is_name(then) and then[-1] not in "!?…" and not _starts(then):
         return f"{line.text.rstrip('.:')}: {then}", True
     return line.text, False
+
+
+def _count(text):
+    """The number this line has in front, if it is only that number, or that and a name."""
+    if plain := PLAIN.fullmatch(text):
+        return number(plain[1])
+    if len(text) <= LABEL_LONGEST and (named := NUMBERED[0].fullmatch(text) or NUMBERED[1].fullmatch(text)) and _is_name(named[2]):
+        return number(named[1])
+    return None
 
 
 def _is_name(text):
@@ -147,11 +221,16 @@ def _without_lists(lines):
 
 
 def _counting(lines):
-    """Plain numbers, if they count up from the beginning and are too far apart to be those of pages."""
-    kept = []
+    """Numbered lines, if they count up from the beginning and are too far apart to be those of pages."""
+    kept, before = [], 0        # how many there were when it last began again
     for line in lines:
-        value, last = number(PLAIN.fullmatch(line.text)[1]), number(PLAIN.fullmatch(kept[-1].text)[1]) if kept else 0
-        if value is not None and value in (1, last + 1, last + 2) and value != last:
+        value, last = _count(line.text), _count(kept[-1].text) if kept else 0
+        if value in (last + 1, last + 2):
+            kept.append(line)
+        elif before and value in (_count(kept[before - 1].text) + 1, _count(kept[before - 1].text) + 2):        # it had not begun again
+            kept[before:], before = [line], 0
+        elif value == 1 and last != 1:
+            before = len(kept)
             kept.append(line)
     if len(kept) < FEWEST or (kept[-1].start - kept[0].start) / (len(kept) - 1) < APART:
         return []
@@ -183,9 +262,10 @@ def found_in(path):
                     continue
                 if _starts(block.text):
                     starts.append(line)
-                elif PLAIN.fullmatch(block.text):
+                    continue
+                if _count(block.text) is not None:
                     plain.append(line)
-                elif i == 0 and length >= 500 and len(block.text) <= LABEL_LONGEST and _is_name(block.text):
+                if not PLAIN.fullmatch(block.text) and i == 0 and length >= 500 and len(block.text) <= LABEL_LONGEST and _is_name(block.text):
                     tops.append(line)
             before += length + 1
 
@@ -199,8 +279,12 @@ def found_in(path):
         depth = lambda line: levels[line.level]
     else:
         starts, tops = _without_lists(starts), not_everywhere(tops)
-        tops = tops if len(tops) >= FEWEST else []
-        chosen = sorted({(line.chapter, line.panel): line for line in (*tops, *starts, *(_counting(plain) if sum(bool(LABEL.fullmatch(line.text)) for line in starts) < FEWEST else ()))}.values())
+        counted = []
+        if sum(bool(LABEL.fullmatch(line.text)) for line in starts) < FEWEST:
+            plain = _without_lists(plain)       # the numbers of printed pages can stand between chapters with a name
+            counted = max(_counting(plain), _counting([line for line in plain if not PLAIN.fullmatch(line.text)]), key=len)
+        tops = tops if len(tops) >= FEWEST and len(counted) < len(tops) / 2 else []
+        chosen = sorted({(line.chapter, line.panel): line for line in (*tops, *starts, *counted)}.values())
         if sum(not NAMED.fullmatch(line.text) for line in chosen) < FEWEST:
             return []
         inside, parted = set(), False       # chapters belong to a part once there was one

@@ -259,7 +259,9 @@ export async function renew(id: string) {
 /** A comic to read: from the server, or as it was kept. */
 export async function openComic(id: string) {
   const has = isKept(id);
-  if (!has) return api<OpenComic>(pathOf(id));
+  if (!has) {
+    return api<OpenComic>(pathOf(id)).catch((e) => { throw unreachable(e) ? new Error("PanelGlide cannot be reached, and this is not kept on this device") : e; });
+  }
   if (!away) {
     try {
       const c = await api<OpenComic>(pathOf(id), { timeout: SOON });

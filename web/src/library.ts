@@ -21,13 +21,20 @@ export type Group = { key: string; name: string; comics: Comic[] };
 
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 export const compare = (a: string, b: string) => collator.compare(a, b);
-const bare = (title: string) => title.replace(/^(the|an?)\s+(?=\S)/i, "");
+/** Without the signs it begins with, which do not decide its place. */
+const unsigned = (name: string) => name.replace(/^[^\p{L}\p{N}]+(?=[\p{L}\p{N}])/u, "");
+const bare = (title: string) => unsigned(title).replace(/^(the|an?)\s+(?=\S)/i, "");
+/** Names of people and series, in order. */
+export const byName = (a: string, b: string) => compare(unsigned(a), unsigned(b)) || compare(a, b);
+/** "1 comic", "21,255 comics" */
+export const many = (n: number, one: string, others = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : others}`;
 // Two vowels of Thai and Lao stay whole: their first half would go as an accent does
 const ALIKE: Record<string, string> = { ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ħ: "h", ŧ: "t", ı: "i" };
 export const plain = (text: string) => text.replace(/[^ำຳ]+/g, (t) => t.normalize("NFKD")).replace(/\p{M}/gu, "").toLowerCase().replace(/[ßæœøłđðþħŧı]/g, (c) => ALIKE[c]!);
 
 export function progress(c: Comic): number {
   if (c.finished) return 1;
+  if (c.kind === "book") return c.place ? c.place.share ?? (c.page_count ? Math.min(1, c.place.page / c.page_count) : 0) : 0;      // its parts are not alike
   return c.place && c.page_count ? Math.min(1, (c.place.page + 1) / c.page_count) : 0;
 }
 
@@ -45,7 +52,7 @@ export const decade = (year: number) => String(Math.floor(year / 10) * 10);
 export function sortComics(list: Comic[], by: Sort, descending: boolean, seed = 0): Comic[] {
   const value = (c: Comic): string | number | null => {
     if (by === "title") return bare(c.title);
-    if (by === "author") return c.authors[0] ?? null;
+    if (by === "author") return c.authors.length ? unsigned(c.authors[0]!) : null;
     if (by === "random") return chance(c.id, seed);
     if (by === "pages") return c.page_count || null;
     return by === "progress" ? progress(c) : c[by];
@@ -120,7 +127,25 @@ export function groupsOf(sorted: Comic[], by: Sort, descending: boolean): Group[
 /** What to call this many of these: a library can have comics, books or both. */
 export function called(list: Pick<Comic, "kind">[], count = list.length): string {
   const books = list.some((c) => c.kind === "book"), comics = list.some((c) => c.kind === "comic");
-  return books && comics ? `${count} ${count === 1 ? "title" : "titles"}` : books ? `${count} ${count === 1 ? "book" : "books"}` : `${count} ${count === 1 ? "comic" : "comics"}`;
+  return many(count, books && comics ? "title" : books ? "book" : "comic");
+}
+/** The same without a number, for headings. */
+export const kindsOf = (list: Pick<Comic, "kind">[]) =>
+  (!list.some((c) => c.kind === "book") ? "Comics" : list.some((c) => c.kind === "comic") ? "Comics and books" : "Books");
+
+/** Where a name is found in a list by letter. */
+export function letterOf(name: string): string {
+  const first = plain(unsigned(name))[0] ?? "";
+  return /[a-z]/.test(first) ? first.toUpperCase() : /\d/.test(first) ? "0–9" : "Others";
+}
+export const AUTHOR_SORTS = { name: "Name", titles: "Number of titles", added: "Last added" } as const;
+export type AuthorSort = keyof typeof AUTHOR_SORTS;
+export type Author = [name: string, comics: Comic[]];
+/** `letter` is one that `letterOf` gives, or nothing for all. */
+export function arrangeAuthors(list: Author[], by: AuthorSort, descending: boolean, letter: string): Author[] {
+  const sign = descending ? -1 : 1, value = ([, comics]: Author) => (by === "added" ? comics.reduce((most, c) => Math.max(most, c.added), 0) : comics.length);
+  return list.filter(([name]) => !letter || letterOf(name) === letter).map((a) => ({ a, v: by === "name" ? 0 : value(a) }))
+    .sort((x, y) => (by === "name" ? sign * byName(x.a[0], y.a[0]) : sign * (x.v - y.v) || byName(x.a[0], y.a[0]))).map(({ a }) => a);
 }
 
 /** How many volumes are read, of those that have a file. */
@@ -144,7 +169,7 @@ export function arrange(groups: Group[], by: SeriesSort, descending: boolean, sh
   };
   const sign = descending ? -1 : 1;
   return groups.map((g) => ({ g, v: value(g), state: readOf(g.comics).state })).filter(({ state }) => !show || state === show)
-    .sort((a, b) => (by === "name" ? sign * compare(a.g.name, b.g.name) : sign * (a.v - b.v) || compare(a.g.name, b.g.name))).map(({ g }) => g);
+    .sort((a, b) => (by === "name" ? sign * byName(a.g.name, b.g.name) : sign * (a.v - b.v) || byName(a.g.name, b.g.name))).map(({ g }) => g);
 }
 
 /** Written without spaces between words, so a word can begin anywhere. */
@@ -153,12 +178,24 @@ const ANYWHERE = new RegExp(`^[${UNSPACED}]`, "u"), START = `(?:^|[^\\p{L}\\p{N}
 /** What comes before a word. A number is found after letters and zeros too, as in "v2" and "Batman 001". */
 const before = (word: string) => (ANYWHERE.test(word) ? "" : /^\d+$/.test(word) ? "(?:^|\\D)0*" : START);
 
-/** Finds the comics, series and authors that have every word, each from its start: "son" is in "Red Sonja", not in "Davidson". */
-export function search(list: Comic[], text: string) {
+/** Tells whether a text has every one of these words. Nothing without a word. */
+function finder(text: string) {
   const words = plain(text).split(/\s+/).filter(Boolean).map((w) =>
     new RegExp(before(w) + w.replace(/^0+(?=\d+$)/, "").replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"), "u"));
-  const matches = (value: string) => { const text = plain(value); return words.every((w) => w.test(text)); };
-  if (!words.length) return { comics: [], series: [], authors: [] };
+  return words.length ? (value: string) => { const text = plain(value); return words.every((w) => w.test(text)); } : null;
+}
+
+/** The first names for what is typed so far, those that begin with it before others, and how many more there are. */
+export function suggest(names: string[], text: string, most: number): { names: string[]; more: number } {
+  const matches = finder(text), start = plain(text.trim()), found = matches ? names.filter(matches) : names;
+  const first = matches ? found.filter((n) => plain(n).startsWith(start)) : found, all = first.length < found.length ? [...new Set([...first, ...found])] : first;
+  return { names: all.slice(0, most), more: Math.max(0, all.length - most) };
+}
+
+/** Finds the comics, series and authors that have every word, each from its start: "son" is in "Red Sonja", not in "Davidson". */
+export function search(list: Comic[], text: string) {
+  const matches = finder(text);
+  if (!matches) return { comics: [], series: [], authors: [] };
   const series = new Map(list.filter((c) => c.series_key).map((c) => [c.series_key, c.series]));
   return {
     comics: list.filter((c) => matches([c.title, c.series, ...c.authors].join(" "))),

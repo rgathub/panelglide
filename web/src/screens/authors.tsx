@@ -1,6 +1,6 @@
-import { useMemo } from "preact/hooks";
-import { Card, Fan, Notice } from "../cards";
-import { called, compare, groupSeries, sortComics } from "../library";
+import { useMemo, useState } from "preact/hooks";
+import { Card, Fan, Notice, Unready } from "../cards";
+import { arrangeAuthors, AUTHOR_SORTS, type AuthorSort, called, compare, groupSeries, letterOf, many, sortComics } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
@@ -8,26 +8,47 @@ import { listed } from "../opened";
 import type { Comic } from "../types";
 import { Covering } from "./covering";
 
-const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Until the page is closed. */
+let view: { sort: AuthorSort; descending: boolean; letter: string } = { sort: "name", descending: false, letter: "" };
 
 export function Authors() {
-  const { data, error } = useComics();
-  const names = useMemo(() => {
+  const { data, error } = useComics(), { library } = useMe(), [{ sort, descending, letter }, redraw] = useState(view);
+  const change = (next: Partial<typeof view>) => { view = { ...view, ...next }; redraw(view); };
+  const authors = useMemo(() => {
     const found = new Map<string, Comic[]>();
     for (const c of sortComics(data ?? [], "title", false)) for (const a of c.authors) {
       const theirs = found.get(a);
       if (theirs) theirs.push(c);
       else found.set(a, [c]);
     }
-    return [...found].sort(([a], [b]) => compare(a, b));
+    return [...found];
   }, [data]);
-  const { some: near, end } = useMore(names, useMe().library);
+  const letters = useMemo(() => [...new Set(authors.map(([name]) => letterOf(name)))].sort((a, b) => Number(a === "Others") - Number(b === "Others") || compare(a, b)), [authors]);
+  const only = letters.includes(letter) ? letter : "";       // another library may have none
+  const shown = useMemo(() => arrangeAuthors(authors, sort, descending, only), [authors, sort, descending, only]);
+  const { some: near, end } = useMore(shown, `${library} ${sort} ${descending} ${only}`);
   useScroll(!!data);
-  if (!data) return error ? <Notice title="The authors did not load"><p>{error}</p></Notice> : null;
-  if (!names.length) return <Notice title="No authors yet"><p>Authors come from Calibre's details or the folder names.</p></Notice>;
+  if (!data) return <Unready title="The authors did not load" error={error} />;
+  if (!authors.length) return <Notice title="No authors yet"><p>Authors come from Calibre's details or the folder names.</p></Notice>;
   return (
     <>
-      <div class="bar"><h1>{some(names.length, "author", "authors")}</h1></div>
+      <div class="bar">
+        <h1>{only ? `${shown.length.toLocaleString()} of ${many(authors.length, "author")}` : many(authors.length, "author")}</h1>
+        {letters.length > 1 && (
+          <select aria-label="Letter" value={only} onChange={(e) => change({ letter: e.currentTarget.value })}>
+            <option value="">All letters</option>
+            {letters.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+        )}
+        <select aria-label="Sort by" value={sort} onChange={(e) => {
+          const by = e.currentTarget.value as AuthorSort;
+          change({ sort: by, descending: by !== "name" });
+        }}>
+          {Object.entries(AUTHOR_SORTS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+        </select>
+        <button type="button" class="button icon" aria-label={descending ? "Sorted high to low" : "Sorted low to high"}
+          title="Reverse the order" onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>
+      </div>
       <div class="grid wide">
         {near.map(([name, comics]) => <Fan key={name} name={name} href={to("authors", name)} comics={comics} note={called(comics)} />)}
       </div>
@@ -40,8 +61,8 @@ export function OneAuthor({ name }: { name: string }) {
   const list = useComics(), { data, error, reload } = list;
   const looking = useElsewhere(list, (c) => c.authors.includes(name));
   useScroll(!!data && !looking);
-  if (looking) return null;
-  if (!data) return error ? <Notice title="The author did not load"><p>{error}</p></Notice> : null;
+  if (looking) return <Unready title="" error="" />;
+  if (!data) return <Unready title="The author did not load" error={error} />;
   const comics = sortComics(data.filter((c) => c.authors.includes(name)), "title", false);
   if (!comics.length) return <Notice title="There is no such author"><a class="button" href="#/authors">All authors</a></Notice>;
   const series = groupSeries(comics.filter((c) => c.series_key)), single = comics.filter((c) => !c.series_key);
@@ -57,7 +78,7 @@ export function OneAuthor({ name }: { name: string }) {
         </section>
       )}
       {!!single.length && (
-        <section aria-label="Comics">
+        <section aria-label="Titles">
           {!!series.length && <h2 class="part">{single.some((c) => c.kind === "book") ? "Others" : "Other comics"}</h2>}
           <div class="grid">{single.map((c) => <Card key={c.id} comic={c} text />)}</div>
         </section>

@@ -162,10 +162,10 @@ def test_a_bookmark_in_a_book(page, books):
     wait_until(lambda: [b["note"] for b in books.store.bookmarks("admin", books.key)] == ["Here"])
     page.keyboard.press("Escape")
     marks = page.get_by_role("region", name="Bookmarks")
-    expect(marks).to_contain_text("Chapter 1")
+    expect(marks).to_contain_text("Part one, ")
     expect(page.get_by_text("Not started")).to_be_visible()
     page.goto(f"{books.url}/#/bookmarks")
-    page.get_by_role("link", name="Open A novel, chapter 1").click()
+    page.get_by_role("link", name="Open A novel, Part one, ").click()
     expect(page.locator(".ribbon")).to_be_visible()
 
 
@@ -285,7 +285,7 @@ def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):
                        [(f"x{n}", f"x{n}.cbz", f"f{n}", f"Long {n:04}") for n in range(1200)])
     page.get_by_role("combobox", name="Library").select_option(label="Uploads")
     page.goto(f"{server.url}/#/library")
-    expect(page.get_by_role("heading", name="1200 comics")).to_be_visible()
+    expect(page.get_by_role("heading", name="1,200 comics")).to_be_visible()
     wait_until(lambda: page.locator(".grid .card").count() >= 200)
     assert page.locator(".grid .card").count() < 900
     for _ in range(12):
@@ -347,3 +347,28 @@ def test_back_from_a_footnote_brings_the_place_back(page, books):
     wait_until(lambda: (place(books) or (0, 0))[0] == 2)
     page.get_by_role("button", name="Back to where you were").click()
     wait_until(lambda: place(books) == (1, 0))
+
+
+@pytest.mark.parametrize("size", [(1440, 860), (375, 812), (812, 375)])
+def test_the_controls_do_not_cover_the_text(page, books, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    opened(page, books)
+    bar, foot, text = page.locator(".controls.upper"), page.locator(".controls.lower"), page.locator(".sheet")
+    page.keyboard.press("m")
+    page.keyboard.press("m")
+    expect(bar).to_be_visible()
+    wait_until(lambda: bar.bounding_box()["y"] == 0)
+    b = text.bounding_box()
+    assert b["y"] >= bar.bounding_box()["height"]
+    wait_until(lambda: abs(foot.bounding_box()["y"] + foot.bounding_box()["height"] - size[1]) < 1)
+    assert b["y"] + b["height"] <= foot.bounding_box()["y"]
+
+
+def test_a_picture_in_a_book_keeps_its_shape(page, books):
+    opened(page, books, "/at/1/0")
+    picture = page.locator(".text img")
+    expect(picture).to_be_visible()
+    wait_until(lambda: picture.evaluate("e => e.naturalWidth") > 0)
+    box = picture.bounding_box()
+    assert abs(box["width"] / box["height"] - 1.5) < .02
+    assert page.locator(".desk").evaluate("e => getComputedStyle(e.querySelector('.sheet')).cursor") != "crosshair"

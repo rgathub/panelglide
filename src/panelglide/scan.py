@@ -320,7 +320,7 @@ def _set_kind(db, comic_id, entry, before):
     """A book has nothing to find, so it is done. What was a book, or a comic, `before` begins anew: a place in one means nothing in the other."""
     if before and before["kind"] != entry["kind"]:
         db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, unsure_pages=0, cover_page=NULL WHERE id=?", (comic_id,))
-        db.execute("UPDATE progress SET page=0, panel=0 WHERE comic_id=?", (comic_id,))
+        db.execute("UPDATE progress SET page=0, panel=0, share=NULL, upto=NULL WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM bookmarks WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM highlights WHERE comic_id=?", (comic_id,))
     if entry["kind"] == "book":
@@ -428,10 +428,10 @@ def _take_twins(db, comic_id, before):
         "AND c.id<>? AND c.size=? AND c.fingerprint=?",       # only libraries from before version 9: others are copies
         (comic_id, before["size"], before["fingerprint"]))]
     for twin in twins:
-        db.execute("INSERT INTO progress (user_id, comic_id, page, updated, panel, started, finished) "
-                   "SELECT user_id, ?, page, updated, panel, started, finished FROM progress WHERE comic_id=? "
+        db.execute("INSERT INTO progress (user_id, comic_id, page, updated, panel, share, upto, started, finished) "
+                   "SELECT user_id, ?, page, updated, panel, share, upto, started, finished FROM progress WHERE comic_id=? "
                    "AND true ON CONFLICT (user_id, comic_id) DO UPDATE SET page=excluded.page, updated=excluded.updated, "
-                   "panel=excluded.panel, started=min(coalesce(started, excluded.started), coalesce(excluded.started, started)), "
+                   "panel=excluded.panel, share=excluded.share, upto=excluded.upto, started=min(coalesce(started, excluded.started), coalesce(excluded.started, started)), "
                    "finished=coalesce(excluded.finished, finished) WHERE excluded.updated > progress.updated", (comic_id, twin))
         db.execute("INSERT INTO reading (user_id, comic_id, day, seconds, pages) SELECT user_id, ?, day, seconds, pages FROM reading WHERE comic_id=? AND true "
                    "ON CONFLICT (user_id, comic_id, day) DO UPDATE SET seconds=seconds+excluded.seconds, pages=pages+excluded.pages",

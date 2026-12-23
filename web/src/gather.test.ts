@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fitting, type Found, fromNames, gather, place, toSend, typed, wrong } from "./gather";
+import { credited, fitting, type Found, fromNames, gather, place, toSend, typed, wrong } from "./gather";
 
 const f = (path: string): Found => {
   const at = path.lastIndexOf("/") + 1;
@@ -32,6 +32,13 @@ test("names", () => {
   expect(fromNames("Batman (2016)/", "Batman - Year One.cbr")).toMatchObject({ title: "Batman - Year One", authors: [] });
   expect(fromNames("Comics/Batman (2016)/", "Batman 001.cbz")).toMatchObject({ title: "Batman 001", authors: [] });
   expect(fromNames("Downloads/Mine/", "A - B.cbz")).toEqual({ title: "A - B", authors: [], series: "", series_index: null });
+});
+test("an author at the end of a name, if known", () => {
+  const known = fromNames("", "Saga v02 - Some One.cbz");
+  expect(known).toMatchObject({ title: "Saga v02 - Some One", series: "Saga", series_index: 2 });
+  expect(credited(known, ["Other", "Some one"])).toEqual({ title: "Saga v02", authors: ["Some one"], series: "Saga", series_index: 2 });
+  expect(credited(known, ["Other"])).toBe(known);
+  expect(credited(fromNames("", "Year One - Some One.cbz"), ["Some One"]).authors).toEqual([]);
 });
 test("only what was typed counts as typed", () => {
   const known = { title: "A", authors: ["Moore, Alan"], series: "", series_index: null };
