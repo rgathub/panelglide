@@ -172,6 +172,7 @@ def test_the_library_does_not_show_it_from_memory(page, server):
 def test_back_to_home_where_it_was_scrolled(page, server):
     key = row(server, "West 1")["id"]
     server.store.save_place("admin", key, 1, 0)
+    server.store.save_place("admin", row(server, "Plain")["id"], 1, 0)      # the shelf stays
     page.set_viewport_size({"width": 900, "height": 500})
     page.reload()
     expect(page.get_by_role("heading", name="Continue reading")).to_be_visible()

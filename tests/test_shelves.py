@@ -33,10 +33,21 @@ def shelves(*rows, today=date(2026, 12, 19)):
     return {name: [c["id"] for c in comics] for name, comics in home(entries(rows), today)}
 
 
+def later(n=20):
+    """Fills Recently added, and is not on Discover."""
+    return [row(f"later{i}", state="finished", added=1000 + i) for i in range(n)]
+
+
 def test_order_and_empty_shelves_are_left_out():
-    found = shelves(row("a1", "A", 1, state="finished"), row("a2", "A", 2), row("b", state="reading"), row("c"))
+    found = shelves(row("a1", "A", 1, state="finished"), row("a2", "A", 2), row("b", state="reading"), row("c"), *later())
     assert list(found) == ["Continue reading", "Continue series", "Recently added", "Discover", "Read again"]
-    assert list(shelves(row("a"))) == ["Recently added", "Discover"] and shelves() == {}
+    assert list(shelves(row("a"))) == ["Recently added"] and shelves() == {}
+
+
+def test_discover_is_left_out_when_all_of_it_is_on_recently_added():
+    assert "Discover" not in shelves(*(row(f"c{n}") for n in range(20)))
+    assert "Discover" in shelves(*(row(f"c{n}") for n in range(21)))
+    assert shelves(row("old"), *later())["Discover"] == ["old"]
 
 
 def test_continue_reading_is_last_read_first():
@@ -70,7 +81,7 @@ def test_discover_is_the_same_all_day_and_changes_the_next():
 def test_discover_has_single_comics_and_first_volumes_of_series_not_begun():
     found = shelves(row("a1", "A", 1), row("a2", "A", 2), row("b1", "B", 1, state="reading"), row("b2", "B", 2),
                     row("c1", "C", 1, state="finished"), row("c2", "C", 2), row("d1", "D", 1, missing=1), row("d2", "D", 2),
-                    row("e1", "E", 1, state="finished", missing=1), row("e2", "E", 2), row("one"), row("read", state="finished"))
+                    row("e1", "E", 1, state="finished", missing=1), row("e2", "E", 2), row("one"), row("read", state="finished"), *later())
     assert sorted(found["Discover"]) == ["a1", "d2", "one"]
 
 

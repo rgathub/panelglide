@@ -30,7 +30,7 @@ async function mark(comics: Comic[], finished: boolean) {
   return failed ? `${some(failed)} could not be marked: ${why}` : "";
 }
 
-type Marking = { comics: Comic[]; reload: () => Promise<void>; onDone?: () => void; /** A whole series: asks before finishing too. */ all?: boolean };
+type Marking = { comics: Comic[]; reload: () => Promise<void>; onDone?: () => void; /** A whole series: asks before finishing too, and calls this afterwards. */ all?: () => void };
 /** The buttons for finished and unread. Those that are so already are left alone, so that they keep their date. */
 export function Marks({ comics, reload, onDone, all }: Marking) {
   const [asking, setAsking] = useState<"" | "finished" | "unread">(""), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
@@ -45,7 +45,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
     if (!wrong) onDone?.();
     await reload();       // first, or a second click would mark them again
     setBusy(false);
-    if (all) focusTitle();      // what had the focus is gone
+    if (!wrong) all?.();
   };
   return (
     <>
@@ -72,23 +72,35 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
   );
 }
 
-type MenuProps = { comic: Comic; reload: () => Promise<void>; onClose: () => void; onSelect: () => void; children?: ComponentChildren };
-function Menu({ comic: c, reload, onClose, onSelect, children }: MenuProps) {
-  const { me } = useMe(), box = useRef<HTMLElement>(null), touch = touchOnly();
+/** A small window with buttons. */
+export function MenuWindow({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+  const box = useRef<HTMLElement>(null), close = useRef(onClose);
+  close.current = onClose;
   useLayoutEffect(() => {       // before a key can be pressed
     document.body.classList.add("windowed");
     box.current?.querySelector<HTMLElement>("button, a")?.focus();
     // On the document, as the focus is lost when what has it is disabled
     const keys = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); onClose(); } else keepFocus(e, box.current!);
+      if (e.key === "Escape") { e.preventDefault(); close.current(); } else keepFocus(e, box.current!);
     };
     document.addEventListener("keydown", keys);
     return () => { document.removeEventListener("keydown", keys); document.body.classList.remove("windowed"); };
   }, []);
   return (
     <div class="shade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={`More for ${c.title}`}>
-        <header><h2>{c.title}</h2><button type="button" class="button icon" aria-label="Close" onClick={onClose}>×</button></header>
+      <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={`More for ${title}`}>
+        <header><h2>{title}</h2><button type="button" class="button icon" aria-label="Close" onClick={onClose}>×</button></header>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+type MenuProps = { comic: Comic; reload: () => Promise<void>; onClose: () => void; onSelect: () => void; children?: ComponentChildren };
+function Menu({ comic: c, reload, onClose, onSelect, children }: MenuProps) {
+  const { me } = useMe(), touch = touchOnly();
+  return (
+    <MenuWindow title={c.title} onClose={onClose}>
         {touch && readable(c) && <a class="button" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
         {readable(c) && !!c.place && !c.finished && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
         {touch && me.edit && <button type="button" class="button" onClick={() => openEdit(c.id)}>Edit details</button>}
@@ -99,8 +111,7 @@ function Menu({ comic: c, reload, onClose, onSelect, children }: MenuProps) {
         <Collect comics={[c.id]} onChange={reload} />
         {me.admin && <TagPicker comics={[c]} onChange={reload} />}
         {me.admin && <AgePicker comics={[c]} onChange={reload} />}
-      </section>
-    </div>
+    </MenuWindow>
   );
 }
 

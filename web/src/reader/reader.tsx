@@ -5,6 +5,7 @@ import { forget, isAway, isKept, mark, openComic, putPlace, putReading } from ".
 import { useMe } from "../me";
 import { Keeper, unsaved } from "../place";
 import { leave, replace, to } from "../route";
+import { Dots } from "../picking";
 import { settings } from "../settings";
 import { back, count, next, open, stops, type View } from "../steps";
 import { sorted } from "../queue";
@@ -15,6 +16,7 @@ import { Stage } from "./stage";
 import { widthFor } from "./width";
 
 const AHEAD = 2;
+const waiting = (c: OpenComic) => c.state !== "done" && c.state !== "failed";
 
 export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean; /** A bookmark to open. */ mark: Spot | null }) {
   const [anew] = useState(fromStart), [marked] = useState(mark);
@@ -30,12 +32,12 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
   const start = () => { setProblem(""); load().catch((e) => setProblem(e.message)); };
   useEffect(start, [id]);
   // Panels appear once the comic is processed
-  const waiting = !!comic && comic.state !== "done" && comic.state !== "failed";
+  const going = !!comic && waiting(comic);
   useEffect(() => {
-    if (!waiting) return;
+    if (!going) return;
     const timer = setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 10_000);
     return () => clearInterval(timer);
-  }, [waiting]);
+  }, [going]);
   if (gone) {
     return (
       <div class="reader"><Notice title="This comic is no longer available">
@@ -65,6 +67,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
   });
   const [view, setView] = useState<View>(settings.view);
   const [menu, setMenu] = useState(true);
+  const [more, setMore] = useState(false), opener = useRef<HTMLButtonElement>(null);
   const [ended, setEnded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [marks, setMarks] = useState(comic.bookmarks), [writingAt, setWritingAt] = useState("");
@@ -74,6 +77,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
   const rtl = comic.direction === "rtl";
   const page = pages[at.page];
   const panels = stops(page);
+  const none = !pages.some((p) => stops(p).length);
   // After a reload with other panels, the one that was open may be gone
   const panel = at.panel < count(page, "panels", me.whole_page) ? at.panel : 0;
   const spot = { page: at.page, panel };
@@ -154,6 +158,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
     if (!menu && (!document.activeElement || document.activeElement === document.body
       || document.activeElement.closest(".controls"))) root.current?.focus();
     toControls.current = false;
+    if (!menu) setMore(false);
   }, [menu]);
 
   // Have the next pages ready
@@ -208,8 +213,9 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
   };
 
   // The listeners below stay in place, and always find the newest step
-  const latest = useRef({ step, rtl, close, move, bookmark, page: at.page, editing });
-  latest.current = { step, rtl, close, move, bookmark, page: at.page, editing };
+  const closeMore = more && (() => { setMore(false); opener.current?.focus(); });
+  const latest = useRef({ step, rtl, close, move, bookmark, page: at.page, editing, closeMore });
+  latest.current = { step, rtl, close, move, bookmark, page: at.page, editing, closeMore };
   const tap = useCallback((x: number) => {
     const { step, rtl } = latest.current;
     if (x > 0.32 && x < 0.68) return setMenu((shown) => !shown);
@@ -219,10 +225,10 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey || root.current?.closest("[inert]") || latest.current.editing) return;
-      const { step, rtl, close } = latest.current;
+      const { step, rtl, close, closeMore } = latest.current;
       const target = e.target as HTMLElement;
       const forward = { ArrowRight: !rtl, ArrowLeft: rtl, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
-      if (e.key === "Escape") return close();
+      if (e.key === "Escape") return closeMore ? closeMore() : close();
       if (e.key === "m") { clearTimeout(timer.current); return setMenu((shown) => !shown); }
       if (e.key === "b" && !e.repeat) {
         e.preventDefault();      // or it is typed in the note, which opens with this
@@ -270,15 +276,25 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
           {[...new Set(marks.map((m) => Math.min(m.page, pages.length - 1)))].map((p) => <i key={p} style={{ "--at": pages.length > 1 ? p / (pages.length - 1) : 0 }} />)}
         </span>
         <span class="where" dir="ltr">{position}</span>
-        <span dir="ltr"><Choose label="View" value={view} choices={{ panels: "Panels", full: "Full page" }} onChange={setView} /></span>
+        {none ? <small class="no-panels" dir="ltr">{waiting(comic) ? "Panels not found yet" : "No panels found"}</small>
+          : <span dir="ltr"><Choose label="View" value={view} choices={{ panels: "Panels", full: "Full page" }} onChange={setView} /></span>}
         {!ended && (
           // The note has the focus next, not the page
           <button class="button to-mark" dir="ltr" aria-pressed={!!mine} onClick={(e) => { e.stopPropagation(); bookmark(); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg><span>Bookmark</span>
           </button>
         )}
-        {me.fix && <span dir="ltr"><Direction value={comic.direction} onChange={turn} /></span>}
-        {me.fix && comic.state === "done" && !ended && !!page?.width && !!page.height && <button class="button" dir="ltr" onClick={() => setEditing(true)}>Fix panels</button>}
+        {me.fix && (
+          <span class="further" dir="ltr">
+            <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => setMore(!more)}><Dots /></button>
+            {more && (
+              <span class={rtl ? "further-menu left" : "further-menu"} role="group" aria-label="More">
+                <Direction value={comic.direction} onChange={turn} />
+                {comic.state === "done" && !ended && !!page?.width && !!page.height && <button class="button" onClick={() => { setMore(false); setEditing(true); }}>Fix panels</button>}
+              </span>
+            )}
+          </span>
+        )}
       </div>
       </div>
       {editing && <Editor comic={comic} number={at.page} onDone={async (changed) => {

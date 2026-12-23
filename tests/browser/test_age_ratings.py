@@ -19,6 +19,7 @@ def given(server, title):
 def test_a_child_with_an_age_limit(page, server):
     rate(server, 17, "East 1")
     page.goto(server.url + "/#/series/west")
+    button(page, "More for West").click()
     button(page, "Age rating").click()
     picker = page.get_by_role("group", name="Age rating")
     picker.get_by_role("button", name="10+", exact=True).click()

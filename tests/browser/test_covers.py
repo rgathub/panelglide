@@ -116,7 +116,9 @@ def test_the_menu_starts_again_collects_tags_and_matches(page, server):
 
 
 def test_the_menu_by_keyboard(page, server):
-    cover(shelf(page, "Discover"), "Plain").hover()      # the mouse can rest on the same comic on another shelf
+    server.store.save_place("admin", row(server, "Plain")["id"], 1, 0)
+    page.reload()
+    cover(shelf(page, "Continue reading"), "Plain").hover()      # the mouse can rest on the same comic on another shelf
     shelf(page).get_by_role("link", name="Plain").focus()
     for _ in range(4):
         page.keyboard.press("Tab")
@@ -133,11 +135,13 @@ def test_the_menu_by_keyboard(page, server):
 
 
 def test_select_on_home(page, server):
+    server.store.save_place("admin", row(server, "Plain")["id"], 1, 0)
+    page.reload()
     cover(shelf(page), "Plain").hover()
     page.get_by_role("checkbox", name="Plain").first.click()
     status = page.locator(".selecting [role=status]")
     expect(status).to_have_text("1 selected")
-    expect(shelf(page, "Discover").get_by_role("checkbox", name="Plain")).to_be_checked()        # the same comic
+    expect(shelf(page, "Continue reading").get_by_role("checkbox", name="Plain")).to_be_checked()        # the same comic
     cover(shelf(page), "East 1").click()       # ticks, does not open
     expect(status).to_have_text("2 selected")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()

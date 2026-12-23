@@ -182,6 +182,14 @@ def where(page):
     return page.locator(".where").text_content()
 
 
+def further(page, name):
+    """A button in the ⋮ menu of the reader."""
+    more, found = page.get_by_role("button", name="More", exact=True), page.get_by_role("button", name=name, exact=True)
+    if more.get_attribute("aria-expanded") != "true":
+        more.click()
+    return found
+
+
 def tap(page, across):
     page.mouse.click(page.viewport_size["width"] * across, page.viewport_size["height"] / 2)
 
@@ -226,7 +234,7 @@ def test_right_to_left_comic(page, server):
     page.keyboard.press("ArrowRight")
     assert middle(page) == GREEN and where(page) == "Page 1 of 3, panel 1 of 4"
     tap(page, .5)
-    page.get_by_role("button", name="Left to right").click()
+    further(page, "Left to right").click()
     expect(page.get_by_role("button", name="Left to right")).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
     assert middle(page) == RED and row(server, "East 1")["direction"] == "ltr"
@@ -340,7 +348,7 @@ def page_library(server):
 
 def test_search_filter_sort_and_group(page, server):
     page.get_by_role("combobox", name="Search").fill("kravic")
-    page.get_by_role("option", name="Zoë Kravić", exact=True).click()
+    page.get_by_role("group", name="Authors").get_by_role("option", name="Zoë Kravić").click()
     expect(page.get_by_role("heading", name="Zoë Kravić, 3 comics")).to_be_visible()
     page.goto(server.url + "/#/library")
     page.get_by_label("Show", exact=True).select_option("genre:Manga")
@@ -360,8 +368,10 @@ def test_search_filter_sort_and_group(page, server):
 
 def test_series_direction_finished_and_unread(page, server):
     page.goto(server.url + "/#/series/west")
+    page.get_by_role("button", name="More for West").click()
     page.get_by_role("button", name="Right to left").click()
     wait_until(lambda: row(server, "West 1")["direction"] == row(server, "West 2")["direction"] == "rtl")
+    page.keyboard.press("Escape")
     page.get_by_role("link", name="West 1").click(position=BESIDE)
     page.get_by_role("button", name="Mark as finished").click()
     expect(page.get_by_role("link", name="Read again")).to_be_visible()
@@ -458,10 +468,12 @@ def test_no_panel_editor_for_an_unreadable_page(page, server):
     result["pages"][1].update(width=0, height=0, mode="full", panels=[], reason="unreadable")
     server.store.write_json(server.store.panels / f"{comic}.json", result)
     read(page, server, "West 1")
+    expect(further(page, "Fix panels")).to_be_visible()
+    page.keyboard.press("Escape")
     page.get_by_label("Page", exact=True).focus()
-    expect(page.get_by_role("button", name="Fix panels")).to_be_visible()
     page.keyboard.press("ArrowRight")
     expect(page.locator(".where")).to_contain_text("Page 2 of 3")
+    expect(further(page, "Left to right")).to_be_visible()
     expect(page.get_by_role("button", name="Fix panels")).to_have_count(0)
 
 
@@ -489,7 +501,7 @@ def test_more_on_a_phone(page, server):
 
 def edit(page, server, title="West 1"):
     read(page, server, title)
-    page.get_by_role("button", name="Fix panels").click()
+    further(page, "Fix panels").click()
     expect(page.get_by_role("dialog", name="Fix panels, page 1")).to_be_visible()
     expect(page.locator(".sheet img")).to_be_visible()
     return page.locator(".sheet").bounding_box()
@@ -534,7 +546,7 @@ def test_renumber_undo_and_reset(page, server):
     assert saved(server) == [[.5, .5, .5, .5], [0, .5, .5, .5], [.5, 0, .5, .5], [0, 0, .5, .5]]
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
     assert middle(page) == YELLOW
-    page.get_by_role("button", name="Fix panels").click()
+    further(page, "Fix panels").click()
     page.get_by_role("button", name="Show page whole").click()
     expect(page.locator("[data-box]")).to_have_count(0)
     page.get_by_role("button", name="Undo").click()
@@ -542,7 +554,7 @@ def test_renumber_undo_and_reset(page, server):
     page.get_by_role("button", name="Show page whole").click()
     page.get_by_role("button", name="Save").click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3")
-    page.get_by_role("button", name="Fix panels").click()
+    further(page, "Fix panels").click()
     page.get_by_role("button", name="Use the panels found").click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
     assert saved(server) is None and middle(page) == RED
@@ -559,7 +571,7 @@ def test_edit_by_keyboard_and_cancel(page, server):
     page.get_by_role("button", name="Save").click()
     expect(page.locator(".editor")).to_have_count(0)
     assert server.store.pages(row(server, "West 1")["id"])[0]["panels"][0] == {"x": .005, "y": 0, "w": .5, "h": .505}
-    page.get_by_role("button", name="Fix panels").click()
+    further(page, "Fix panels").click()
     page.get_by_role("button", name="Panel 1").focus()
     page.keyboard.press("Delete")
     expect(page.locator("[data-box]")).to_have_count(3)
@@ -574,7 +586,7 @@ def test_fewer_panels_than_the_place(page, server):
     for _ in range(3):
         page.keyboard.press("ArrowRight")
     page.keyboard.press("m")
-    page.get_by_role("button", name="Fix panels").click()
+    further(page, "Fix panels").click()
     for _ in range(3):
         page.get_by_role("button", name="Panel 2").focus()
         page.keyboard.press("Delete")
@@ -597,7 +609,7 @@ def test_back_asks_before_losing_edits(page, server):
     page.go_back()                       # nothing changed: closes only the editor
     expect(page.locator(".editor")).to_have_count(0)
     expect(page.locator(".where")).to_be_attached()
-    page.get_by_role("button", name="Fix panels").click()
+    further(page, "Fix panels").click()
     delete_one(page)
     page.go_back()
     expect(page.get_by_text("Lose your changes?")).to_be_visible()
@@ -909,7 +921,7 @@ def test_fixing_panels_on_the_whole_page_stays_there(page, server):
     read(page, server, "West 1")
     where = page.locator(".where")
     expect(where).to_have_text("Page 1 of 3, whole page")
-    page.get_by_role("button", name="Fix panels").click()
+    further(page, "Fix panels").click()
     page.get_by_role("button", name="Panel 4").click()
     page.get_by_role("button", name="Delete panel").click()
     page.get_by_role("button", name="Save").click()
@@ -919,7 +931,7 @@ def test_fixing_panels_on_the_whole_page_stays_there(page, server):
     expect(where).to_have_text("Page 1 of 3, panel 3 of 3")
     page.keyboard.press("ArrowRight")
     page.keyboard.press("m")
-    page.get_by_role("button", name="Fix panels").click()
+    further(page, "Fix panels").click()
     page.get_by_role("button", name="Use the panels found").click()     # one more than now
     expect(page.locator(".editor")).to_have_count(0)
     expect(where).to_have_text("Page 1 of 3, whole page")

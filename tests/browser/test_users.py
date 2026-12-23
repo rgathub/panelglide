@@ -29,6 +29,7 @@ def cards(page):
 
 def test_tag_a_series_and_make_a_child_profile(page, server):
     page.goto(server.url + "/#/series/west")
+    page.get_by_role("button", name="More for West").click()
     page.get_by_role("button", name="Tags").click()
     page.get_by_label("New tag").fill("Kid")
     page.get_by_role("button", name="Create and add").click()
@@ -416,7 +417,7 @@ def test_the_panel_finder_of_one_library(page, server):
     expect(switch).not_to_be_checked()
     wait_until(lambda: not server.store.finding())
     with page.expect_response(lambda r: r.url.endswith(f"/api/libraries/{key}/scan")) as asked:
-        page.get_by_role("button", name="Scan Manga").click()
+        page.get_by_role("button", name="Look for new comics in Manga").click()
     assert asked.value.status == 202
     page.set_viewport_size({"width": 375, "height": 900})
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
@@ -426,10 +427,10 @@ def test_the_panel_finder_says_if_it_is_off(page, server):
     server.store.set_finding(False)
     page.goto(server.url + "/#/settings/panels")
     row = page.get_by_role("group", name="Comics")
-    expect(row.get_by_text("4 of 5 comics done. Off. 1 comic waits.")).to_be_visible()
+    expect(row.get_by_text("4 of 5 comics done. Off, 1 comic without panels.")).to_be_visible()
     with server.store.db() as db:
         db.execute("UPDATE comics SET state='done' WHERE title='Waiting'")
-    expect(row.get_by_text("5 of 5 comics done. Off. New comics will wait.")).to_be_visible()
+    expect(row.get_by_text("5 of 5 comics done. Off, so new comics get no panels.")).to_be_visible()
     server.store.set_finding(True)
     expect(row.get_by_text("5 of 5 comics done. Nothing left to do.")).to_be_visible()
     expect(row.get_by_role("switch")).to_be_checked()

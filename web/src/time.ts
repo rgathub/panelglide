@@ -13,6 +13,9 @@ export function duration(seconds: number) {
   return !hours ? `${minutes} min` : minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
 }
 
+/** The least that a full bar stands for, so that a few seconds do not look like a day of reading. */
+export const FULL_DAY = 600, FULL_MONTH = 3600;
+
 /** How dark a day is in the year: none, up to 10, 30 and 60 minutes, more. */
 export const level = (seconds: number) => (seconds <= 0 ? 0 : seconds < 600 ? 1 : seconds < 1800 ? 2 : seconds < 3600 ? 3 : 4);
 

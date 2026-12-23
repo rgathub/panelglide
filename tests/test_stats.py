@@ -39,7 +39,7 @@ def test_stats(client, store, library):
         db.execute("UPDATE comics SET missing=1 WHERE id<>?", (done["id"],))
     store.set_finished("admin", done["id"], True)
     s = client.get("/api/stats").json()
-    assert (s["comics"], s["pages"], s["bytes"], s["authors"]) == (1, done["page_count"], done["size"], 1)
+    assert (s["comics"], s["pages"], s["counted"], s["bytes"], s["authors"]) == (1, done["page_count"], 1, done["size"], 1)
     assert s["top_genres"] == [["Fantasy", 1], ["Horror", 1]] and s["top_authors"] == [["Ann", 1]]
     assert s["finished"] == {"all": 1, "year": 1}
     assert s["days"] == [{"day": (today - timedelta(days=1)).isoformat(), "seconds": 59, "pages": 1},

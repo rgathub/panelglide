@@ -131,14 +131,17 @@ def home(comics, today):
     comics = [c for c in comics if not c["missing"]]
     new = _new(comics, today)[:SHELF]      # the others are on Continue series
     first = {volumes[0]["id"] for key, volumes in _series(comics).items() if key not in known}
+    recent = sorted(comics, key=lambda c: c["added"], reverse=True)
+    discover = [c for c in comics if (c["id"] in first if c["series_key"] else not _begun(c))]
+    if {c["id"] for c in discover} <= {c["id"] for c in recent[:SHELF]}:
+        discover = []      # a small library would have the same comics twice
     shelves = [
         ("Continue reading", sorted((c for c in comics if c["place"] and not c["finished"] and not c["hidden"]),
                                     key=lambda c: c["updated"], reverse=True)),
         ("Continue series", _to_continue(comics, new)),
         ("New in series", new),
-        ("Recently added", sorted(comics, key=lambda c: c["added"], reverse=True)),
-        ("Discover", sorted((c for c in comics if (c["id"] in first if c["series_key"] else not _begun(c))),
-                            key=lambda c: hashlib.sha256(f"{today}{c['id']}".encode()).digest())),
+        ("Recently added", recent),
+        ("Discover", sorted(discover, key=lambda c: hashlib.sha256(f"{today}{c['id']}".encode()).digest())),
         ("Read again", sorted((c for c in comics if c["finished"]), key=lambda c: c["finished"], reverse=True)),
     ]
     return [(name, found[:SHELF]) for name, found in shelves if found]
