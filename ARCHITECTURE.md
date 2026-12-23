@@ -1,7 +1,7 @@
 # Architecture
 
 PanelGlide indexes a folder of comics, finds the panels on each page, and shows them in a web
-app that moves from panel to panel. This document covers how the parts fit together and why.
+app that moves from panel to panel. Books in EPUB files open as text. This document covers how the parts fit together and why.
 [README.md](README.md) covers use and settings, and [CONTRIBUTING.md](CONTRIBUTING.md) covers
 the development workflow.
 
@@ -9,8 +9,9 @@ the development workflow.
 
 - **Comic files stay as they are.** Nothing changes, replaces or renames an existing file. What
   people correct is kept in the database or in `/data`. The only writes to the comics mount are
-  new uploads, deleting a comic that was uploaded through the app, and deleting a supporting file,
-  such as a cover or notes, when the admin asks for it.
+  new uploads, new library folders, the app's own `.panelglide` files, deleting a comic that was
+  uploaded through the app, and deleting a supporting file, such as a cover or notes, when the
+  admin asks for it.
 - **One container, no other services.** The index is SQLite, the queue is a table in it, and
   pictures are cached on disk.
 - **Unsure means whole.** Panel finding is not perfect. A page where the panels are unsure is
@@ -72,9 +73,10 @@ A scan walks each library's folder and compares it with the index. A comic is re
 fingerprint: a hash of its size and of its first and last 64 KB. A file that was moved or
 renamed therefore keeps its reading places, tags and corrections. A file that is gone is marked
 as missing, not removed. A library whose folder is empty or not mounted is left alone, because
-nobody can tell then whether its comics are really gone.
+nobody can tell then whether its comics are really gone. If files move while a scan is under way, it
+goes on, marks nothing as missing, and says to look again.
 
-Details come from the file name and folder, then Calibre's `metadata.opf`, then the
+Details come from the file name and folder, then what an EPUB says about itself, then Calibre's `metadata.opf`, then the
 `ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over
 all of them, and the scan notes what it found beneath it, so that a correction can be undone.
 
@@ -111,7 +113,7 @@ cannot be used leads to the CPU, with a warning in the app.
 
 `/data` holds everything the app writes: the database, panel files, corrections, uploaded covers
 and the page cache. The database has a version number. An upgrade first saves a copy beside it,
-such as `panelglide-before-v9.db`, and then changes it step by step.
+such as `panelglide-before-v21.db`, and then changes it step by step.
 
 ## Access and security
 
@@ -120,13 +122,15 @@ such as `panelglide-before-v9.db`, and then changes it step by step.
 - **What a user sees** depends on their libraries, on the tags the admin gave comics, and on
   their age limit. `access.rule` turns that into one SQL condition, which every query for comics
   uses. Genres come from files, so they never decide access.
-- **Files are not trusted.** Pages, pictures and details have size limits. XML with a DOCTYPE or
-  entities is refused in `ComicInfo.xml` and in uploads. RAR files are read by 7-Zip in its own
+- **Files are not trusted.** Pages, pictures and details have size limits. XML with a DOCTYPE
+  is refused in `ComicInfo.xml` and `metadata.opf`. In an EPUB it may have one, but without
+  entities or defaults. RAR files are read by 7-Zip in its own
   process, with a time limit.
 - **Books are not trusted** either. `chapters.py` builds each chapter anew from an allowlist of
   elements and attributes: no scripts, styles, event handlers or addresses outside the book.
 - **Fetching** pictures and details from the internet takes only web addresses and refuses private and
-  local addresses, also after a redirect.
+  local addresses, also after a redirect. Without being asked, the server only asks GitHub for the
+  latest release, which `PANELGLIDE_UPDATE_CHECK=off` stops.
 - **The browser** gets a Content-Security-Policy that allows only the app's own files.
 - **Keys** for Match are settings of the container. They are never saved in the database,
   written to the log or sent to the browser.
@@ -136,7 +140,7 @@ such as `panelglide-before-v9.db`, and then changes it step by step.
 `web/` is TypeScript and Preact, built with Vite into `src/panelglide/static`. Addresses are
 after the `#`, handled by `route.ts`. The rules live in plain modules with their own unit tests
 (`library.ts`, `place.ts`, `queue.ts`, `steps.ts` and others), and the screens in `screens/`
-and `reader/` use them.
+and `reader/` use them. `reader/reader.tsx` is for comics, and `reader/book.tsx` for books.
 
 A service worker (`sw.ts`) keeps the comics that someone downloaded for reading without a
 connection. Places, reading time and bookmarks wait in a queue until the server is back.
@@ -158,15 +162,15 @@ Each action is pinned to a commit.
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
   the project's code, then publishes exactly the images that were checked and signs where they
   were built. The last job creates the GitHub release from the changelog.
-- **`fuzz.yml`** feeds damaged comics and details to the parsers, with ClusterFuzzLite.
-- **`audit.yml`** looks for known vulnerabilities in the locked packages.
+- **`fuzz.yml`** feeds damaged comics, books and details to the parsers, with ClusterFuzzLite.
+- **`audit.yml`** looks for known vulnerabilities in the locked Python and web packages.
 - **`scorecard.yml`** scores the repository's security practices with OpenSSF Scorecard.
 
 ## Testing
 
 - **Server** (`tests/`): pytest, with comics made by the tests. Also what users without the
   rights are refused.
-- **Web app** (`web/src/*.test.ts`): Vitest, for the plain modules.
+- **Web app** (`*.test.ts` in `web/src`): Vitest, for the plain modules.
 - **Both together** (`tests/browser/`): Playwright with Chromium against a real server, at the
   sizes of a computer and a phone.
 - **Fuzzing** (`fuzz/`): Atheris, for `archive.py`, `epub.py`, `chapters.py` and the parsers in `scan.py`.

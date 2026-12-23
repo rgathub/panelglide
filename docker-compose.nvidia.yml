@@ -2,7 +2,7 @@
 #   docker compose -f docker-compose.nvidia.yml up -d      then open http://<host>:8080/
 services:
   panelglide:
-    # The published image. `docker compose up -d --build` builds it here instead.
+    # The published image. With `--build` at the end, the command above builds it here instead.
     image: ghcr.io/rgathub/panelglide:cuda
     build:
       context: .

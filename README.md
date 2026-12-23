@@ -12,7 +12,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Your own collections, in your own order
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
-- Books too, if you want them: EPUBs with text open in a reader of their own
+- Books too: EPUBs with text open in a reader of their own
 - Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
 - Titles, series, authors and covers from the `ComicInfo.xml` inside a CBZ or CBR, and from Calibre's `metadata.opf` and `cover.jpg`, when they are there
@@ -44,7 +44,7 @@ An EPUB can be a comic or a book. A comic opens panel by panel like any other. A
 - **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing and margins, for each device.
 - Your place is kept to the paragraph, and so are bookmarks. They stay right when you change the text size or go on on another device.
 
-The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Searching in a book, highlights and keeping books for reading without a connection are not there yet, and copy-protected books cannot be opened. Libraries leave books out until you turn them on, see [EPUB files](#epub-files).
+The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Searching in a book, highlights and keeping books for reading without a connection are not there yet, and copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
 
 ### Bookmarks
 
@@ -52,7 +52,7 @@ Press Bookmark, or the B key, to mark the panel you are at, and add a note if yo
 
 ### Downloading a comic
 
-Download, on a comic's page, saves the original file, unchanged. The admin can always do this. Others can once the admin allows it in their profile, for the comics they can see.
+Download, on the page of a comic or a book, saves the original file, unchanged. The admin can always do this. Others can once the admin allows it in their profile, for the comics they can see.
 
 ### Reading without a connection
 
@@ -66,7 +66,7 @@ Download, on a comic's page, saves the original file, unchanged. The admin can a
 
 ## Fixing panels
 
-Open the page in the reader, show the controls and press Fix panels. The comic must be processed first.
+Open the page in the reader, show the controls, press ⋮ and then Fix panels. The panel finder must be done with the comic first.
 
 - Drag on the page to draw a panel. Drag a panel to move it, or its handles to resize it.
 - Renumber: tap the panels in reading order.
@@ -109,19 +109,33 @@ Docker and Unraid do not check this themselves.
 
 ## Run
 
+On an NVIDIA GPU, with the NVIDIA driver and the NVIDIA Container Toolkit on the host:
+
 ```sh
 docker run -d --name panelglide --gpus all -p 8080:8080 \
   -v /path/to/comics:/comics:ro -v panelglide-data:/data -v /path/to/models:/data/models:ro \
   ghcr.io/rgathub/panelglide:cuda
 ```
 
-Or with Docker Compose: put your folders in `docker-compose.nvidia.yml` and run `docker compose -f docker-compose.nvidia.yml up -d`. For an Intel GPU or the CPU, use `docker-compose.yml`.
+- Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`. `stat -c %g /dev/dri/renderD128` tells the id.
+- CPU only: use the `latest` image, and leave out `--gpus all`.
+
+Or with Docker Compose. Both files are in the top folder of this repository, and one of them is all you need: download it and put your folders in.
+
+- NVIDIA GPU: [`docker-compose.nvidia.yml`](docker-compose.nvidia.yml), then `docker compose -f docker-compose.nvidia.yml up -d`
+- Intel GPU, or the CPU only: [`docker-compose.yml`](docker-compose.yml), then `docker compose up -d`. For an Intel GPU, put its group id under `group_add:`. Without one, remove the `devices:` and `group_add:` entries
+
+Then open `http://<your server>:8080`:
+
+1. Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
+2. Add your libraries under Settings, Libraries. Each folder directly in the comics folder can be one, see [Libraries](#libraries).
+3. Switch on finding panels for each, in Settings, under Panel finder. It needs the two [panel models](#panel-models). While it is off, comics are read as full pages.
+
+Good to know:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
-- Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
-- Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
-- Finding panels is off in each new library. Switch it on in Settings, under Panel finder, where you can also look for new comics in only that library. While it is off, comics are read as full pages.
+- New files are found by a scan, once a day and when the app starts. To have them sooner, press Look for new comics in Settings, under Panel finder.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid
@@ -143,6 +157,10 @@ Finding panels needs two models, which you download yourself into the models fol
 | `koharu.onnx` | `rfdetr-seg-2xlarge.onnx` from [DevilishDaoSaint/koharu-layout-rfdetr](https://huggingface.co/DevilishDaoSaint/koharu-layout-rfdetr) | Non-commercial use only |
 
 They are not part of the image, so do not publish an image that contains them.
+
+### Settings
+
+Set these as environment variables of the container:
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -187,6 +205,8 @@ Forgot the admin's password? This sets it back to `panelglide`, to be replaced a
 docker exec panelglide python -m panelglide reset-admin
 ```
 
+With Docker Compose, in the folder of its file: `docker compose exec panelglide python -m panelglide reset-admin`, with `-f docker-compose.nvidia.yml` after `compose` if you use that one.
+
 ## Libraries
 
 Each folder directly in `/comics` is a library, with every comic in it and in its subfolders:
@@ -204,9 +224,9 @@ Under Settings, Libraries, you choose a folder that is not a library yet, or mak
 
 Every EPUB in a library's folder is in the library. A scan looks inside each one. One that is nearly all pictures, with hardly any text, is a comic, and gets its panels found. The rest are books, and open as text. A library with both has a filter for comics or books. Wrong about one? Press "This is a comic" or "This is a book" in its Edit details. That choice stays through scans.
 
-Only EPUBs that are copy-protected or cannot be read are left out. Settings, Libraries counts and lists them, with the reason.
+EPUBs that are copy-protected or cannot be read are left out, and so is an EPUB of a comic that is there as CBZ or CBR too. Settings, Libraries counts and lists them, with the reason.
 
-A comic that is there as CBZ or CBR and as EPUB, with the same name in the same folder, appears once, as the CBZ or CBR. A book of that name is something else, and appears too. The first scan of thousands of EPUBs takes some minutes; after that only new and changed files are looked at.
+The same comic is one with the same name in the same folder. It appears once, as the CBZ or CBR. A book of that name is something else, and appears too. The first scan of thousands of EPUBs takes some minutes; after that only new and changed files are looked at.
 
 ## Uploads
 
@@ -217,17 +237,17 @@ Comics and books can be added from the browser, also from a phone, to any librar
 - **What counts:** what you type wins, then the `ComicInfo.xml` in the file, then `metadata.opf`, then what the names tell.
 - **Look up:** fills a card from a provider that is turned on under Settings, Match, for whoever may edit details. Books are looked up only in Google Books, as the others know comics.
 
-Mounted with `:ro`, as above, a folder can only be read, and the Upload page says so. To upload to it, mount it without `:ro` (Read/Write on Unraid), writable by the user the container runs as: 1000 unless you set one with `--user`. From then on the app's own rules protect your files, not Docker:
+Mounted with `:ro`, as above, a folder can only be read, and the Upload page says so. To upload to it, mount it without `:ro` (Read/Write on Unraid), writable by the user the container runs as: 1000 unless you set one with `--user`, who must then be able to write to `/data` too. From then on the app's own rules protect your files, not Docker:
 
 - It only adds files. No file that is there is ever replaced, renamed or changed. If a folder is taken, the new one becomes "Title (2)".
 - The admin can delete a comic on its page only if it was uploaded there. That deletes its file for good, with the cover and `metadata.opf` that were uploaded with it and the folders that are empty then. Anything you put there or changed stays. A file that you moved or replaced since then counts as yours.
-- In Edit details, the Files tab lists what is in the comic's folder. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book in another format such as EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
+- In Edit details, the Files tab lists what is in the comic's folder. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
-The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics` only into the folder of the library that takes the upload.
+The app writes nowhere outside `/comics` and `/data`. In `/comics` it only adds uploads and the small files above, makes the library folders you ask for, and deletes what the admin deletes.
 
-- CBZ, CBR and EPUB files up to 4 GB each. An EPUB that is a book goes only to a library that includes books. At least 1 GB always stays free.
-- An upload shows up once it is complete and opens as a comic. A comic you already have is not added again.
+- CBZ, CBR and EPUB files up to 4 GB each. At least 1 GB always stays free.
+- An upload shows up once it is complete and opens as a comic or a book. One you already have is not added again.
 - A profile says who may upload, to the libraries that person has. Someone on Only these tags does not see what they added until you tag it, and someone with an age limit until it has a rating.
 - If you empty a folder yourself, put any file in it. An empty folder looks like one that is not mounted, and then nothing can be uploaded.
 
@@ -235,7 +255,7 @@ A picture of your own, or a cover you make, can be the cover of any comic, under
 
 ## New releases
 
-The version is at the bottom of the menu at the left, on a phone under More, and on a phone on its side in Settings. When a newer release is out, the admin sees **Update** there, which opens that release on GitHub. PanelGlide does not update itself: pull the new image and start it again.
+The version is at the bottom of the menu at the left, on a phone under More, and on a phone on its side in Settings. When a newer release is out, the admin sees **Update** there, which opens that release on GitHub. PanelGlide does not update itself. With Docker Compose, run `docker compose pull`, then `docker compose up -d`, both with `-f` and the file's name for NVIDIA. With `docker run`, pull the image, remove the container and run it again as before: everything is kept in `/data`. On Unraid, update it on the Docker page.
 
 For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
 
@@ -255,7 +275,7 @@ Each can also be given as a file, with `_FILE` at the end of the name, as the pa
 
 Each detail, such as the title, series, number, authors, publisher, year, description or genres, comes from the first of these that has it:
 
-1. What you typed on the comic's page. It stays through scans, until you go back to what was found.
+1. What you typed in Edit details. It stays through scans, until you go back to what was found.
 2. The `ComicInfo.xml` inside the file. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, and the comic's page says what each did. Its Genre and Tags are the genres, and a page with the type FrontCover the cover.
 3. Calibre's `metadata.opf` beside the file.
 4. What an EPUB says about itself.
@@ -265,21 +285,23 @@ To leave out a folder inside a library, such as one with extras, put a file name
 
 Comics whose files are gone stay in the library, marked as missing. Choose Missing in the library's filter, then Clear missing comics, to take them off the lists. Places, reading time and tags stay in the database, and come back with the same file.
 
-The comic files are only read, never changed. A scan opens a file for its `ComicInfo.xml` only when the file is new or changed; the first scan after an upgrade opens each one once.
+The comic files are only read, never changed. A scan opens a file for its `ComicInfo.xml` only when the file is new or changed, and once more after some updates.
 
 ## Reading direction
 
-Comics with "YesAndRightToLeft" as Manga in their `ComicInfo.xml`, or a "Manga" subject in Calibre, start as right-to-left, the rest as left-to-right. The tag is often wrong, so check a new manga series. Change it for one comic on its page or in the reader, or for a whole series on the series page. This re-sorts the saved panels without finding them again.
+Comics with "YesAndRightToLeft" as Manga in their `ComicInfo.xml`, or a "Manga" subject in Calibre, start as right-to-left, and so do EPUB comics that say they read that way. The rest start as left-to-right. The tag is often wrong, so check a new manga series. Change it for one comic on its page or in the reader, or for a whole series on the series page. This re-sorts the saved panels without finding them again.
 
 ## Develop
 
 The server is Python (`src/panelglide`), the web app is TypeScript and Preact (`web`). [ARCHITECTURE.md](ARCHITECTURE.md) shows how it fits together, and [CONTRIBUTING.md](CONTRIBUTING.md) how to take part.
 
+This needs Python 3.11 or newer and Node, and 7-Zip for CBR files.
+
 ```sh
 pip install -e ".[dev]"
 cd web && npm ci && npm run build && cd ..    # the server serves the result
 PANELGLIDE_LIBRARY=/path/to/comics PANELGLIDE_DATA=/path/to/data PYTHONPATH=src python -m panelglide
-npm run dev                                   # or, in web/: live reload, with the server on port 8080
+cd web && npm run dev                         # in a second terminal, while that runs: live reload of the web app
 ```
 
 ## Test
