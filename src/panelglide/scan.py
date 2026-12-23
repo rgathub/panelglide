@@ -17,6 +17,7 @@ from .archive import ArchiveError, read_comicinfo
 from .accounts import ADMIN
 from .details import CREATORS, FIELDS, SCANNED, change, found as corrected, keep, no_author, write
 from .libraries import MAIN, MARKER, Folders
+from .shelves import composed
 
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
@@ -168,6 +169,7 @@ def metadata(path, relative, info=None):
     """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then its name."""
     found = _calibre(path, relative)
     found.update(info or {})
+    found = {name: composed(value) for name, value in found.items()}
     found["from_folder"] = found["from_folder"] and "creators" not in (info or {})
     found["authors"] = ", ".join(found["creators"])
     found.setdefault("roles", [])
@@ -190,7 +192,7 @@ def _calibre(path, relative):
 
 def told(store, path, mark, opf):
     """What the files say themselves: the ComicInfo.xml in the comic, then this metadata.opf."""
-    return {**_opf(opf), **_info(store, path, mark)}
+    return {name: composed(value) for name, value in {**_opf(opf), **_info(store, path, mark)}.items()}
 
 
 def _opf(opf):

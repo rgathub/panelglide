@@ -1,6 +1,7 @@
 """How the library is presented: series names, volume order and the Home shelves."""
 import hashlib
 import re
+import unicodedata
 from collections import Counter
 from datetime import datetime, timedelta
 
@@ -19,8 +20,23 @@ def series_name(raw):
     return name
 
 
+def composed(value):
+    """This text, or all text in this list, in the one form that is stored. "é" can also be an "e" and an accent, which looks the same."""
+    if isinstance(value, str):
+        return unicodedata.normalize("NFC", value)
+    if isinstance(value, list):
+        now = [composed(v) for v in value]
+        return now if now == value else [v for i, v in enumerate(now) if v not in now[:i]]
+    return value
+
+
+def folded(name):
+    """For finding a name whatever its capitals, and however its letters are stored."""
+    return composed(composed(name).casefold())
+
+
 def series_key(raw):
-    return series_name(raw).casefold()
+    return folded(series_name(raw))
 
 
 def entries(rows):

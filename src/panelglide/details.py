@@ -4,7 +4,7 @@ The details in use are with the comic, so everything shows them. For a corrected
 scan found, to go back to."""
 import json
 
-from .shelves import series_name
+from .shelves import composed, folded, series_name
 
 COLUMNS = ("title", "series", "series_index", "publisher", "year", "description")
 LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag")}
@@ -59,7 +59,7 @@ def renamed(genres, rules):
     """These genres by the names the admin gave them: `rules` has the new one by the old one without capitals."""
     once = {}
     for genre in genres:
-        if name := rules.get(genre.casefold(), genre):
+        if name := rules.get(folded(genre), genre):
             once.setdefault(name.casefold(), name)
     return list(once.values())
 
@@ -95,7 +95,7 @@ def keep(db, comic_id, entry):
     row = db.execute("SELECT uploaded FROM comics WHERE id=?", (comic_id,)).fetchone()
     if row and row[0] and entry.get("from_folder"):
         entry = no_author(entry)
-    if rules := {r[0]: r[1] for r in db.execute("SELECT key, name FROM genre_rules")}:
+    if rules := {folded(r[0]): r[1] for r in db.execute("SELECT key, name FROM genre_rules")}:
         entry = {**entry, "tags": renamed(entry["tags"], rules)}
     corrected = found(db, comic_id)
     if not corrected:
@@ -104,6 +104,6 @@ def keep(db, comic_id, entry):
     for field in corrected:
         name = SCANNED.get(field, field)
         db.execute("UPDATE corrected SET found=? WHERE comic_id=? AND field=?", (json.dumps(entry[name]), comic_id, field))
-        entry[name] = now[field]
+        entry[name] = composed(now[field])        # an older version kept it as it came
     entry["authors"] = ", ".join(entry["creators"])
     return entry

@@ -193,6 +193,32 @@ def test_letters_outside_plain_latin_are_in_the_same_font(page, server):
     assert page.evaluate(LOOK) == before
 
 
+
+def test_a_title_in_arabic_starts_at_the_right(page, server):
+    open_maker(page, server)
+    make = maker(page)
+    make.get_by_label("Framed").check()
+    make.get_by_label("Number on the cover").fill("")
+
+    def ink(top, bottom):
+        """Where text is drawn between these heights: left and right, as parts of the width."""
+        return page.evaluate("""([top, bottom]) => { const c = document.querySelector('.making canvas'), x = c.getContext('2d');
+            const w = c.width, y = Math.round(top * c.height), h = Math.round((bottom - top) * c.height), d = x.getImageData(0, y, w, h).data;
+            let least = w, most = 0;
+            for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[0]) + Math.abs(d[i+1] - d[1]) + Math.abs(d[i+2] - d[2]) > 200) { const at = i / 4 % w; least = Math.min(least, at); most = Math.max(most, at); }
+            return [least / w, most / w]; }""", [top, bottom])
+
+    title, author = make.get_by_label("Title on the cover"), make.get_by_label("Author on the cover")
+    title.fill("Ab")
+    author.fill("Cd")
+    page.wait_for_timeout(300)
+    assert ink(.03, .22)[1] < .5 and ink(.92, .97)[1] < .5
+    title.fill("سندباد")
+    page.wait_for_timeout(300)
+    assert ink(.03, .22)[0] > .3 and ink(.03, .22)[1] > .85
+    assert ink(.92, .97)[0] > .5        # the author goes along
+
+
 @pytest.mark.parametrize("name", ["Use this cover", "Not now"])
 def test_the_keyboard_stays_in_the_window(page, server, name):
     open_maker(page, server)

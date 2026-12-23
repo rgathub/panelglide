@@ -13,7 +13,7 @@ from . import details
 from .access import rule
 from .accounts import ADMIN, STANDARD, hashed
 from .order import order
-from .shelves import series_key
+from .shelves import folded, series_key
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS comics (
@@ -658,22 +658,25 @@ class Store:
         """Give a genre another name in all comics, also later ones, or leave it out if there is none.
 
         False if there is no such genre. ValueError if the name is that of a genre that was changed itself."""
-        key, wanted = genre.casefold(), name.casefold()
+        key, wanted = folded(genre), folded(name)
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             spelled = [r[0] for r in db.execute("SELECT tag FROM comic_tags GROUP BY tag ORDER BY count(*) DESC, tag")]
-            if not any(s.casefold() == key for s in spelled):
+            if not any(folded(s) == key for s in spelled):
                 return False
-            rules = {r["key"]: r["name"] for r in db.execute("SELECT * FROM genre_rules")}
+            rules = {folded(r["key"]): r["name"] for r in db.execute("SELECT * FROM genre_rules")}
             if name and wanted != key:
-                if wanted in rules and rules[wanted].casefold() not in (key, wanted):
+                if wanted in rules and folded(rules[wanted]) not in (key, wanted):
                     raise ValueError(name)
-                name = next((s for s in spelled if s.casefold() == wanted), name)
+                name = next((s for s in spelled if folded(s) == wanted), name)
             # What was changed to this genre goes along
-            for k in [k for k, now in rules.items() if now and now.casefold() == key]:
-                db.execute("UPDATE genre_rules SET name=? WHERE key=?", (name, k))
+            for r in db.execute("SELECT * FROM genre_rules").fetchall():
+                if folded(r["key"]) == key != r["key"]:        # stored by an older version
+                    db.execute("DELETE FROM genre_rules WHERE key=?", (r["key"],))
+                elif r["name"] and folded(r["name"]) == key:
+                    db.execute("UPDATE genre_rules SET name=? WHERE key=?", (name, r["key"]))
             db.execute("INSERT INTO genre_rules VALUES (?,?,?) ON CONFLICT (key) DO UPDATE SET name=excluded.name",
-                       (key, genre if genre in spelled else next(s for s in spelled if s.casefold() == key), name))
+                       (key, genre if genre in spelled else next(s for s in spelled if folded(s) == key), name))
             for r in db.execute("SELECT DISTINCT comic_id FROM comic_tags").fetchall():
                 now = details.read(db, r[0])["genres"]
                 if (new := details.renamed(now, {key: name})) != now:
@@ -686,7 +689,9 @@ class Store:
     def undo_genre(self, genre):
         """The next scan brings back what the files say."""
         with self.db() as db:
-            return db.execute("DELETE FROM genre_rules WHERE key=?", (genre.casefold(),)).rowcount == 1
+            keys = [r[0] for r in db.execute("SELECT key FROM genre_rules") if folded(r[0]) == folded(genre)]
+            db.executemany("DELETE FROM genre_rules WHERE key=?", [(k,) for k in keys])
+        return bool(keys)
 
     def clear(self, comic_ids, gone):
         """Take the comics off the lists whose files are missing, if `gone` agrees. What was read stays, as for deleted ones."""

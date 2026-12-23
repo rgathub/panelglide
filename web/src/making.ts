@@ -1,4 +1,5 @@
 /** Draws a cover from a page or a panel of the comic, its title and a colour. */
+import { UNSPACED } from "./library";
 import type { Box } from "./types";
 
 export const WIDTH = 1200, HEIGHT = 1800;
@@ -69,19 +70,42 @@ export function inkOn(ground: string) {
 const LINE = 1.1;
 type Measure = (text: string, size: number) => number;
 
+const SPACELESS = new RegExp(`[${UNSPACED}]`, "u"), OPENS = /[\p{Ps}\p{Pi}]$/u, LETTER = /[\p{L}\p{N}]/u;
+const segments = (text: string, by: "word" | "grapheme") => [...new Intl.Segmenter(undefined, { granularity: by }).segment(text)].map((s) => s.segment);
+
+/** The parts of a word that can each be on another line: it has several only in a script without spaces. */
+function pieces(word: string): string[] {
+  if (!SPACELESS.test(word)) return [word];
+  const found: string[] = [];
+  for (const next of segments(word, "word")) {
+    const last = found.at(-1);
+    // A bracket stays with what it opens, and other signs with what is before them
+    const apart = last && !OPENS.test(last) && (LETTER.test(next) || OPENS.test(next)) && (SPACELESS.test(last) || SPACELESS.test(next));
+    if (last === undefined || apart) found.push(next);
+    else found[found.length - 1] = last + next;
+  }
+  return found;
+}
+
+const RIGHT = "\\p{Script=Arabic}\\p{Script=Hebrew}\\p{Script=Syriac}\\p{Script=Thaana}\\p{Script=Nko}";
+const FROM_RIGHT = new RegExp(`^\\P{L}*[${RIGHT}]`, "u");
+/** Its first letter is of a script that is written from right to left. */
+export const fromRight = (text: string) => FROM_RIGHT.test(text);
+
 /** The text in lines of this width. With `cut`, words that are too long are broken. */
 function wrapped(text: string, width: number, size: number, measure: Measure, cut: boolean): string[] | null {
   const lines: string[] = [];
   let line = "";
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const longer = line ? `${line} ${word}` : word;
+  const words = text.split(/\s+/).filter(Boolean).flatMap((w) => pieces(w).map((piece, i) => ({ word: piece, space: i ? "" : " " })));
+  for (const { word, space } of words) {
+    const longer = line ? line + space + word : word;
     if (measure(longer, size) <= width) { line = longer; continue; }
     if (line) lines.push(line);
     line = word;
     if (measure(word, size) <= width) continue;
     if (!cut) return null;
     line = "";
-    for (const letter of word) {
+    for (const letter of segments(word, "grapheme")) {
       if (line && measure(line + letter, size) > width) { lines.push(line); line = ""; }
       line += letter;
     }
@@ -97,7 +121,7 @@ export function fitted(text: string, room: Size, sizes: number[], measure: Measu
   }
   const size = sizes.at(-1)!, most = Math.max(1, Math.floor(room.h / (size * LINE))), all = wrapped(text, room.w, size, measure, true)!;
   if (all.length <= most) return { size, lines: all };
-  const lines = all.slice(0, most), last = [...lines.pop()!];
+  const lines = all.slice(0, most), last = segments(lines.pop()!, "grapheme");
   while (last.length && measure(`${last.join("").trimEnd()}…`, size) > room.w) last.pop();
   return { size, lines: [...lines, `${last.join("").trimEnd()}…`] };
 }
@@ -129,11 +153,18 @@ export function drawCover(canvas: HTMLCanvasElement, art: Art | null, { style, t
   c.textBaseline = "alphabetic";
   const measure: Measure = (text, size) => { c.font = font(size); return c.measureText(text).width; };
   const [top, high, largest] = style === "band" ? [1310, 310, 170] : style === "framed" ? [70, 340, 190] : [130, 1250, 300];
+  // Arabic and Hebrew begin at the right, so the whole cover does
+  const turned = fromRight(title.trim() ? title : author), start = turned ? WIDTH - SIDE : SIDE, end = WIDTH - start;
+  const write = (text: string, x: number, y: number, most?: number) => {
+    c.textAlign = x === SIDE ? "left" : "right";
+    c.direction = fromRight(text) ? "rtl" : "ltr";
+    c.fillText(text, x, y, most);
+  };
   const { size, lines } = fitted(title, { w: room, h: high }, sizes(largest, 64), measure);
   c.font = font(size);
-  lines.forEach((line, i) => c.fillText(line, SIDE, top + size * 0.85 + i * size * LINE));
+  lines.forEach((line, i) => write(line, start, top + size * 0.85 + i * size * LINE));
   const foot = 1715, mark = number.trim() && `#${number.trim()}`, wide = mark ? Math.min(measure(mark, 60), room / 3) : 0;
-  if (mark) { c.font = font(60); c.textAlign = "right"; c.fillText(mark, WIDTH - SIDE, foot, room / 3); c.textAlign = "left"; }
+  if (mark) { c.font = font(60); write(mark, end, foot, room / 3); }
   const [by] = fitted(author, { w: room - wide - (wide && 40), h: 60 }, [52], measure).lines;
-  if (by) { c.font = font(52); c.fillText(by, SIDE, foot); }
+  if (by) { c.font = font(52); write(by, start, foot); }
 }

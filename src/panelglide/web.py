@@ -24,7 +24,7 @@ from .details import CREATORS, FIELDS, with_authors
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
 from .scan import ignored, scan
-from .shelves import entries, following, home, series_key, series_name
+from .shelves import composed, entries, following, home, series_key, series_name
 from .stats import in_year, stats
 from .store import Replaced
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
@@ -49,7 +49,7 @@ def _whole(text):
         text.encode()
     except UnicodeEncodeError:
         raise ValueError("The text has a broken character") from None
-    return text
+    return composed(text)
 
 
 def _line(what, longest, needed=False):

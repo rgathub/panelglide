@@ -21,7 +21,8 @@ export type Group = { key: string; name: string; comics: Comic[] };
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 export const compare = (a: string, b: string) => collator.compare(a, b);
 const bare = (title: string) => title.replace(/^(the|an?)\s+(?=\S)/i, "");
-export const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const ALIKE: Record<string, string> = { ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ħ: "h", ŧ: "t", ı: "i" };
+export const plain = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[ßæœøłđðþħŧı]/g, (c) => ALIKE[c]!);
 
 export function progress(c: Comic): number {
   if (c.finished) return 1;
@@ -138,7 +139,7 @@ export function arrange(groups: Group[], by: SeriesSort, descending: boolean, sh
 }
 
 /** Written without spaces between words, so a word can begin anywhere. */
-const UNSPACED = ["Han", "Hiragana", "Katakana", "Thai", "Lao", "Khmer", "Myanmar"].map((s) => `\\p{Script_Extensions=${s}}`).join("");
+export const UNSPACED = ["Han", "Hiragana", "Katakana", "Thai", "Lao", "Khmer", "Myanmar"].map((s) => `\\p{Script_Extensions=${s}}`).join("");
 const ANYWHERE = new RegExp(`^[${UNSPACED}]`, "u"), START = `(?:^|[^\\p{L}\\p{N}]|[${UNSPACED}])`;
 /** What comes before a word. A number is found after letters and zeros too, as in "v2" and "Batman 001". */
 const before = (word: string) => (ANYWHERE.test(word) ? "" : /^\d+$/.test(word) ? "(?:^|\\D)0*" : START);

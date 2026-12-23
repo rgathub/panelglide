@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fitted, frameOf, HEIGHT, inkOn, moved, palette, placed, settled, smallest, STYLES, WIDTH } from "./making";
+import { fitted, frameOf, fromRight, HEIGHT, inkOn, moved, palette, placed, settled, smallest, STYLES, WIDTH } from "./making";
 
 const FRAME = { w: 1200, h: 1800 }, MIDDLE = { x: 0.5, y: 0.5, zoom: 1 };
 const pixels = (...some: [number, number, number, number][]) => new Uint8ClampedArray(some.flatMap(([n, r, g, b]) => Array.from({ length: n }, () => [r, g, b, 255]).flat()));
@@ -68,6 +68,39 @@ test("a title too long for any size is cut, never out of its place", () => {
     expect(lines.at(-1)).toMatch(/…$/);
   }
   expect(fitted("  ", { w: 1000, h: 120 }, [50], measure).lines).toEqual([]);
+});
+
+test("a title without spaces goes on at the next line between two words, and stays large", () => {
+  const { size, lines } = fitted("鋼の錬金術師と賢者の石を求めて", { w: 1000, h: 440 }, [200, 100, 50], (t, s) => [...t].length * s);
+  expect(size).toBe(100);
+  expect(lines.join("")).toBe("鋼の錬金術師と賢者の石を求めて");
+  expect(lines.length).toBeGreaterThan(1);
+  expect(lines.some((l) => l.endsWith("錬") || l.endsWith("賢"))).toBe(false);
+  for (const text of ["進撃の「巨人」、始まり。終わり！", "ドラえもん（新装版）"]) {
+    for (let w = 500; w <= 900; w += 100) {
+      const found = fitted(text, { w, h: 5000 }, [100], (t, s) => [...t].length * s).lines;
+      expect(found.join("")).toBe(text);
+      expect(found.every((l) => !/^[」、。！）]/.test(l) && !/[「（]$/.test(l))).toBe(true);
+    }
+  }
+});
+
+test("only scripts without spaces are broken inside a word", () => {
+  const { size, lines } = fitted("Spider-Man", { w: 300, h: 5000 }, [100, 50], measure);
+  expect([size, lines]).toEqual([50, ["Spider-Man"]]);
+  expect(fitted("NARUTO 疾風伝", { w: 350, h: 5000 }, [100], measure).lines).toEqual(["NARUTO", "疾風伝"]);
+});
+
+test("a cut never splits a letter from its marks", () => {
+  const whole = new Set(["👩‍🚀"]);
+  const { lines } = fitted("👩‍🚀".repeat(9), { w: 400, h: 5000 }, [100], (t, s) => [...t].length * s);
+  const seen = [...new Intl.Segmenter("en", { granularity: "grapheme" }).segment(lines.join("|"))].map((g) => g.segment).filter((g) => g !== "|");
+  expect(seen.every((g) => whole.has(g))).toBe(true);
+});
+
+test("Arabic and Hebrew start at the right", () => {
+  for (const text of ["مغامرات سندباد", "שלום", "2 مغامرات", "«سندباد» Tintin"]) expect(fromRight(text)).toBe(true);
+  for (const text of ["Tintin سندباد", "鋼の錬金術師", "नागराज", "12", ""]) expect(fromRight(text)).toBe(false);
 });
 
 test("every style keeps its picture on the cover", () => {
