@@ -59,6 +59,12 @@ export function fromNames(folder: string, name: string): Known {
   return { title, authors: author ? [author] : [], series: number?.[1]!.trim() ?? "", series_index: number ? Number(number[2]) : null };
 }
 
+const cut = (s: string, most: number) => [...s].slice(0, most).join("");
+/** Not more than the server takes: what a file says about itself can be any length. */
+export function fitting(k: Partial<Known>): Partial<Known> {
+  return { ...k, ...(k.title && { title: cut(k.title, 500) }), ...(k.series && { series: cut(k.series, 500) }), ...(k.authors && { authors: k.authors.slice(0, 100).map((a) => cut(a, 200)) }) };
+}
+
 const DC = "http://purl.org/dc/elements/1.1/", OPF = "http://www.idpf.org/2007/opf";
 /** What a metadata.opf says, only the fields it has. */
 export function fromOpf(text: string): Partial<Known> {
@@ -76,7 +82,7 @@ export function fromOpf(text: string): Partial<Known> {
       : all.find((e) => e.getAttribute("property") === "group-position" && e.getAttribute("refines") === `#${of!.id}`)?.textContent) ?? "");
     Object.assign(found, { series: series || of!.textContent!.trim(), series_index: Number.isFinite(n) ? n : null });
   }
-  return found;
+  return fitting(found);
 }
 
 export const typed = (k: Known): Fields => ({ ...k, authors: namesAs(k.authors), series_index: k.series_index === null ? "" : String(k.series_index) });

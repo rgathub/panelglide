@@ -811,7 +811,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         shown, values = rule(me)
         with store.db() as db:
             counts, missing = {}, {}
-            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND c.kind='comic' AND {shown} "
+            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND (c.missing OR c.kind='comic') AND {shown} "
                                 "GROUP BY c.library, c.state, c.missing", values):
                 if r[2]:
                     missing[r[0]] = missing.get(r[0], 0) + r[3]
@@ -1036,7 +1036,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/comics/{comic_id}/files", dependencies=editors)
     def comic_files(comic=Depends(wanted), me=Depends(user)):
         """To others than the admin, not that the folder has more comics: they could be hidden from them."""
-        found = files.files(folders, comic)
+        found = files.files(store, folders, comic)
         return {**found, "shared": found["shared"] and me["id"] == ADMIN}
 
     @app.delete("/api/comics/{comic_id}/files/{name}", status_code=204, dependencies=admins)

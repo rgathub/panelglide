@@ -1,6 +1,7 @@
 """Fuzz target: tell a damaged EPUB from a comic, and read it as a book.
 
-Anything wrong with a file is an ArchiveError. Any other exception is a bug, as it would stop a scan.
+Anything wrong with a file is an ArchiveError. A chapter or picture that is not in it is an
+IndexError with what was asked for. Any other exception is a bug, as it would stop a scan.
 """
 import sys
 import tempfile
@@ -22,6 +23,9 @@ def TestOneInput(data: bytes) -> None:
                 read(path)
             except ArchiveError:
                 pass
+            except IndexError as e:
+                if e.args not in ((0,), ("p.jpg",)):
+                    raise
 
 
 if __name__ == "__main__":

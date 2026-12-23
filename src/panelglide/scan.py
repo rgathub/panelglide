@@ -560,6 +560,7 @@ def scan(store, folders, library=MAIN):
         out = {r["path"]: r for r in db.execute("SELECT * FROM left_out WHERE library=?", (key,))}
         kinds = {**dict(db.execute("SELECT fingerprint, kind FROM epubs").fetchall()), **dict(db.execute(
             "SELECT k.fingerprint, k.kind FROM epub_kinds k JOIN epubs e ON e.fingerprint=k.fingerprint WHERE e.kind<>'locked'").fetchall())}
+        said = {r[0] for r in db.execute("SELECT fingerprint FROM epub_kinds")}
     found, new, skipped, left = set(), [], [], []
 
     def same_as(row, size, mtime):
@@ -604,7 +605,7 @@ def scan(store, folders, library=MAIN):
             except (ArchiveError, OSError) as e:
                 print(f"cannot read {relative}: {e}", flush=True)
                 kind = "broken"
-            if kind == "comic" and twin:        # the CBZ or CBR of it is in the list. A book of that name is something else
+            if kind == "comic" and twin and mark not in said:      # the CBZ or CBR of it is in the list. A book of that name, whatever it is called later, is not it
                 kind = "twin"
             if kind in ("locked", "broken", "twin"):
                 left.append((key, relative, size, mtime, mark, kind))

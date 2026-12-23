@@ -138,3 +138,23 @@ def test_reading_a_book(client, tmp_path):
     assert client.get(f"/api/comics/{titles(client)['one']['id']}/contents").status_code == 404
     assert client.put(f"/api/comics/{key}/place", json={"page": 1, "panel": 4}).status_code < 300
     assert titles(client)["Read me"]["place"] == {"page": 1, "panel": 4}
+
+
+def test_a_book_named_like_a_comic_shares_its_folder(client, tmp_path):
+    folder = tmp_path / "comics" / "Both"
+    folder.mkdir()
+    make_comic(folder / "T.cbz", colour=91)
+    (folder / "cover.jpg").write_bytes(jpeg())
+    client.post("/api/scan")
+    key = titles(client)["T"]["id"]
+    names = lambda: {f["name"] for f in client.get(f"/api/comics/{key}/files").json()["files"]}
+    assert "cover.jpg" in names()
+    book(folder / "T.epub", 6, metadata="<dc:title>The novel</dc:title>")
+    client.post("/api/scan")
+    assert "cover.jpg" not in names() and client.get(f"/api/comics/{key}/files").json()["shared"]
+
+
+def test_missing_books_are_counted_like_comics(client, tmp_path):
+    (tmp_path / "comics" / "novel.epub").unlink()
+    client.post("/api/scan")
+    assert client.get("/api/status").json()["libraries"][0]["missing"] == 1

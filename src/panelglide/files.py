@@ -29,17 +29,20 @@ def _kind(name, stem):
     return "other" if ending in SUPPORTING or name.name.lower() in LEFTOVERS else "unknown"
 
 
-def _found(folders, comic):
+def _found(store, folders, comic):
     """The files, by name, and whether other comics share the folder. Then only those that are named like this one."""
     root, path = folders.root(comic["folder"]), folders.path(comic)
     # A folder that became a link leads elsewhere, maybe out of the mount
     if os.path.normcase(path.parent.resolve(strict=True)) != os.path.normcase(root.resolve(strict=True) / PurePath(comic["path"]).parent):
         raise OSError("the folder is a link")
     files, shared = {}, path.parent == root
+    with store.db() as db:      # an EPUB of the same name can be a book of its own
+        listed = {r[0] for r in db.execute("SELECT path FROM comics WHERE library=? AND missing=0 AND id<>? AND path LIKE '%.epub'", (comic["library"], comic["id"]))}
     with os.scandir(path.parent) as entries:
         for e in entries:
             kind = "comic" if e.name == path.name else _kind(e.name, path.stem)
-            if e.name.lower().endswith(".epub") and PurePath(e.name).stem != path.stem:     # it can have a page of its own too
+            if e.name.lower().endswith(".epub") and (
+                    PurePath(e.name).stem != path.stem or PurePath(comic["path"]).with_name(e.name).as_posix() in listed):     # it can have a page of its own too
                 shared = True
             if kind == "comic" and e.name != path.name:     # it has a page of its own, or is hidden from this user
                 shared = shared or not e.is_dir()
@@ -56,10 +59,10 @@ def _found(folders, comic):
     return files, shared
 
 
-def files(folders, comic):
+def files(store, folders, comic):
     folder = folders.path(comic).parent
     try:
-        found, shared = _found(folders, comic)
+        found, shared = _found(store, folders, comic)
     except OSError as e:
         raise Problem(409, "The folder of this comic is not there now") from e
     return {"folder": PurePath(comic["path"]).parent.as_posix().removeprefix("."), "shared": shared,
@@ -78,7 +81,7 @@ def _is(file, name):
 def delete(store, folders, comic, name, size, modified):
     """Delete a supporting file for good, if it is still the one that was shown. The comic keeps the details that were in it."""
     try:
-        file = _found(folders, comic)[0].get(name)
+        file = _found(store, folders, comic)[0].get(name)
         if not file:
             raise Problem(404, "This file is not there any more")
         if file["kind"] != "other":

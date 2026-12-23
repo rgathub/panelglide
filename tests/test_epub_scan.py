@@ -153,3 +153,11 @@ def test_upgrade_from_20(tmp_path):
     store = Store(tmp_path)
     assert store.comic("a")["kind"] == "comic" and store.left_out() == []
     assert (tmp_path / "panelglide-before-v21.db").is_file()
+
+
+def test_a_book_named_like_a_comic_can_be_called_a_comic(root, store, tmp_path):
+    book(root / "one.epub", metadata="<dc:title>The novel</dc:title>")
+    scan(store, tmp_path)
+    store.say_kind([rows(store)["The novel"]["fingerprint"]], "comic")
+    scan(store, tmp_path)
+    assert rows(store)["The novel"]["kind"] == "comic" and sorted(titles(store)) == ["The novel", "one"] and reasons(store) == {}
