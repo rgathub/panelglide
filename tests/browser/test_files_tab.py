@@ -1,7 +1,7 @@
 """The Files tab of Edit details, in a real browser."""
 import pytest
 from test_editing import box, open_form, window
-from test_reader import browser, page, server, sign_in  # noqa: F401 (fixtures)
+from test_reader import browser, page, server, sign_in, wait_until  # noqa: F401 (fixtures)
 from test_users import NEW, make_kid, sign_out
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -53,7 +53,10 @@ def test_a_file_that_changed_meanwhile_stays(page, server, tmp_path):
     group.get_by_role("button", name="Delete the file").click()
     expect(group.get_by_role("alert")).to_contain_text("has changed")
     assert note.exists()
-    note.unlink()
+    expect(group.get_by_text("10 bytes")).to_be_visible()       # the list is new, so now it can go
+    group.get_by_role("button", name="Delete the file").click()
+    expect(group.get_by_text("notes.txt")).to_have_count(0)
+    assert not note.exists()
     page.problems.clear()
 
 
@@ -66,3 +69,31 @@ def test_who_may_edit_only_looks(page, server):
     group = files(page)
     expect(group.locator("li")).to_have_count(3)
     assert not group.get_by_role("button").count()
+
+
+def test_details_stay_when_their_file_goes(page, server, tmp_path):
+    folder = tmp_path / "mount" / "comics" / "Author" / "West 1"
+    kept = {name: (folder / name).read_bytes() for name in ("metadata.opf", "cover.jpg")}
+    key = open_form(page, server, "West 1")
+    expect(box(page, "Series")).to_have_value("West")
+    box(page, "Publisher").fill("Typed")
+    window(page).get_by_role("tab", name="Cover").click()
+    page.get_by_role("button", name="Choose a page").click()
+    thumb = page.locator(".pages label", has_text="Found").locator("img")
+    before = thumb.get_attribute("src")
+    group = files(page)
+    for name in kept:
+        group.get_by_role("button", name=f"Delete {name}").click()
+        group.get_by_role("button", name="Delete the file").click()
+        expect(group.get_by_text(name)).to_have_count(0)
+    window(page).get_by_role("tab", name="Details").click()
+    expect(box(page, "Series")).to_have_value("West")
+    expect(page.get_by_role("group", name="Series", exact=True).get_by_text("Corrected. Found: nothing")).to_be_visible()
+    expect(box(page, "Publisher")).to_have_value("Typed")
+    assert thumb.get_attribute("src") != before
+    page.get_by_role("button", name="Save", exact=True).click()
+    wait_until(lambda: server.store.details(key)[0]["publisher"] == "Typed")
+    values, found = server.store.details(key)
+    assert (values["series"], values["publisher"]) == ("West", "Typed") and {"series", "publisher"} <= set(found)
+    for name, data in kept.items():
+        (folder / name).write_bytes(data)

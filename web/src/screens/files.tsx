@@ -7,20 +7,27 @@ import { size } from "../time";
 import type { BesideFile, BesideFiles } from "../types";
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const KINDS = { comic: "This comic", book: "The book in another format", other: "" };
+const KINDS = { comic: "This comic", book: "The book in another format", unknown: "Not a kind the app knows", other: "" };
 /** What else goes with it. */
 const LOST: Record<string, string> = {
   "cover.jpg": "The found cover is then the comic’s first page.",
-  "metadata.opf": "The details found in it go too, unless you corrected them.",
+  "metadata.opf": "The comic keeps its details, as corrections of yours.",
 };
 
-export function FilesTab({ id }: { id: string }) {
+/** `onDeleted`: what is found about the comic can be different then. */
+export function FilesTab({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const [found, setFound] = useState<BesideFiles | null>(null), [error, setError] = useState(""), heading = useRef<HTMLHeadingElement>(null);
   const { me } = useMe(), here = `comics/${encodeURIComponent(id)}/files`;
   const load = () => api<BesideFiles>(here).then((f) => { setFound(f); setError(""); }, (e: Error) => setError(e.message));
   useEffect(() => { void load(); }, [id]);
   const remove = async (f: BesideFile) => {
-    await api(`${here}/${encodeURIComponent(f.name)}?size=${f.size}&modified=${f.modified}`, { method: "DELETE" });
+    try {
+      await api(`${here}/${encodeURIComponent(f.name)}?size=${f.size}&modified=${f.modified}`, { method: "DELETE" });
+    } catch (e) {
+      await load();     // it can have changed, or be gone
+      throw e;
+    }
+    onDeleted();
     await load();
     heading.current?.focus();       // the button is gone
   };
@@ -45,7 +52,7 @@ export function FilesTab({ id }: { id: string }) {
               ))}
             </ul>
             {!found.files.length && <p>There are no files here now.</p>}
-            {me.admin && <p><small>{found.problem ? `${found.problem}.` : "The comic, and books in other formats, can’t be deleted here."}</small></p>}
+            {me.admin && <p><small>{found.problem ? `${found.problem}.` : "The comic, and other files that could be books, can’t be deleted here."}</small></p>}
           </>
         )}
       </div>

@@ -33,9 +33,9 @@ export type Result = Omit<Values, "roles"> & { provider: string; id: string; rol
 /** `found` is what the scan found for the fields that were corrected. `version` is of the file. */
 export type Details = { values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
 
-/** `modified` is in milliseconds. Only an `other` file can be deleted. */
-export type BesideFile = { name: string; kind: "comic" | "book" | "other"; size: number; modified: number };
-/** `shared`: other comics are in this folder too, so only files with the name of this one are listed. `problem`: why nothing can be deleted. */
+/** `modified` is in milliseconds. Only an `other` file can be deleted. `unknown`: it could be a book. */
+export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "other"; size: number; modified: number };
+/** `shared`: other comics are in this folder too, so only files with the name of this one are listed. Only the admin is told. `problem`: why nothing can be deleted. */
 export type BesideFiles = { folder: string; shared: boolean; files: BesideFile[]; problem: string | null };
 
 export type Me = { id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; libraries: { id: string; name: string; upload: boolean }[] };

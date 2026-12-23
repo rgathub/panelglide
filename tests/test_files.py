@@ -1,5 +1,7 @@
 """The files beside a comic: what is listed, and what the admin can delete."""
 import os
+from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -78,14 +80,92 @@ def test_a_file_that_changed_since_is_kept(client, key, at):
     assert drop(client, key, file).status_code == 409 and (at / "cover.jpg").exists()
 
 
-def test_details_follow_when_their_file_is_deleted(client, store, key, at, library):
+def test_a_comic_keeps_its_details_without_their_file(client, store, key, at, library):
     assert client.get(f"/api/comics/{key}").json()["title"] == "From the file"
-    done = []
-    client.app.state.scanner.start = done.append
-    assert drop(client, key, listed(client, key)["Notes é.txt"]).status_code == 204 and not done
-    assert drop(client, key, listed(client, key)["metadata.opf"]).status_code == 204 and done == ["main"]
+    assert client.put(f"/api/comics/{key}/details", json={"publisher": "Mine"}).status_code == 204
+    assert drop(client, key, listed(client, key)["metadata.opf"]).status_code == 204
     scan(store, library.parent)
-    assert client.get(f"/api/comics/{key}").json()["title"] != "From the file"
+    now = client.get(f"/api/comics/{key}/details").json()
+    values = now["values"]
+    assert values["title"] == "From the file" and values["publisher"] == "Mine" and set(now["found"]) == {"title", "publisher"}
+    before = client.get(f"/api/comics/{key}").json()["cover_version"]
+    assert drop(client, key, listed(client, key)["cover.jpg"]).status_code == 204
+    after = client.get(f"/api/comics/{key}").json()
+    assert after["cover_version"] != before and not any(scan(store, library.parent).values())
+    assert client.get(f"/api/comics/{key}/details").json()["values"] == values
+    assert client.put(f"/api/comics/{key}/details", json={"back": ["title"]}).status_code == 204       # what is found now
+    assert client.get(f"/api/comics/{key}").json()["title"] == now["found"]["title"] != "From the file"
+
+
+def test_details_stay_as_they_are_if_the_file_cannot_be_deleted(client, store, key, monkeypatch):
+    file, before = listed(client, key)["metadata.opf"], store.details(key)
+    with monkeypatch.context() as m:
+        m.setattr("pathlib.Path.unlink", lambda *_, **__: (_ for _ in ()).throw(PermissionError()))
+        assert drop(client, key, file).status_code == 409
+    assert store.details(key) == before
+
+
+@pytest.mark.parametrize("name", ["T.original_epub", "T.ORIGINAL_MOBI", "T.zip", "T.rar", "T.7z", "T.cbc", "T.htmlz", "T.azw8", "T.xyz", "T",
+                                  "Title - Someone.txt", "metadata.db"])
+def test_what_could_be_a_book_is_never_deleted(client, key, at, name):
+    (at / name).write_bytes(b"a book")
+    assert listed(client, key)[name]["kind"] != "other"
+    assert drop(client, key, listed(client, key)[name]).status_code == 409 and (at / name).exists()
+
+
+@pytest.mark.parametrize("name", ["back.JPEG", "scan.png", "ComicInfo.xml", "read me.txt", "a.nfo", "Thumbs.db", "series.json"])
+def test_supporting_files(client, key, at, name):
+    (at / name).write_bytes(b"x")
+    assert drop(client, key, listed(client, key)[name]).status_code == 204 and not (at / name).exists()
+
+
+def test_names_that_lead_elsewhere(client, key, at, library, tmp_path):
+    """Files that are really there, with the size and time that are asked for."""
+    for f in (at.parent / "up.txt", at / "extras" / "in.txt", library / "top.txt", tmp_path / "out.txt"):
+        f.write_bytes(b"mine")
+        about = {"size": 4, "modified": f.stat().st_mtime_ns // 1_000_000}
+        relative = os.path.relpath(f, at)
+        for name in (relative, relative.replace(os.sep, "/"), relative.replace(os.sep, "\\"), str(f)):
+            r = client.delete(f"/api/comics/{key}/files/{quote(name, safe='')}", params=about)
+            assert r.status_code in (404, 405) and f.exists(), name
+
+
+def test_a_folder_that_became_a_link(client, key, at, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_bytes(b"mine")
+    at.rename(at.with_name("away"))
+    if os.name == "nt":
+        import _winapi
+        _winapi.CreateJunction(str(outside), str(at))
+    else:
+        at.symlink_to(outside, target_is_directory=True)
+    try:
+        assert client.get(f"/api/comics/{key}/files").status_code == 409
+        file = {"name": "secret.txt", "size": 4, "modified": (outside / "secret.txt").stat().st_mtime_ns // 1_000_000}
+        assert drop(client, key, file).status_code == 409 and (outside / "secret.txt").exists()
+    finally:
+        at.rmdir() if os.name == "nt" else at.unlink()
+
+
+def test_a_file_that_goes_while_the_folder_is_read(client, key, monkeypatch):
+    lstat = Path.lstat
+    def gone(self):
+        if self.name == "cover.jpg":
+            raise FileNotFoundError(self)
+        return lstat(self)
+    monkeypatch.setattr("pathlib.Path.lstat", gone)
+    assert "metadata.opf" in listed(client, key) and "cover.jpg" not in listed(client, key)
+
+
+def test_a_linked_comic_counts_as_another(client, key, at, tmp_path):
+    make_comic(tmp_path / "far.cbz", pages=6)
+    try:
+        os.symlink(tmp_path / "far.cbz", at / "Other.cbz")
+    except OSError:
+        pytest.skip("no right to make links here")
+    (at / "Other.nfo").write_bytes(b"x")
+    assert set(listed(client, key)) == {"Title - Someone.cbz", "Title - Someone.epub", "Title - Someone.PDF"}
 
 
 def test_comics_that_share_a_folder(client, store, library, at):
@@ -102,7 +182,7 @@ def test_comics_that_share_a_folder(client, store, library, at):
     assert drop(client, other, {"name": "cover.jpg", "size": 9, "modified": 0}).status_code == 404 and (at / "cover.jpg").exists()
 
 
-def test_who_may(client, store, library, key):
+def test_who_may(client, store, library, key, at):
     file = listed(client, key)["cover.jpg"]
     for name, edit in ("Ann", True), ("Bob", False):
         store.save_user(name=name, password="a longer one", edit=edit, tag_access="all")
@@ -116,6 +196,11 @@ def test_who_may(client, store, library, key):
     with TestClient(client.app, headers={"origin": "http://testserver"}) as c:
         c.post("/api/login", json={"name": "Kid", "password": "a longer one"})
         assert c.get(f"/api/comics/{key}/files").status_code == 404
+        make_comic(at / "Other.cbz", pages=4)
+        scan(store, library.parent)
+        store.tag(tag, [key], True)
+        assert client.get(f"/api/comics/{key}/files").json()["shared"]
+        assert not c.get(f"/api/comics/{key}/files").json()["shared"]       # it would tell of the other one
 
 
 def test_links_are_not_files_of_the_comic(client, key, at, tmp_path):

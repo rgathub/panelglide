@@ -393,7 +393,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     uploads = Uploads(store, folders)
     uploads.open()
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.library, app.state.scanner = folders.mount, scanner
+    app.state.library = folders.mount
     failures, failures_lock = {}, threading.Lock()
 
     def session_key(token):
@@ -913,13 +913,14 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         uploads.delete(comic)
 
     @app.get("/api/comics/{comic_id}/files", dependencies=editors)
-    def comic_files(comic=Depends(wanted)):
-        return files.files(folders, comic)
+    def comic_files(comic=Depends(wanted), me=Depends(user)):
+        """To others than the admin, not that the folder has more comics: they could be hidden from them."""
+        found = files.files(folders, comic)
+        return {**found, "shared": found["shared"] and me["id"] == ADMIN}
 
     @app.delete("/api/comics/{comic_id}/files/{name}", status_code=204, dependencies=admins)
     def delete_beside(name: str, size: int, modified: int, comic=Depends(wanted)):
-        if files.delete(folders, comic, name, size, modified):
-            scanner.start(comic["library"])     # its details came from it
+        files.delete(store, folders, comic, name, size, modified)
 
     @app.get("/api/uploads")
     def about_uploads(library: str, me=Depends(uploader)):

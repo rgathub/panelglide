@@ -140,3 +140,13 @@ def keep(db, comic_id, entry):
         entry[name] = now[field]
     entry["authors"] = ", ".join(entry["creators"])
     return entry
+
+
+def hold(db, comic_id, entry):
+    """Keep the details in use, as corrections, where a scan would find something else from now on: `entry`."""
+    now, entry = read(db, comic_id), keep(db, comic_id, entry)
+    for field in FIELDS:
+        value = entry[SCANNED.get(field, field)]
+        same = sorted(map(tuple, value)) == sorted(map(tuple, now[field])) if field == "roles" else _same(field, value, now[field])
+        if not same:
+            db.execute("INSERT OR IGNORE INTO corrected VALUES (?,?,?)", (comic_id, field, json.dumps(value)))
