@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { api, pageUrl, Refused, unreachable } from "../api";
+import { api, isAnswering, pageUrl, Refused, unreachable } from "../api";
 import { Choose, Cover, Direction, Notice } from "../cards";
 import { forget, isAway, isKept, mark, openComic, putPlace, putReading } from "../kept";
 import { useMe } from "../me";
@@ -128,7 +128,6 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
         if (isKept(comic.id)) void forget(comic.id);
         onGone();
       });
-    forgetEarly(comic.id);
     const k = keeper.current = new Keeper(comic.id, {
       // Of a kept comic, both are safe on this device first
       place: async (place, at) => isKept(comic.id) ? putPlace(comic.id, place, at) : send("place", "PUT", () => ({ ...place, age: Math.max(0, Date.now() - at) / 1000 })),
@@ -146,11 +145,11 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
       document.removeEventListener("visibilitychange", seen);
       removeEventListener("pagehide", gone);
       removeEventListener("pageshow", seen);
-      const { near_end, count } = latest.current, was = reached.current;
+      const { near_end, count, last } = latest.current, was = reached.current;
       // Not without a connection, as there it could not be taken back
-      if (was && near_end && !finished.current && !isAway() && nearEnd(was.last, count)) {
+      if (was && near_end && !finished.current && !isAway() && isAnswering() && nearEnd(last, count)) {
         k.finish();
-        noteEarly(comic.id, was.spot, count - 1 - was.last);
+        noteEarly(comic.id, was, count - 1 - last);
       }
       k.close();
     };
@@ -198,12 +197,13 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
   // Looking back at the last page does not make a finished comic unfinished
   const done = useRef(false);
   const finished = useRef(unsaved(comic.id) === "finished" || (!unsaved(comic.id) && !!comic.finished));
-  /** The last place that was read, not only looked at with the slider, and the last page shown there. */
-  const reached = useRef<{ spot: Spot; last: number } | null>(null);
+  /** The last place that was read, not only looked at with the slider. */
+  const reached = useRef<Spot | null>(null);
   const move = (to: Spot, read = true) => {
     const together = around(to.page), place = { page: together[0]!, panel: to.panel }, end = together.at(-1)!;
     setAt(to);
-    reached.current = read ? { spot: place, last: end } : null;
+    reached.current = read ? place : null;
+    if (read) forgetEarly(comic.id);
     if (!read) keeper.current?.looked(place.page, together.length);
     if (done.current && end === pages.length - 1) return;
     // Nor does looking for a page with the slider
@@ -245,9 +245,10 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
   };
 
   // The listeners below stay in place, and always find the newest step
-  const closeMore = more && (() => { setMore(false); opener.current?.focus(); });
-  const latest = useRef({ step, rtl, close, move, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length });
-  latest.current = { step, rtl, close, move, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length };
+  const further = me.fix || two;
+  const closeMore = more && further && (() => { setMore(false); opener.current?.focus(); });
+  const latest = useRef({ step, rtl, close, move, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last });
+  latest.current = { step, rtl, close, move, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last };
   const tap = useCallback((x: number) => {
     const { step, rtl } = latest.current;
     if (x > 0.32 && x < 0.68) return setMenu((shown) => !shown);
@@ -285,7 +286,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
       <div inert={editing !== null}>
       {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>Show controls</button>}
       <p class="unseen" role="status">{position}</p>
-      <Stage key={shown.join()} comic={comic} sheets={sheets} onSize={noteSize} box={whole ? null : panels[panel]!} full={view === "full"}
+      <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} box={whole ? null : panels[panel]!} full={view === "full"}
         onTap={tap} onInput={active} onSkip={skip} onBack={() => step(false)} onClose={close} />
       {ended && <End comic={comic} onBack={() => step(false)} onClose={close} />}
       {mine && !ended && <span class="ribbon" aria-hidden="true" />}
@@ -319,7 +320,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg><span>Bookmark</span>
           </button>
         )}
-        {(me.fix || two) && (
+        {further && (
           <span class="further" dir="ltr">
             <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => setMore(!more)}><Dots /></button>
             {more && (

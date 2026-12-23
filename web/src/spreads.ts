@@ -4,8 +4,20 @@ import type { Size } from "./steps";
 /** A picture this wide is two pages already. */
 const wide = (s: Size | undefined) => !!s && s.w > s.h;
 
+/** The page after the last one that pairs up with this one or the ones after it. */
+const endOf = (sizes: (Size | undefined)[], page: number) => {
+  while (page < sizes.length && !wide(sizes[page])) page++;
+  return page;
+};
+/** The first page after a wide picture, or the cover, stands alone. */
+const startsAlone = (sizes: (Size | undefined)[], shifted: number[], start: number) => {
+  const end = endOf(sizes, start), made = shifted.filter((s) => s >= start && s < end).at(-1);
+  return made === undefined ? start === 0 : (made - start) % 2 === 1;
+};
+
 /** The pages that are shown together, in reading order. The cover stands alone, and pairing starts again after each wide picture.
- * `sizes` has nothing for a page whose size is not known yet. `shifted` has the first pages of the stretches that are paired the other way. */
+ * `sizes` has nothing for a page whose size is not known yet. `shifted` has pages that a pair was made to start at. That holds up to
+ * the wide pictures before and after it, whichever of them are known. */
 export function spreads(sizes: (Size | undefined)[], shifted: number[] = []): number[][] {
   const all: number[][] = [];
   let start = 0;
@@ -15,7 +27,7 @@ export function spreads(sizes: (Size | undefined)[], shifted: number[] = []): nu
       start = i;
       continue;
     }
-    const alone = i === start && (start === 0) !== shifted.includes(start);
+    const alone = i === start && startsAlone(sizes, shifted, start);
     const pair = !alone && i + 1 < sizes.length && !wide(sizes[i + 1]);
     all.push(pair ? [i, i + 1] : [i]);
     i += pair ? 2 : 1;
@@ -28,10 +40,12 @@ export const spreadOf = (all: number[][], page: number) => Math.max(0, all.findI
 
 /** Pairs the pages around this one the other way: those up to the wide pictures before and after it. */
 export function shift(sizes: (Size | undefined)[], shifted: number[], page: number) {
-  let start = page;
-  if (wide(sizes[start])) start++;
-  else while (start > 0 && !wide(sizes[start - 1])) start--;
-  return shifted.includes(start) ? shifted.filter((s) => s !== start) : [...shifted, start];
+  const from = wide(sizes[page]) ? page + 1 : page, end = endOf(sizes, from);
+  let start = from;
+  while (start > 0 && !wide(sizes[start - 1])) start--;
+  if (end - start < 2) return shifted;
+  const pairing = start + (startsAlone(sizes, shifted, start) ? 1 : 0), made = (from - pairing) % 2 ? from : from + 1;
+  return [...shifted.filter((s) => s < start || s >= end), made < end ? made : made - 2];
 }
 
 /** Closing a comic here finishes it: in its last tenth, with few pages left. */

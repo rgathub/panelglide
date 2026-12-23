@@ -49,7 +49,7 @@ Download, on a comic's page, saves the original CBZ or CBR file, unchanged. The 
 
 - Browsers allow this only when PanelGlide is opened at an `https` address, for example through a reverse proxy or Tailscale. At a plain `http` address the button is not offered.
 - Settings, Reading lists what is kept and its size. Signing out, or someone else signing in, removes it.
-- For a lost device, open Account on another one and sign it out there. What is kept on it is removed when it next connects to PanelGlide, not before. If it was not used for 90 days, its sign-in has ended by itself, and it only asks for the password.
+- For a lost device, open Account on another one and sign it out there, or change your password, which signs out every other device. What is kept on it is removed when it next connects to PanelGlide, not before. If it was not used for 90 days, its sign-in has ended by itself, and it only asks for the password.
 - Whoever holds the device can open the kept comics without a password while there is no connection. A comic that you hide from a user stays on their device until it is online again.
 - Safari on an iPhone or iPad can remove kept comics after about a week in which you did not open PanelGlide.
 

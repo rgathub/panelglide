@@ -54,6 +54,10 @@ export async function settled() {
   }
 }
 
+let answering = true;
+/** The server was there the last time it was asked. */
+export const isAnswering = () => answering;
+
 /** Calls the server. When signed out, waits for the sign-in and then goes on. */
 export function api<T = null>(path: string, options: Options = {}): Promise<T> {
   const answer = call<T>(path, options);
@@ -67,7 +71,8 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
     const response = await fetch(`/api/${path}`, {
       method, keepalive, signal: timeout ? AbortSignal.timeout(timeout) : signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
       headers: { ...(file ? { "Content-Type": "application/octet-stream" } : body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
-    });
+    }).catch((e) => { if (e.name !== "AbortError") answering = false; throw e; });
+    answering = ![502, 503, 504, 530].includes(response.status);
     if (response.status === 401) {
       const { ended } = (await response.json().catch(() => null)) ?? {};
       if (ended) await onEnded().catch(() => {});

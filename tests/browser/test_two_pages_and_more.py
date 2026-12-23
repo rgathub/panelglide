@@ -27,7 +27,7 @@ def long(server):
 
 
 def shown(page):
-    return [i.get_attribute("alt") for i in page.locator(".stage img").all()]
+    return page.locator(".stage img").evaluate_all("all => all.map((i) => i.alt)")
 
 
 def two(page):
@@ -64,6 +64,17 @@ def test_right_to_left_pairs(page, server):
     page.keyboard.press("ArrowLeft")
     expect(page.locator(".where")).to_have_text("Pages 2–3 of 3")
     assert shown(page) == ["Page 3", "Page 2"]
+
+
+def test_changing_the_direction_moves_the_pictures(page, server):
+    read(page, server, "West 1")
+    two(page)
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".where")).to_have_text("Pages 2–3 of 3")
+    page.keyboard.press("m")
+    further(page, "Right to left").click()
+    wait_until(lambda: shown(page) == ["Page 3", "Page 2"])
+    assert page.locator(".stage img").evaluate_all("all => all.map((i) => i.src.match(/pages.(\\d)/)[1])") == ["2", "1"]
 
 
 def test_shifting_pages_is_remembered(page, server):
@@ -201,6 +212,73 @@ def test_closing_earlier_or_with_the_slider_or_switched_off_keeps_the_place(page
     listening(page)
     to_page(page, 20)
     closed()
+
+
+def test_turning_to_one_page_counts_what_is_shown(page, server, long):
+    """The pair 18–19 of 20 has one page left, its first page alone has two, which is not near the end."""
+    page.goto(f"{server.url}/#/comic/{long}")
+    page.get_by_role("link", name="Read", exact=True).click()
+    listening(page)
+    two(page)
+    page.get_by_label("Page", exact=True).fill("16")
+    page.locator(".reader").focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".where")).to_have_text("Pages 18–19 of 20")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.locator(".where")).to_have_text("Page 18 of 20")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
+    time.sleep(.7)
+    assert not row(server, "Long")["finished"]
+
+
+def test_no_finishing_while_the_server_is_away(page, server, long):
+    page.goto(f"{server.url}/#/comic/{long}")
+    page.get_by_role("link", name="Read", exact=True).click()
+    listening(page)
+    page.route("**/api/**", lambda r: r.abort())
+    to_page(page, 19)
+    expect(page.get_by_text("Place not saved yet")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.unroute("**/api/**")
+    wait_until(lambda: row(server, "Long")["page"] == 18)
+    assert not row(server, "Long")["finished"]
+    page.problems.clear()
+
+
+def test_keeping_the_place_works_once_the_server_is_back(page, server, long):
+    page.goto(f"{server.url}/#/comic/{long}")
+    page.get_by_role("link", name="Read", exact=True).click()
+    listening(page)
+    to_page(page, 19)
+    page.keyboard.press("Escape")
+    keep_it = page.get_by_role("button", name="Keep my place")
+    expect(keep_it).to_be_visible()
+    wait_until(lambda: row(server, "Long")["finished"])
+    page.route("**/finished/undo", lambda r: r.abort())
+    keep_it.click()
+    wait_until(lambda: row(server, "Long")["page"] == 18 and not row(server, "Long")["finished"])
+    wait_until(lambda: page.evaluate("1") and page.problems)      # which also lets it arrive
+    page.problems.clear()
+
+
+def test_reopening_from_home_can_still_keep_the_place(page, server, long):
+    page.goto(f"{server.url}/#/")
+    page.get_by_label("Library", exact=True).first.select_option(label="Uploads")
+    server.store.save_place(server.store.user("admin")["id"], long, 5, 0)
+    page.reload()
+    page.get_by_role("link", name="Continue reading Long").focus()
+    page.keyboard.press("Enter")
+    listening(page)
+    to_page(page, 19)
+    page.keyboard.press("Escape")
+    expect(page.locator(".reader")).to_have_count(0)
+    page.evaluate("id => { location.hash = `#/read/${id}`; }", long)
+    listening(page)
+    expect(page.locator(".where")).to_have_text("Page 1 of 20")
+    page.evaluate("id => { location.hash = `#/comic/${id}`; }", long)
+    page.get_by_role("button", name="Keep my place").click()
+    wait_until(lambda: row(server, "Long")["page"] == 18 and not row(server, "Long")["finished"])
 
 
 def test_leaving_the_app_does_not_finish(page, server, long):

@@ -1,5 +1,5 @@
 /** Saves the place and the reading time of one opened comic. */
-import { api, remarkKnown, settled } from "./api";
+import { api, remarkKnown, settled, unreachable } from "./api";
 import { dropWaitingPlace, placeSent, renew } from "./kept";
 import { newId } from "./queue";
 import type { Spot } from "./types";
@@ -52,7 +52,13 @@ export const forgetEarly = (comic: string) => { early.delete(comic); };
 /** Takes that back, and keeps the place. */
 export async function keepPlace(comic: string, spot: Spot) {
   await quiet(comic);
-  await api(`comics/${comic}/finished/undo`, { method: "POST", body: spot });
+  try {
+    await api(`comics/${comic}/finished/undo`, { method: "POST", body: spot });
+  } catch (e) {
+    const keeper = keepers.get(comic);
+    if (!keeper || !unreachable(e)) throw e;
+    keeper.moved(spot, false);      // goes on trying, and a place before the end undoes it too
+  }
   forgetEarly(comic);
   void renew(comic);
 }

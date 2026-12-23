@@ -555,11 +555,17 @@ class Store:
                 self._set_password(db, ADMIN, password or STANDARD)
 
     @staticmethod
-    def _set_password(db, user_id, password):
-        db.execute("UPDATE users SET password=?, must_change=? WHERE id=?", (hashed(password), password == STANDARD, user_id))
+    def _end(db, user_id, but=""):
+        """Signs a user out everywhere. Where the token is not `but`, the device hears that it was, and keeps no comics."""
+        db.execute("INSERT OR IGNORE INTO ended SELECT token, expires FROM sessions WHERE user_id=? AND token<>?", (user_id, but))
         db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
 
-    def set_password(self, user_id, password, before=None):
+    @classmethod
+    def _set_password(cls, db, user_id, password, but=""):
+        db.execute("UPDATE users SET password=?, must_change=? WHERE id=?", (hashed(password), password == STANDARD, user_id))
+        cls._end(db, user_id, but)
+
+    def set_password(self, user_id, password, before=None, but=""):
         """Also ends every session of this user. Returns it as it is stored.
 
         With `before`, the one they had as it was stored, it is None if that was changed meanwhile."""
@@ -568,7 +574,7 @@ class Store:
             now = db.execute("SELECT password FROM users WHERE id=?", (user_id,)).fetchone()
             if not now or (before is not None and now[0] != before):
                 return None
-            self._set_password(db, user_id, password)
+            self._set_password(db, user_id, password, but)
             return db.execute("SELECT password FROM users WHERE id=?", (user_id,)).fetchone()[0]
 
     def user(self, user_id):
@@ -610,7 +616,7 @@ class Store:
             if (limit := flags.get("age_limit")) is not None:
                 db.execute("UPDATE users SET age_limit=? WHERE id=?", (None if limit == "none" else limit, key))
             if flags.get("disabled"):
-                db.execute("DELETE FROM sessions WHERE user_id=?", (key,))
+                self._end(db, key)
             for chosen, table, every in ((tags, "user_tags", "tags"), (libraries, "user_libraries", "libraries")):
                 if chosen is not None:
                     db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
@@ -638,6 +644,7 @@ class Store:
 
     def delete_user(self, key):
         with self.db() as db:
+            self._end(db, key)
             db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
             for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "unread", "counted", "sessions", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))

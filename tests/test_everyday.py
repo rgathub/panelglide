@@ -66,6 +66,23 @@ def test_only_ones_own_devices(client, kid):
     assert client.get("/api/me").status_code == 200
 
 
+def test_a_changed_password_a_disabled_and_a_deleted_user_end_the_others_too(client, store):
+    sign_in(client)
+    old = TestClient(client.app, cookies=dict(client.cookies))
+    phone = another(client)
+    assert client.put("/api/me/password", json={"old": "secret", "password": "something longer"}).status_code == 204
+    assert client.get("/api/me").status_code == 200
+    assert phone.get("/api/me").json()["ended"] is True
+    assert "ended" not in old.get("/api/me").json()       # the same device, with a request that was on its way
+    for change in (lambda key: store.save_user(key, disabled=True), store.delete_user):
+        key = store.save_user(name="Someone", password="a longer one", tag_access="all")
+        tablet = another(client, IPHONE, "a longer one", "Someone")
+        assert tablet.get("/api/me").status_code == 200
+        change(key)
+        assert tablet.get("/api/me").json()["ended"] is True
+        store.delete_user(key)
+
+
 def test_other_ways_to_be_signed_out_do_not_say_ended(client, store):
     sign_in(client)
     other = another(client)

@@ -20,8 +20,18 @@ test("shifting moves only the pages between two wide pictures, and back again", 
   expect(spreads(sizes, first)).toEqual([[0, 1], [2, 3], [4], [5, 6], [7, 8]]);
   const both = shift(sizes, first, 7);
   expect(spreads(sizes, both)).toEqual([[0, 1], [2, 3], [4], [5], [6, 7], [8]]);
-  expect(shift(sizes, both, 5)).toEqual(first);
-  expect(shift(sizes, first, 0)).toEqual([]);
+  expect(spreads(sizes, shift(sizes, both, 5))).toEqual(spreads(sizes, first));
+  expect(spreads(sizes, shift(sizes, first, 0))).toEqual(spreads(sizes));
+  expect(shift(some(3, 0, 2), [], 1)).toEqual([]);      // one page between two wide ones
+});
+test("a shift holds where it was made, whichever wide pictures are known", () => {
+  // Made at page 10, when the wide picture 5 was known, and opened again there when it is not, and the other way round
+  for (const [before, after] of [[some(16, 5), some(16)], [some(16), some(16, 5)]] as const) {
+    const at = spreads(before)[spreadOf(spreads(before), 10)]!, made = shift(before, [], at[0]!);
+    const then = spreads(before, made), now = spreads(after, made);
+    expect(then[spreadOf(then, 10)]).not.toEqual(at);
+    expect(now[spreadOf(now, 10)]).toEqual(then[spreadOf(then, 10)]);
+  }
 });
 test("on a wide picture, the pages after it shift", () => expect(spreads(some(6, 2), shift(some(6, 2), [], 2))).toEqual([[0], [1], [2], [3], [4, 5]]));
 test("finds the pair of a page", () => {

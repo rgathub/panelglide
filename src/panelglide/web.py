@@ -583,7 +583,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def own_password(body: OwnPassword, request: Request, response: Response, me=Depends(signed_in)):
         if not me["must_change"]:
             check_password(request, me["name"], body.old, me["password"], "The current password is not right")
-        now = store.set_password(me["id"], body.password, me["password"])
+        now = store.set_password(me["id"], body.password, me["password"], session_key(request.cookies[COOKIE]))
         if not now or not start_session(me["id"], now, request, response):
             raise HTTPException(403, "Your password was changed meanwhile. Sign in again")
 
