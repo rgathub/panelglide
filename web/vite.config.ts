@@ -8,8 +8,9 @@ const offline = (): Plugin => ({
   generateBundle: { order: "post", handler(_, bundle) {
     const sw = bundle["sw.js"];
     if (sw?.type !== "chunk" || sw.imports.length) this.error("sw.js must be one plain script");
-    const files = ["/", ...Object.keys(bundle).filter((name) => name.startsWith("assets/")).map((name) => `/${name}`)];
-    sw.code = sw.code.replaceAll("__FILES__", JSON.stringify(files));
+    const assets = Object.keys(bundle).filter((name) => name.startsWith("assets/")), later = (name: string) => /\.woff2?$/.test(name) && !name.startsWith("assets/barlow");
+    const paths = (names: string[]) => JSON.stringify(names.map((name) => `/${name}`));
+    sw.code = sw.code.replaceAll("__FILES__", paths(["", ...assets.filter((name) => !later(name))])).replaceAll("__LATER__", paths(assets.filter(later)));
   } },
 });
 

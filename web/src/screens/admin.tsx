@@ -321,6 +321,8 @@ export function Tags() {
   );
 }
 
+const OFTEN: [number, string][] = [[1, "Every hour"], [6, "Every 6 hours"], [12, "Every 12 hours"], [24, "Once a day"], [168, "Once a week"], [0, "Never"]];
+
 /** `asked` is the library that a link led to. */
 export function LibrariesPage({ asked = "" }: { asked?: string }) {
   const { data, error, reload } = useLoad<Libraries>("libraries"), { refresh, pick } = useMe();
@@ -333,7 +335,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
     again();
     return () => { clearTimeout(timer); timer = undefined!; };
   }, []);
-  const row = useRef<HTMLLIElement>(null), [problem, setProblem] = useState("");
+  const row = useRef<HTMLLIElement>(null), [problem, setProblem] = useState(""), [asking, setAsking] = useState<string[]>([]);        // those one had scanned here
   useEffect(() => {
     if (!data || !row.current) return;
     row.current.scrollIntoView({ block: "center" });
@@ -342,6 +344,17 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
   const look = async (id: string) => {
     try {
       await api(`libraries/${id}/scan`, { method: "POST" });
+      setProblem("");
+      await reload();
+      return setAsking((all) => [...all.filter((a) => a !== id), id]);        // it is going by now
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await reload();
+  };
+  const every = async (hours: number) => {
+    try {
+      await api("scan", { method: "PUT", body: { hours } });
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);
@@ -368,20 +381,28 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
           {data.libraries.map((l) => (
             <li key={l.id} tabIndex={-1} {...(l.id === asked ? { ref: row, class: "asked" } : {})}>
               <span>{l.name}<small>{l.folder.toLowerCase() !== l.name.toLowerCase() && `${place(l.folder)}, `}{l.comics || !l.books ? some(l.comics) : ""}{!!l.books && `${l.comics ? ", " : ""}${some(l.books, "book")}`}{l.upload && ", takes uploads"}{!!l.skipped && `, ${some(l.skipped, "folder")} skipped`}</small>
-                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && !l.scanning && <small class="problem">{sentence(l.error)}</small>}{l.scanning && <small>Looking for new and moved files.</small>}
+                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && !l.scanning && <small class="problem">{sentence(l.error)}</small>}<small aria-live="polite">{l.scanning ? "Looking for new, changed and moved files." : asking.includes(l.id) && !l.error && !error && "Rescanned. New and changed files are in."}</small>
                 {l.chapters && <small role="status">{l.chapters.active ? `Looking for chapters: ${l.chapters.done} of ${some(l.chapters.of, "book")}` : `Chapters found in ${some(l.chapters.made, "book")}`}{l.chapters.active && !!l.chapters.made && `, found in ${l.chapters.made}`}</small>}</span>
               <div>
-                {(l.error || l.scanning) && <button type="button" class="button main" aria-label={`Look again in ${l.name}`} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.scanning ? "Looking" : "Look again"}</button>}
+                <button type="button" class={l.error && !l.scanning ? "button main" : "button"} aria-label={`Rescan ${l.name}`} title="Looks for new, changed and moved files, and reads their details again" disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.scanning ? "Scanning" : "Rescan"}</button>
                 {!!l.books && <button type="button" class="button" aria-label={`${l.chapters?.active ? "Stop finding" : "Find"} chapters in ${l.name}`} onClick={() => chapters(l.id, !l.chapters?.active)}>{l.chapters?.active ? "Stop" : "Find chapters"}</button>}
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
                 <Asking button="Remove" what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
                   This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.
                 </Asking>
               </div>
-              {!!l.left_out && <LeftOutOf library={l} />}
+              {!!l.left_out && <LeftOutOf library={l} onChange={reload} />}
             </li>
           ))}
         </ul>
+      </section>
+      <section>
+        <h2>Scans</h2>
+        <p>A scan finds new, changed and moved files, and reads changed details. Every library is also scanned when PanelGlide starts, and when you press Rescan.</p>
+        <label class="often">Scan all libraries
+          <select class="field" value={data.scan_hours} onChange={(e) => every(Number(e.currentTarget.value))}>
+            {OFTEN.map(([hours, name]) => <option key={hours} value={hours}>{name}</option>)}
+          </select></label>
       </section>
       <AddLibrary data={data} onAdded={update} />
       <section>
@@ -406,23 +427,35 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
 const REASONS = { locked: "Copy-protected", broken: "Cannot be read", twin: "There as CBZ or CBR too" };
 
 /** The EPUBs that are not in a library, and why. */
-function LeftOutOf({ library: l }: { library: Libraries["libraries"][number] }) {
+function LeftOutOf({ library: l, onChange }: { library: Libraries["libraries"][number]; onChange: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false), [problem, setProblem] = useState(""), [words, setWords] = useState(""), [found, setFound] = useState<LeftOut | null>(null);
   useEffect(() => {
     if (!open) return;
+    let current = true;
     const timer = setTimeout(() => api<LeftOut>(`libraries/${l.id}/left-out?q=${encodeURIComponent(words)}`)
-      .then((f) => { setFound(f); setProblem(""); }, (e: Error) => setProblem(e.message)), words ? 250 : 0);
-    return () => clearTimeout(timer);
+      .then((f) => { if (current) { setFound(f); setProblem(""); } }, (e: Error) => { if (current) setProblem(e.message); }), words ? 250 : 0);
+    return () => { current = false; clearTimeout(timer); };
   }, [open, words, l.left_out]);
+  const forget = async (path: string | null) => {
+    try {
+      await api(`libraries/${l.id}/left-out`, { method: "PUT", body: { path } });
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await onChange();
+  };
   return (
     <div class="its-epubs">
       <button type="button" class="button" aria-expanded={open} aria-label={`EPUBs left out of ${l.name}`} onClick={() => setOpen(!open)}>{some(l.left_out, "EPUB")} left out</button>
       {problem && <p class="problem" role="alert">{problem}</p>}
       {open && found && (
         <div class="left-out" role="group" aria-label={`Left out of ${l.name}`}>
+          <p>These files are still in the folder. Forget takes a file off this list for good, unless it changes. The file itself stays.</p>
           <p><small>{(Object.keys(REASONS) as (keyof typeof REASONS)[]).filter((r) => found.counts[r]).map((r) => `${REASONS[r]}: ${found.counts[r]!.toLocaleString()}`).join(", ")}.</small></p>
+          {!words && found.found > 1 && <button type="button" class="button" onClick={() => forget(null)}>Forget all {found.found.toLocaleString()}</button>}
           <input class="field" type="search" aria-label="Find a file" placeholder="Find a file" value={words} onInput={(e) => setWords(e.currentTarget.value)} />
-          <ul>{found.files.map((f) => <li key={f.path}><span>{f.path}<small>{REASONS[f.reason]}, {size(f.size)}</small></span></li>)}</ul>
+          <ul>{found.files.map((f) => <li key={f.path}><span>{f.path}<small>{REASONS[f.reason]}, {size(f.size)}</small></span><button type="button" class="button" aria-label={`Forget ${f.path}`} onClick={() => forget(f.path)}>Forget</button></li>)}</ul>
           {!found.files.length ? <p>Nothing matches.</p> : found.found > found.files.length && <p><small>These are the first {found.files.length} of {found.found.toLocaleString()}. Type a name to find others.</small></p>}
         </div>
       )}

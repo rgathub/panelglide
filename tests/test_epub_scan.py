@@ -148,12 +148,12 @@ def test_upgrade_from_20(tmp_path):
     store = Store(tmp_path)
     with store.db() as db:
         db.execute("INSERT INTO comics (id, path, size, mtime, fingerprint, title, added) VALUES ('a','a.cbz',1,2,'f','A',5)")
-        for change in ("ALTER TABLE progress DROP COLUMN share", "ALTER TABLE progress DROP COLUMN upto", "DROP INDEX same_file", "DROP TABLE epubs", "DROP TABLE epub_kinds", "DROP TABLE left_out", "ALTER TABLE comics DROP COLUMN kind",
+        for change in ("ALTER TABLE comics DROP COLUMN stars", "ALTER TABLE progress DROP COLUMN share", "ALTER TABLE progress DROP COLUMN upto", "DROP INDEX same_file", "DROP TABLE epubs", "DROP TABLE epub_kinds", "DROP TABLE left_out", "ALTER TABLE comics DROP COLUMN kind",
                        "PRAGMA user_version=20"):
             db.execute(change)
     store = Store(tmp_path)
     assert store.comic("a")["kind"] == "comic" and store.left_out() == []
-    assert (tmp_path / "panelglide-before-v23.db").is_file()
+    assert (tmp_path / "panelglide-before-v24.db").is_file()
 
 
 def test_a_book_named_like_a_comic_can_be_called_a_comic(root, store, tmp_path):
@@ -242,3 +242,20 @@ def test_a_link_to_nothing_is_not_a_file_that_moved(root, store, tmp_path, monke
     monkeypatch.setattr(Path, "stat", failing)
     monkeypatch.setattr(Path, "is_symlink", lambda self: broken(self) or link(self))
     assert scan(store, tmp_path)["missing"] == 1
+
+
+def test_forget_files_that_cannot_be_read(root, store, tmp_path):
+    for name in ("a.epub", "b.epub"):
+        (root / name).write_bytes(b"not a zip")
+    scan(store, tmp_path)
+    assert set(reasons(store)) == {"a.epub", "b.epub"}
+    store.forget_left_out("main", "a.epub")
+    assert set(reasons(store)) == {"b.epub"} and store.count_left_out() == {"main": 1}
+    scan(store, tmp_path)
+    assert set(reasons(store)) == {"b.epub"} and (root / "a.epub").is_file()        # it stays forgotten, and stays there
+    (root / "a.epub").write_bytes(b"other, but still not a zip")
+    scan(store, tmp_path)
+    assert set(reasons(store)) == {"a.epub", "b.epub"}        # another file, so it is news
+    store.forget_left_out("main", None)
+    assert reasons(store) == {} and store.count_left_out() == {}
+    assert (root / "a.epub").is_file() and (root / "b.epub").is_file()

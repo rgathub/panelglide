@@ -1,7 +1,7 @@
 /** Sorting, filtering, grouping and searching the comic list. */
 import type { Comic } from "./types";
 
-export const SORTS = { title: "Title", author: "Author", added: "Date added", year: "Year", progress: "Progress", updated: "Last read", started: "Date started",
+export const SORTS = { title: "Title", author: "Author", added: "Date added", year: "Year", rating: "Rating", progress: "Progress", updated: "Last read", started: "Date started",
   finished: "Date finished", pages: "Page count", size: "File size", random: "Random" } as const;
 export type Sort = keyof typeof SORTS;
 export const SHOWS = ["not started", "in progress", "finished", "shown whole", "not processed", "failed", "missing"] as const;
@@ -14,6 +14,7 @@ export type Filter =
   | { kind: "genre" | "author" | "publisher"; value: string }
   | { kind: "tag"; /** Nothing for comics without a tag. */ value: string }
   | { kind: "age"; /** Nothing for comics without a rating. */ value: string }
+  | { kind: "stars"; /** At least so many, or nothing for comics that are not rated. */ value: "5" | "4" | "3" | "" }
   | { kind: "direction"; value: "ltr" | "rtl" }
   | { kind: "kind"; value: Comic["kind"] }
   | { kind: "show"; value: (typeof SHOWS)[number] };
@@ -38,6 +39,9 @@ export function progress(c: Comic): number {
   return c.place && c.page_count ? Math.min(1, (c.place.page + 1) / c.page_count) : 0;
 }
 
+/** One's own stars, or else those of its file. */
+export const rating = (c: Pick<Comic, "stars" | "stars_file">) => c.stars ?? c.stars_file ?? null;
+
 /** A number for each comic that looks like chance, and stays with the seed. */
 function chance(id: string, seed: number): number {
   let h = 2166136261 ^ seed;
@@ -54,6 +58,7 @@ export function sortComics(list: Comic[], by: Sort, descending: boolean, seed = 
     if (by === "title") return bare(c.title);
     if (by === "author") return c.authors.length ? unsigned(c.authors[0]!) : null;
     if (by === "random") return chance(c.id, seed);
+    if (by === "rating") return rating(c);
     if (by === "pages") return c.page_count || null;
     return by === "progress" ? progress(c) : c[by];
   };
@@ -87,6 +92,7 @@ function filtered(list: Comic[], { kind, value }: Filter): Comic[] {
       case "author": return c.authors.includes(value);
       case "publisher": return c.publisher === value;
       case "age": return value ? c.age === Number(value) : c.age === null;
+      case "stars": return value ? (rating(c) ?? 0) >= Number(value) : rating(c) === null;
       case "direction": return c.direction === value;
       case "kind": return c.kind === value;
       case "lacks": return c.lacks.includes(value);

@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS comics (
   unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
   description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER,
   cover INTEGER NOT NULL DEFAULT 0, cover_page INTEGER, own_cover TEXT NOT NULL DEFAULT '',
-  uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', UNIQUE (library, path));
+  uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', stars REAL, UNIQUE (library, path));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE INDEX IF NOT EXISTS same_file ON comics (size, fingerprint);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -72,15 +72,17 @@ CREATE TABLE IF NOT EXISTS epubs (fingerprint TEXT PRIMARY KEY, kind TEXT NOT NU
 CREATE TABLE IF NOT EXISTS epub_kinds (fingerprint TEXT PRIMARY KEY, kind TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS left_out (library TEXT, path TEXT, size INTEGER NOT NULL, mtime INTEGER NOT NULL, fingerprint TEXT NOT NULL,
   reason TEXT NOT NULL, PRIMARY KEY (library, path));
+CREATE TABLE IF NOT EXISTS forgotten (library TEXT, path TEXT, size INTEGER NOT NULL, mtime INTEGER NOT NULL, PRIMARY KEY (library, path));
 CREATE TABLE IF NOT EXISTS made_contents (fingerprint TEXT PRIMARY KEY, entries TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS highlights (user_id TEXT, id TEXT, comic_id TEXT NOT NULL, chapter INTEGER NOT NULL, panel INTEGER NOT NULL,
   start INTEGER NOT NULL, end INTEGER NOT NULL, text TEXT NOT NULL, color TEXT NOT NULL, note TEXT NOT NULL, created REAL NOT NULL,
   PRIMARY KEY (user_id, id));
 CREATE INDEX IF NOT EXISTS highlighted ON highlights (comic_id, user_id);
+CREATE TABLE IF NOT EXISTS ratings (user_id TEXT, comic_id TEXT, stars INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 23    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 24    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -88,6 +90,7 @@ VERSION = 23    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 16: bookmarks. 17: names of genres. 18: when a comic was marked as unread, and time counted once
                 # 19: names in one form. 20: downloads, the devices one is signed in on, and finishing near the end
                 # 21: EPUBs, and books. 22: contents that were made for books, and highlights
+                # 23: how far in the text of a book one is. 24: star ratings, and EPUBs that someone forgot
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -207,7 +210,16 @@ TO_VERSION_23 = """
 ALTER TABLE progress ADD COLUMN share REAL;
 ALTER TABLE progress ADD COLUMN upto INTEGER;
 """
+# The stars that the files give, and those of each user. Look into each file again for them. What a person said an EPUB is stays
+TO_VERSION_24 = """
+ALTER TABLE comics ADD COLUMN stars REAL;
+CREATE TABLE IF NOT EXISTS ratings (user_id TEXT, comic_id TEXT, stars INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
+CREATE TABLE IF NOT EXISTS forgotten (library TEXT, path TEXT, size INTEGER NOT NULL, mtime INTEGER NOT NULL, PRIMARY KEY (library, path));
+DELETE FROM comic_info;
+DELETE FROM epubs;
+"""
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
+FORGOTTEN = "EXISTS (SELECT 1 FROM forgotten f WHERE f.library=o.library AND f.path=o.path AND f.size=o.size AND f.mtime=o.mtime)"
 FEW = 500
 # A mark from later than now is from before the server's clock was set back, and would keep out all that is read
 NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND comic_id=? AND at>? AND at<=strftime('%s','now')+60)"
@@ -249,7 +261,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -420,9 +432,9 @@ class Store:
             # Not the descriptions themselves: they are longer than all the rest, and a list only tells whether there is one
             columns = ", ".join("c.description<>'' AS description" if d[0] == "description" else f"c.{d[0]}" for d in db.execute("SELECT * FROM comics LIMIT 0").description)
             rows = [dict(r) for r in db.execute(
-                f"SELECT {columns}, p.page, p.panel, p.share, p.upto, p.updated, p.started, p.finished FROM comics c "
-                f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? WHERE {allowed} "
-                "ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], *values))]
+                f"SELECT {columns}, p.page, p.panel, p.share, p.upto, p.updated, p.started, p.finished, r.stars AS own_stars FROM comics c "
+                f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? LEFT JOIN ratings r ON r.comic_id=c.id AND r.user_id=? WHERE {allowed} "
+                "ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], user["id"], *values))]
             lists = {"genres": {}, "authors": {}, "tags": {}}
             only = f" WHERE comic_id IN ({','.join('?' * len(rows))})" if len(rows) < FEW else ""     # else reading all is faster
             ids = [r["id"] for r in rows] if only else []
@@ -739,7 +751,7 @@ class Store:
         with self.db() as db:
             self._end(db, key)
             db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
-            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "unread", "counted", "sessions", "user_tags", "user_libraries"):
+            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 
@@ -786,6 +798,18 @@ class Store:
         """The age these comics are for, as the admin says. Without one, as their files say."""
         with self.db() as db:
             db.executemany("UPDATE comics SET age_set=? WHERE id=?", [(age, c) for c in comic_ids])
+
+    def give_stars(self, user, comic_ids, stars):
+        """This user's own rating of these comics, of those they may see. Without `stars`, none."""
+        allowed, values = rule(user)
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            seen = {r[0] for r in db.execute(f"SELECT c.id FROM comics c WHERE {allowed}", values)}
+            chosen, now = [c for c in comic_ids if c in seen], time.time()
+            if stars is None:
+                db.executemany("DELETE FROM ratings WHERE user_id=? AND comic_id=?", [(user["id"], c) for c in chosen])
+            else:
+                db.executemany("INSERT OR REPLACE INTO ratings VALUES (?,?,?,?)", [(user["id"], c, stars, now) for c in chosen])
 
     def genres(self):
         """Every genre in use, and those that the admin changed."""
@@ -897,15 +921,21 @@ class Store:
                 old.unlink(missing_ok=True)
 
     def left_out(self, key=None):
-        """The EPUBs that are in no list of a library, or of all, by path."""
+        """The EPUBs that are in no list of a library, or of all, by path. Not those that someone forgot, until the file is another."""
         with self.db() as db:
-            return [dict(r) for r in db.execute("SELECT o.* FROM left_out o JOIN libraries l ON l.id=o.library WHERE l.removed=0 AND (o.library=? OR ? IS NULL) "
+            return [dict(r) for r in db.execute("SELECT o.* FROM left_out o JOIN libraries l ON l.id=o.library "
+                                                f"WHERE l.removed=0 AND (o.library=? OR ? IS NULL) AND NOT {FORGOTTEN} "
                                                 "ORDER BY o.path COLLATE NOCASE", (key, key))]
 
     def count_left_out(self):
-        """How many EPUBs are in no list, by library."""
+        """How many EPUBs are in no list, by library, without those that someone forgot."""
         with self.db() as db:
-            return dict(db.execute("SELECT library, count(*) FROM left_out GROUP BY library").fetchall())
+            return dict(db.execute(f"SELECT o.library, count(*) FROM left_out o WHERE NOT {FORGOTTEN} GROUP BY o.library").fetchall())
+
+    def forget_left_out(self, key, path):
+        """Take this EPUB, or without `path` all, off the list of those that were left out. The files are not touched."""
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO forgotten SELECT library, path, size, mtime FROM left_out WHERE library=? AND (path=? OR ? IS NULL)", (key, path, path))
 
     def say_kind(self, fingerprints, kind):
         """What a person says these EPUBs are: "comic" or "book". The next scan acts on it."""

@@ -10,6 +10,7 @@ export type Comic = {
   finished: number | null; updated: number | null;
   /** This user hid it, or its series, from what Home continues, and has not read on since. */ hidden: boolean; series_hidden: boolean;
   /** The youngest it is for, if it has a rating. */ age: number | null; /** What its file says. */ age_file: number | null; /** By the admin, not by its file. */ rated: boolean;
+  /** This user's own, from 1 to 5. */ stars: number | null; /** What its file says, also parts of one. */ stars_file: number | null;
 };
 
 export type Stop = { page: number; width: number | null; height: number | null; box: Box | null };
@@ -37,7 +38,7 @@ export type Result = Omit<Values, "roles"> & { provider: string; id: string; rol
 export type Details = { kind: Comic["kind"]; /** Only these can be the other kind. */ epub: boolean; values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
 
 /** `modified` is in milliseconds. Only an `other` file can be deleted. `unknown`: it could be a book. */
-export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "other"; size: number; modified: number };
+export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "other"; size: number; modified: number; picture: boolean };
 /** `shared`: other comics are in this folder too, so only files with the name of this one are listed. Only the admin is told. `problem`: why nothing can be deleted. */
 export type BesideFiles = { folder: string; shared: boolean; files: BesideFile[]; problem: string | null };
 
@@ -57,6 +58,8 @@ export type Libraries = {
     /** Looking for the chapters of its books, since the server started. */ chapters: { active: boolean; done: number; of: number; made: number } | null }[];
   /** Folders in the comics folder that are not libraries yet. */
   available: string[];
+  /** How often all are scanned. 0 is only when the app starts. */
+  scan_hours: number;
   /** The app may make folders in the comics folder. */
   writable: boolean;
 };
@@ -76,6 +79,7 @@ export type Stats = {
 export type Year = {
   year: number; years: number[]; seconds: number; pages: number; days: number; run: number; /** Seconds, from January. */ months: number[]; finished: number;
   covers: Pick<Comic, "id" | "title" | "cover_version">[]; top_series: [string, number][]; top_authors: [string, number][]; top_genres: [string, number][];
+  /** The highest that this user gave in it. */ rated: (Pick<Comic, "id" | "title" | "cover_version"> & { stars: number })[];
 };
 
 export type Status = {

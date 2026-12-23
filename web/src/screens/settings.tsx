@@ -132,7 +132,7 @@ function PanelFinder() {
               </span>
               <div>
                 <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />Find panels in new comics</label>
-                <button type="button" class="button" aria-label={`Look for new comics in ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Looking" : "Look for new comics"}</button>
+                <button type="button" class="button" aria-label={`Rescan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Scanning" : "Rescan"}</button>
               </div>
               {!!failed.length && (
                 <div class="failed">

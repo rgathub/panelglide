@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/rgathub/panelglide/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rgathub/panelglide/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rgathub/panelglide/badge)](https://scorecard.dev/viewer/?uri=github.com/rgathub/panelglide)
+[![Open Source Helpers](https://codetriage.com/rgathub/panelglide/badges/users.svg)](https://codetriage.com/rgathub/panelglide)
 
 A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ, CBR or EPUB comic and saves them as JSON. Your comic files are never changed.
 
@@ -13,6 +14,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
 - Books too: EPUBs with text open in a reader of their own
+- Star ratings of your own, which start with those from Calibre or `ComicInfo.xml`
 - Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
 - Titles, series, authors and covers from the `ComicInfo.xml` inside a CBZ or CBR, and from Calibre's `metadata.opf` and `cover.jpg`, when they are there
@@ -43,7 +45,7 @@ An EPUB can be a comic or a book. A comic opens panel by panel like any other. A
 - **Contents** lists the chapters. A footnote opens where it is, and "Back to where you were" leads back.
 - **Search**, or the / key, finds words anywhere in the book. Capitals and accents do not matter. Choose a place to go there, and "Back to where you were" leads back.
 - **Highlights**: select text and pick one of four colors. Tap a highlight to change its color, add a note or remove it. They are yours alone, and are listed on the book's page and in Bookmarks. In Firefox they need version 140 or later.
-- **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing and margins, for each device.
+- **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing, margins and justified text, for each device. Besides your device's own serif font, there are Literata, Lora, Atkinson Hyperlegible (for poor sight) and OpenDyslexic (for dyslexia).
 - Your place is kept to the paragraph, and so are bookmarks. They stay right when you change the text size or go on on another device.
 
 The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
@@ -139,7 +141,7 @@ Good to know:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
-- New files are found by a scan, once a day and when the app starts. To have them sooner, press Look for new comics in Settings, under Panel finder.
+- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. On a server whose disks sleep, a scan can wake them.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid
@@ -228,7 +230,7 @@ Under Settings, Libraries, you choose a folder that is not a library yet, or mak
 
 Every EPUB in a library's folder is in the library. A scan looks inside each one. One that is nearly all pictures, with hardly any text, is a comic, and gets its panels found. The rest are books, and open as text. A library with both has a filter for comics or books. Wrong about one? Press "This is a comic" or "This is a book" in its Edit details. That choice stays through scans.
 
-EPUBs that are copy-protected or cannot be read are left out, and so is an EPUB of a comic that is there as CBZ or CBR too. Settings, Libraries counts and lists them, with the reason.
+EPUBs that are copy-protected or cannot be read are left out, and so is an EPUB of a comic that is there as CBZ or CBR too. Settings, Libraries counts and lists them, with the reason. Forget takes a file, or all, off that list until it changes. The files stay as they are.
 
 The same comic is one with the same name in the same folder. It appears once, as the CBZ or CBR. A book of that name is something else, and appears too. The first scan of thousands of EPUBs takes some minutes; after that only new and changed files are looked at.
 
@@ -245,7 +247,7 @@ Mounted with `:ro`, as above, a folder can only be read, and the Upload page say
 
 - It only adds files. No file that is there is ever replaced, renamed or changed. If a folder is taken, the new one becomes "Title (2)".
 - The admin can delete a comic on its page only if it was uploaded there. That deletes its file for good, with the cover and `metadata.opf` that were uploaded with it and the folders that are empty then. Anything you put there or changed stays. A file that you moved or replaced since then counts as yours.
-- In Edit details, the Files tab lists what is in the comic's folder. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
+- In Edit details, the Files tab lists what is in the comic's folder, with small versions of the pictures. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
 The app writes nowhere outside `/comics` and `/data`. In `/comics` it only adds uploads and the small files above, makes the library folders you ask for, and deletes what the admin deletes.
@@ -288,6 +290,8 @@ Each detail, such as the title, series, number, authors, publisher, year, descri
 To leave out a folder inside a library, such as one with extras, put a file named `.ignore` in it. Scans then skip it with all that is in it. Comics that were already found there show as missing until you take the file away.
 
 Comics whose files are gone stay in the library, marked as missing. Choose Missing in the library's filter, then Clear missing comics, to take them off the lists. Places, reading time and tags stay in the database, and come back with the same file.
+
+**Star ratings** are each user's own, from 1 to 5: on a title's page, when you finish it, or for several with Select. Press the same star again to take it back. Until you rate a title, it has the rating of its file: Calibre's, or else the CommunityRating in `ComicInfo.xml`. The library can be sorted and filtered by it. Your ratings are never written to the files.
 
 The comic files are only read, never changed. A scan opens a file for its `ComicInfo.xml` only when the file is new or changed, and once more after some updates.
 

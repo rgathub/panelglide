@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl } from "./api";
-import { progress, readOf } from "./library";
+import { progress, rating, readOf } from "./library";
 import { useMe } from "./me";
 import { listed } from "./opened";
 import { COVER_SIZES, settings } from "./settings";
@@ -51,12 +51,13 @@ export function Cover({ comic, width = shelfWidth(), children }: { comic: Comic;
 export const condition = (c: Comic) =>
   c.missing ? "File missing" : c.state === "failed" ? "Failed" : c.state === "processing" ? "Finding panels" : "";
 
-/** `plain` has no buttons, and cannot be selected. */
-export function Card({ comic: c, text, plain }: { comic: Comic; text?: boolean; plain?: boolean }) {
+/** `plain` has no buttons, and cannot be selected. With `stars`, it shows its rating. */
+export function Card({ comic: c, text, plain, stars }: { comic: Comic; text?: boolean; plain?: boolean; stars?: boolean }) {
+  const rated = stars ? rating(c) : null;
   const state = c.finished ? ", finished" : c.place ? `, ${Math.round(progress(c) * 100)}% read` : "";
   const card = (
-    <a class="card" href={to("comic", c.id)} title={c.title} aria-label={c.title + state}>
-      <Cover key={c.cover_version} comic={c}>{c.series_index !== null && <span class="number">#{c.series_index}</span>}</Cover>
+    <a class="card" href={to("comic", c.id)} title={c.title} aria-label={c.title + state + (rated === null ? "" : `, ${rated} of 5 stars`)}>
+      <Cover key={c.cover_version} comic={c}>{c.series_index !== null && <span class="number">#{c.series_index}</span>}{rated !== null && <span class="number rated">★ {rated}</span>}</Cover>
       {text && <small>{c.title}</small>}
       {text && <small>{condition(c) || c.authors.join(", ")}</small>}
     </a>
@@ -250,7 +251,7 @@ export function Empty() {
   }
   return me.admin ? (
     <Notice title="No comics yet">
-      <p>Put CBZ, CBR or EPUB files in the folder of this library, then look for new comics in the panel finder.</p>
+      <p>Put CBZ, CBR or EPUB files in the folder of this library, then press Rescan in Settings, Libraries.</p>
       <a class="button" href="#/settings/panels">Open the panel finder</a>
       <a class="button" href="#/upload">Upload</a>
     </Notice>

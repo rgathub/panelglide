@@ -81,6 +81,9 @@ Details come from the file name and folder, then what an EPUB says about itself,
 `ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over
 all of them, and the scan notes what it found beneath it, so that a correction can be undone.
 
+Star ratings are of two kinds: `comics.stars` is what the file says, here with Calibre before `ComicInfo.xml`, as one's own rating
+says more than a community's, and `ratings` has those of each user, which count before it for them. They have nothing to do with age ratings.
+
 An EPUB is looked into to tell comics from books. The list of its files settles most: a book has few
 pictures, or pictures that are small beside its text. For the rest, the text is counted: a comic has
 under 60 letters for each picture. The answer is kept with the fingerprint, so only new and changed
@@ -153,6 +156,7 @@ and `reader/` use them. `reader/reader.tsx` is for comics, and `reader/book.tsx`
 
 A service worker (`sw.ts`) keeps the comics and books that someone downloaded for reading without a
 connection. Places, reading time, bookmarks and highlights wait in a queue until the server is back.
+The fonts for books are saved with it only once they are used, as few people want them all.
 Browsers allow service workers only at an `https` address, or on the same computer.
 
 ## Images

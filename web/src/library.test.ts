@@ -5,7 +5,7 @@ import type { Comic } from "./types";
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
   id, kind: "comic", title: id, authors: [], series: "", series_spelled: "", series_key: "", series_index: null, position: 0, direction: "ltr",
   state: "done", missing: false, error: "", page_count: 10, pages_done: 10, unsure_pages: 0, publisher: "", year: null,
-  library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, hidden: false, series_hidden: false, age: null, age_file: null, rated: false, size: 1, lacks: [], ...more,
+  library: "main", genres: [], tags: [], added: 0, cover_version: "", place: null, started: null, finished: null, updated: null, hidden: false, series_hidden: false, age: null, age_file: null, rated: false, stars: null, stars_file: null, size: 1, lacks: [], ...more,
 });
 const ids = (list: Comic[]) => list.map((c) => c.id);
 
@@ -21,6 +21,15 @@ test("comics without the value go last, either way round", () => {
   expect(ids(sortComics(list, "year", true))).toEqual(["new", "old", "none"]);
   const authors = [comic("none"), comic("b", { authors: ["B"] }), comic("a", { authors: ["A"] })];
   expect(ids(sortComics(authors, "author", true))).toEqual(["b", "a", "none"]);
+});
+
+test("one's own stars come before those of the file", () => {
+  const list = [comic("none"), comic("file", { stars_file: 4.5 }), comic("own", { stars: 2, stars_file: 5 }), comic("best", { stars: 5 }), comic("four", { stars: 4 })];
+  expect(ids(sortComics(list, "rating", true))).toEqual(["best", "file", "four", "own", "none"]);
+  const by = (value: "5" | "4" | "3" | "") => ids(filterComics(list, [{ kind: "stars", value }]));
+  expect(by("5")).toEqual(["best"]);
+  expect(by("4")).toEqual(["file", "best", "four"]);
+  expect(by("")).toEqual(["none"]);
 });
 
 test("progress and date added", () => {

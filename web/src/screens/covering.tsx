@@ -10,6 +10,7 @@ import { openEdit } from "../opened";
 import { Covers, readable, touchOnly } from "../picking";
 import { setFinished } from "../place";
 import { to } from "../route";
+import { StarPicker } from "../stars";
 import type { Comic } from "../types";
 import { Collect } from "./collections";
 import { AgePicker, TagPicker } from "./tags";
@@ -108,6 +109,7 @@ function Menu({ comic: c, reload, onClose, onSelect, children }: MenuProps) {
         {touch && <button type="button" class="button" onClick={onSelect}>Select</button>}
         <Marks comics={[c]} reload={reload} onDone={onClose} />
         {children}
+        <StarPicker comics={[c]} onChange={reload} />
         {me.edit && <button type="button" class="button" onClick={() => openEdit(c.id, undefined, "match")}>Match</button>}
         <Collect comics={[c.id]} onChange={reload} />
         {me.admin && <TagPicker comics={[c]} onChange={reload} />}
@@ -181,6 +183,7 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           {me.edit && <button type="button" class="button" disabled={!chosen.length} onClick={() => choose(chosen.map((c) => c.id))}>Edit details</button>}
           {me.admin && <TagPicker comics={chosen} onChange={reload} />}
           {me.admin && <AgePicker comics={chosen} onChange={reload} />}
+          <StarPicker comics={chosen} onChange={reload} />
           <Collect comics={chosen.map((c) => c.id)} onChange={reload} />
           <Marks comics={chosen} reload={reload} />
           <button type="button" class="button" ref={done} onClick={() => select(false)}>Done</button>

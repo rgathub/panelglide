@@ -1,4 +1,5 @@
 """Page images, resized for the screen and cached."""
+import hashlib
 import io
 import os
 import threading
@@ -101,6 +102,13 @@ class PageCache:
             raise ArchiveError("no pages")
         return self._cached(f"{comic['fingerprint'][:32]}-cover", COVER_WIDTHS, width,
                             lambda: read_page(path, names[0]))
+
+    def beside(self, path, comic, file):
+        """A small one of a picture in the folder of the comic, as `files` lists it."""
+        if file["size"] > MAX_COVER_BYTES:
+            raise ArchiveError("this picture is too large")
+        name = hashlib.sha256(f"{comic['id']}/{file['name']}/{file['size']}/{file['modified']}".encode()).hexdigest()[:32]
+        return self._cached(f"{name}-beside", COVER_WIDTHS, COVER_WIDTHS[0], path.read_bytes)
 
     def _cached(self, name, widths, width, read):
         width = next((w for w in widths if w >= width), widths[-1])

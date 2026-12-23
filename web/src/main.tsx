@@ -1,5 +1,15 @@
 import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/600.css";
+import "@fontsource-variable/literata/wght.css";
+import "@fontsource-variable/literata/wght-italic.css";
+import "@fontsource-variable/lora/wght.css";
+import "@fontsource-variable/lora/wght-italic.css";
+import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+import "@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css";
+import "@fontsource/opendyslexic/400.css";
+import "@fontsource/opendyslexic/400-italic.css";
+import "@fontsource/opendyslexic/700.css";
+import "@fontsource/opendyslexic/700-italic.css";
 import "./style.css";
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";

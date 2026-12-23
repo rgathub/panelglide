@@ -8,9 +8,11 @@ export type Opening = View | "two";
 export const COVER_SIZES = [0.65, 0.8, 1, 1.3, 1.65];
 /** Steps for the text of books, in pixels. */
 export const TEXT_SIZES = [14, 16, 18, 20, 22, 25, 28, 32, 38];
+/** The fonts for books. The first two are of the device and of the app, the others come with the app and load when chosen. */
+export const FONTS = { serif: "Serif", sans: "Sans serif", literata: "Literata", lora: "Lora", atkinson: "Atkinson Hyperlegible", dyslexic: "OpenDyslexic" };
 /** How books look on this device. */
 export type BookLook = {
-  /** A place in TEXT_SIZES. */ size: number; font: "serif" | "sans"; lines: "tight" | "normal" | "loose"; margins: "narrow" | "normal" | "wide";
+  /** A place in TEXT_SIZES. */ size: number; font: keyof typeof FONTS; align: "start" | "justify"; lines: "tight" | "normal" | "loose"; margins: "narrow" | "normal" | "wide";
   paper: "light" | "sepia" | "dark"; flow: "pages" | "scroll";
 };
 const MOST_SHIFTED = 200;
@@ -20,7 +22,7 @@ export type Settings = {
   view: Opening; /** A place in COVER_SIZES. */ covers: number; /** Comics whose pages pair up another way, see `spreads`. */ shifted: Record<string, number[]>; shelves: "slate" | "wood"; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
   library: string; /** Whose filter and library these are, and their name. */ user: string; name: string;
 };
-const DEFAULTS: Settings = { book: { size: 3, font: "serif", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, view: "panels", covers: 2, shifted: {}, shelves: "slate", sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };
+const DEFAULTS: Settings = { book: { size: 3, font: "serif", align: "start", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, view: "panels", covers: 2, shifted: {}, shelves: "slate", sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };
 
 function read(): Settings {
   try {

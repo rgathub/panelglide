@@ -69,7 +69,7 @@ export function YourYear() {
   if (data && data !== shown) setShown(data);
   const y = data ?? shown;
   if (!y) return error ? <section><h2>Your year</h2><p class="problem">{error}</p></section> : null;
-  const most = Math.max(...y.months), busiest = y.months.indexOf(most), some = !!(y.seconds || y.finished);
+  const most = Math.max(...y.months), busiest = y.months.indexOf(most), some = !!(y.seconds || y.finished || y.rated.length);
   const tell = (seconds: number, i: number) => `${month(i, LONG)}: ${seconds ? duration(seconds) : "no reading"}`;
   const share = async () => {
     setBusy(true);
@@ -116,6 +116,7 @@ export function YourYear() {
             <Top name="Top series" list={y.top_series} />
             <Top name="Top authors" list={y.top_authors} href={(a) => to("authors", a)} />
             <Top name="Top genres" list={y.top_genres} href={(g) => to("library", "genre", g)} />
+            {!!y.rated.length && <section><h3>Rated highest</h3><ol>{y.rated.map((c) => <li key={c.id}><a href={to("comic", c.id)}>{c.title}<span aria-label={`${c.stars} of 5 stars`}>★ {c.stars}</span></a></li>)}</ol></section>}
           </div>
           {!!y.covers.length && (
             <><h3>Finished in {y.year}</h3><div class="done">{y.covers.map((c) => (

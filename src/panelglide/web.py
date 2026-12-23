@@ -37,7 +37,9 @@ from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
 COOKIE = "panelglide"
+RATED = 10          # of the year, the highest
 SHOWN = 200         # of the EPUBs that were left out
+SCAN_HOURS = 24
 SESSION_SECONDS = 90 * 24 * 3600
 USED_SECONDS = 3600      # how exactly the last use of a sign-in is known
 ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one name, for all names, and the seconds
@@ -228,6 +230,11 @@ class Rating(BaseModel):
     age: Literal[0, 10, 13, 17, 18] | None
 
 
+class Stars(BaseModel):
+    comics: list[str] = Field(max_length=100_000)
+    stars: Literal[1, 2, 3, 4, 5] | None
+
+
 class Comics(BaseModel):
     comics: list[str] = Field(max_length=100_000)
 
@@ -382,27 +389,40 @@ class SeveralDetails(Shared):
     number_from: Annotated[float | None, Number] = None     # in the order of the comics
 
 
+class Forget(BaseModel):
+    path: str | None        # without, all
+
+
+class Often(BaseModel):
+    hours: Literal[0, 1, 6, 12, 24, 168]
+
+
 class Scanner:
     def __init__(self, store, library):
         self.store, self.folders, self.lock, self.wanted = store, Folders.of(library), threading.Lock(), set()
-        self.asking = threading.Lock()
+        self.asking, self.changed, self.doing = threading.Lock(), threading.Event(), set()
 
     def run(self, library=None):
         """Scans this library, or every one. If a scan is going on already, it is done afterwards."""
         with self.asking:
             self.wanted.add(library)
+        self._go()
+
+    def _go(self):
         while self.wanted and self.lock.acquire(blocking=False):
             try:
                 with self.asking:
                     wanted, self.wanted = self.wanted, set()
+                    self.doing = wanted
                 if wanted:
                     self._scan(wanted)
             finally:
+                self.doing = set()
                 self.lock.release()
 
     def waits(self, library):
-        """Whether a scan of this library was asked for and did not begin yet."""
-        return bool(self.wanted & {library, None})
+        """Whether a scan of this library was asked for and is not done yet."""
+        return bool((self.wanted | self.doing) & {library, None})
 
     def _scan(self, wanted):
         libraries = self.store.libraries()
@@ -424,13 +444,28 @@ class Scanner:
         print("scan:", error or counts, flush=True)
 
     def start(self, library=None):
-        threading.Thread(target=self.run, args=(library,), daemon=True).start()
+        with self.asking:
+            self.wanted.add(library)        # at once, so that it shows
+        threading.Thread(target=self._go, daemon=True).start()
 
-    def daily(self):
+    def every(self, hours):
+        """How often to scan every library. 0 is only when the app starts, or when asked."""
+        self.store.set("scan_hours", hours)
+        self.changed.set()
+
+    def left(self, begun):
+        """Seconds until the next one, after one that began then. None is never."""
+        hours = self.store.get("scan_hours", SCAN_HOURS)
+        return begun + hours * 3600 - time.monotonic() if hours else None
+
+    def repeat(self):
         def loop():
             while True:
+                begun = time.monotonic()
                 self.run()
-                time.sleep(24 * 3600)
+                while (left := self.left(begun)) is None or left > 0:
+                    self.changed.wait(left)
+                    self.changed.clear()
         threading.Thread(target=loop, daemon=True).start()
 
 
@@ -711,6 +746,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def rate(body: Rating):
         store.rate(body.comics, body.age)
 
+    @app.put("/api/stars", status_code=204)
+    def give_stars(body: Stars, me=Depends(user)):
+        store.give_stars(me, body.comics, body.stars)
+
     @app.get("/api/genres", dependencies=admins)
     def genres():
         return store.genres()
@@ -760,7 +799,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                                "chapters": finder.state(one["id"]),
                                "scanning": one["id"] in going or scanner.waits(one["id"]), "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added]),
-                "writable": folders.writable()}
+                "writable": folders.writable(), "scan_hours": store.get("scan_hours", SCAN_HOURS)}
 
 
     @app.post("/api/libraries", dependencies=admins)
@@ -809,6 +848,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         words, every = folded(q).split(), store.left_out(key)
         found = [r for r in every if all(w in folded(r["path"]) for w in words)]
         return {"counts": dict(Counter(r["reason"] for r in every)), "found": len(found), "files": [{k: r[k] for k in ("path", "reason", "size")} for r in found[:SHOWN]]}
+
+    @app.put("/api/libraries/{library_id}/left-out", status_code=204, dependencies=admins)
+    def forget_left_out(body: Forget, key=Depends(shelf)):
+        store.forget_left_out(key, body.path)
 
     @app.put("/api/comics/{comic_id}/kind", status_code=204, dependencies=admins)
     def set_kind(body: Kind, comic=Depends(wanted)):
@@ -861,6 +904,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.post("/api/scan", status_code=202, dependencies=admins)
     def start_scan():
         scanner.start()
+
+    @app.put("/api/scan", status_code=204, dependencies=admins)
+    def scan_every(body: Often):
+        scanner.every(body.hours)
 
     @app.get("/api/comics")
     def comics(request: Request, library: str | None = None, me=Depends(user)):
@@ -1103,6 +1150,16 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         found = files.files(store, folders, comic)
         return {**found, "shared": found["shared"] and me["id"] == ADMIN}
 
+    @app.get("/api/comics/{comic_id}/files/{name}/picture", dependencies=editors)
+    def picture_beside(name: str, comic=Depends(wanted)):
+        path, file = files.picture(store, folders, comic, name)
+        try:
+            data = cache.beside(path, comic, file)
+        except (ArchiveError, OSError) as e:
+            raise HTTPException(422, "This picture cannot be read") from e
+        # The app's address for it has its size and time, so a changed one has a new address
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
     @app.delete("/api/comics/{comic_id}/files/{name}", status_code=204, dependencies=admins)
     def delete_beside(name: str, size: int, modified: int, comic=Depends(wanted)):
         files.delete(store, folders, comic, name, size, modified)
@@ -1287,7 +1344,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         with store.db() as db:
             found = in_year(db, me, year or today.year, today)
         seen = {e["id"]: e for e in entries(store.library(me)) if not e["missing"]}
-        return {**found, "covers": [{k: seen[c][k] for k in ("id", "title", "cover_version")} for c in found["covers"] if c in seen]}
+        shown = lambda c: {k: seen[c][k] for k in ("id", "title", "cover_version")}
+        return {**found, "covers": [shown(c) for c in found["covers"] if c in seen],
+                "rated": [{**shown(c), "stars": stars} for c, stars in found["rated"] if c in seen][:RATED]}
 
     def volumes(me, library, key):
         """The ids of the volumes of a series that this user may see."""

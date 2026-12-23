@@ -1,5 +1,6 @@
 import shutil
 import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +9,7 @@ from test_app import Detector, library, make_comic, rows, sign_in, store  # noqa
 from panelglide import worker
 from panelglide.libraries import Folders
 from panelglide.scan import scan
+from panelglide.store import Store
 from panelglide.web import Scanner, create_app
 
 NEW = "a longer one"
@@ -47,7 +49,7 @@ def test_folders_that_can_be_added(client, folders, tmp_path):
     assert client.get("/api/libraries").json() == {
         "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "books": 0, "left_out": 0, "missing": 0, "skipped": 0, "scanning": False, "chapters": None, "error": None}],
         "available": ["data", "empty", "manga"],
-        "writable": True}
+        "writable": True, "scan_hours": 24}
     for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path), "loose.cbz", "/uploads"):
         assert add(client, folder) == 409, folder
     key = add(client)
@@ -419,7 +421,7 @@ def test_scans_asked_for_during_a_scan(client, store, folders, monkeypatch):
         seen.append(library)
         if len(seen) == 1:
             scanner.run(key)
-            assert scanner.waits(key) and not scanner.waits("main")
+            assert scanner.waits(key)
         return {}
     monkeypatch.setattr("panelglide.web.scan", fake)
     scanner.run("main")
@@ -467,3 +469,70 @@ def test_models_that_do_not_load_pause_every_library(client, store, folders, mon
     status = client.get("/api/status").json()
     assert not any(one["running"] for one in status["libraries"]) and status["worker"]["warning"] == "no models"
     assert {c["state"] for c in client.get("/api/comics").json()} == {"queued"}
+
+
+def test_how_often_libraries_are_scanned(client, store, folders):
+    hours = lambda: client.get("/api/libraries").json()["scan_hours"]
+    assert hours() == 24
+    assert client.put("/api/scan", json={"hours": 0}).status_code == 204 and hours() == 0
+    assert client.put("/api/scan", json={"hours": 5}).status_code == client.put("/api/scan", json={"hours": -1}).status_code == 422
+    assert hours() == 0
+    assert Store(store.data).get("scan_hours") == 0      # kept
+
+
+def test_the_next_scan_follows_the_setting(store, folders, monkeypatch):
+    now, scanner = [1000.0], Scanner(store, folders)
+    monkeypatch.setattr("panelglide.web.time.monotonic", lambda: now[0])
+    begun = now[0]
+    assert scanner.left(begun) == 24 * 3600
+    now[0] += 5 * 3600
+    assert scanner.left(begun) == 19 * 3600
+    scanner.every(1)
+    assert scanner.left(begun) <= 0        # it is due at once
+    scanner.every(0)
+    assert scanner.left(begun) is None
+
+
+def test_a_new_setting_counts_without_a_restart(store, folders, monkeypatch):
+    scanner, seen = Scanner(store, folders), []
+    scanner.every(0)
+    monkeypatch.setattr(scanner, "run", lambda: seen.append(1))
+    clock = [0.0]
+    monkeypatch.setattr("panelglide.web.time.monotonic", lambda: clock[0])
+    scanner.repeat()
+    wait = lambda n: [time.sleep(0.01) for _ in range(300) if len(seen) < n]
+    wait(1)
+    assert len(seen) == 1       # as the app starts, also when it is off
+    clock[0] = 7200.0
+    time.sleep(0.05)
+    assert len(seen) == 1
+    scanner.every(1)
+    wait(2)
+    assert len(seen) == 2
+
+
+def test_a_scan_counts_as_going_from_when_it_is_asked_for_until_it_is_done(store, folders, monkeypatch):
+    scanner, go = Scanner(store, folders), threading.Event()
+    monkeypatch.setattr("panelglide.web.scan", lambda *_: go.wait(5) and {})
+    real = store.libraries
+    monkeypatch.setattr(store, "libraries", lambda: go.wait(5) and real())      # before it says that it is active
+    scanner.start("main")
+    assert scanner.waits("main")
+    time.sleep(0.1)
+    assert scanner.waits("main") and not scanner.waits("other")
+    go.set()
+    for _ in range(300):
+        if not scanner.waits("main"):
+            break
+        time.sleep(0.01)
+    assert not scanner.waits("main") and not store.get("scan")["active"]
+
+
+def test_a_scan_that_another_one_took_along_is_not_done_again(store, folders, monkeypatch):
+    scanner, seen, later = Scanner(store, folders), [], []
+    monkeypatch.setattr(scanner, "_scan", lambda wanted: seen.extend(wanted))
+    monkeypatch.setattr("panelglide.web.threading.Thread", lambda target, args=(), daemon=None: type("T", (), {"start": lambda self: later.append(lambda: target(*args))})())
+    scanner.start("main")
+    scanner.run("other")        # before the thread of the first gets going
+    later[0]()
+    assert sorted(seen) == ["main", "other"]
