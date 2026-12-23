@@ -196,3 +196,56 @@ def test_a_little_reading_is_a_low_bar_and_uncounted_pages_are_not_zero(page, se
 def test_discover_is_left_out_when_all_of_it_is_on_recently_added(page, server):
     expect(shelf(page)).to_be_visible()
     expect(shelf(page, "Discover")).to_have_count(0)
+
+
+@pytest.mark.parametrize("width", [320, 360, 375, 430])
+@pytest.mark.parametrize("title", ["West 1", "East 1", "Waiting"])
+def test_the_menu_of_the_reader_is_on_the_screen(page, server, title, width):
+    page.set_viewport_size({"width": width, "height": 700})
+    page.goto(f"{server.url}/#/read/{row(server, title)['id']}")
+    listening(page)
+    button(page, "More").click()
+    for name in ("Left to right", "Right to left") + (() if title == "Waiting" else ("Fix panels",)):
+        assert inside(button(page, name), page.locator(".reader"), 0), name
+
+
+@pytest.mark.parametrize("size", [(375, 812), (667, 320), (1440, 860)], ids=str)
+def test_a_wide_cover_among_series_keeps_its_buttons_inside(page, server, size):
+    page.goto(f"{server.url}/#/library")
+    button(page, "Group series").click()
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    picture(page, (1200, 300))
+    holder = page.locator(".holder.one").filter(has=page.get_by_title("Plain", exact=True))
+    cover = holder.locator(".cover")
+    wait_until(lambda: cover.get_attribute("class") == "cover broad")
+    holder.scroll_into_view_if_needed()
+    holder.hover(force=True)
+    more = holder.get_by_role("button", name="More for Plain")
+    expect(more).to_be_visible()
+    a, b = cover.bounding_box(), holder.bounding_box()
+    assert abs(a["width"] - b["width"]) <= 1
+    m = more.bounding_box()
+    assert m["x"] >= a["x"] and m["x"] + m["width"] <= a["x"] + a["width"]
+
+
+def test_a_refused_change_to_a_series_is_said_after_its_menu_is_closed(page, server):
+    page.goto(f"{server.url}/#/series/west")
+    held = []
+    page.route("**/api/series/direction", held.append)
+    button(page, "More for West").click()
+    button(page, "Right to left").click()
+    wait_until(lambda: page.wait_for_timeout(50) or held)
+    page.keyboard.press("Escape")
+    held[0].fulfill(status=400, json={"detail": "Not now"})
+    expect(page.get_by_role("alert")).to_have_text("Not now")
+    button(page, "More for West").click()
+    expect(page.get_by_role("alert")).to_have_count(0)      # an old problem
+    page.problems.clear()       # the browser logs the refusal
+
+
+def test_the_buttons_of_a_series_are_reached_in_the_order_they_are_seen(page, server):
+    page.goto(f"{server.url}/#/series/west")
+    for size in ((1440, 860), (375, 812)):
+        page.set_viewport_size({"width": size[0], "height": size[1]})
+        seen = page.locator(".bar a, .bar button").evaluate_all("all => all.map((e) => e.getBoundingClientRect().x)")
+        assert len(seen) == 3 and seen == sorted(seen)

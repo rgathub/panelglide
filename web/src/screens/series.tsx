@@ -73,14 +73,15 @@ export function OneSeries({ series }: { series: string }) {
     <Covering comics={volumes} reload={reload}>
       <div class="bar of-series">
         <h1>{first.series}, {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}</h1>
-        {me.edit && <button type="button" class="button" onClick={() => choose(volumes.map((c) => c.id))}>Edit details</button>}
-        <button type="button" class="button icon" ref={opener} aria-label={`More for ${first.series}`} title="More" aria-haspopup="dialog" onClick={() => setMore(true)}><Dots /></button>
         {next && (
           <a class="button main" href={to("read", next.id)}>
             {next.place ? "Continue" : "Read"} {next.series_index === null ? next.title : `#${next.series_index}`}
           </a>
         )}
+        {me.edit && <button type="button" class="button" onClick={() => choose(volumes.map((c) => c.id))}>Edit details</button>}
+        <button type="button" class="button icon" ref={opener} aria-label={`More for ${first.series}`} title="More" aria-haspopup="dialog" onClick={() => { setProblem(""); setMore(true); }}><Dots /></button>
       </div>
+      {problem && !more && <p class="problem" role="alert">{problem}</p>}
       {more && (
         <MenuWindow title={first.series} onClose={close}>
           {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
