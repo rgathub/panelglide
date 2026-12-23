@@ -8,18 +8,15 @@ import socket
 import ssl
 import threading
 import time
-from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import urljoin, urlsplit
 
+from . import __version__
 from .archive import ArchiveError
 from .pages import picture as as_picture
 
 LIMIT = 20 * 1024 ** 2
 REDIRECTS = 3
-try:
-    AGENT = f"PanelGlide/{version('panelglide')}"
-except PackageNotFoundError:
-    AGENT = "PanelGlide"
+AGENT = f"PanelGlide/{__version__}"
 
 
 class FetchError(Exception):

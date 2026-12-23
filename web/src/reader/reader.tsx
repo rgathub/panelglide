@@ -211,7 +211,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
     done.current = finished.current = false;
     keeper.current?.moved(place, read, together.length);
   };
-  const end = () => { setEnded(true); done.current = finished.current = true; keeper.current?.finish(); };
+  const end = () => { setEnded(true); forgetEarly(comic.id); done.current = finished.current = true; keeper.current?.finish(); };
   const step = (forward: boolean) => {
     if (!root.current?.querySelector(".controls :focus-visible")) setMenu(false);
     if (ended) return forward ? undefined : setEnded(false);

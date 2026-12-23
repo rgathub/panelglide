@@ -28,6 +28,7 @@ from .scan import ignored, scan
 from .shelves import composed, entries, following, home, series_key, series_name
 from .stats import in_year, stats
 from .store import Replaced
+from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
 COOKIE = "panelglide"
@@ -144,6 +145,7 @@ class Place(BaseModel):
     page: int = Field(ge=0, le=100_000)
     panel: int = Field(0, ge=0, le=10_000)
     age: float = Field(0, ge=0, le=1e9)     # seconds since the reader was there
+    undo: bool = False      # it counted as finished because it was closed near its end, which this takes back
 
 
 class Finished(BaseModel):
@@ -396,9 +398,10 @@ class Scanner:
         threading.Thread(target=loop, daemon=True).start()
 
 
-def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC, match=None):
+def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC, match=None, updates=None):
     """`password` is for the admin, and only used if there is none yet."""
     store.first_password(password)
+    updates = updates or Updates()
     folders = Folders.of(library)
     cache = PageCache(store.data / "cache", cache_bytes)
     scanner = scanner or Scanner(store, folders)
@@ -576,7 +579,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]), "near_end": bool(me["near_end"]),
                 "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]),
-                "must_change": bool(me["must_change"]),
+                "must_change": bool(me["must_change"]), "version": updates.version,
+                "update": updates.newer() if me["id"] == ADMIN else None,       # nobody else can update it
                 "libraries": [{"id": one["id"], "name": one["name"], "upload": one["id"] in into} for one in mine]}
 
     @app.put("/api/me/password", status_code=204)
@@ -1027,16 +1031,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/comics/{comic_id}/place", status_code=204)
     def place(body: Place, comic=Depends(wanted), me=Depends(user)):
-        store.save_place(me["id"], comic["id"], body.page, body.panel, body.age)
+        (store.undo_finish if body.undo else store.save_place)(me["id"], comic["id"], body.page, body.panel, body.age)
 
     @app.put("/api/comics/{comic_id}/finished", status_code=204)
     def finished(body: Finished, comic=Depends(wanted), me=Depends(user)):
         store.set_finished(me["id"], comic["id"], body.finished, body.age)
-
-    @app.post("/api/comics/{comic_id}/finished/undo", status_code=204)
-    def unfinished(body: Place, comic=Depends(wanted), me=Depends(user)):
-        """It counted as finished because it was closed near its end."""
-        store.undo_finish(me["id"], comic["id"], body.page, body.panel)
 
     @app.get("/api/comics/{comic_id}/file", dependencies=[Depends(downloader)])
     def download(comic=Depends(readable)):

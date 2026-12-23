@@ -133,6 +133,19 @@ function Tools({ place, section }: { place: string; section: string }) {
   );
 }
 
+const RELEASES = "https://github.com/rgathub/panelglide/releases";
+/** The version of the server, and for the admin the release that is newer. Each leads to its page on GitHub. */
+export function Version() {
+  const { me: { version, update } } = useMe();
+  if (!version) return null;      // kept on this device by an older one
+  return (
+    <p class="version">
+      <a href={`${RELEASES}/tag/v${version}`} target="_blank" rel="noreferrer" aria-label={`Version ${version}, on GitHub`}>v{version}</a>
+      {update && <a class="newer" href={update.url} target="_blank" rel="noreferrer" title={`Version ${update.version} is out`} aria-label={`Update: version ${update.version} is out, on GitHub`}>Update</a>}
+    </p>
+  );
+}
+
 export function Frame({ place, section, children }: { place: string; section: string; children: ComponentChildren }) {
   const here = place === "comic" || place === "edit" ? "library" : place;
   return (
@@ -147,6 +160,7 @@ export function Frame({ place, section, children }: { place: string; section: st
         {PLACES.map(([key, name, path]) => (
           <a key={key} class={key} href={to(key)} title={name} aria-current={here === key || (key === "more" && UNDER_MORE.includes(here)) ? "page" : undefined}><Icon path={path} />{name}</a>
         ))}
+        <Version />
       </nav>
       <main>{children}</main>
     </>

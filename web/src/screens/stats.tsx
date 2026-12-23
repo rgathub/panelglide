@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useLoad } from "../api";
 import { useMe, within } from "../me";
 import { Notice } from "../cards";
+import { Version } from "../frame";
 import { to, useScroll } from "../route";
 import { daysBack, duration, FULL_DAY, level, size } from "../time";
 import type { Stats } from "../types";
@@ -89,4 +90,4 @@ export function StatsPage() {
 }
 
 export const More = () =>
-  <nav class="more" aria-label="More"><a href="#/authors">Authors</a><a href="#/bookmarks">Bookmarks</a><a href="#/stats">Stats</a><a href="#/settings">Settings</a></nav>;
+  <><nav class="more" aria-label="More"><a href="#/authors">Authors</a><a href="#/bookmarks">Bookmarks</a><a href="#/stats">Stats</a><a href="#/settings">Settings</a></nav><Version /></>;

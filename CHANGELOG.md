@@ -11,6 +11,8 @@ Coming from 1.1, your data is kept, and a copy of the old database is saved in `
 - Download, on a comic's page, saves its original file. The admin decides who else may, in each profile; it is off at first.
 - Account lists the devices you are signed in on, and signs out one or all others. Comics kept on such a device are
   removed when it next connects.
+- The version is at the bottom of the menu, and the admin sees "Update" there when a newer release is on GitHub. The
+  server asks GitHub for that twice a day; `PANELGLIDE_UPDATE_CHECK=off` stops it.
 - − and + in the library change the size of covers, on each device.
 
 ## [1.1.0] - 2026-12-22

@@ -246,6 +246,40 @@ def test_no_finishing_while_the_server_is_away(page, server, long):
     page.problems.clear()
 
 
+def test_no_finishing_while_the_server_hangs(page, server, long):
+    page.goto(f"{server.url}/#/comic/{long}")
+    page.get_by_role("link", name="Read", exact=True).click()
+    listening(page)
+    held = []
+    page.route("**/place", lambda r: held.append(r))
+    to_page(page, 19)
+    page.wait_for_timeout(4000)
+    page.keyboard.press("Escape")
+    expect(page.locator(".reader")).to_have_count(0)
+    for r in held:
+        r.continue_()
+    wait_until(lambda: page.evaluate("1") and row(server, "Long")["page"] == 18)
+    page.wait_for_timeout(500)
+    assert not row(server, "Long")["finished"]
+
+
+def test_the_end_forgets_an_earlier_closing(page, server, long):
+    page.goto(f"{server.url}/#/read/{long}")
+    listening(page)
+    to_page(page, 19)
+    page.evaluate("location.hash = '#/'")
+    expect(page.locator(".reader")).to_have_count(0)
+    page.evaluate("id => { location.hash = `#/read/${id}`; }", long)
+    listening(page)
+    page.get_by_label("Page", exact=True).fill("19")
+    page.locator(".reader").focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("dialog", name="Finished")).to_be_visible()
+    page.evaluate("id => { location.hash = `#/comic/${id}`; }", long)
+    expect(page.get_by_role("link", name="Read again")).to_be_visible()
+    expect(page.get_by_role("button", name="Keep my place")).to_have_count(0)
+
+
 def test_keeping_the_place_works_once_the_server_is_back(page, server, long):
     page.goto(f"{server.url}/#/comic/{long}")
     page.get_by_role("link", name="Read", exact=True).click()
@@ -255,9 +289,12 @@ def test_keeping_the_place_works_once_the_server_is_back(page, server, long):
     keep_it = page.get_by_role("button", name="Keep my place")
     expect(keep_it).to_be_visible()
     wait_until(lambda: row(server, "Long")["finished"])
-    page.route("**/finished/undo", lambda r: r.abort())
+    gone = []
+    page.route("**/place", lambda r: r.continue_() if gone else (gone.append(1), r.abort()))
     keep_it.click()
-    wait_until(lambda: row(server, "Long")["page"] == 18 and not row(server, "Long")["finished"])
+    wait_until(lambda: page.evaluate("1") and row(server, "Long")["page"] == 18 and not row(server, "Long")["finished"])
+    with server.store.db() as db:
+        assert not db.execute("SELECT 1 FROM finishes WHERE comic_id=?", (long,)).fetchone(), "it still counts as finished"
     wait_until(lambda: page.evaluate("1") and page.problems)      # which also lets it arrive
     page.problems.clear()
 

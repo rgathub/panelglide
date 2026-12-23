@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_app import client, library, rows, sign_in, store  # noqa: F401 (fixtures)
 
+from panelglide import __version__
 from panelglide.accounts import STANDARD, hashed, matches
 from panelglide.web import create_app
 
@@ -37,7 +38,7 @@ def test_fresh_install_opens_only_the_form_for_a_new_password(store, library):
     c = start(store, library)
     r = c.post("/api/login", json={"name": " Admin ", "password": STANDARD})
     assert r.json() == {"id": "admin", "must_change": True}
-    assert c.get("/api/me").json() == {"id": "admin", "name": "admin", "admin": True, "fix": True, "edit": True, "upload": False, "download": True, "whole_page": False, "near_end": True, "must_change": True, "libraries": []}
+    assert c.get("/api/me").json() == {"id": "admin", "name": "admin", "admin": True, "fix": True, "edit": True, "upload": False, "download": True, "whole_page": False, "near_end": True, "must_change": True, "version": __version__, "update": None, "libraries": []}
     for route in c.app.routes:
         if not route.path.startswith("/api/") or route.path in ("/api/health", "/api/login", "/api/logout", "/api/me", "/api/me/password"):
             continue

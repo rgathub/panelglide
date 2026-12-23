@@ -46,6 +46,7 @@ In `src/panelglide`:
 | `web.py` | The HTTP API, and the files of the web app |
 | `access.py` | Which comics a user may see |
 | `accounts.py` | Passwords (scrypt) and the admin account |
+| `updates.py` | Whether a newer release is on GitHub |
 | `devices.py` | The name of a signed-in device, from what its browser says |
 | `store.py` | The SQLite index, its upgrades, the queue, settings and the panel JSON files |
 | `libraries.py` | Where the libraries are: each folder directly in the mount can be one |

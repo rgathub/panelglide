@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Asking, Choose, focusTitle } from "../cards";
-import { PasswordForm } from "../frame";
+import { PasswordForm, Version } from "../frame";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { remember, settings, type Settings } from "../settings";
@@ -64,6 +64,7 @@ export function SettingsPage({ section, value }: { section: string; value: strin
         <h2>Settings</h2>
         {links(seen.filter((s) => !s.admin))}
         {me.admin && links(seen.filter((s) => s.admin))}
+        <Version />
       </nav>
       {/* Not the section before, with what was typed into it */}
       {(section || !phone) && (

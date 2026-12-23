@@ -53,11 +53,11 @@ export const forgetEarly = (comic: string) => { early.delete(comic); };
 export async function keepPlace(comic: string, spot: Spot) {
   await quiet(comic);
   try {
-    await api(`comics/${comic}/finished/undo`, { method: "POST", body: spot });
+    await api(`comics/${comic}/place`, { method: "PUT", body: { ...spot, undo: true } });
   } catch (e) {
     const keeper = keepers.get(comic);
     if (!keeper || !unreachable(e)) throw e;
-    keeper.moved(spot, false);      // goes on trying, and a place before the end undoes it too
+    keeper.moved({ ...spot, undo: true }, false);      // goes on trying
   }
   forgetEarly(comic);
   void renew(comic);

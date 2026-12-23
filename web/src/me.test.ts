@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { current, within } from "./me";
 import type { Me } from "./types";
 
-const me = (...ids: string[]): Me => ({ id: "x", name: "X", admin: false, fix: false, edit: false, whole_page: false, near_end: true, upload: false, download: false, must_change: false, libraries: ids.map((id) => ({ id, name: id, upload: false })) });
+const me = (...ids: string[]): Me => ({ id: "x", name: "X", admin: false, fix: false, edit: false, whole_page: false, near_end: true, upload: false, download: false, must_change: false, version: "1.1.0", update: null, libraries: ids.map((id) => ({ id, name: id, upload: false })) });
 
 test("the chosen library, or the first when this user does not have it", () => {
   expect(current(me("a", "b"), "b")).toBe("b");

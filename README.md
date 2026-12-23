@@ -142,6 +142,7 @@ They are not part of the image, so do not publish an image that contains them.
 | `PANELGLIDE_COMICVINE_KEY` | none | Your Comic Vine API key, for Match |
 | `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD` | none | Your Metron account, for Match |
 | `PANELGLIDE_GOOGLE_KEY` | none | Your Google Books API key, for Match |
+| `PANELGLIDE_UPDATE_CHECK` | `on` | `off` stops asking GitHub for newer releases |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
 An upgrade that changes the database first saves a copy in `/data`, such as `panelglide-before-v9.db`.
@@ -214,6 +215,12 @@ The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics`
 - If you empty a folder yourself, put any file in it. An empty folder looks like one that is not mounted, and then nothing can be uploaded.
 
 A picture of your own, or a cover you make, can be the cover of any comic, under Edit details. It is kept in `/data/covers`.
+
+## New releases
+
+The version is at the bottom of the menu at the left, on a phone under More, and on a phone on its side in Settings. When a newer release is out, the admin sees **Update** there, which opens that release on GitHub. PanelGlide does not update itself: pull the new image and start it again.
+
+For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
 
 ## Upgrade from 0.2
 

@@ -55,8 +55,10 @@ export async function settled() {
 }
 
 let answering = true;
-/** The server was there the last time it was asked. */
-export const isAnswering = () => answering;
+const asked = new Set<{ at: number }>();
+/** The server was there the last time it was asked, and nothing has waited for it for long. */
+export const isAnswering = () => answering && ![...asked].some(({ at }) => Date.now() - at > SLOW);
+const SLOW = 3000;
 
 /** Calls the server. When signed out, waits for the sign-in and then goes on. */
 export function api<T = null>(path: string, options: Options = {}): Promise<T> {
@@ -68,10 +70,12 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
   for (;;) {
     if (leaving) return new Promise(() => {});
     const content = typeof body === "function" ? body() : body;
+    const request = { at: Date.now() };
+    if (!file && !bytes) asked.add(request);      // those take long anyway
     const response = await fetch(`/api/${path}`, {
       method, keepalive, signal: timeout ? AbortSignal.timeout(timeout) : signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
       headers: { ...(file ? { "Content-Type": "application/octet-stream" } : body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
-    }).catch((e) => { if (e.name !== "AbortError") answering = false; throw e; });
+    }).catch((e) => { if (e.name !== "AbortError") answering = false; throw e; }).finally(() => asked.delete(request));
     answering = ![502, 503, 504, 530].includes(response.status);
     if (response.status === 401) {
       const { ended } = (await response.json().catch(() => null)) ?? {};

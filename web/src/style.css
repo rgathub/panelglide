@@ -45,9 +45,13 @@ small { font-size: 14px; color: var(--soft); }
 .you .you-account svg { flex: none; }
 .rail .stats, .by-title { display: none; }      /* both are at the top; not on a phone, see below */
 .rail svg, .you svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-.rail { position: fixed; top: var(--top); bottom: 0; left: 0; width: var(--rail); z-index: 4; background: var(--frame); }
-.rail a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 13px 0 11px; font-size: 14px; color: var(--soft); border: 0 solid transparent; border-left-width: 3px; }
+.rail { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; position: fixed; top: var(--top); bottom: 0; left: 0; width: var(--rail); z-index: 4; background: var(--frame); }
+.rail > a { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 13px 0 11px; font-size: 14px; color: var(--soft); border: 0 solid transparent; border-left-width: 3px; }
 .rail a[aria-current] { color: var(--text); background: var(--bg); border-color: var(--accent); }
+.version { display: flex; flex-direction: column; align-items: center; margin: 0; font-size: 13px; line-height: 18px; color: var(--soft); }
+.version a { padding: 6px 10px; } .version a:hover { text-decoration: underline; } .version .newer { color: var(--accent); }
+.rail .version { flex: none; margin-top: auto; padding: 14px 0 12px; }
+.sections > nav .version { display: none; }       /* only where the rail has no room for it, see below */
 main { padding: var(--top) 0 40px var(--rail); min-height: 100vh; }
 
 .search { position: relative; flex: 0 1 360px; min-width: 0; }
@@ -419,12 +423,12 @@ main.away { margin: 0; padding: env(safe-area-inset-top) 0 28px; }
   .search { flex: 1; }
   .search input { font-size: 16px; }
   #found { position: fixed; top: calc(var(--top) + 2px); left: 12px; right: 12px; width: auto; }
-  .rail { top: auto; right: 0; width: auto; display: flex; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -4px 10px #0006; }
+  .rail { top: auto; right: 0; width: auto; flex-direction: row; overflow: visible; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -4px 10px #0006; }
   .you, .rail .authors, .rail .bookmarks, .rail .stats { display: none; }
-  .rail .more { display: flex; }
+  .rail .version { display: none; } .rail .more { display: flex; } .more + .version { flex-direction: row; justify-content: center; padding: 12px 0; font-size: 15px; } .more + .version a { padding: 12px; }
   .stats { padding: 18px 16px; }
   .editor .tools { padding: 8px 12px; gap: 8px; } .editor .tools .button { padding: 8px 10px; }
-  .rail a, .rail .more { flex: 1; padding: 7px 0 8px; border-width: 3px 0 0; }
+  .rail > a, .rail .more { flex: 1; padding: 7px 0 8px; border-width: 3px 0 0; }
   .row { gap: 12px; }
   .bar { position: static; }
   .bar h1 { flex: 1 1 auto; }
@@ -621,7 +625,8 @@ body.windowed { overflow: hidden; }
   .by-title { display: inline-flex; }
   #found { position: absolute; top: calc(100% + 4px); left: auto; right: 0; width: max(100%, 320px); max-height: calc(100dvh - 60px); }
   .rail { top: var(--top); right: auto; bottom: 0; width: var(--rail); display: flex; flex-direction: column; padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left); overflow-y: auto; scrollbar-width: none; box-shadow: none; }
-  .rail a, .rail .authors, .rail .bookmarks, .rail .stats { display: flex; flex: 1 0 36px; justify-content: center; max-height: 60px; padding: 0; border-width: 0 0 0 3px; font-size: 0; gap: 0; }
+  .rail .version { display: none; } .sections > nav .version { display: flex; flex-direction: row; justify-content: flex-start; padding: 8px 10px; } .sections > nav .version a { min-height: 40px; padding: 0 12px; border: 0; }
+  .rail > a, .rail .authors, .rail .bookmarks, .rail .stats { display: flex; flex: 1 0 36px; justify-content: center; max-height: 60px; padding: 0; border-width: 0 0 0 3px; font-size: 0; gap: 0; }
   .rail .more { display: none; }
   main { padding-right: env(safe-area-inset-right); padding-bottom: 24px; }
   .row { gap: 12px; padding-top: 12px; }

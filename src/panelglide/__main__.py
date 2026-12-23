@@ -12,6 +12,7 @@ from .accounts import ADMIN, STANDARD
 from .libraries import Folders
 from .match import Providers
 from .store import Store
+from .updates import Updates
 from .web import Scanner, create_app
 
 
@@ -45,6 +46,9 @@ def main():
     device = setting("DEVICE", "auto")
     if device not in ("auto", "nvidia", "intel", "cpu"):
         sys.exit(f"PANELGLIDE_DEVICE must be auto, nvidia, intel or cpu, not {device}")
+    check = setting("UPDATE_CHECK", "on")
+    if check not in ("on", "off"):
+        sys.exit(f"PANELGLIDE_UPDATE_CHECK must be on or off, not {check}")
     library, data = Path(setting("LIBRARY", "/comics")).resolve(), Path(setting("DATA", "/data")).resolve()
     if data.is_relative_to(library) or library.is_relative_to(data):
         sys.exit("The data folder must not be inside the comics folder, nor around it")
@@ -60,8 +64,11 @@ def main():
     # Only for the first start or the upgrade. After that its file may be gone
     password = None if store.user(ADMIN)["password"] else setting("PASSWORD")
     providers = Providers(setting("GOOGLE_KEY"), setting("COMICVINE_KEY"), setting("METRON_USER"), setting("METRON_PASSWORD"))
-    app = create_app(store, library, password, int(float(setting("CACHE_GB", "5")) * 1024 ** 3), scanner, match=providers)
+    updates = Updates()
+    app = create_app(store, library, password, int(float(setting("CACHE_GB", "5")) * 1024 ** 3), scanner, match=providers, updates=updates)
     stopping = threading.Event()
+    if check == "on":
+        updates.start(stopping)
     args = (store, library, Path(setting("MODELS", str(data / "models"))), device, int(setting("THREADS", "4")))
     keeper = threading.Thread(target=keep_alive, args=(multiprocessing.get_context("spawn"), args, stopping))
     keeper.start()

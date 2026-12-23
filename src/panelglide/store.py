@@ -445,16 +445,17 @@ class Store:
                 db.execute("DELETE FROM progress WHERE user_id=? AND comic_id=?", (user_id, comic_id))
                 db.execute("INSERT OR REPLACE INTO unread VALUES (?,?,?)", (user_id, comic_id, now))
 
-    def undo_finish(self, user_id, comic_id, page, panel):
-        """Takes back that a comic was just finished, and keeps the place. That it was finished earlier stays."""
-        now = time.time()
+    def undo_finish(self, user_id, comic_id, page, panel, age=0):
+        """Takes back that a comic was just finished, and keeps the place. That it was finished earlier stays.
+
+        `age` is how many seconds ago that was decided, see `save_place`."""
+        now = time.time() - age
         with self.db() as db:
-            db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=? AND finished=(SELECT finished FROM progress WHERE user_id=? AND comic_id=?)",
-                       (user_id, comic_id, user_id, comic_id))
-            db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated, started) VALUES (?,?,?,?,?,?) ON CONFLICT(user_id, comic_id) "
-                       "DO UPDATE SET page=excluded.page, panel=excluded.panel, updated=excluded.updated, finished=NULL",
-                       (user_id, comic_id, page, panel, now, now))
-            db.execute("DELETE FROM unread WHERE user_id=? AND comic_id=?", (user_id, comic_id))
+            db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=? AND finished=(SELECT finished FROM progress "
+                       "WHERE user_id=? AND comic_id=? AND updated-30<?)", (user_id, comic_id, user_id, comic_id, now))
+            db.execute(f"INSERT INTO progress (user_id, comic_id, page, panel, updated, started) SELECT ?,?,?,?,?,? {NOT_UNREAD_SINCE} ON CONFLICT(user_id, comic_id) "
+                       "DO UPDATE SET page=excluded.page, panel=excluded.panel, updated=excluded.updated, finished=NULL WHERE updated-30<excluded.updated",
+                       (user_id, comic_id, page, panel, now, now, user_id, comic_id, now))
 
     def add_reading(self, user_id, comic_id, seconds, pages, day=None, once=None):
         """`once` is the number of this time. It is the same when it is sent again because the answer was lost."""

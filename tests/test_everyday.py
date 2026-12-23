@@ -150,14 +150,14 @@ def test_keeping_the_place_takes_back_only_the_last_finish(client, store):
     store.set_finished("admin", comic, True, age=5000)
     store.save_place("admin", comic, 4, 0, age=4000)
     store.set_finished("admin", comic, True)
-    assert client.post(f"/api/comics/{comic}/finished/undo", json={"page": 18, "panel": 2}).status_code == 204
+    assert client.put(f"/api/comics/{comic}/place", json={"page": 18, "panel": 2, "undo": True}).status_code == 204
     with store.db() as db:
         place = db.execute("SELECT * FROM progress").fetchone()
         assert db.execute("SELECT count(*) FROM finishes").fetchone()[0] == 1
     assert (place["page"], place["panel"], place["finished"]) == (18, 2, None) and time.time() - place["started"] > 3000
     # The finish did not arrive, or it is undone already
     store.set_finished("admin", comic, False)
-    client.post(f"/api/comics/{comic}/finished/undo", json={"page": 18})
+    client.put(f"/api/comics/{comic}/place", json={"page": 18, "undo": True})
     with store.db() as db:
         assert db.execute("SELECT page, finished FROM progress").fetchone()[:] == (18, None)
         assert not db.execute("SELECT 1 FROM finishes").fetchone()
