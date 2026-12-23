@@ -53,7 +53,7 @@ body:
     id: logs
     attributes:
       label: Log output
-      description: The lines around the problem, from `docker logs panelglide` or `docker compose logs`. Remove any private paths or names you don't want to share.
+      description: The lines around the problem, from `docker logs panelglide` or `docker compose logs` (with `-f docker-compose.nvidia.yml` after `compose` for that file). Remove any private paths or names you don't want to share.
       render: text
   - type: textarea
     id: comic

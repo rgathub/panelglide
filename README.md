@@ -301,7 +301,7 @@ This needs Python 3.11 or newer and Node, and 7-Zip for CBR files.
 pip install -e ".[dev]"
 cd web && npm ci && npm run build && cd ..    # the server serves the result
 PANELGLIDE_LIBRARY=/path/to/comics PANELGLIDE_DATA=/path/to/data PYTHONPATH=src python -m panelglide
-cd web && npm run dev                         # or this, in a second terminal: live reload, with the server on port 8080
+cd web && npm run dev                         # in a second terminal, while that runs: live reload of the web app
 ```
 
 ## Test
