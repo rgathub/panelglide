@@ -12,7 +12,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Your own collections, in your own order
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
-- Books too, if you want them: EPUBs with text open in a reader of their own
+- Books too: EPUBs with text open in a reader of their own
 - Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
 - Titles, series, authors and covers from the `ComicInfo.xml` inside a CBZ or CBR, and from Calibre's `metadata.opf` and `cover.jpg`, when they are there
@@ -44,7 +44,7 @@ An EPUB can be a comic or a book. A comic opens panel by panel like any other. A
 - **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing and margins, for each device.
 - Your place is kept to the paragraph, and so are bookmarks. They stay right when you change the text size or go on on another device.
 
-The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Searching in a book, highlights and keeping books for reading without a connection are not there yet, and copy-protected books cannot be opened. Libraries leave books out until you turn them on, see [EPUB files](#epub-files).
+The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Searching in a book, highlights and keeping books for reading without a connection are not there yet, and copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
 
 ### Bookmarks
 
@@ -52,7 +52,7 @@ Press Bookmark, or the B key, to mark the panel you are at, and add a note if yo
 
 ### Downloading a comic
 
-Download, on a comic's page, saves the original file, unchanged. The admin can always do this. Others can once the admin allows it in their profile, for the comics they can see.
+Download, on the page of a comic or a book, saves the original file, unchanged. The admin can always do this. Others can once the admin allows it in their profile, for the comics they can see.
 
 ### Reading without a connection
 
@@ -66,7 +66,7 @@ Download, on a comic's page, saves the original file, unchanged. The admin can a
 
 ## Fixing panels
 
-Open the page in the reader, show the controls and press Fix panels. The comic must be processed first.
+Open the page in the reader, show the controls, press ⋮ and then Fix panels. The panel finder must be done with the comic first.
 
 - Drag on the page to draw a panel. Drag a panel to move it, or its handles to resize it.
 - Renumber: tap the panels in reading order.
@@ -120,13 +120,18 @@ Or with Docker Compose. Both files are in the top folder of this repository, and
 - NVIDIA GPU: [`docker-compose.nvidia.yml`](docker-compose.nvidia.yml), then `docker compose -f docker-compose.nvidia.yml up -d`
 - Intel GPU, or the CPU only: [`docker-compose.yml`](docker-compose.yml), then `docker compose up -d`. Without an Intel GPU, first remove its `devices:` and `group_add:` entries
 
-Good to know, whichever way you start it:
+Then open `http://<your server>:8080`:
+
+1. Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
+2. Add your libraries under Settings, Libraries. Each folder directly in the comics folder can be one, see [Libraries](#libraries).
+3. Switch on finding panels for each, in Settings, under Panel finder. It needs the two [panel models](#panel-models). While it is off, comics are read as full pages.
+
+Good to know:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`.
-- Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
-- Finding panels is off in each new library. Switch it on in Settings, under Panel finder, where you can also look for new comics in only that library. While it is off, comics are read as full pages.
+- New files are found by a scan, once a day and when the app starts. To have them sooner, press Look for new comics in Settings, under Panel finder.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid
@@ -148,6 +153,10 @@ Finding panels needs two models, which you download yourself into the models fol
 | `koharu.onnx` | `rfdetr-seg-2xlarge.onnx` from [DevilishDaoSaint/koharu-layout-rfdetr](https://huggingface.co/DevilishDaoSaint/koharu-layout-rfdetr) | Non-commercial use only |
 
 They are not part of the image, so do not publish an image that contains them.
+
+### Settings
+
+Set these as environment variables of the container:
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -226,12 +235,12 @@ Mounted with `:ro`, as above, a folder can only be read, and the Upload page say
 
 - It only adds files. No file that is there is ever replaced, renamed or changed. If a folder is taken, the new one becomes "Title (2)".
 - The admin can delete a comic on its page only if it was uploaded there. That deletes its file for good, with the cover and `metadata.opf` that were uploaded with it and the folders that are empty then. Anything you put there or changed stays. A file that you moved or replaced since then counts as yours.
-- In Edit details, the Files tab lists what is in the comic's folder. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book in another format such as EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
+- In Edit details, the Files tab lists what is in the comic's folder. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
 The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics` only into the folder of the library that takes the upload.
 
-- CBZ, CBR and EPUB files up to 4 GB each. An EPUB that is a book goes only to a library that includes books. At least 1 GB always stays free.
+- CBZ, CBR and EPUB files up to 4 GB each. At least 1 GB always stays free.
 - An upload shows up once it is complete and opens as a comic. A comic you already have is not added again.
 - A profile says who may upload, to the libraries that person has. Someone on Only these tags does not see what they added until you tag it, and someone with an age limit until it has a rating.
 - If you empty a folder yourself, put any file in it. An empty folder looks like one that is not mounted, and then nothing can be uploaded.
@@ -260,7 +269,7 @@ Each can also be given as a file, with `_FILE` at the end of the name, as the pa
 
 Each detail, such as the title, series, number, authors, publisher, year, description or genres, comes from the first of these that has it:
 
-1. What you typed on the comic's page. It stays through scans, until you go back to what was found.
+1. What you typed in Edit details. It stays through scans, until you go back to what was found.
 2. The `ComicInfo.xml` inside the file. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, and the comic's page says what each did. Its Genre and Tags are the genres, and a page with the type FrontCover the cover.
 3. Calibre's `metadata.opf` beside the file.
 4. What an EPUB says about itself.
@@ -270,7 +279,7 @@ To leave out a folder inside a library, such as one with extras, put a file name
 
 Comics whose files are gone stay in the library, marked as missing. Choose Missing in the library's filter, then Clear missing comics, to take them off the lists. Places, reading time and tags stay in the database, and come back with the same file.
 
-The comic files are only read, never changed. A scan opens a file for its `ComicInfo.xml` only when the file is new or changed; the first scan after an upgrade opens each one once.
+The comic files are only read, never changed. A scan opens a file for its `ComicInfo.xml` only when the file is new or changed, and once more after some updates.
 
 ## Reading direction
 
