@@ -56,7 +56,7 @@ Corrections are kept apart from the panels found, in `/data/corrections`, so fin
 
 ## Editing details
 
-Edit details on a comic's page corrects its title, authors, series and number, publisher, year, genres, description and cover. The cover can be any page of the comic. On a series page, or after selecting comics, it changes several comics at once: only the fields you switch on, all comics or none.
+Edit details on a comic's page corrects its title, authors, series and number, publisher, year, genres, description and cover. The cover can be any page of the comic, a picture of your own, or one you make: "Make a cover" takes a page or one of its panels, a style and a colour from the picture, and puts the title, number and author on it. On a series page, or after selecting comics, it changes several comics at once: only the fields you switch on, all comics or none.
 
 Corrections are kept in the database, never in your files, and a scan does not undo them. Each corrected field shows what the scan found, with a button to use that again. The admin can let other users edit, for everyone, in their profile. They can only edit comics they can see.
 
@@ -198,7 +198,7 @@ The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics`
 - A profile says who may upload, to the libraries that person has. Someone on Only these tags does not see what they added until you tag it, and someone with an age limit until it has a rating.
 - If you empty a folder yourself, put any file in it. An empty folder looks like one that is not mounted, and then nothing can be uploaded.
 
-A picture of your own can be the cover of any comic, under Edit details. It is kept in `/data/covers`.
+A picture of your own, or a cover you make, can be the cover of any comic, under Edit details. It is kept in `/data/covers`.
 
 ## Upgrade from 0.2
 

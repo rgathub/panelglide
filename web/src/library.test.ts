@@ -157,3 +157,12 @@ test("a random order stays with its seed", () => {
   expect(by(1)).not.toEqual(ids(list));
   expect([...by(1)].sort()).toEqual(ids(list).sort());
 });
+
+test("search finds letters that are not on every keyboard", () => {
+  const list = ["Żółta łódź", "Straße", "Smørrebrød", "Ænima", "Đorđe", "Þór", "Kapı", "Volume １２", "ｶﾞﾝﾀﾞﾑ"].map((t) => comic(t));
+  const by = (text: string) => ids(search(list, text).comics);
+  for (const [typed, title] of [["zolta lodz", 0], ["łódź", 0], ["strasse", 1], ["STRAßE", 1], ["smorrebrod", 2], ["aenima", 3], ["dorde", 4], ["thor", 5], ["kapi", 6], ["12", 7], ["１２", 7], ["ガンダム", 8]] as const) {
+    expect(by(typed), typed).toEqual([list[title]!.title]);
+  }
+  expect(ids(search([comic("กำ"), comic("กา")], "กา").comics)).toEqual(["กา"]);        // other vowels
+});

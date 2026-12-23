@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Make a cover, in Edit details: from a page or one of its panels, in four styles, with the title, number and author.
+  Your comic files are not changed, and "Use the found cover" undoes it.
+- A series, author or genre is no longer there twice when its accents are stored in two ways in your files.
+  Updating mends what is there already.
+- Search finds letters that are not on every keyboard: "lodz" finds "Łódź", "strasse" finds "Straße", and "12" finds
+  "１２".
+
 ## [1.0.1] - 2026-12-22
 
 - Security: a `ComicInfo.xml` or `metadata.opf` with a `DOCTYPE` or a very long namespace is not read, whatever its
