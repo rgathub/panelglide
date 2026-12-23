@@ -41,10 +41,14 @@ In the controls, View chooses between panels, full pages and two pages. Settings
 An EPUB can be a comic or a book. A comic opens panel by panel like any other. A book opens as text, one chapter at a time, as pages to turn or as a scroll. Tap the sides or use the arrow keys to turn, and tap the middle for the controls:
 
 - **Contents** lists the chapters. A footnote opens where it is, and "Back to where you were" leads back.
+- **Search**, or the / key, finds words anywhere in the book. Capitals and accents do not matter. Choose a place to go there, and "Back to where you were" leads back.
+- **Highlights**: select text and pick one of four colors. Tap a highlight to change its color, add a note or remove it. They are yours alone, and are listed on the book's page and in Bookmarks. In Firefox they need version 140 or later.
 - **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing and margins, for each device.
 - Your place is kept to the paragraph, and so are bookmarks. They stay right when you change the text size or go on on another device.
 
-The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Searching in a book, highlights and keeping books for reading without a connection are not there yet, and copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
+The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
+
+Some books have no contents table, or one with a single entry. **Find chapters**, on the book's page or under Contents in the reader, then makes one from the headings, or from lines such as "Chapter 3". The admin can do that for all books of a library in Settings, Libraries; it takes only those whose own table has at most two entries. The table is kept in the app and your file stays as it is. It is a guess, so it can be wrong: "Remove this list" takes it away, and a book with fewer than three such lines gets none. Finding chapters takes the right to edit details.
 
 ### Bookmarks
 
@@ -56,7 +60,7 @@ Download, on the page of a comic or a book, saves the original file, unchanged. 
 
 ### Reading without a connection
 
-**Keep on this device**, on a comic's page, downloads its pages and panels. Without a connection, the app then opens to the comics you kept. Your place, reading time and bookmarks are sent once the server is back.
+**Keep on this device**, on the page of a comic or a book, downloads its pages and panels, or its text and pictures. Without a connection, the app then opens to what you kept, and you can search and highlight in a book too. Your place, reading time, bookmarks and highlights are sent once the server is back.
 
 - Browsers allow this only when PanelGlide is opened at an `https` address, for example through a reverse proxy or Tailscale. At a plain `http` address the button is not offered.
 - Settings, Reading lists what is kept and its size. Signing out, or someone else signing in, removes it.

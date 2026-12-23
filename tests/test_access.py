@@ -15,6 +15,9 @@ WHO = {
     "POST /api/logout": EVERYONE, "GET /api/me": EVERYONE, "PUT /api/me/password": EVERYONE, "PUT /api/me/preferences": EVERYONE,
     "GET /api/me/sessions": EVERYONE, "DELETE /api/me/sessions": EVERYONE, "DELETE /api/me/sessions/{session_id}": EVERYONE,
     "GET /api/comics/{comic_id}/file": DOWNLOADER, "GET /api/comics/{comic_id}/contents": EVERYONE,
+    "POST /api/comics/{comic_id}/contents": EDITOR, "DELETE /api/comics/{comic_id}/contents": EDITOR,
+    "POST /api/libraries/{library_id}/contents": ADMIN, "DELETE /api/libraries/{library_id}/contents": ADMIN,
+    "GET /api/highlights": EVERYONE, "PUT /api/comics/{comic_id}/highlights/{key}": EVERYONE, "DELETE /api/comics/{comic_id}/highlights/{key}": EVERYONE,
     "GET /api/comics/{comic_id}/chapters/{number}": EVERYONE, "GET /api/comics/{comic_id}/pictures": EVERYONE,
     "PUT /api/comics/{comic_id}/kind": ADMIN,
     "GET /api/libraries/{library_id}/left-out": ADMIN,
@@ -51,6 +54,7 @@ BODY = {
     "PUT /api/comics/{comic_id}/finished": {"finished": True}, "POST /api/comics/{comic_id}/reading": {"seconds": 1, "pages": 1},
     "PUT /api/comics/{comic_id}/hidden": {"hidden": True}, "PUT /api/series/hidden": {"library": "main", "key": "good", "hidden": True},
     "PUT /api/comics/{comic_id}/bookmarks/{page}/{panel}": {"note": "Good one"},
+    "PUT /api/comics/{comic_id}/highlights/{key}": {"chapter": 0, "panel": 0, "start": 0, "end": 4, "text": "Good", "color": "blue", "note": ""},
     "POST /api/collections": {"name": "Another"}, "PUT /api/collections/{collection_id}": {"name": "Mine"},
     "PUT /api/comics/{comic_id}/direction": {"direction": "rtl"},
     "PUT /api/series/direction": {"library": "main", "key": "good", "direction": "rtl"},
@@ -83,7 +87,7 @@ def titles(c, library=None):
 
 def ask(c, name, comic, collection="none"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1")
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32)
     return c.request(method, url, params={"version": "x", "at": 0}, json=BODY.get(name))
 
 
@@ -115,7 +119,7 @@ def test_every_address_for_someone_who_may_not_see_the_comic(client, store, libr
         else:
             assert answer.status_code < 300, name
         assert "Good" not in answer.text and comic not in answer.text, name
-    for table in ("progress", "finishes", "reading", "hidden", "bookmarks"):
+    for table in ("progress", "finishes", "reading", "hidden", "bookmarks", "highlights", "made_contents"):
         with store.db() as db:
             assert not db.execute(f"SELECT 1 FROM {table}").fetchone(), table
 

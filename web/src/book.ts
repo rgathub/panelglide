@@ -1,6 +1,6 @@
 /** Where one is in a book. */
-export type Entry = { title: string; chapter: number; /** A place in it, by its id. */ to: string; depth: number };
-export type Contents = { contents: Entry[]; /** How long each chapter is. */ sizes: number[] };
+export type Entry = { title: string; chapter: number; /** A place in it, by its id. */ to: string; /** Or its paragraph, in a table that was made. */ panel?: number; depth: number };
+export type Contents = { /** Its own table is of little use, so one can be made. */ few: boolean; /** This one was made. */ made: boolean; contents: Entry[]; /** How long each chapter is. */ sizes: number[] };
 
 /** How far in the whole book, from 0 to 1, this `part` of a chapter is. */
 export function overall(sizes: number[], chapter: number, part: number): number {
@@ -37,7 +37,7 @@ export function paragraphAt(marks: Mark[], from: number, to: number): number {
 /** The entry of the contents that this place belongs to. With several in a chapter, `reached` tells which of them were passed. */
 export function entryAt(contents: Entry[], chapter: number, reached: (e: Entry) => boolean = () => true): number {
   let found = -1;
-  contents.forEach((e, i) => { if (e.chapter < chapter || (e.chapter === chapter && (!e.to || reached(e)))) found = i; });
+  contents.forEach((e, i) => { if (e.chapter < chapter || (e.chapter === chapter && ((!e.to && !e.panel) || reached(e)))) found = i; });
   return found;
 }
 

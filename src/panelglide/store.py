@@ -72,17 +72,22 @@ CREATE TABLE IF NOT EXISTS epubs (fingerprint TEXT PRIMARY KEY, kind TEXT NOT NU
 CREATE TABLE IF NOT EXISTS epub_kinds (fingerprint TEXT PRIMARY KEY, kind TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS left_out (library TEXT, path TEXT, size INTEGER NOT NULL, mtime INTEGER NOT NULL, fingerprint TEXT NOT NULL,
   reason TEXT NOT NULL, PRIMARY KEY (library, path));
+CREATE TABLE IF NOT EXISTS made_contents (fingerprint TEXT PRIMARY KEY, entries TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS highlights (user_id TEXT, id TEXT, comic_id TEXT NOT NULL, chapter INTEGER NOT NULL, panel INTEGER NOT NULL,
+  start INTEGER NOT NULL, end INTEGER NOT NULL, text TEXT NOT NULL, color TEXT NOT NULL, note TEXT NOT NULL, created REAL NOT NULL,
+  PRIMARY KEY (user_id, id));
+CREATE INDEX IF NOT EXISTS highlighted ON highlights (comic_id, user_id);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 21    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 22    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
                 # 13: panels are looked for by library. 14: what each user hid from Home. 15: age ratings.
                 # 16: bookmarks. 17: names of genres. 18: when a comic was marked as unread, and time counted once
                 # 19: names in one form. 20: downloads, the devices one is signed in on, and finishing near the end
-                # 21: EPUBs, and books
+                # 21: EPUBs, and books. 22: contents that were made for books, and highlights
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -180,6 +185,14 @@ CREATE TABLE IF NOT EXISTS epub_kinds (fingerprint TEXT PRIMARY KEY, kind TEXT N
 CREATE TABLE IF NOT EXISTS left_out (library TEXT, path TEXT, size INTEGER NOT NULL, mtime INTEGER NOT NULL, fingerprint TEXT NOT NULL,
   reason TEXT NOT NULL, PRIMARY KEY (library, path));
 """
+# The contents found in a book: `null` if its own are good, and an empty list if none were found, or they were removed
+TO_VERSION_22 = """
+CREATE TABLE IF NOT EXISTS made_contents (fingerprint TEXT PRIMARY KEY, entries TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS highlights (user_id TEXT, id TEXT, comic_id TEXT NOT NULL, chapter INTEGER NOT NULL, panel INTEGER NOT NULL,
+  start INTEGER NOT NULL, end INTEGER NOT NULL, text TEXT NOT NULL, color TEXT NOT NULL, note TEXT NOT NULL, created REAL NOT NULL,
+  PRIMARY KEY (user_id, id));
+CREATE INDEX IF NOT EXISTS highlighted ON highlights (comic_id, user_id);
+"""
 # What the admin calls a genre of the files, or nothing to leave it out. The key is the genre without capitals
 TO_VERSION_17 = "CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);"
 TO_VERSION_16 = """
@@ -188,6 +201,8 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 """
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
+MOST_HIGHLIGHTS = 5000      # of one user in one book
+HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
 FEW = 500
 # A mark from later than now is from before the server's clock was set back, and would keep out all that is read
 NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND comic_id=? AND at>? AND at<=strftime('%s','now')+60)"
@@ -229,7 +244,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -509,6 +524,49 @@ class Store:
                 return [dict(r) for r in db.execute("SELECT page, panel, note, created FROM bookmarks WHERE user_id=? AND comic_id=? ORDER BY page, panel", (user_id, comic_id))]
             return [dict(r) for r in db.execute("SELECT comic_id, page, panel, note, created FROM bookmarks WHERE user_id=? ORDER BY created DESC", (user_id,))]
 
+    # --- highlights ---
+
+    def highlight(self, user_id, comic_id, key, chapter, panel, start, end, text, color, note):
+        """Keep this one, or change its color and note. Returns False when there are too many in this book, or it is in another one."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            before = db.execute("SELECT comic_id FROM highlights WHERE user_id=? AND id=?", (user_id, key)).fetchone()
+            if before:
+                db.execute("UPDATE highlights SET color=?, note=? WHERE user_id=? AND id=? AND comic_id=?", (color, note, user_id, key, comic_id))
+                return before[0] == comic_id
+            if db.execute("SELECT count(*) FROM highlights WHERE user_id=? AND comic_id=?", (user_id, comic_id)).fetchone()[0] >= MOST_HIGHLIGHTS:
+                return False
+            db.execute("INSERT INTO highlights VALUES (?,?,?,?,?,?,?,?,?,?,?)", (user_id, key, comic_id, chapter, panel, start, end, text, color, note, time.time()))
+            return True
+
+    def remove_highlight(self, user_id, comic_id, key):
+        with self.db() as db:
+            db.execute("DELETE FROM highlights WHERE user_id=? AND id=? AND comic_id=?", (user_id, key, comic_id))
+
+    def highlights(self, user_id, comic_id=None):
+        """This user's highlights of one book in its order, or of all, the newest first."""
+        with self.db() as db:
+            if comic_id:
+                return [dict(r) for r in db.execute(f"SELECT {HIGHLIGHT} FROM highlights WHERE user_id=? AND comic_id=? ORDER BY chapter, start, id", (user_id, comic_id))]
+            return [dict(r) for r in db.execute(f"SELECT comic_id, {HIGHLIGHT} FROM highlights WHERE user_id=? ORDER BY created DESC", (user_id,))]
+
+    # --- contents of books ---
+
+    def made_contents(self, fingerprint):
+        with self.db() as db:
+            found = db.execute("SELECT entries FROM made_contents WHERE fingerprint=?", (fingerprint,)).fetchone()
+        return json.loads(found[0]) if found else None
+
+    def keep_contents(self, fingerprint, entries, again=True):
+        with self.db() as db:
+            db.execute(f"INSERT OR {'REPLACE' if again else 'IGNORE'} INTO made_contents VALUES (?,?)", (fingerprint, json.dumps(entries)))
+
+    def books_to_look_at(self, library):
+        """The books whose contents nobody looked at."""
+        with self.db() as db:
+            return [dict(r) for r in db.execute("SELECT c.path, c.fingerprint, l.folder FROM comics c JOIN libraries l ON l.id=c.library WHERE c.library=? AND c.kind='book' "
+                                                "AND c.missing=0 AND c.fingerprint NOT IN (SELECT fingerprint FROM made_contents) ORDER BY c.path", (library,))]
+
     # --- collections ---
 
     def collections(self, user):
@@ -669,7 +727,7 @@ class Store:
         with self.db() as db:
             self._end(db, key)
             db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
-            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "unread", "counted", "sessions", "user_tags", "user_libraries"):
+            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "unread", "counted", "sessions", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 

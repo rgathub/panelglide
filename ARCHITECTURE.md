@@ -55,6 +55,7 @@ In `src/panelglide`:
 | `archive.py` | Read-only access to the pages in ZIP and RAR archives, and in EPUB comics |
 | `epub.py` | What an EPUB holds, and whether it is a comic or a book |
 | `chapters.py` | A book's chapters, cleaned with an allowlist, its contents and pictures |
+| `contents.py` | Finds the chapters of books without a good contents table |
 | `xmls.py` | Reads XML from files, without entities |
 | `details.py` | The details of a comic, and the corrections to them |
 | `worker.py` | Finds panels, one comic and one page at a time |
@@ -88,6 +89,14 @@ the EPUBs that are not, with the reason: copy-protected, broken, or a comic that
 
 A book has `kind='book'` in the index. Its chapters take the part of pages, and its paragraphs that
 of panels, so places, bookmarks and the offline queue work the same for both.
+
+When a book's own contents table has at most two entries, `contents.py` can make one from its cleaned text, when
+asked. It is kept in `made_contents` under the file's fingerprint, never in the file. An empty list there means that nothing
+was found, or that a person removed it, so a run over a library leaves that book alone.
+
+A highlight is a chapter with where it starts and ends, counted in letters of the chapter's text, and that text itself. If the
+file changes, the text is looked for near its old place. The browser draws highlights over the page with the CSS Custom Highlight API,
+so the text is not touched. Searching is done in the web app, on the same chapters the reader shows, so it works without a connection too.
 
 ## Finding panels
 
@@ -142,8 +151,8 @@ after the `#`, handled by `route.ts`. The rules live in plain modules with their
 (`library.ts`, `place.ts`, `queue.ts`, `steps.ts` and others), and the screens in `screens/`
 and `reader/` use them. `reader/reader.tsx` is for comics, and `reader/book.tsx` for books.
 
-A service worker (`sw.ts`) keeps the comics that someone downloaded for reading without a
-connection. Places, reading time and bookmarks wait in a queue until the server is back.
+A service worker (`sw.ts`) keeps the comics and books that someone downloaded for reading without a
+connection. Places, reading time, bookmarks and highlights wait in a queue until the server is back.
 Browsers allow service workers only at an `https` address, or on the same computer.
 
 ## Images
@@ -173,6 +182,6 @@ Each action is pinned to a commit.
 - **Web app** (`*.test.ts` in `web/src`): Vitest, for the plain modules.
 - **Both together** (`tests/browser/`): Playwright with Chromium against a real server, at the
   sizes of a computer and a phone.
-- **Fuzzing** (`fuzz/`): Atheris, for `archive.py`, `epub.py`, `chapters.py` and the parsers in `scan.py`.
+- **Fuzzing** (`fuzz/`): Atheris, for `archive.py`, `epub.py`, `chapters.py`, `contents.py` and the parsers in `scan.py`.
 
 No test needs a GPU or the panel models.

@@ -322,6 +322,7 @@ def _set_kind(db, comic_id, entry, before):
         db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, unsure_pages=0, cover_page=NULL WHERE id=?", (comic_id,))
         db.execute("UPDATE progress SET page=0, panel=0 WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM bookmarks WHERE comic_id=?", (comic_id,))
+        db.execute("DELETE FROM highlights WHERE comic_id=?", (comic_id,))
     if entry["kind"] == "book":
         db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0 WHERE id=?", (entry["chapters"], comic_id))
 
@@ -438,9 +439,9 @@ def _take_twins(db, comic_id, before):
         # The stricter of the two
         db.execute("UPDATE comics SET age_set=max(coalesce(age_set, t.set_), coalesce(t.set_, age_set)) FROM (SELECT age_set AS set_ FROM comics WHERE id=?) t "
                    "WHERE id=?", (twin, comic_id))
-        for table in ("finishes", "tagged", "collection_comics", "hidden", "bookmarks"):
+        for table in ("finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights"):
             db.execute(f"UPDATE OR IGNORE {table} SET comic_id=? WHERE comic_id=?", (comic_id, twin))
-        for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden", "bookmarks"):
+        for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights"):
             db.execute(f"DELETE FROM {table} WHERE comic_id=?", (twin,))
 
 
@@ -672,6 +673,7 @@ def scan(store, folders, library=MAIN):
             counts["moved" if before else "added"] += 1
     with store.db() as db:
         db.execute("DELETE FROM comic_info WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")
+        db.execute("DELETE FROM made_contents WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")
         db.execute("DELETE FROM epubs WHERE fingerprint NOT IN (SELECT fingerprint FROM comics) AND fingerprint NOT IN (SELECT fingerprint FROM left_out)")
         for r in gone if not moved else ():     # else it can be where this scan had already looked
             counts["missing"] += not r["missing"]

@@ -341,6 +341,15 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
     }
     await reload();
   };
+  const chapters = async (id: string, find: boolean) => {
+    try {
+      await api(`libraries/${id}/contents`, { method: find ? "POST" : "DELETE" });
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await reload();
+  };
   if (!data) return error ? <Notice title="The libraries did not load"><p>{error}</p></Notice> : null;
   const place = (folder: string) => `Folder ${folder}`;
   return (
@@ -352,9 +361,11 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
           {data.libraries.map((l) => (
             <li key={l.id} tabIndex={-1} {...(l.id === asked ? { ref: row, class: "asked" } : {})}>
               <span>{l.name}<small>{l.folder.toLowerCase() !== l.name.toLowerCase() && `${place(l.folder)}, `}{l.comics || !l.books ? some(l.comics) : ""}{!!l.books && `${l.comics ? ", " : ""}${some(l.books, "book")}`}{l.upload && ", takes uploads"}{!!l.skipped && `, ${some(l.skipped, "folder")} skipped`}</small>
-                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && !l.scanning && <small class="problem">{sentence(l.error)}</small>}{l.scanning && <small>Looking for new and moved files.</small>}</span>
+                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && !l.scanning && <small class="problem">{sentence(l.error)}</small>}{l.scanning && <small>Looking for new and moved files.</small>}
+                {l.chapters && <small role="status">{l.chapters.active ? `Looking for chapters: ${l.chapters.done} of ${some(l.chapters.of, "book")}` : `Chapters found in ${some(l.chapters.made, "book")}`}{l.chapters.active && !!l.chapters.made && `, found in ${l.chapters.made}`}</small>}</span>
               <div>
                 {(l.error || l.scanning) && <button type="button" class="button main" aria-label={`Look again in ${l.name}`} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.scanning ? "Looking" : "Look again"}</button>}
+                {!!l.books && <button type="button" class="button" aria-label={`${l.chapters?.active ? "Stop finding" : "Find"} chapters in ${l.name}`} onClick={() => chapters(l.id, !l.chapters?.active)}>{l.chapters?.active ? "Stop" : "Find chapters"}</button>}
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
                 <Asking button="Remove" what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
                   This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.
@@ -368,6 +379,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
       <section>
         <h2>EPUB files</h2>
         <p>An EPUB can be a comic or a book. PanelGlide looks inside: one that is nearly all pictures is a comic, and gets its panels found like any other. The rest are books, and open as text. If one is taken for the wrong kind, change it in Edit details. Only files that cannot be opened are left out, and an EPUB of a comic that is there as CBZ or CBR too.</p>
+        <p>Find chapters looks through the books that have no contents table, or one with at most two entries, and makes one from their headings. The files stay as they are. A table that is wrong can be removed in the reader, under Contents.</p>
       </section>
       <section>
         <h2>Skipping a folder</h2>

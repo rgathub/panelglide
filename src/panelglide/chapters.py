@@ -133,8 +133,19 @@ class _Cleaner(HTMLParser):
         return kept
 
 
+def cleaned(book, number, classes, picture):
+    """The HTML of a chapter of an open book, whose blocks are numbered. `picture` gives the address of one, or None to leave it out."""
+    name = book.chapters[number]
+    cleaner = _Cleaner(name, classes, {c: i for i, c in enumerate(book.chapters)}, picture)
+    try:
+        cleaner.feed(markup(book.read(name, MAX_DOCUMENT)))
+    except AssertionError as e:     # Python before 3.13 stops at some malformed declarations
+        raise ArchiveError(f"cannot read {name}: {e}") from e
+    return cleaner.finished()
+
+
 def chapter(path, number, address):
-    """The HTML of a chapter, whose blocks are numbered. `address` is where the pictures are, to which their name is added."""
+    """The HTML of a chapter. `address` is where the pictures are, to which their name is added."""
     with opened(path) as book:
         if not 0 <= number < len(book.chapters):
             raise IndexError(number)
@@ -148,14 +159,7 @@ def chapter(path, number, address):
                         classes.setdefault(key, set()).update(made)
                 except ArchiveError:        # it is still readable
                     pass
-        name = book.chapters[number]
-        picture = lambda file: address + quote(file, safe="") if file in book.names and _is_page(file) else None
-        cleaner = _Cleaner(name, classes, {c: i for i, c in enumerate(book.chapters)}, picture)
-        try:
-            cleaner.feed(markup(book.read(name, MAX_DOCUMENT)))
-        except AssertionError as e:     # Python before 3.13 stops at some malformed declarations
-            raise ArchiveError(f"cannot read {name}: {e}") from e
-        return cleaner.finished()
+        return cleaned(book, number, classes, lambda file: address + quote(file, safe="") if file in book.names and _is_page(file) else None)
 
 
 def picture(path, name):
@@ -171,8 +175,10 @@ MAX_PICTURE = 50_000_000
 MOST_ENTRIES = 5000
 
 
-def contents(path):
-    """The list of contents, as {title, chapter, to, depth}, and how long each chapter is, to tell how far one is."""
+def contents(path, made=None):
+    """The list of contents, as {title, chapter, to, depth}, and how long each chapter is, to tell how far one is.
+
+    `few` tells that the book's own list is of little use. Then the one that was `made`, if any, takes its place."""
     with opened(path) as book:
         chapters = {name: i for i, name in enumerate(book.chapters)}
         try:
@@ -181,7 +187,10 @@ def contents(path):
             found = []
         entries = [{"title": " ".join(title.split())[:300], "chapter": chapters[at[0]], "to": at[1], "depth": min(depth, 5)}
                    for title, at, depth in found if at and at[0] in chapters and title.strip()][:MOST_ENTRIES]
-        return {"contents": entries or [{"title": f"Part {i + 1}", "chapter": i, "to": "", "depth": 0} for i in range(len(chapters))],
+        few = len(entries) <= 2
+        if few and made:
+            entries = [e for e in made if e["chapter"] < len(chapters)]
+        return {"few": few, "made": bool(few and made), "contents": entries or [{"title": f"Part {i + 1}", "chapter": i, "to": "", "depth": 0} for i in range(len(chapters))],
                 "sizes": [book.names[name].file_size for name in book.chapters]}
 
 
