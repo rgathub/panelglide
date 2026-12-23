@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { changes, type Draft, draftOf, valuesOf } from "../edit";
 import { Chips } from "../chips";
+import { FilesTab } from "./files";
 import { MakeCover, type Words } from "./making";
 import { MatchTab } from "./match";
 import { compare } from "../library";
@@ -71,7 +72,7 @@ const NAMES: Record<Field, string> = {
 const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
 const MANGA = "Adding Manga does not turn the reading direction. That has its own button on the comic’s page.";
 
-export type Tab = "details" | "cover" | "match";
+export type Tab = "details" | "cover" | "match" | "files";
 /** `changed` is set as the form is drawn, so a key pressed right after typing already knows. */
 export type Shown = { tab: Tab; onTab: (tab: Tab) => void; from: string; changed: { current: boolean }; onTitle: (title: string) => void };
 
@@ -85,10 +86,12 @@ export function EditComic({ id, ...shown }: { id: string } & Shown) {
   }, [id, loaded]);
   if (!me.edit) return <p class="problem">Only the admin can give you the right to edit details.</p>;
   if (error) return <p class="problem" role="alert">{/^No such|not available|missing/i.test(error) ? "This comic is not available any more." : error}</p>;
-  return details && <OneForm key={loaded} id={id} details={details} onSaved={() => { setDetails(null); setLoaded((n) => n + 1); }} {...shown} />;
+  // What is in use stays as it was, and so does what was typed
+  const again = () => api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => setDetails((old) => old && { ...old, found: d.found }), () => {});
+  return details && <OneForm key={loaded} id={id} details={details} onDeleted={again} onSaved={() => { setDetails(null); setLoaded((n) => n + 1); }} {...shown} />;
 }
 
-function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { id: string; details: Details; onSaved: () => void } & Shown) {
+function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDeleted }: { id: string; details: Details; onSaved: () => void; onDeleted: () => void } & Shown) {
   const before = details.values, options = useSuggestions();
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
   const [cover, setCover] = useState<Cover>(details.own_cover ? "own" : details.cover_page), goOn = useGoOn();
@@ -183,13 +186,14 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved }: { 
           onTab("details");
         }} />
       </div>
+      {tab === "files" && <FilesTab id={id} onDeleted={onDeleted} />}
       {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
       <Leaving changed={any} />
       <div class="actions saving">
         <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
         <button class="button" data-close="yes" disabled={saving}>Save and close</button>
         {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
-        <small class="untouched">Your comic files aren't changed.</small>
+        {tab !== "files" && <small class="untouched">Your comic files aren't changed.</small>}
       </div>
     </form>
   );
@@ -207,7 +211,8 @@ function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) 
     onMaking(open && touched.current);
     if (!open) maker.current!.focus();        // what had it goes away
   };
-  const [open, setOpen] = useState(false), input = useRef<HTMLInputElement>(null), [preview, setPreview] = useState(""), [opened] = useState(Date.now);
+  const [open, setOpen] = useState(false), input = useRef<HTMLInputElement>(null), [preview, setPreview] = useState("");
+  const opened = useMemo(Date.now, [details]);      // the found cover can be another one now
   const [link, setLink] = useState(""), [fetching, setFetching] = useState(false), [refused, setRefused] = useState("");
   /** PanelGlide fetches it, so the browser only ever sees a picture it checked. */
   const fromLink = async () => {

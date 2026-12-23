@@ -18,7 +18,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError
-from . import fetch
+from . import fetch, files
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS, with_authors
 from .libraries import Folders, NameTooLong
@@ -911,6 +911,16 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         if not deletable(comic):
             raise HTTPException(409, "Only comics that were uploaded here can be deleted")
         uploads.delete(comic)
+
+    @app.get("/api/comics/{comic_id}/files", dependencies=editors)
+    def comic_files(comic=Depends(wanted), me=Depends(user)):
+        """To others than the admin, not that the folder has more comics: they could be hidden from them."""
+        found = files.files(folders, comic)
+        return {**found, "shared": found["shared"] and me["id"] == ADMIN}
+
+    @app.delete("/api/comics/{comic_id}/files/{name}", status_code=204, dependencies=admins)
+    def delete_beside(name: str, size: int, modified: int, comic=Depends(wanted)):
+        files.delete(store, folders, comic, name, size, modified)
 
     @app.get("/api/uploads")
     def about_uploads(library: str, me=Depends(uploader)):

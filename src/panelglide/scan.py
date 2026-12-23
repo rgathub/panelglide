@@ -165,9 +165,9 @@ def comicinfo(data):
     return found
 
 
-def metadata(path, relative, info=None):
+def metadata(path, relative, info=None, opf=True):
     """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then its name."""
-    found = _calibre(path, relative)
+    found = _calibre(path, relative, opf)
     found.update(info or {})
     found = {name: composed(value) for name, value in found.items()}
     found["from_folder"] = found["from_folder"] and "creators" not in (info or {})
@@ -176,7 +176,7 @@ def metadata(path, relative, info=None):
     return found
 
 
-def _calibre(path, relative):
+def _calibre(path, relative, opf):
     found = from_names(relative)
     found.update(creators=[found["authors"]] if found["authors"] else [], tags=[], description="", publisher="",
                  year=None, added=None, cover=0, cover_page=None, age=None)
@@ -184,10 +184,15 @@ def _calibre(path, relative):
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
     except OSError:
         pass
-    known = _opf(path.with_name("metadata.opf"))
+    known = _opf(path.with_name("metadata.opf")) if opf else {}
     found["from_folder"] = bool(found["creators"]) and "creators" not in known
     found.update(known)
     return found
+
+
+def without_opf(store, path, comic):
+    """What a scan will find about this comic once its metadata.opf is gone."""
+    return metadata(path, comic["path"], _info(store, path, comic["fingerprint"]), opf=False)
 
 
 def told(store, path, mark, opf):

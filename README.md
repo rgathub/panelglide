@@ -189,6 +189,7 @@ Mounted with `:ro`, as above, a folder can only be read, and the Upload page say
 
 - It only adds files. No file that is there is ever replaced, renamed or changed. If a folder is taken, the new one becomes "Title (2)".
 - The admin can delete a comic on its page only if it was uploaded there. That deletes its file for good, with the cover and `metadata.opf` that were uploaded with it and the folders that are empty then. Anything you put there or changed stays. A file that you moved or replaced since then counts as yours.
+- In Edit details, the Files tab lists what is in the comic's folder. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book in another format such as EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
 The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics` only into the folder of the library that takes the upload.
