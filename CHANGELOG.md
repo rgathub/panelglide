@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
+Make covers, see a comic's files, and clearer screens. Coming from 1.0, your data is kept, and a copy of the
+old database is saved in `/data` first.
+
 - Make a cover, in Edit details: from a page or one of its panels, in four styles, with the title, number and author.
   Your comic files are not changed, and "Use the found cover" undoes it.
 - Files, a new tab in Edit details: all files in the comic's folder. The admin can delete supporting files there, such as
