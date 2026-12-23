@@ -19,7 +19,7 @@ your data is kept, nobody has to sign in again, and a copy of the old database i
 - Each library in Settings, Libraries has a Rescan button, for new files and for changed details. Choose there how often all are scanned: from every hour to never.
 - Edit details, Files shows small versions of the pictures in the folder, such as the cover.
 - EPUBs that were left out of a library, such as damaged ones, can be forgotten, one or all, so that they are no longer listed.
-- Large libraries: Home and the lists show that they are loading, the filter finds series, authors and genres by typing, and Authors can be
+- Large libraries: Home and the lists show that they are loading, the filter finds authors, genres and publishers by typing, and Authors can be
   sorted and opened at a letter.
 - Edit details asks before it closes over a made cover or ticked matches that are not applied, and says when it has saved.
 - The reader's controls no longer cover text or a whole page, and pictures in books keep their shape.

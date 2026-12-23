@@ -71,8 +71,8 @@ In `src/panelglide`:
 ## Scanning
 
 `Scanner`, in `web.py`, decides when to scan: every library when the app starts and then as often as the admin chose, once a day
-unless they did, and one library when someone presses Rescan or something in it changed through the app. Only one scan runs at a
-time. What is asked for meanwhile is done after it. The folders are not watched, as many mounts, such as network shares, do not
+unless they did, every library too when one is added or removed or a change of genres is undone, and one library when the admin
+presses Rescan. Only one scan runs at a time. What is asked for meanwhile is done after it. The folders are not watched, as many mounts, such as network shares, do not
 report changes.
 
 A scan walks each library's folder and compares it with the index. A comic is recognised by a
