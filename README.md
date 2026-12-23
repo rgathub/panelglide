@@ -3,7 +3,7 @@
 [![CI](https://github.com/rgathub/panelglide/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rgathub/panelglide/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rgathub/panelglide/badge)](https://scorecard.dev/viewer/?uri=github.com/rgathub/panelglide)
 
-A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ or CBR and saves them as JSON. Your comic files are never changed.
+A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ, CBR or EPUB comic and saves them as JSON. Your comic files are never changed.
 
 > **Testers wanted:** especially with different GPUs, phones and kinds of comics. See [issue #22](https://github.com/rgathub/panelglide/issues/22) for what to test and how to report.
 
@@ -12,6 +12,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Your own collections, in your own order
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
+- Books too, if you want them: EPUBs with text open in a reader of their own
 - Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
 - Titles, series, authors and covers from the `ComicInfo.xml` inside a CBZ or CBR, and from Calibre's `metadata.opf` and `cover.jpg`, when they are there
@@ -35,13 +36,23 @@ In the controls, View chooses between panels, full pages and two pages. Settings
 
 − and + in the library set the size of covers, on this device.
 
+### Books
+
+An EPUB can be a comic or a book. A comic opens panel by panel like any other. A book opens as text, one chapter at a time, as pages to turn or as a scroll. Tap the sides or use the arrow keys to turn, and tap the middle for the controls:
+
+- **Contents** lists the chapters. A footnote opens where it is, and "Back to where you were" leads back.
+- **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing and margins, for each device.
+- Your place is kept to the paragraph, and so are bookmarks. They stay right when you change the text size or go on on another device.
+
+The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Searching in a book, highlights and keeping books for reading without a connection are not there yet, and copy-protected books cannot be opened. Libraries leave books out until you turn them on, see [EPUB files](#epub-files).
+
 ### Bookmarks
 
 Press Bookmark, or the B key, to mark the panel you are at, and add a note if you like. Press it again to remove the mark. Bookmarks are ticks on the page slider and a list on the comic's page, and Bookmarks in the menu has them all. Opening one leaves your place alone until you read on from there. Nobody else sees them.
 
 ### Downloading a comic
 
-Download, on a comic's page, saves the original CBZ or CBR file, unchanged. The admin can always do this. Others can once the admin allows it in their profile, for the comics they can see.
+Download, on a comic's page, saves the original file, unchanged. The admin can always do this. Others can once the admin allows it in their profile, for the comics they can see.
 
 ### Reading without a connection
 
@@ -191,6 +202,14 @@ Each folder directly in `/comics` is a library, with every comic in it and in it
 
 Under Settings, Libraries, you choose a folder that is not a library yet, or make a new folder there (the comics folder must then be writable), and give the library a name; a new install has no library until then. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. A comic you move to another library keeps its tags and places there. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep them too.
 
+### EPUB files
+
+A scan looks inside each EPUB. One that is nearly all pictures, with hardly any text, is a comic: it joins the library and gets its panels found. The rest are books. They join only where **Include books** is on, for each library under Settings, Libraries; it is off at first. A library with both has a filter for comics or books.
+
+The same place tells how many EPUBs were left out, and lists them: books, copy-protected files and files that cannot be read. Wrong about one? Press "Add as a comic" there, or "This is a comic" or "This is a book" in its Edit details. That choice stays through scans.
+
+A comic that is there as CBZ or CBR and as EPUB, with the same name in the same folder, appears once, as the CBZ or CBR. The first scan of thousands of EPUBs takes some minutes; after that only new and changed files are looked at.
+
 ## Uploads
 
 Comics can be added from the browser, also from a phone, to any library whose folder the app may write to. Press Upload, at the top right or on a phone in the library, then choose or drop files or whole folders. Each comic gets a card with its title, author, series and number, to check or change before you press Upload.
@@ -209,7 +228,7 @@ Mounted with `:ro`, as above, a folder can only be read, and the Upload page say
 
 The app writes nowhere else: not outside `/comics` and `/data`, and in `/comics` only into the folder of the library that takes the upload.
 
-- CBZ and CBR files up to 4 GB each. At least 1 GB always stays free.
+- CBZ, CBR and EPUB files up to 4 GB each. An EPUB that is a book goes only to a library that includes books. At least 1 GB always stays free.
 - An upload shows up once it is complete and opens as a comic. A comic you already have is not added again.
 - A profile says who may upload, to the libraries that person has. Someone on Only these tags does not see what they added until you tag it, and someone with an age limit until it has a rating.
 - If you empty a folder yourself, put any file in it. An empty folder looks like one that is not mounted, and then nothing can be uploaded.
@@ -240,7 +259,7 @@ Start the new image: everything stays, and nobody has to sign in again. To go ba
 
 ## Upgrade from 1.1
 
-Start the new image: everything stays, and nobody has to sign in again. To go back to 1.1, do the same with `panelglide-before-v20.db`.
+Start the new image: everything stays, and nobody has to sign in again. To go back to 1.1, do the same with `panelglide-before-v21.db`.
 
 ## Match
 
@@ -257,9 +276,10 @@ Each can also be given as a file, with `_FILE` at the end of the name, as the pa
 Each detail, such as the title, series, number, authors, publisher, year, description or genres, comes from the first of these that has it:
 
 1. What you typed on the comic's page. It stays through scans, until you go back to what was found.
-2. The `ComicInfo.xml` inside the CBZ or CBR. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, and the comic's page says what each did. Its Genre and Tags are the genres, and a page with the type FrontCover the cover.
+2. The `ComicInfo.xml` inside the file. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, and the comic's page says what each did. Its Genre and Tags are the genres, and a page with the type FrontCover the cover.
 3. Calibre's `metadata.opf` beside the file.
-4. The file and folder names, such as `Author/Series v03.cbz`.
+4. What an EPUB says about itself.
+5. The file and folder names, such as `Author/Series v03.cbz`.
 
 To leave out a folder inside a library, such as one with extras, put a file named `.ignore` in it. Scans then skip it with all that is in it. Comics that were already found there show as missing until you take the file away.
 

@@ -15,6 +15,7 @@ export type Filter =
   | { kind: "tag"; /** Nothing for comics without a tag. */ value: string }
   | { kind: "age"; /** Nothing for comics without a rating. */ value: string }
   | { kind: "direction"; value: "ltr" | "rtl" }
+  | { kind: "kind"; value: Comic["kind"] }
   | { kind: "show"; value: (typeof SHOWS)[number] };
 export type Group = { key: string; name: string; comics: Comic[] };
 
@@ -80,6 +81,7 @@ function filtered(list: Comic[], { kind, value }: Filter): Comic[] {
       case "publisher": return c.publisher === value;
       case "age": return value ? c.age === Number(value) : c.age === null;
       case "direction": return c.direction === value;
+      case "kind": return c.kind === value;
       case "lacks": return c.lacks.includes(value);
       case "decade": return c.year !== null && decade(c.year) === value;
     }
@@ -113,6 +115,12 @@ export function groupsOf(sorted: Comic[], by: Sort, descending: boolean): Group[
   const groups = groupSeries(sorted), sign = descending ? -1 : 1;
   const name = (g: Group) => bare(g.key ? g.name : g.comics[0]!.title);
   return by === "title" ? groups.sort((a, b) => sign * compare(name(a), name(b))) : groups;
+}
+
+/** What to call this many of these: a library can have comics, books or both. */
+export function called(list: Pick<Comic, "kind">[], count = list.length): string {
+  const books = list.some((c) => c.kind === "book"), comics = list.some((c) => c.kind === "comic");
+  return books && comics ? `${count} ${count === 1 ? "title" : "titles"}` : books ? `${count} ${count === 1 ? "book" : "books"}` : `${count} ${count === 1 ? "comic" : "comics"}`;
 }
 
 /** How many volumes are read, of those that have a file. */

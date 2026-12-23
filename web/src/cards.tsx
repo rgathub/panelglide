@@ -77,7 +77,7 @@ export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
     Object.assign(shown, { x: Math.min(1 - w, Math.max(0, shown.x + (shown.w - w) / 2)), w, shape: (shown.shape * w) / shown.w });
   }
   return (
-    <Holder ids={[c.id]} name={c.title} comic={c}><a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`Continue reading ${c.title}, page ${stop.page + 1}`}
+    <Holder ids={[c.id]} name={c.title} comic={c}><a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`Continue reading ${c.title}, ${c.kind === "book" ? "chapter" : "page"} ${stop.page + 1}`}
       style={shown ? { aspectRatio: String(shown.shape) } : undefined}>
       {shown ? (
         <>
@@ -227,7 +227,7 @@ export function Empty() {
   }
   return me.admin ? (
     <Notice title="No comics yet">
-      <p>Put CBZ or CBR files in the folder of this library, then look for new comics in the panel finder.</p>
+      <p>Put CBZ, CBR or EPUB files in the folder of this library, then look for new comics in the panel finder. EPUBs that are books come in once Include books is on, in <a href="#/settings/libraries">Libraries</a>.</p>
       <a class="button" href="#/settings/panels">Open the panel finder</a>
       <a class="button" href="#/upload">Upload</a>
     </Notice>

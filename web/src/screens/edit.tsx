@@ -173,6 +173,7 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
           {text("year", { number: limits("year", YEAR) })}
         </div>
         {row("genres", <>{names("genres", "a genre")}<p><small>{MANGA}</small></p></>)}
+        {details.epub && <KindPicker id={id} kind={details.kind} changed={any} onChange={onSaved} />}
         {row("description", <textarea class="field" aria-label="Description" rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
       </div>
       <div hidden={tab !== "cover"}>
@@ -200,6 +201,37 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
         {tab !== "files" && <small class="untouched">Your comic files aren't changed.</small>}
       </div>
     </form>
+  );
+}
+
+/** An EPUB can be taken for the wrong kind. */
+function KindPicker({ id, kind, changed, onChange }: { id: string; kind: Comic["kind"]; changed: boolean; onChange: () => void }) {
+  const [asking, setAsking] = useState(false), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), { me } = useMe();
+  if (!me.admin) return null;
+  const other = kind === "book" ? "comic" : "book";
+  const change = async () => {
+    setBusy(true);
+    try {
+      await api(`comics/${id}/kind`, { method: "PUT", body: { kind: other } });
+      onChange();
+    } catch (e) {
+      setProblem((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="detail" role="group" aria-label="Kind">
+      <h2>Kind</h2>
+      <p>{kind === "book" ? "A book, which opens as text." : "A comic, whose panels are found."}</p>
+      {!asking ? <button type="button" class="button" disabled={changed} title={changed ? "Save your changes first" : undefined} onClick={() => setAsking(true)}>This is a {other}</button> : (
+        <p class="asking">
+          <span>{other === "book" ? "It then opens as text, and shows only where the library includes books." : "Its pictures are then its pages, and its panels are found."} Everyone’s place and bookmarks in it start anew.</span>
+          <button type="button" class="button" disabled={busy} onClick={change}>Make it a {other}</button>
+          <button type="button" class="button" onClick={() => setAsking(false)}>Keep it</button>
+        </p>
+      )}
+      {problem && <p class="problem" role="alert">{problem}</p>}
+    </div>
   );
 }
 

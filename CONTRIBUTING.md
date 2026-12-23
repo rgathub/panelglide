@@ -17,7 +17,7 @@ Open an issue with the bug report form. The most useful things to include are:
 - the browser and device, if the problem is in the reader;
 - the log lines around the problem (`docker logs panelglide`).
 
-Please don't attach comics. A description of the file (CBZ or CBR, page count,
+Please don't attach comics. A description of the file (CBZ, CBR or EPUB, page count,
 whether it has `ComicInfo.xml`) is enough. For wrong panels, a screenshot of one
 page is fine if you're happy for it to be public.
 
@@ -63,8 +63,8 @@ The tests don't.
 ## Guidelines
 
 - **Your files stay yours:** PanelGlide never changes, replaces or renames an
-  existing comic file. Corrections and details go in `/data`, never into the CBZ
-  or CBR. The only writes to the comics mount are new uploads, and deleting a
+  existing comic file. Corrections and details go in `/data`, never into the
+  file. The only writes to the comics mount are new uploads, and deleting a
   file that was uploaded through the app.
 - **Access:** every new endpoint must check the user's rights and tags, the same
   way the existing ones do, and have a test that a user without them is refused.

@@ -6,18 +6,26 @@ import type { View } from "./steps";
 export type Opening = View | "two";
 /** The steps for covers: the middle one is the usual size. The factors are in style.css too. */
 export const COVER_SIZES = [0.65, 0.8, 1, 1.3, 1.65];
+/** Steps for the text of books, in pixels. */
+export const TEXT_SIZES = [14, 16, 18, 20, 22, 25, 28, 32, 38];
+/** How books look on this device. */
+export type BookLook = {
+  /** A place in TEXT_SIZES. */ size: number; font: "serif" | "sans"; lines: "tight" | "normal" | "loose"; margins: "narrow" | "normal" | "wide";
+  paper: "light" | "sepia" | "dark"; flow: "pages" | "scroll";
+};
 const MOST_SHIFTED = 200;
 
 export type Settings = {
+  book: BookLook;
   view: Opening; /** A place in COVER_SIZES. */ covers: number; /** Comics whose pages pair up another way, see `spreads`. */ shifted: Record<string, number[]>; shelves: "slate" | "wood"; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
   library: string; /** Whose filter and library these are, and their name. */ user: string; name: string;
 };
-const DEFAULTS: Settings = { view: "panels", covers: 2, shifted: {}, shelves: "slate", sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };
+const DEFAULTS: Settings = { book: { size: 3, font: "serif", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, view: "panels", covers: 2, shifted: {}, shelves: "slate", sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };
 
 function read(): Settings {
   try {
     const { filter, ...saved } = JSON.parse(localStorage.getItem("panelglide") ?? "{}");       // there was only one before
-    return { ...DEFAULTS, ...(filter && { filters: [filter] }), ...saved };
+    return { ...DEFAULTS, ...(filter && { filters: [filter] }), ...saved, book: { ...DEFAULTS.book, ...saved.book } };
   } catch {
     return DEFAULTS;
   }

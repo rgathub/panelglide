@@ -101,7 +101,7 @@ export function ComicPage({ id }: { id: string }) {
     replace("#/library");
   };
   const pages = c.page_count || c.pages.length;
-  const readable = !!c.pages.length;
+  const readable = !!c.pages.length, book = c.kind === "book";
   const published = [c.publisher, c.year].filter(Boolean).join(", ");
   return (
     <article class="item">
@@ -113,7 +113,7 @@ export function ComicPage({ id }: { id: string }) {
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
         {early && !asking && (
           <p class="asking early">
-            <span role="status">Marked as finished, {early.left ? `${early.left} ${early.left === 1 ? "page" : "pages"} left` : "on its last page"}.</span>
+            <span role="status">Marked as finished, {book ? "near its end" : early.left ? `${early.left} ${early.left === 1 ? "page" : "pages"} left` : "on its last page"}.</span>
             <button class="button" disabled={busy} onClick={() => finish(false, early.spot)}>Keep my place</button>
           </p>
         )}
@@ -154,18 +154,18 @@ export function ComicPage({ id }: { id: string }) {
           <dl>
             <Fact name="Progress">
               {c.finished ? `Finished ${DAY.format(c.finished * 1000)}`
-                : c.place ? `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
+                : c.place ? book ? `Chapter ${Math.min(pages, c.place.page + 1)} of ${pages}` : `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
             </Fact>
             {published && <Fact name="Published">{published}</Fact>}
             {/* Without tags of the admin's own, Tags has the same */}
             {!!(c.genres.length && c.tags.length) && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
             {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
             {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
-            {!!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
+            {!!pages && <Fact name={book ? "Chapters" : "Pages"}>{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
             {(c.state === "queued" || c.state === "processing") && !c.missing && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
-            <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
-              : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>
-            {readable && <Fact name="Offline"><Keep comic={c} /></Fact>}
+            {!book && <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
+              : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>}
+            {readable && !book && <Fact name="Offline"><Keep comic={c} /></Fact>}
           </dl>
           {c.description && <p class="about">{c.description}</p>}
         </div>

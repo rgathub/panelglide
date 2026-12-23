@@ -4,6 +4,11 @@
 
 Coming from 1.1, your data is kept, and a copy of the old database is saved in `/data` first.
 
+- Comics in EPUB files, with panels, covers and uploads like CBZ. A scan tells them from books by what is inside, and
+  Settings, Libraries lists the EPUBs that were left out. Wrong about one? Change it there or in Edit details.
+- Books in EPUB files, for each library that has "Include books" on. They open as text, as pages or as a scroll, with
+  contents, footnotes, bookmarks, text size, font, spacing, margins and light, sepia or dark paper.
+- Libraries with tens of thousands of titles open much faster.
 - Two pages side by side, in the reader's View and under Settings, Reading. The cover and wide pictures stand alone, manga
   runs right to left, and "Shift pages by one" corrects the pairs of a comic. An upright phone shows one page.
 - Closing a comic in its last tenth, with 5 pages or fewer left, counts it as finished. "Keep my place" on its page

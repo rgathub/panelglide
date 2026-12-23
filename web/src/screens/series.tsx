@@ -1,10 +1,11 @@
-import { useRef, useState } from "preact/hooks";
+import { useMemo, useRef, useState } from "preact/hooks";
 import { listed } from "../opened";
 import { api } from "../api";
 import { Card, Direction, Fan, Notice } from "../cards";
 import { choose } from "../edit";
 import { arrange, groupSeries, SERIES_SHOWS, SERIES_SORTS, type SeriesShow, type SeriesSort } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
+import { useMore } from "../more";
 import { to, useScroll } from "../route";
 import type { Comic } from "../types";
 import { Dots } from "../picking";
@@ -17,9 +18,11 @@ let view: { sort: SeriesSort; descending: boolean; show: SeriesShow } = { sort: 
 export function Series() {
   const { data, error } = useComics(), [{ sort, descending, show }, redraw] = useState(view);
   const change = (next: Partial<typeof view>) => { view = { ...view, ...next }; redraw(view); };
+  const groups = useMemo(() => groupSeries((data ?? []).filter((c) => c.series_key)), [data]);
+  const shown = useMemo(() => arrange(groups, sort, descending, show), [groups, sort, descending, show]);
+  const { some, end } = useMore(shown, `${useMe().library} ${sort} ${descending} ${show}`);
   useScroll(!!data);
   if (!data) return error ? <Notice title="The series did not load"><p>{error}</p></Notice> : null;
-  const groups = groupSeries(data.filter((c) => c.series_key)), shown = arrange(groups, sort, descending, show);
   if (!groups.length) {
     return <Notice title="No series yet"><p>Comics join a series through their Calibre details or their file names.</p></Notice>;
   }
@@ -41,7 +44,7 @@ export function Series() {
           title="Reverse the order" onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>
       </div>
       {!shown.length ? <Notice title="Nothing matches"><button type="button" class="button" onClick={() => change({ show: "" })}>Show all series</button></Notice>
-        : <div class="grid wide">{shown.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={g.comics} />)}</div>}
+        : <><div class="grid wide">{some.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={g.comics} />)}</div>{end}</>}
     </>
   );
 }

@@ -38,7 +38,9 @@ def _found(folders, comic):
     files, shared = {}, path.parent == root
     with os.scandir(path.parent) as entries:
         for e in entries:
-            kind = _kind(e.name, path.stem)
+            kind = "comic" if e.name == path.name else _kind(e.name, path.stem)
+            if e.name.lower().endswith(".epub") and PurePath(e.name).stem != path.stem:     # it can have a page of its own too
+                shared = True
             if kind == "comic" and e.name != path.name:     # it has a page of its own, or is hidden from this user
                 shared = shared or not e.is_dir()
                 continue

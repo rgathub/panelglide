@@ -1,0 +1,424 @@
+/** Reading a book: one chapter at a time, as pages to turn or as a scroll. The server has cleaned its text. */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { api, isAnswering } from "../api";
+import { type Contents, type Entry, entryAt, isRtl, type Mark, nearBookEnd, overall, paragraphAt, whereIs } from "../book";
+import { Choose, Notice } from "../cards";
+import { isAway, mark } from "../kept";
+import { useMe } from "../me";
+import { forgetEarly, type Keeper, noteEarly, unsaved } from "../place";
+import { sorted } from "../queue";
+import { leave, to } from "../route";
+import { NoteForm } from "../screens/bookmarks";
+import { type BookLook, remember, settings, TEXT_SIZES } from "../settings";
+import type { OpenComic, Spot } from "../types";
+import { End } from "./end";
+import { useKeeper } from "./keeping";
+
+const GAP = 48;       // between two pages, never seen
+const SWIPE = 45, WHEEL = 350;
+/** What to show of a chapter: a paragraph, a place by its id, or how far in, from 0 to 1. */
+type Goal = { panel: number } | { to: string } | { part: number };
+/** "looked" is a place that was chosen, not read up to. After "quiet" the place stays where it was. */
+type How = "opened" | "read" | "looked" | "quiet";
+type At = { chapter: number; goal: Goal; how: How };
+type Shown = { screen: number; screens: number; /** How far in the chapter. */ part: number; panel: number };
+
+export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic; anew: boolean; marked: Spot | null; onGone: () => void }) {
+  const { me } = useMe(), end = comic.pages.length - 1;
+  const [at, setAt] = useState<At>(() => {
+    const newer = unsaved(comic.id);
+    const spot = anew ? null : marked ?? (newer === "finished" || (!newer && comic.finished) ? null : newer ?? comic.place);
+    return { chapter: Math.min(end, spot?.page ?? 0), goal: { panel: spot && spot.page <= end ? spot.panel : 0 }, how: "opened" };
+  });
+  const [drawn, setDrawn] = useState<{ chapter: number; html: string } | null>(null);
+  const [shown, setShown] = useState<Shown>({ screen: 0, screens: 1, part: 0, panel: 0 });
+  const [about, setAbout] = useState<Contents | null>(null), [look, setLook] = useState(settings.book);
+  const [menu, setMenu] = useState(true), [open, setOpen] = useState<"" | "contents" | "look">("");
+  const [ended, setEnded] = useState(false), [saved, setSaved] = useState(true), [problem, setProblem] = useState(""), [failed, setFailed] = useState("");
+  const [marks, setMarks] = useState(comic.bookmarks), [writingAt, setWritingAt] = useState("");
+  const [from, setFrom] = useState<Spot | null>(null);        // where a link in the text was followed
+  const [sliding, setSliding] = useState<number | null>(null);
+  const root = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), text = useRef<HTMLDivElement>(null);
+  const closer = useRef<HTMLButtonElement>(null), opener = useRef<HTMLElement | null>(null), keeper = useRef<Keeper>(undefined);
+  const paged = look.flow === "pages", sizes = about?.sizes ?? comic.pages.map(() => 1);
+
+  // --- the text ---
+  const chapters = useRef(new Map<number, Promise<string>>());
+  const load = (n: number) => {
+    const known = chapters.current.get(n) ?? api<{ html: string }>(`comics/${comic.id}/chapters/${n}`).then((c) => c.html);
+    chapters.current.set(n, known);
+    known.catch(() => chapters.current.delete(n));
+    return known;
+  };
+  useEffect(() => { api<Contents>(`comics/${comic.id}/contents`).then(setAbout, () => {}); }, []);
+  useEffect(() => {
+    let current = true;
+    setFailed("");
+    load(at.chapter).then((html) => {
+      if (!current) return;
+      setDrawn((d) => (d?.chapter === at.chapter ? d : { chapter: at.chapter, html }));
+      if (at.chapter < end) load(at.chapter + 1).catch(() => {});
+    }, (e: Error) => { if (current) setFailed(e.message); });
+    return () => { current = false; };
+  }, [at]);
+
+  // --- where it is on the screen ---
+  const marksHere = useRef<Mark[]>([]), rtl = useRef(false), now = useRef<Shown>(shown);
+  const step = () => sheet.current!.clientWidth + GAP;
+  const whereOf = (el: Element) => {
+    const box = sheet.current!, all = box.getBoundingClientRect(), r = el.getClientRects()[0];
+    if (!r) return null;
+    if (!paged) return Math.max(0, r.top - all.top + box.scrollTop);
+    return Math.max(0, Math.floor(((rtl.current ? all.right - r.right : r.left - all.left) + Math.abs(box.scrollLeft) + 2) / step()));
+  };
+  const measure = () => {
+    marksHere.current = [...text.current!.querySelectorAll<HTMLElement>("[data-p]")].flatMap((el) => {
+      const found = whereOf(el);
+      return found === null ? [] : [{ p: Number(el.dataset.p), at: found }];
+    });
+  };
+  const read = (): Shown => {
+    const box = sheet.current!;
+    if (paged) {
+      const screens = Math.max(1, Math.round((box.scrollWidth + GAP) / step())), screen = Math.min(screens - 1, Math.round(Math.abs(box.scrollLeft) / step()));
+      return { screen, screens, part: (screen + 1) / screens, panel: paragraphAt(marksHere.current, screen, screen + 1) };
+    }
+    const { scrollTop: top, clientHeight: high, scrollHeight: all } = box;
+    return { screen: 0, screens: 1, part: Math.min(1, (top + high) / all), panel: paragraphAt(marksHere.current, top - 4, top + high * 0.6) };
+  };
+  const toScreen = (n: number) => { sheet.current!.scrollLeft = (rtl.current ? -1 : 1) * n * step(); };
+  const show = (goal: Goal) => {
+    const box = sheet.current!;
+    if ("part" in goal) return paged ? toScreen(Math.round(goal.part * (Math.max(1, Math.round((box.scrollWidth + GAP) / step())) - 1))) : void (box.scrollTop = goal.part * (box.scrollHeight - box.clientHeight));
+    let place: number | null | undefined;
+    if ("to" in goal) {
+      const el = goal.to && text.current!.querySelector(`#${CSS.escape(`b-${goal.to}`)}`);
+      place = el ? whereOf(el) ?? (el.closest("[data-p]") && whereOf(el.closest("[data-p]")!)) : 0;
+    } else {
+      place = goal.panel ? marksHere.current.filter((m) => m.p <= goal.panel).at(-1)?.at : 0;
+    }
+    if (paged) toScreen(place ?? 0);
+    else box.scrollTop = place ?? 0;
+  };
+
+  // --- the place ---
+  const done = useRef(false), finished = useRef(unsaved(comic.id) === "finished" || (!unsaved(comic.id) && !!comic.finished));
+  const reached = useRef<Spot | null>(null);
+  const note = (how: How) => {
+    const here = read(), before = now.current;
+    now.current = here;
+    if (here.screen !== before.screen || here.screens !== before.screens || here.part !== before.part || here.panel !== before.panel) setShown(here);
+    if (how === "opened" || how === "quiet") return;
+    const { chapter } = latest.current.at, place = { page: chapter, panel: here.panel };
+    reached.current = how === "read" ? place : null;
+    if (how === "read") forgetEarly(comic.id);
+    else keeper.current?.looked(chapter);
+    if (done.current && chapter === end && here.part === 1) return;      // looking back at the end does not make it unfinished
+    if (how === "looked" && finished.current) return;
+    done.current = finished.current = false;
+    keeper.current?.moved(place, how === "read");
+  };
+  const go = (chapter: number, goal: Goal, how: How) => {
+    setEnded(false);
+    setOpen("");
+    setAt({ chapter, goal, how });
+  };
+  useLayoutEffect(() => {
+    if (!drawn || drawn.chapter !== at.chapter) return;
+    const el = text.current!;
+    if (el.dataset.chapter !== String(drawn.chapter)) {
+      el.innerHTML = drawn.html;       // which the server made of an allowlist
+      if (!el.textContent?.trim() && !el.querySelector("img")) el.innerHTML = '<p data-p="0">This part of the book has nothing that can be shown here.</p>';
+      el.dataset.chapter = String(drawn.chapter);
+      rtl.current = isRtl((el.textContent ?? "").slice(0, 5000));
+      el.dir = sheet.current!.dir = rtl.current ? "rtl" : "ltr";
+    }
+    measure();
+    show(at.goal);
+    note(at.how);
+  }, [drawn, at]);
+  /** The text flows another way now: the same paragraph stays on the screen. */
+  const flowed = () => {
+    if (!text.current?.dataset.chapter || latest.current.at.chapter !== Number(text.current.dataset.chapter)) return;
+    const { panel, screens, screen } = now.current;
+    measure();
+    if (!paged || read().screens !== screens) show({ panel });
+    else toScreen(screen);
+    note("quiet");
+  };
+  useLayoutEffect(flowed, [look]);
+  useEffect(() => {
+    let was = "", timer: ReturnType<typeof setTimeout>;
+    const again = () => latest.current.flowed();
+    const observer = new ResizeObserver(([e]) => {
+      const size = `${e!.contentRect.width}x${e!.contentRect.height}`;
+      if (was && size !== was) again();
+      was = size;
+    });
+    observer.observe(sheet.current!);
+    // A picture takes its place once it is there
+    const loaded = () => { clearTimeout(timer); timer = setTimeout(again, 30); };
+    text.current!.addEventListener("load", loaded, true);
+    void document.fonts.ready.then(loaded);
+    return () => { observer.disconnect(); clearTimeout(timer); text.current?.removeEventListener("load", loaded, true); };
+  }, []);
+
+  useKeeper(keeper, comic.id, {
+    onSaved: setSaved, onGone: () => { reached.current = null; onGone(); },
+    onClose: (k) => {
+      const { at, sizes, near_end } = latest.current, was = reached.current;
+      if (was && near_end && !finished.current && !isAway() && isAnswering() && nearBookEnd(overall(sizes, at.chapter, now.current.part))) {
+        k.finish();
+        noteEarly(comic.id, was, end - at.chapter);
+      }
+    },
+  }, false);
+
+  // --- moving ---
+  const finish = () => { setEnded(true); forgetEarly(comic.id); done.current = finished.current = true; keeper.current?.finish(); };
+  const move = (forward: boolean) => {
+    if (!root.current?.querySelector(".controls :focus-visible")) setMenu(false);
+    setOpen("");
+    if (ended) return forward ? undefined : setEnded(false);
+    if (drawn?.chapter !== at.chapter) return;       // still on its way
+    const box = sheet.current!, { screen, screens } = now.current;
+    if (paged ? (forward ? screen + 1 < screens : screen > 0) : (forward ? box.scrollTop + box.clientHeight < box.scrollHeight - 2 : box.scrollTop > 0)) {
+      if (paged) toScreen(screen + (forward ? 1 : -1));
+      else box.scrollTop += (forward ? 0.9 : -0.9) * box.clientHeight;
+      return note("read");
+    }
+    if (forward && at.chapter === end) return finish();
+    if (!forward && !at.chapter) return;
+    setFrom(null);
+    go(at.chapter + (forward ? 1 : -1), { part: forward ? 0 : 1 }, "read");
+  };
+  const scrolled = () => {
+    const box = sheet.current!;
+    if (!paged) {
+      if (read().part !== now.current.part) note(latest.current.at.chapter === Number(text.current!.dataset.chapter) ? "read" : "quiet");
+      return;
+    }
+    // The browser brought something into view, such as a link that has the focus
+    const exact = Math.abs(box.scrollLeft) / step(), near = Math.round(exact);
+    if (Math.abs(exact - near) > 0.01) toScreen(exact > now.current.screen ? Math.ceil(exact) : Math.floor(exact));
+    if (read().screen !== now.current.screen) note("read");
+  };
+  const close = () => leave(to("comic", comic.id));
+
+  // --- bookmarks ---
+  const onScreen = (m: Spot) => {
+    if (m.page !== at.chapter) return false;
+    const where = marksHere.current.find((b) => b.p === m.panel)?.at;
+    if (where === undefined) return m.panel === shown.panel;
+    if (paged) return where === shown.screen || m.panel === shown.panel;
+    const box = sheet.current;
+    return m.panel === shown.panel || (!!box && where >= box.scrollTop && where < box.scrollTop + box.clientHeight * 0.6);
+  };
+  const mine = drawn?.chapter === at.chapter ? marks.find(onScreen) : undefined, here = `${at.chapter}/${shown.panel}`, writing = writingAt === here;
+  const setMark = async (on: Spot, note: string | null) => {
+    const before = marks, old = before.find((m) => m.page === on.page && m.panel === on.panel), rest = before.filter((m) => m !== old);
+    setMarks(note === null ? rest : sorted([...rest, { page: on.page, panel: on.panel, note, created: old?.created ?? Date.now() / 1000 }]));
+    try {
+      await mark(comic.id, on.page, on.panel, note);
+      setProblem("");
+    } catch (e) {
+      setMarks(before);
+      setWritingAt("");
+      setProblem(`The bookmark was not saved: ${(e as Error).message}`);
+      setMenu(true);
+    }
+  };
+  const bookmark = () => {
+    if (ended) return;
+    clearTimeout(timer.current);
+    setMenu(true);
+    setWritingAt(mine ? "" : here);
+    if (mine) root.current?.focus();
+    void setMark(mine ?? { page: at.chapter, panel: shown.panel }, mine ? null : "");
+  };
+
+  // --- the controls ---
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined), toControls = useRef(false);
+  const used = () => clearTimeout(timer.current);
+  useEffect(() => {
+    const overflow = document.documentElement.style.overflow, title = document.title;
+    document.documentElement.style.overflow = "hidden";
+    document.title = comic.title;
+    root.current?.focus();
+    timer.current = setTimeout(() => setMenu(false), 3000);
+    return () => { clearTimeout(timer.current); document.documentElement.style.overflow = overflow; document.title = title; };
+  }, []);
+  useEffect(() => {
+    if (menu && toControls.current) closer.current?.focus();
+    if (!menu && (!document.activeElement || document.activeElement === document.body || document.activeElement.closest(".controls"))) root.current?.focus();
+    toControls.current = false;
+    if (!menu) setOpen("");
+  }, [menu]);
+  const panel = (which: "contents" | "look") => (e: MouseEvent) => {
+    e.stopPropagation();
+    used();
+    opener.current = e.currentTarget as HTMLElement;
+    setOpen(open === which ? "" : which);
+  };
+  const shut = () => { setOpen(""); opener.current?.focus(); };
+  const change = (next: Partial<BookLook>) => { const all = { ...look, ...next }; remember({ book: all }); setLook(all); };
+
+  const latest = useRef({ move, close, bookmark, shut, open, at, sizes, near_end: me.near_end, flowed });
+  latest.current = { move, close, bookmark, shut, open, at, sizes, near_end: me.near_end, flowed };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || root.current?.closest("[inert]")) return;
+      const { move, close, bookmark, shut, open } = latest.current, target = e.target as HTMLElement;
+      if (e.key === "Escape") return open ? shut() : close();
+      if (target.matches("input:not([type=range]), textarea")) return;
+      if (e.key === "m") { clearTimeout(timer.current); return setMenu((on) => !on); }
+      if (e.key === "b" && !e.repeat) { e.preventDefault(); return bookmark(); }
+      if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !target.closest(".controls, .book-panel") && settings.book.flow === "scroll") {
+        e.preventDefault();
+        return void (sheet.current!.scrollTop += e.key === "ArrowDown" ? 60 : -60);
+      }
+      const forward = { ArrowRight: !rtl.current, ArrowLeft: rtl.current, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
+      if (forward === undefined || target.matches("input") || (e.key === " " && target.matches("button, a"))) return;
+      e.preventDefault();
+      move(forward);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
+
+  const touch = useRef<{ x: number; y: number } | null>(null), swiped = useRef(false), wheeled = useRef(0);
+  const click = (e: MouseEvent) => {
+    keeper.current?.active();
+    const link = (e.target as Element).closest?.("a");
+    if (link) {
+      e.preventDefault();
+      if (link.dataset.chapter === undefined) return;
+      setFrom({ page: at.chapter, panel: shown.panel });
+      return go(Number(link.dataset.chapter), { to: link.dataset.to ?? "" }, "quiet");
+    }
+    if (swiped.current || !getSelection()?.isCollapsed) return void (swiped.current = false);
+    if (open) return setOpen("");
+    const x = e.clientX / innerWidth;
+    if (!paged || (x > 0.32 && x < 0.68)) { used(); return setMenu((on) => !on); }
+    move(x >= 0.68 !== rtl.current);
+  };
+  const lifted = (e: PointerEvent) => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || !paged || !getSelection()?.isCollapsed) return;
+    const x = e.clientX - start.x;
+    if (Math.abs(x) < SWIPE || Math.abs(x) < 1.5 * Math.abs(e.clientY - start.y)) return;
+    swiped.current = true;
+    setTimeout(() => { swiped.current = false; }, 50);
+    move(x < 0 !== rtl.current);
+  };
+  const wheel = useCallback((e: WheelEvent) => {
+    keeper.current?.active();
+    if (settings.book.flow !== "pages" || e.ctrlKey) return;
+    const by = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : rtl.current ? -e.deltaX : e.deltaX;
+    if (Math.abs(by) < 8 || Date.now() - wheeled.current < WHEEL) return;
+    wheeled.current = Date.now();
+    latest.current.move(by > 0);
+  }, []);
+
+  const loaded = drawn?.chapter === at.chapter, share = overall(sizes, at.chapter, shown.part), percent = `${Math.round((sliding ?? share) * 100)}%`;
+  const title = about && about.contents[entryAt(about.contents, at.chapter)]?.title;
+  const position = [title, paged && loaded && `page ${shown.screen + 1} of ${shown.screens} in this chapter`, percent].filter(Boolean).join(", ");
+  return (
+    <div class={menu ? "reader book" : "reader book hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}
+      data-paper={look.paper} data-flow={look.flow} data-font={look.font} data-lines={look.lines} data-margins={look.margins}>
+      {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>Show controls</button>}
+      <p class="unseen" role="status">{loaded ? position : "Opening"}</p>
+      <div class="desk" onClick={click} onWheel={wheel} onPointerDown={(e) => { touch.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY }; }} onPointerUp={lifted} onPointerCancel={() => { touch.current = null; }}>
+        <div class="sheet" ref={sheet} onScroll={scrolled} style={{ fontSize: `${TEXT_SIZES[look.size]}px` }}>
+          <div class="text" ref={text} hidden={!loaded} />
+          {!paged && loaded && (
+            <p class="ends">
+              {at.chapter > 0 && <button class="button" onClick={(e) => { e.stopPropagation(); go(at.chapter - 1, { part: 0 }, "looked"); }}>Previous chapter</button>}
+              <button class="button" onClick={(e) => { e.stopPropagation(); setFrom(null); if (at.chapter === end) finish(); else go(at.chapter + 1, { part: 0 }, "read"); }}>{at.chapter === end ? "Finish" : "Next chapter"}</button>
+            </p>
+          )}
+        </div>
+      </div>
+      {failed && (
+        <div class="message"><Notice title="This chapter did not open">
+          <p>{failed}</p><button class="button main" onClick={() => setAt({ ...at })}>Try again</button>
+          {at.chapter < end && <button class="button" onClick={() => go(at.chapter + 1, { part: 0 }, "looked")}>Next chapter</button>}
+        </Notice></div>
+      )}
+      {ended && <End comic={comic} onBack={() => move(false)} onClose={close} />}
+      {from && !ended && <button class="button to-return" onClick={() => { setFrom(null); go(from.page, { panel: from.panel }, "quiet"); }}>Back to where you were</button>}
+      {mine && !ended && <span class="ribbon" aria-hidden="true" />}
+      {mine && !ended && menu && (
+        <div class="note" onFocusIn={used} onPointerDown={used}>
+          {writing ? <NoteForm note={mine.note} onSave={(n) => { setWritingAt(""); void setMark(mine, n); root.current?.focus(); }} onCancel={() => { setWritingAt(""); root.current?.focus(); }} />
+            : <><p>{mine.note || "Bookmarked"}</p><button class="button" onClick={() => setWritingAt(here)}>{mine.note ? "Change note" : "Add note"}</button></>}
+        </div>
+      )}
+      {!saved && <p class="unsaved" role="status">Place not saved yet</p>}
+      <div class="controls upper" onFocusIn={used} onPointerDown={used}>
+        <button class="button" ref={closer} onClick={close}>Close</button>
+        <h1>{comic.title}</h1>
+        {problem && <p class="problem" role="alert">{problem}</p>}
+      </div>
+      {open === "contents" && <ContentsPanel about={about} now={about ? entryAt(about.contents, at.chapter, (e) => reachedIt(e)) : -1} onClose={shut}
+        onPick={(e) => { setFrom(null); go(e.chapter, { to: e.to }, "looked"); root.current?.focus(); }} />}
+      {open === "look" && <LookPanel look={look} onChange={change} />}
+      <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={(e) => { if (e.detail) root.current?.focus(); }}>
+        <button class="button" onClick={() => { move(false); setMenu(true); }} disabled={!at.chapter && !shown.screen && (paged || !sheet.current?.scrollTop)}>Back</button>
+        <button class="button" onClick={() => { move(true); setMenu(true); }}>Next</button>
+        <span class="slide"><input type="range" min={0} max={1000} value={Math.round((sliding ?? share) * 1000)} aria-label="Place in the book" aria-valuetext={percent}
+          onInput={(e) => setSliding(Number(e.currentTarget.value) / 1000)}
+          onChange={(e) => { const { chapter, part } = whereIs(sizes, Number(e.currentTarget.value) / 1000); setSliding(null); setFrom(null); go(chapter, { part }, "looked"); }}
+          onPointerUp={() => root.current?.focus()} /></span>
+        <span class="where">{paged ? `${shown.screen + 1} of ${shown.screens}, ` : ""}{percent}</span>
+        <button class="button" aria-expanded={open === "contents"} onClick={panel("contents")}>Contents</button>
+        <button class="button" aria-expanded={open === "look"} aria-label="Text and layout" title="Text and layout" onClick={panel("look")}>Aa</button>
+        {!ended && (
+          <button class="button to-mark" aria-pressed={!!mine} onClick={(e) => { e.stopPropagation(); bookmark(); }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg><span>Bookmark</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  /** Whether the screen is at this entry of the chapter, or past it. */
+  function reachedIt(e: Entry) {
+    const el = text.current?.querySelector(`#${CSS.escape(`b-${e.to}`)}`), where = el && sheet.current && whereOf(el);
+    return where !== null && where !== undefined && where <= (paged ? shown.screen : (sheet.current?.scrollTop ?? 0) + 20);
+  }
+}
+
+function ContentsPanel({ about, now, onPick, onClose }: { about: Contents | null; now: number; onPick: (e: Entry) => void; onClose: () => void }) {
+  const current = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
+  useEffect(() => { (current.current ?? box.current)?.focus(); current.current?.scrollIntoView({ block: "center" }); }, [about]);
+  return (
+    <div class="book-panel contents" role="dialog" aria-label="Contents" tabIndex={-1} ref={box}>
+      <div class="head"><h2>Contents</h2><button class="button" onClick={onClose}>Close contents</button></div>
+      {!about ? <p>Loading</p> : (
+        <ul>
+          {about.contents.map((e, i) => (
+            <li key={i}><button ref={i === now ? current : undefined} aria-current={i === now ? "true" : undefined} style={{ paddingInlineStart: `${12 + e.depth * 18}px` }} onClick={() => onPick(e)}>{e.title}</button></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function LookPanel({ look, onChange }: { look: BookLook; onChange: (next: Partial<BookLook>) => void }) {
+  return (
+    <div class="book-panel look" role="dialog" aria-label="Text and layout">
+      <div class="one"><span aria-hidden="true">Text size</span><span class="sizes" role="group" aria-label="Text size">
+        <button class="button" aria-label="Smaller text" disabled={!look.size} onClick={() => onChange({ size: look.size - 1 })}>A−</button>
+        <button class="button" aria-label="Larger text" disabled={look.size === TEXT_SIZES.length - 1} onClick={() => onChange({ size: look.size + 1 })}>A+</button>
+      </span></div>
+      <div class="one"><span aria-hidden="true">Layout</span><Choose label="Layout" value={look.flow} choices={{ pages: "Pages", scroll: "Scroll" }} onChange={(flow) => onChange({ flow })} /></div>
+      <div class="one"><span aria-hidden="true">Paper</span><Choose label="Paper" value={look.paper} choices={{ light: "Light", sepia: "Sepia", dark: "Dark" }} onChange={(paper) => onChange({ paper })} /></div>
+      <div class="one"><span aria-hidden="true">Font</span><Choose label="Font" value={look.font} choices={{ serif: "Serif", sans: "Sans serif" }} onChange={(font) => onChange({ font })} /></div>
+      <div class="one"><span aria-hidden="true">Line spacing</span><Choose label="Line spacing" value={look.lines} choices={{ tight: "Tight", normal: "Normal", loose: "Loose" }} onChange={(lines) => onChange({ lines })} /></div>
+      <div class="one"><span aria-hidden="true">Margins</span><Choose label="Margins" value={look.margins} choices={{ narrow: "Narrow", normal: "Normal", wide: "Wide" }} onChange={(margins) => onChange({ margins })} /></div>
+    </div>
+  );
+}

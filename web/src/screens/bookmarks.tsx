@@ -1,5 +1,5 @@
 import { useRef, useState } from "preact/hooks";
-import { pageUrl, useLoad } from "../api";
+import { coverUrl, pageUrl, useLoad } from "../api";
 import { Notice } from "../cards";
 import { mark } from "../kept";
 import { useMe, within } from "../me";
@@ -11,6 +11,7 @@ const HEIGHT = 84, WIDEST = 1.6;
 
 /** The marked panel, or the page, as a small picture. */
 function Piece({ comic, stop: { page, width, height, box } }: { comic: Comic; stop: Stop }) {
+  if (comic.kind === "book") return <span class="piece"><img alt="" loading="lazy" src={coverUrl(comic, 200)} onError={(e) => { e.currentTarget.hidden = true; }} /></span>;
   if (!box || !width || !height) return <span class="piece"><img alt="" loading="lazy" src={pageUrl(comic, page, 400)} /></span>;
   const full = (box.w * width) / (box.h * height), shape = Math.min(WIDEST, full), w = (box.w * shape) / full, x = box.x + (box.w - w) / 2;
   return (
@@ -37,7 +38,7 @@ export function NoteForm({ note, onSave, onCancel }: { note: string; onSave: (no
 /** One bookmark. `named` shows whose it is. */
 function Row({ comic, m, stop, named, onChange }: { comic: Comic; m: Mark; stop: Stop; named?: boolean; onChange: () => Promise<unknown> }) {
   const [writing, setWriting] = useState(false), [problem, setProblem] = useState(""), button = useRef<HTMLButtonElement>(null);
-  const page = `page ${m.page + 1}`, name = named ? `${comic.title}, ${page}` : page;
+  const part = comic.kind === "book" ? "chapter" : "page", page = `${part} ${m.page + 1}`, name = named ? `${comic.title}, ${page}` : page;
   const set = async (note: string | null) => {
     try {
       await mark(comic.id, m.page, m.panel, note);
@@ -53,7 +54,7 @@ function Row({ comic, m, stop, named, onChange }: { comic: Comic; m: Mark; stop:
     <li>
       <a class="marked" href={to("read", comic.id, "at", String(m.page), String(m.panel))} aria-label={`Open ${name}`}>
         <Piece comic={comic} stop={stop} />
-        <span>{named && <b>{comic.title}</b>}<small>Page {m.page + 1}</small>{m.note && <span class="note-text">{m.note}</span>}</span>
+        <span>{named && <b>{comic.title}</b>}<small>{part[0]!.toUpperCase() + part.slice(1)} {m.page + 1}</small>{m.note && <span class="note-text">{m.note}</span>}</span>
       </a>
       {writing ? <NoteForm note={m.note} onSave={set} onCancel={() => { setWriting(false); setTimeout(() => button.current?.focus()); }} /> : (
         <div>
@@ -83,7 +84,7 @@ export function Bookmarks() {
   const { data, error, reload } = useLoad<(Mark & { comic: Comic; stop: Stop })[]>(within("bookmarks", useMe().library));
   useScroll(!!data);
   if (!data) return error ? <Notice title="The bookmarks did not load"><p>{error}</p></Notice> : null;
-  if (!data.length) return <Notice title="No bookmarks yet"><p>While you read, press Bookmark, or the B key, to mark a panel you want to find again.</p></Notice>;
+  if (!data.length) return <Notice title="No bookmarks yet"><p>While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again.</p></Notice>;
   return (
     <>
       <div class="bar"><h1>{data.length} {data.length === 1 ? "bookmark" : "bookmarks"}</h1></div>

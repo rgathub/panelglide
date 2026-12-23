@@ -239,7 +239,7 @@ function Uploading() {
         </section>
       ) : !left && (
         <section class={over ? "drop over" : "drop"} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
-          <p>CBZ and CBR files, up to 4 GB each, with a cover picture (JPEG, PNG or WebP) and metadata.opf if you have them. <span class="mouse">You can also drop files or folders here.</span></p>
+          <p>CBZ, CBR and EPUB files, up to 4 GB each, with a cover picture (JPEG, PNG or WebP) and metadata.opf if you have them. <span class="mouse">You can also drop files or folders here.</span></p>
           {/* Without `accept`: phones do not know these kinds of files, and would not let them be chosen */}
           <input ref={files} type="file" multiple hidden aria-label="Files" onChange={chosen} />
           <input ref={folder} type="file" {...{ webkitdirectory: true }} multiple hidden aria-label="Folder" onChange={chosen} />
@@ -273,7 +273,7 @@ function Uploading() {
             <details open={unused.length <= 5}>
               <summary>Not used: {unused.length} {unused.length === 1 ? "file" : "files"}</summary>
               <ul>{unused.map((name, i) => <li key={i}><small>{name}</small></li>)}</ul>
-              <p><small>Only CBZ and CBR files are comics. A cover and a metadata.opf go with the one comic in their folder.</small></p>
+              <p><small>Only CBZ, CBR and EPUB files can be added. A cover and a metadata.opf go with the one comic in their folder.</small></p>
             </details>
           )}
           {cards.map((c) => {

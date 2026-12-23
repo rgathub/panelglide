@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from urllib.parse import quote
 
 from .archive import ArchiveError, _is_page
-from .epub import MAX_DOCUMENT, opened, text_of, within
+from .epub import MAX_DOCUMENT, markup, opened, text_of, within
 
 BLOCKS = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "dt", "dd", "pre", "blockquote", "figure", "figcaption", "div", "table", "hr"}
 KEPT = BLOCKS | {"span", "br", "em", "i", "b", "strong", "small", "sub", "sup", "u", "s", "del", "ins", "q", "cite", "code", "kbd", "samp", "var", "abbr", "dfn",
@@ -17,24 +17,34 @@ DROPPED = {"script", "style", "title", "template", "noscript", "iframe", "object
 RENAMED = {"center": "div", "tt": "code", "strike": "s", "big": "span", "font": "span", "nav": "div", "main": "div"}
 DEEPEST = 100
 MOST_BLOCKS = 10_000        # what a place can hold
-MAX_CSS = 1_000_000
-LOOKS = (("i", r"font-style\s*:\s*(?:italic|oblique)"), ("b", r"font-weight\s*:\s*(?:bold|bolder|[6-9]00)"), ("c", r"text-align\s*:\s*center"),
-         ("r", r"text-align\s*:\s*right"), ("caps", r"font-variant\s*:\s*small-caps"), ("u", r"text-decoration\s*:[^;]*underline"),
-         ("up", r"vertical-align\s*:\s*super"))
+MAX_CSS = 1_000_000         # of all style sheets together
+LOOKS = (("i", "font-style", ("italic", "oblique")), ("b", "font-weight", ("bold", "600", "700", "800", "900")), ("c", "text-align", ("center",)),
+         ("r", "text-align", ("right",)), ("caps", "font-variant", ("small-caps",)), ("u", "text-decoration", ("underline",)),
+         ("up", "vertical-align", ("super",)))
 
 
 def looks(css):
     """What a rule makes of text, of the few things that are kept."""
-    return {name for name, pattern in LOOKS if re.search(pattern, css, re.I)}
+    made = set()
+    for rule in css.lower().split(";"):
+        name, _, value = rule.partition(":")
+        name = name.strip()
+        made |= {look for look, about, values in LOOKS if name == about and any(v in value[:200] for v in values)}
+    return made
 
 
 def sheet(css):
-    """The looks of each class, from the simple rules such as `.x` and `p.x`, which are the ones that converters write."""
+    """The looks of each class, from the simple rules such as `.x` and `p.x`, which are the ones that converters write.
+
+    Without patterns that look further and further ahead: a hostile one would hold the server up."""
     found = {}
-    for selectors, rules in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)):
+    first, *others = css.split("/*")
+    css = first + "".join(other.partition("*/")[2] for other in others)
+    for rule in css.split("}")[:-1]:
+        selectors, _, rules = rule.rpartition("{")
         if made := looks(rules):
-            for selector in selectors.split(","):
-                if simple := re.fullmatch(r"\s*[a-zA-Z0-9]*\.([\w-]+)\s*", selector):
+            for selector in selectors.rpartition("{")[2].split(","):
+                if simple := re.fullmatch(r"[a-zA-Z0-9]*\.([\w-]+)", selector.strip()):
                     found.setdefault(simple[1], set()).update(made)
     return found
 
@@ -47,7 +57,7 @@ class _Cleaner(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         if self.dropping or tag in DROPPED:
-            if tag in DROPPED:
+            if tag in DROPPED and len(self.dropping) < DEEPEST:
                 self.dropping.append(tag)
             return
         self._start(tag, attrs, False)
@@ -106,7 +116,7 @@ class _Cleaner(HTMLParser):
             kept["dir"] = attrs["dir"]
         made = looks(attrs.get("style", "")).union(*(self.classes.get(c, ()) for c in attrs.get("class", "").split()))
         if made:
-            kept["class"] = " ".join(f"b-{name}" for name, _ in LOOKS if name in made)
+            kept["class"] = " ".join(f"b-{name}" for name, *_ in LOOKS if name in made)
         if tag in ("td", "th"):
             kept |= {name: attrs[name] for name in ("colspan", "rowspan") if re.fullmatch(r"[1-9]\d?", attrs.get(name, ""))}
         if tag == "ol" and re.fullmatch(r"\d{1,6}", attrs.get("start", "")):
@@ -115,7 +125,7 @@ class _Cleaner(HTMLParser):
             found = within(self.name, attrs.get("src", ""))
             if not found or not (address := self.picture(found[0])):
                 return None
-            kept |= {"src": address, "alt": attrs.get("alt", ""), "loading": "lazy"}
+            kept |= {"src": address, "alt": attrs.get("alt", "")}
         if tag == "a" and "href" in attrs and (found := within(self.name, attrs["href"])) and found[0] in self.chapters:
             kept |= {"href": "#", "data-chapter": str(self.chapters[found[0]]), "data-to": found[1]}
         return kept
@@ -126,11 +136,13 @@ def chapter(path, number, address):
     with opened(path) as book:
         if not 0 <= number < len(book.chapters):
             raise IndexError(number)
-        classes = {}
+        classes, left = {}, MAX_CSS
         for name, kind, _ in book.items.values():
-            if kind == "text/css":
+            if kind == "text/css" and left > 0:
                 try:
-                    for key, made in sheet(text_of(book.read(name, MAX_CSS))).items():
+                    css = book.read(name, left)
+                    left -= len(css)
+                    for key, made in sheet(text_of(css)).items():
                         classes.setdefault(key, set()).update(made)
                 except ArchiveError:        # it is still readable
                     pass
@@ -138,7 +150,7 @@ def chapter(path, number, address):
         picture = lambda file: address + quote(file, safe="") if file in book.names and _is_page(file) else None
         cleaner = _Cleaner(name, classes, {c: i for i, c in enumerate(book.chapters)}, picture)
         try:
-            cleaner.feed(text_of(book.read(name, MAX_DOCUMENT)))
+            cleaner.feed(markup(book.read(name, MAX_DOCUMENT)))
         except AssertionError as e:     # Python before 3.13 stops at some malformed declarations
             raise ArchiveError(f"cannot read {name}: {e}") from e
         return cleaner.finished()
@@ -228,7 +240,7 @@ def _nav(book):
         return []
     parser = _Nav()
     try:
-        parser.feed(text_of(book.read(name, MAX_DOCUMENT)))
+        parser.feed(markup(book.read(name, MAX_DOCUMENT)))
     except AssertionError:
         return []
     return [(title, within(name, href), depth) for href, title, depth in parser.found]

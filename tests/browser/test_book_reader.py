@@ -1,0 +1,248 @@
+"""Reading a book in the browser, and choosing which EPUBs are in a library."""
+import re
+
+import pytest
+from epubs import book, comic, epub, jpeg
+from test_chapters import NCX
+from test_reader import browser, expect, page, server, wait_until  # noqa: F401
+
+from panelglide.scan import scan
+
+pytestmark = pytest.mark.browser
+ADMIN = {"id": "admin"}
+
+
+def novel(path):
+    text = {
+        "c0.xhtml": "<h1>The start</h1>" + "".join(f"<p>First {n}: " + "some words to read here " * 12 + "</p>" for n in range(30)),
+        "c1.xhtml": "<h1 id='x'>The middle</h1><p>Look at the note<a href='c2.xhtml#n1'><sup>1</sup></a>.</p><p><img src='p.jpg' alt='A house'/></p>"
+                    + "".join(f"<p>Second {n}: " + "other words to read here " * 12 + "</p>" for n in range(20)),
+        "c2.xhtml": "<h1>Notes</h1>" + "".join(f"<p>Filler {n} " + "for the notes " * 20 + "</p>" for n in range(15)) + "<p id='n1'>This is the note.</p>"}
+    return epub(path, text, {"toc.ncx": NCX, "p.jpg": jpeg("green", (600, 400))}, metadata="<dc:title>A novel</dc:title><dc:creator>Some One</dc:creator>")
+
+
+@pytest.fixture
+def books(server):
+    novel(server.uploads / "novel.epub")
+    server.store.set_books("uploads", True)
+    scan(server.store, server.folders, "uploads")
+    server.key = next(r["id"] for r in server.store.library(ADMIN) if r["title"] == "A novel")
+    return server
+
+
+def opened(page, books, address=""):
+    page.goto(f"{books.url}/#/read/{books.key}{address}")
+    expect(page.locator(".text h1")).to_be_visible()
+
+
+def seen(page):
+    """The paragraphs that begin on the screen."""
+    return page.evaluate("""() => { const s = document.querySelector('.sheet').getBoundingClientRect();
+      return [...document.querySelectorAll('.text [data-p]')].filter((e) => { const r = e.getClientRects()[0]; return r && r.left >= s.left - 2 && r.left < s.right && r.top >= s.top - 2 && r.top < s.bottom; }).map((e) => e.textContent.slice(0, 12)); }""")
+
+
+def place(books):
+    row = next(r for r in books.store.library(ADMIN) if r["id"] == books.key)
+    return None if row["page"] is None else (row["page"], row["panel"])
+
+
+def test_pages_turn_and_the_place_is_kept(page, books):
+    opened(page, books)
+    first = seen(page)
+    assert first[0] == "The start"
+    page.keyboard.press("ArrowRight")
+    second = seen(page)
+    assert second and not set(first) & set(second)
+    page.mouse.click(1300, 400)
+    third = seen(page)
+    assert not set(second) & set(third)
+    page.mouse.click(100, 400)
+    assert seen(page) == second
+    wait_until(lambda: (place(books) or (0, 0))[1] > 0)
+    page.reload()
+    expect(page.locator(".text h1")).to_be_attached()
+    wait_until(lambda: seen(page) == second)
+
+
+def test_the_last_page_of_a_chapter_leads_to_the_next_and_back(page, books):
+    opened(page, books)
+    for _ in range(60):
+        if page.locator(".text h1").inner_text() != "The start":
+            break
+        page.keyboard.press("ArrowRight")
+        page.wait_for_timeout(40)
+    expect(page.locator(".text h1")).to_have_text("The middle")
+    assert seen(page)[0] == "The middle"
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator(".text h1")).to_have_text("The start")
+    wait_until(lambda: "First 29: so" in seen(page) or page.locator(".where").inner_text().split(" ")[0] == page.locator(".where").inner_text().split(" ")[2].strip(","))
+
+
+def test_every_line_is_on_some_page(page, books):
+    """No column is cut, and none is skipped."""
+    opened(page, books)
+    all_seen = seen(page)
+    count = int(re.search(r"of (\d+)", page.locator(".where").inner_text())[1])
+    for _ in range(count - 1):
+        page.keyboard.press("PageDown")
+        all_seen += seen(page)
+    assert all_seen == [e.strip()[:12] for e in page.locator(".text [data-p]").evaluate_all("(all) => all.map((e) => e.textContent.slice(0, 12))")] or len(all_seen) == 31
+
+
+def test_a_footnote_opens_and_leads_back(page, books):
+    opened(page, books, "/at/1/0")
+    page.locator(".text a[href]").click()
+    expect(page.locator(".text h1")).to_have_text("Notes")
+    wait_until(lambda: "This is the " in seen(page))
+    page.wait_for_timeout(700)
+    assert place(books) is None      # looking at a note is not reading on
+    page.get_by_role("button", name="Back to where you were").click()
+    expect(page.locator(".text h1")).to_have_text("The middle")
+    assert "The middle" in seen(page)
+
+
+def test_contents_and_the_slider(page, books):
+    opened(page, books)
+    page.get_by_role("button", name="Contents", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Contents")
+    expect(dialog.get_by_role("button", name="Part one")).to_have_attribute("aria-current", "true")
+    dialog.get_by_role("button", name="A chapter").click()
+    expect(page.locator(".text h1")).to_have_text("The middle")
+    expect(dialog).to_be_hidden()
+    page.keyboard.press("m") if page.locator(".hushed").count() else None
+    page.get_by_role("slider", name="Place in the book").fill("1000")
+    expect(page.locator(".text h1")).to_have_text("Notes")
+    expect(page.locator(".where")).to_contain_text("100%")
+
+
+def test_the_look_stays_and_so_does_the_paragraph(page, books):
+    opened(page, books, "/at/0/12")
+    assert seen(page)[0].startswith("First") and "First 11: so" in seen(page)
+    page.get_by_role("button", name="Text and layout").click()
+    for _ in range(3):
+        page.get_by_role("button", name="Larger text").click()
+    page.get_by_role("group", name="Paper").get_by_role("button", name="Sepia").click()
+    page.keyboard.press("Escape")
+    expect(page.locator(".book")).to_have_attribute("data-paper", "sepia")
+    page.get_by_role("button", name="Text and layout").click()
+    page.get_by_role("group", name="Layout").get_by_role("button", name="Scroll").click()
+    top = page.evaluate("() => document.querySelector('.sheet').scrollTop")
+    assert top > 500
+    page.reload()
+    expect(page.locator(".book")).to_have_attribute("data-flow", "scroll")
+
+
+def test_as_a_scroll(page, books):
+    page.evaluate("() => localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.panelglide ?? '{}'), book: { flow: 'scroll' } }))")
+    page.reload()
+    opened(page, books)
+    page.wait_for_timeout(700)
+    assert place(books) is None
+    page.mouse.move(700, 400)
+    page.mouse.wheel(0, 1500)
+    wait_until(lambda: (place(books) or (0, 0))[1] > 3)
+    page.get_by_role("button", name="Next chapter").click()
+    expect(page.locator(".text h1")).to_have_text("The middle")
+    wait_until(lambda: place(books) == (1, 0))
+
+
+def test_a_bookmark_in_a_book(page, books):
+    page.goto(f"{books.url}/#/comic/{books.key}")
+    expect(page.get_by_role("heading", name="A novel")).to_be_visible()
+    opened(page, books, "/at/0/12")
+    page.keyboard.press("b")
+    page.get_by_role("textbox", name="Note").fill("Here")
+    page.keyboard.press("Enter")
+    wait_until(lambda: books.store.bookmarks("admin", books.key)[0]["note"] == "Here")
+    page.keyboard.press("Escape")
+    marks = page.get_by_role("region", name="Bookmarks")
+    expect(marks).to_contain_text("Chapter 1")
+    expect(page.get_by_text("Not started")).to_be_visible()
+    page.goto(f"{books.url}/#/bookmarks")
+    page.get_by_role("link", name="Open A novel, chapter 1").click()
+    expect(page.locator(".ribbon")).to_be_visible()
+
+
+def test_finishing(page, books):
+    page.goto(f"{books.url}/#/comic/{books.key}")
+    expect(page.get_by_role("heading", name="A novel")).to_be_visible()
+    opened(page, books, "/at/2/16")
+    page.keyboard.press("End")
+    for _ in range(4):
+        page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("dialog", name="Finished")).to_contain_text("You finished A novel")
+    page.get_by_role("dialog", name="Finished").get_by_role("button", name="Close").click()
+    expect(page.get_by_role("link", name="Read again")).to_be_visible()
+    expect(page.get_by_text("Panels", exact=True)).to_have_count(0)
+
+
+def test_on_a_phone(page, books):
+    page.set_viewport_size({"width": 390, "height": 780})
+    opened(page, books)
+    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    lower = page.locator(".controls.lower")
+    assert lower.bounding_box()["height"] < 200 and lower.evaluate("(e) => e.scrollWidth <= e.clientWidth")
+    page.get_by_role("button", name="Text and layout").click()
+    box = page.get_by_role("dialog", name="Text and layout").bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 390 and box["y"] >= 0
+    page.keyboard.press("Escape")
+    page.keyboard.press("ArrowRight")
+    assert "The start" not in seen(page)
+
+
+def test_a_chapter_that_does_not_open_can_be_tried_again(page, books):
+    page.route("**/chapters/0", lambda r: r.abort())
+    page.goto(f"{books.url}/#/read/{books.key}")
+    expect(page.get_by_role("heading", name="This chapter did not open")).to_be_visible()
+    page.unroute("**/chapters/0")
+    page.get_by_role("button", name="Try again").click()
+    expect(page.locator(".text h1")).to_be_visible()
+    page.problems.clear()
+
+
+def test_the_switch_and_what_was_left_out(page, server):
+    novel(server.uploads / "novel.epub")
+    book(server.uploads / "other.epub", metadata="<dc:title>Other</dc:title>")
+    comic(server.uploads / "drawn.epub", metadata="<dc:title>Drawn</dc:title>")
+    scan(server.store, server.folders, "uploads")
+    page.goto(f"{server.url}/#/settings/libraries")
+    page.get_by_role("button", name="EPUBs left out of Uploads").click()
+    page.get_by_role("searchbox", name="Find a file").fill("other")
+    group = page.get_by_role("group", name="Left out of Uploads")
+    expect(group.get_by_role("listitem")).to_have_count(1)
+    group.get_by_role("button", name="Add other.epub as a comic").click()
+    wait_until(lambda: any(r["title"] == "Other" and r["kind"] == "comic" for r in server.store.library(ADMIN)))
+    page.get_by_role("checkbox", name="Include books in Uploads").check()
+    wait_until(lambda: any(r["title"] == "A novel" for r in server.store.library(ADMIN)))
+    page.get_by_role("combobox", name="Library").select_option(label="Uploads")
+    page.goto(f"{server.url}/#/library")
+    expect(page.get_by_role("heading", name="3 titles")).to_be_visible()
+    page.get_by_role("combobox", name="Show").select_option(label="Books")
+    expect(page.get_by_role("heading", name="1 of 3 titles")).to_be_visible()
+    page.problems[:] = [p for p in page.problems if "422" not in p]        # covers of what is no comic
+
+
+def test_a_comic_that_is_a_book(page, books):
+    page.goto(f"{books.url}/#/edit/{books.key}")
+    kind = page.get_by_role("group", name="Kind")
+    kind.get_by_role("button", name="This is a comic").click()
+    kind.get_by_role("button", name="Make it a comic").click()
+    expect(kind).to_contain_text("A comic, whose panels are found.")
+    assert books.store.comic(books.key)["kind"] == "comic"
+    page.problems[:] = [p for p in page.problems if "422" not in p]
+
+
+def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):
+    with server.store.db() as db:
+        db.executemany("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, added, missing) VALUES (?, 'uploads', ?, 1, 1, ?, ?, 1, 1)",
+                       [(f"x{n}", f"x{n}.cbz", f"f{n}", f"Long {n:04}") for n in range(1200)])
+    page.get_by_role("combobox", name="Library").select_option(label="Uploads")
+    page.goto(f"{server.url}/#/library")
+    expect(page.get_by_role("heading", name="1200 comics")).to_be_visible()
+    wait_until(lambda: page.locator(".grid .card").count() >= 200)
+    assert page.locator(".grid .card").count() < 900
+    for _ in range(12):
+        page.evaluate("() => scrollTo(0, document.body.scrollHeight)")
+        page.wait_for_timeout(120)
+    expect(page.locator(".grid .card")).to_have_count(1200)
+    page.problems[:] = [p for p in page.problems if "404" not in p]

@@ -857,7 +857,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/home")
     def home_shelves(request: Request, library: str | None = None, me=Depends(user)):
         shelves = home(entries(store.library(me, library)), date.today())
-        return listing(request, [{"name": name, "comics": [{**c, "stop": stop(c)} if c["kind"] == "comic" else c for c in found] if name == "Continue reading" else found}
+        return listing(request, [{"name": name, "comics": [{**c, "stop": stop(c)} for c in found] if name == "Continue reading" else found}
                                  for name, found in shelves])
 
     def stop(entry, spot=None):
@@ -865,7 +865,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         spot = spot or entry["place"]
         page, panel = spot["page"], spot["panel"]
         found = {"page": page, "width": None, "height": None, "box": None}
-        pages = store.pages(entry["id"]) if entry["state"] == "done" else None
+        pages = store.pages(entry["id"]) if entry["state"] == "done" and entry["kind"] == "comic" else None
         if pages and page < len(pages):
             saved = pages[page]
             found.update(width=saved["width"], height=saved["height"])

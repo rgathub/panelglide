@@ -11,7 +11,7 @@ CONTAINER = "META-INF/container.xml"
 OPF = "{http://www.idpf.org/2007/opf}"
 FONTS = ("http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC")      # only obfuscated, which hides no text
 MAX_XML = 5_000_000
-MAX_DOCUMENT = 20_000_000
+MAX_DOCUMENT = 10_000_000
 PICTURES, TIMES, LETTERS = 8, 5, 60     # a comic has this many pictures, that much larger than its text, with fewer letters for each
 TEXTS = (".xhtml", ".html", ".htm", ".xml")
 LOCKED = "This EPUB is copy-protected, so it cannot be opened"
@@ -26,6 +26,14 @@ def text_of(data):
         return data.decode(said[1].decode() if said else "utf-8-sig", "replace").removeprefix("\ufeff")
     except LookupError:
         return data.decode("utf-8", "replace")
+
+
+def markup(data):
+    """The text of a document for HTMLParser, without comments, and with each "<" that no ">" closes as a character.
+
+    A document of nothing but such ones would keep the parser busy for hours. In a sound one there are none."""
+    first, *others = text_of(data).split("<!--")
+    return re.sub(r"<(?![^<>]*>)", "&lt;", first + "".join(other.partition("-->")[2] for other in others))
 
 
 def within(base, href):
@@ -120,7 +128,7 @@ class Epub:
     def seen(self, name):
         found = _Seen()
         try:
-            found.feed(text_of(self.read(name, MAX_DOCUMENT)))
+            found.feed(markup(self.read(name, MAX_DOCUMENT)))
             found.close()
         except AssertionError:      # Python before 3.13 stops at some malformed declarations
             pass

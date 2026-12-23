@@ -6,7 +6,8 @@ import { Asking, Choose, focused, NameForm, Notice, useReturn } from "../cards";
 import { countGenres } from "../library";
 import { useComics, useMe } from "../me";
 import { replace, to, useScroll } from "../route";
-import type { Genres, Libraries, Tag, User } from "../types";
+import { size } from "../time";
+import type { Genres, LeftOut, Libraries, Tag, User } from "../types";
 import { createTag } from "./tags";
 
 const some = (n: number, one = "comic") => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -339,9 +340,14 @@ export function LibrariesPage() {
                   This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.
                 </Asking>
               </div>
+              <Books library={l} onChange={update} />
             </li>
           ))}
         </ul>
+      </section>
+      <section>
+        <h2>EPUB files</h2>
+        <p>An EPUB can be a comic or a book. PanelGlide looks inside: one that is nearly all pictures is a comic, and gets its panels found like any other. Books come in only where Include books is on. They open as text. If one is taken for the wrong kind, change it in Edit details, or in the list of what was left out.</p>
       </section>
       <section>
         <h2>Skipping a folder</h2>
@@ -353,6 +359,61 @@ export function LibrariesPage() {
           <h2>Uploads</h2>
           <p>To add comics from the browser, let the app write to the folder of a library: mount it without :ro, or as Read/Write on Unraid, and start the container again. Files that are there are never changed.</p>
         </section>
+      )}
+    </div>
+  );
+}
+
+const REASONS = { book: "A book", locked: "Copy-protected", broken: "Cannot be read" };
+
+/** Whether a library has its books too, and the EPUBs that are not in it. */
+function Books({ library: l, onChange }: { library: Libraries["libraries"][number]; onChange: () => Promise<unknown> }) {
+  const [open, setOpen] = useState(false), [problem, setProblem] = useState(""), [words, setWords] = useState(""), [found, setFound] = useState<LeftOut | null>(null);
+  const [adding, setAdding] = useState(""), here = `libraries/${l.id}`;
+  const load = (q: string) => api<LeftOut>(`${here}/left-out?q=${encodeURIComponent(q)}`).then(setFound, (e: Error) => setProblem(e.message));
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => load(words), words ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [open, words, l.left_out]);
+  const change = async (on: boolean) => {
+    try {
+      await api(`${here}/books`, { method: "PUT", body: { on } });
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await onChange();
+  };
+  const add = async (path: string) => {
+    setAdding(path);
+    try {
+      await api(`${here}/left-out`, { method: "POST", body: { paths: [path] } });
+      setProblem("");
+      setFound((f) => f && { ...f, found: f.found - 1, files: f.files.filter((one) => one.path !== path) });
+    } catch (e) {
+      setProblem((e as Error).message);
+      await load(words);
+    }
+    setAdding("");
+  };
+  return (
+    <div class="its-books">
+      <label class="switch"><input type="checkbox" checked={l.books} aria-label={`Include books in ${l.name}`} onChange={(e) => change(e.currentTarget.checked)} />Include books</label>
+      {!!l.left_out && <button type="button" class="button" aria-expanded={open} aria-label={`EPUBs left out of ${l.name}`} onClick={() => setOpen(!open)}>{l.left_out.toLocaleString()} {l.left_out === 1 ? "EPUB" : "EPUBs"} left out</button>}
+      {problem && <p class="problem" role="alert">{problem}</p>}
+      {open && !!l.left_out && found && (
+        <div class="left-out" role="group" aria-label={`Left out of ${l.name}`}>
+          <p><small>{(Object.keys(REASONS) as (keyof typeof REASONS)[]).filter((r) => found.counts[r]).map((r) => `${{ book: "Books", locked: "Copy-protected", broken: "Cannot be read" }[r]}: ${found.counts[r]!.toLocaleString()}`).join(", ")}.</small></p>
+          <input class="field" type="search" aria-label="Find a file" placeholder="Find a file" value={words} onInput={(e) => setWords(e.currentTarget.value)} />
+          <ul>
+            {found.files.map((f) => (
+              <li key={f.path}><span>{f.path}<small>{REASONS[f.reason]}, {size(f.size)}</small></span>
+                {f.reason === "book" && <button type="button" class="button" disabled={!!adding} aria-label={`Add ${f.path} as a comic`} onClick={() => add(f.path)}>Add as a comic</button>}</li>
+            ))}
+          </ul>
+          {!found.files.length ? <p>Nothing matches.</p> : found.found > found.files.length && <p><small>These are the first {found.files.length} of {found.found.toLocaleString()}. Type a name to find others.</small></p>}
+        </div>
       )}
     </div>
   );

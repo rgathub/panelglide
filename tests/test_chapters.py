@@ -1,10 +1,11 @@
 import re
+import time
 
 import pytest
 from epubs import book, epub, jpeg
 
 from panelglide.archive import ArchiveError
-from panelglide.chapters import chapter, contents, picture
+from panelglide.chapters import chapter, contents, picture, sheet
 
 
 def cleaned(tmp_path, body, files=None, **more):
@@ -104,3 +105,29 @@ def test_only_pictures_can_be_asked_for(tmp_path):
             picture(path, name)
     with pytest.raises(IndexError):
         chapter(path, 1, "")
+
+
+@pytest.mark.parametrize("css", ["x" * 1_000_000, "/*" * 500_000, "{" * 1_000_000, ".a{" + "text-decoration:" * 60_000 + "}", ".a{font-style" + " " * 900_000 + "}"])
+def test_a_hostile_stylesheet_does_not_hold_the_server_up(css):
+    started = time.perf_counter()
+    sheet(css)
+    assert time.perf_counter() - started < 2
+
+
+def test_the_simple_rules_of_a_stylesheet():
+    assert sheet("/* .no{font-style:italic} */ .a, p.b { FONT-STYLE: italic; color: red } @media all { .c{font-weight:700} } .d em{font-style:italic} .e{text-decoration: overline underline}") \
+        == {"a": {"i"}, "b": {"i"}, "c": {"b"}, "e": {"u"}}
+
+
+@pytest.mark.parametrize("piece", ["<", "<a ", "<!--", "</", "<![CDATA[", "<!x ", "<?", '<p a="', "<p a=", "</p <p ", "<form></p>", "<div>", "<p a='>"])
+@pytest.mark.parametrize("end", ["", ">", "-->"])
+def test_hostile_markup_does_not_hold_the_server_up(tmp_path, piece, end):
+    path = epub(tmp_path / "a.epub", {"a.xhtml": '<?xml version="1.0"?><p>Text</p>' + piece * (100_000 // len(piece)) + end})
+    started = time.perf_counter()
+    assert "Text" in chapter(path, 0, "/")
+    assert time.perf_counter() - started < 2
+
+
+def test_a_stray_bracket_is_text_and_comments_are_gone(tmp_path):
+    path = epub(tmp_path / "a.epub", {"a.xhtml": "<p>1 < 2 <b>and</b> <!-- <i>no</i> -->3</p>"})
+    assert chapter(path, 0, "/").strip() == '<p data-p="0">1 &lt; 2 <b>and</b> 3</p>'

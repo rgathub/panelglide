@@ -11,7 +11,7 @@ export type Sent = { title: string; authors: string[]; series: string; series_in
 /** What the files say, with the authors told apart: a name can have a comma in it. */
 export type Known = { title: string; authors: string[]; series: string; series_index: number | null };
 
-const KINDS = { comic: /\.(cbz|cbr)$/i, picture: /\.(jpe?g|png|webp)$/i, opf: /\.opf$/i };
+const KINDS = { comic: /\.(cbz|cbr|epub)$/i, picture: /\.(jpe?g|png|webp)$/i, opf: /\.opf$/i };
 /** Files that systems leave in folders, not worth a word. */
 const SYSTEM = /(^|\/)(\.|__MACOSX\/|@eaDir\/|thumbs\.db$|desktop\.ini$)/i;
 

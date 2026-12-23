@@ -1,6 +1,8 @@
+import { useMemo } from "preact/hooks";
 import { Card, Fan, Notice } from "../cards";
-import { compare, groupSeries, sortComics } from "../library";
-import { useComics, useElsewhere } from "../me";
+import { called, compare, groupSeries, sortComics } from "../library";
+import { useComics, useElsewhere, useMe } from "../me";
+import { useMore } from "../more";
 import { to, useScroll } from "../route";
 import { listed } from "../opened";
 import type { Comic } from "../types";
@@ -10,18 +12,26 @@ const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : m
 
 export function Authors() {
   const { data, error } = useComics();
+  const names = useMemo(() => {
+    const found = new Map<string, Comic[]>();
+    for (const c of sortComics(data ?? [], "title", false)) for (const a of c.authors) {
+      const theirs = found.get(a);
+      if (theirs) theirs.push(c);
+      else found.set(a, [c]);
+    }
+    return [...found].sort(([a], [b]) => compare(a, b));
+  }, [data]);
+  const { some: near, end } = useMore(names, useMe().library);
   useScroll(!!data);
   if (!data) return error ? <Notice title="The authors did not load"><p>{error}</p></Notice> : null;
-  const found = new Map<string, Comic[]>();
-  for (const c of sortComics(data, "title", false)) for (const a of c.authors) found.set(a, [...(found.get(a) ?? []), c]);
-  const names = [...found].sort(([a], [b]) => compare(a, b));
   if (!names.length) return <Notice title="No authors yet"><p>Authors come from Calibre's details or the folder names.</p></Notice>;
   return (
     <>
       <div class="bar"><h1>{some(names.length, "author", "authors")}</h1></div>
       <div class="grid wide">
-        {names.map(([name, comics]) => <Fan key={name} name={name} href={to("authors", name)} comics={comics} note={some(comics.length, "comic", "comics")} />)}
+        {near.map(([name, comics]) => <Fan key={name} name={name} href={to("authors", name)} comics={comics} note={called(comics)} />)}
       </div>
+      {end}
     </>
   );
 }
@@ -39,7 +49,7 @@ export function OneAuthor({ name }: { name: string }) {
   listed(single.map((c) => c.id));      // for the edit window
   return (
     <Covering comics={single} reload={reload}>
-      <div class="bar"><h1>{name}, {some(comics.length, "comic", "comics")}</h1></div>
+      <div class="bar"><h1>{name}, {called(comics)}</h1></div>
       {!!series.length && (
         <section aria-label="Series">
           <h2 class="part">Series</h2>
@@ -48,7 +58,7 @@ export function OneAuthor({ name }: { name: string }) {
       )}
       {!!single.length && (
         <section aria-label="Comics">
-          {!!series.length && <h2 class="part">Other comics</h2>}
+          {!!series.length && <h2 class="part">{single.some((c) => c.kind === "book") ? "Others" : "Other comics"}</h2>}
           <div class="grid">{single.map((c) => <Card key={c.id} comic={c} text />)}</div>
         </section>
       )}
