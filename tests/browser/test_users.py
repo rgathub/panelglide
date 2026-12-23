@@ -439,6 +439,18 @@ def test_choose_how_often_libraries_are_scanned(page, server):
     wait_until(lambda: server.store.get("scan_hours") == 0)
 
 
+def test_rescanned_is_not_said_without_knowing(page, server):
+    page.goto(server.url + "/#/settings/libraries")
+    there = page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text=re.compile("^Uploads"))
+    expect(there).to_be_visible()
+    page.route("**/api/libraries", lambda r: r.abort())
+    with page.expect_response(lambda r: r.url.endswith("/scan")):
+        there.get_by_role("button", name="Rescan Uploads").click()
+    page.wait_for_timeout(500)
+    expect(there.get_by_text("Rescanned.")).to_have_count(0)
+    page.problems.clear()
+
+
 def test_rescan_a_library_for_changed_details(page, server):
     folder = server.uploads / "Changing"
     make_comic(folder / "Changing.cbz")
@@ -447,7 +459,7 @@ def test_rescan_a_library_for_changed_details(page, server):
     publisher = lambda: next(r["publisher"] for r in server.store.library({"id": "admin"}) if r["path"].endswith("Changing.cbz"))
     assert not publisher()
     page.goto(server.url + "/#/settings/libraries")
-    there = page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text="Uploads")
+    there = page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text=re.compile("^Uploads"))
     (folder / "metadata.opf").write_text(OPF.replace("</metadata>", "<dc:publisher>Changed House</dc:publisher></metadata>"), "utf-8")
     there.get_by_role("button", name="Rescan Uploads").click()
     expect(there.get_by_text("Rescanned.")).to_be_visible(timeout=15_000)

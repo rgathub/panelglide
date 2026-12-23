@@ -407,6 +407,9 @@ class Scanner:
         """Scans this library, or every one. If a scan is going on already, it is done afterwards."""
         with self.asking:
             self.wanted.add(library)
+        self._go()
+
+    def _go(self):
         while self.wanted and self.lock.acquire(blocking=False):
             try:
                 with self.asking:
@@ -444,7 +447,7 @@ class Scanner:
     def start(self, library=None):
         with self.asking:
             self.wanted.add(library)        # at once, so that it shows
-        threading.Thread(target=self.run, args=(library,), daemon=True).start()
+        threading.Thread(target=self._go, daemon=True).start()
 
     def every(self, hours):
         """How often to scan every library. 0 is only when the app starts, or when asked."""

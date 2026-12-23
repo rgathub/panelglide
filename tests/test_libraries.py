@@ -526,3 +526,13 @@ def test_a_scan_counts_as_going_from_when_it_is_asked_for_until_it_is_done(store
             break
         time.sleep(0.01)
     assert not scanner.waits("main") and not store.get("scan")["active"]
+
+
+def test_a_scan_that_another_one_took_along_is_not_done_again(store, folders, monkeypatch):
+    scanner, seen, later = Scanner(store, folders), [], []
+    monkeypatch.setattr(scanner, "_scan", lambda wanted: seen.extend(wanted))
+    monkeypatch.setattr("panelglide.web.threading.Thread", lambda target, args=(), daemon=None: type("T", (), {"start": lambda self: later.append(lambda: target(*args))})())
+    scanner.start("main")
+    scanner.run("other")        # before the thread of the first gets going
+    later[0]()
+    assert sorted(seen) == ["main", "other"]
