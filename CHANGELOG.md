@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
-Your data is kept, and a copy of the old database is saved in `/data` first, as `panelglide-before-v24.db`.
+## [1.3.0] - 2026-12-23
+
+Star ratings, and much more for books: search, highlights, found chapters and reading without a connection. Coming from 1.2,
+your data is kept, nobody has to sign in again, and a copy of the old database is saved in `/data` first, as `panelglide-before-v24.db`.
 
 - Find chapters, for books without a contents table or with a poor one: on the book's page, under Contents in the reader, or for a whole
   library in Settings, Libraries. The table is kept in the app, your files stay as they are, and it can be removed.

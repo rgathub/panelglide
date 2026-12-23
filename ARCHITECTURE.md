@@ -62,13 +62,18 @@ In `src/panelglide`:
 | `model.py` | Runs the ONNX models, and decides between them |
 | `detect.py`, `leftover.py` | Classic detection from the gutters, and artwork the panels leave out |
 | `order.py` | The reading order of panels |
-| `pages.py` | Pages and covers, resized and cached |
+| `pages.py` | Pages, covers and other pictures beside a comic, resized and cached |
 | `shelves.py`, `stats.py` | Home's shelves and series, and the figures |
 | `uploads.py` | Uploads, which arrive in pieces |
-| `files.py` | The files beside a comic, and deleting supporting ones |
+| `files.py` | The files beside a comic, which of them are pictures, and deleting supporting ones |
 | `fetch.py`, `match.py` | Fetching from the internet, and details from Google Books, Comic Vine and Metron |
 
 ## Scanning
+
+`Scanner`, in `web.py`, decides when to scan: every library when the app starts and then as often as the admin chose, once a day
+unless they did, and one library when someone presses Rescan or something in it changed through the app. Only one scan runs at a
+time. What is asked for meanwhile is done after it. The folders are not watched, as many mounts, such as network shares, do not
+report changes.
 
 A scan walks each library's folder and compares it with the index. A comic is recognised by a
 fingerprint: a hash of its size and of its first and last 64 KB. A file that was moved or
@@ -81,14 +86,15 @@ Details come from the file name and folder, then what an EPUB says about itself,
 `ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over
 all of them, and the scan notes what it found beneath it, so that a correction can be undone.
 
-Star ratings are of two kinds: `comics.stars` is what the file says, here with Calibre before `ComicInfo.xml`, as one's own rating
+Star ratings are of two kinds: `comics.stars` is what the files say, here with Calibre before `ComicInfo.xml`, as one's own rating
 says more than a community's, and `ratings` has those of each user, which count before it for them. They have nothing to do with age ratings.
 
 An EPUB is looked into to tell comics from books. The list of its files settles most: a book has few
 pictures, or pictures that are small beside its text. For the rest, the text is counted: a comic has
 under 60 letters for each picture. The answer is kept with the fingerprint, so only new and changed
 files are opened. What a person says about a file wins. Both are in the library. `left_out` has
-the EPUBs that are not, with the reason: copy-protected, broken, or a comic that is there as CBZ or CBR too.
+the EPUBs that are not, with the reason: copy-protected, broken, or a comic that is there as CBZ or CBR too. `forgotten` has those
+that the admin took off that list, with their size and time, so that a changed file is listed again.
 
 A book has `kind='book'` in the index. Its chapters take the part of pages, and its paragraphs that
 of panels, so places, bookmarks and the offline queue work the same for both.
@@ -125,7 +131,7 @@ cannot be used leads to the CPU, with a warning in the app.
 
 `/data` holds everything the app writes: the database, panel files, corrections, uploaded covers
 and the page cache. The database has a version number. An upgrade first saves a copy beside it,
-such as `panelglide-before-v21.db`, and then changes it step by step.
+such as `panelglide-before-v24.db`, and then changes it step by step.
 
 ## Access and security
 
@@ -171,7 +177,7 @@ Each action is pinned to a commit.
 
 - **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds both images and checks that they start
   (`tools/check_image.sh`).
-- **`release.yml`** runs on a tag such as `v1.2.0`, which must match the version in
+- **`release.yml`** runs on a tag such as `v1.3.0`, which must match the version in
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
   the project's code, then publishes exactly the images that were checked and signs where they
   were built. The last job creates the GitHub release from the changelog.
