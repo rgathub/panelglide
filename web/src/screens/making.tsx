@@ -60,13 +60,16 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
   const resize = (zoom: number) => { if (art && frame) change({ view: { ...settled(art.part, frame, view), zoom } }); };
   const use = async () => {
     setBusy(true);
-    await letters();
-    draw();
-    canvas.current!.toBlob((blob) => {
-      setBusy(false);
-      if (blob) onUse(new File([blob], "made.jpg", { type: "image/jpeg" }));
-      else setProblem("The cover could not be made");
-    }, "image/jpeg", 0.92);
+    await Promise.race([letters(), new Promise((done) => setTimeout(done, 2000))]);
+    try {
+      draw();
+      // Not toBlob: a busy browser puts that off for seconds
+      const [, data] = canvas.current!.toDataURL("image/jpeg", 0.92).split("base64,");
+      onUse(new File([Uint8Array.from(atob(data!), (c) => c.charCodeAt(0))], "made.jpg", { type: "image/jpeg" }));
+    } catch {
+      setProblem("The cover could not be made");
+    }
+    setBusy(false);
   };
   const release = (e: PointerEvent) => { if (drag.current?.id === e.pointerId) drag.current = null; };
   const word = (field: keyof Words, label: string, most: number) => (

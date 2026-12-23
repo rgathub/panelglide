@@ -301,3 +301,15 @@ def test_the_chosen_colour_shows_the_keyboard(page, server):
     page.keyboard.press("Tab")
     expect(maker(page).get_by_label("Colour 1")).to_be_focused()
     assert page.evaluate(outline) != before
+
+
+@pytest.mark.parametrize("stuck", ["HTMLCanvasElement.prototype.toBlob = () => {}", "document.fonts.load = () => new Promise(() => {})"])
+def test_a_browser_that_is_busy_does_not_hold_the_cover(page, server, stuck):
+    """It encodes with toBlob only when it has nothing else to do, and a font can fail to come."""
+    key = open_maker(page, server)
+    page.evaluate(f"() => {{ {stuck}; }}")
+    maker(page).get_by_role("button", name="Use this cover").click()
+    expect(page.get_by_text("A cover you made.")).to_be_visible()
+    page.get_by_role("button", name=SAVE).click()
+    expect(window(page)).to_have_count(0)
+    assert saved(page, key).size == (800, 1200)
