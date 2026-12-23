@@ -213,7 +213,7 @@ Nobody has to sign in again, but `/comics` is no longer one library: each folder
 
 Start the new image: everything stays, and nobody has to sign in again. The first scan opens every comic once to look for its `ComicInfo.xml`. To go back to 0.4, do the same with `panelglide-before-v18.db`.
 
-## Upgrading from 1.0
+## Upgrade from 1.0
 
 Start the new image: everything stays, and nobody has to sign in again. To go back to 1.0, do the same with `panelglide-before-v19.db`.
 
