@@ -4,6 +4,7 @@ import { coverUrl, pageUrl } from "./api";
 import { progress, readOf } from "./library";
 import { useMe } from "./me";
 import { listed } from "./opened";
+import { COVER_SIZES, settings } from "./settings";
 import { Holder } from "./picking";
 import { to } from "./route";
 import { imageWidth } from "./steps";
@@ -19,8 +20,13 @@ const shapes = new Map<string, number>();
 const TALLEST = 0.5;      // a strip of a web comic would be as long as the page
 const FLATTEST = 4, BROAD = 1.4;      // from there on a cover is as wide as two
 
+const USUAL = COVER_SIZES.indexOf(1);
+/** The picture for a cover on a shelf. Covers larger than usual need a sharper one, most of all on a phone, where they fill its width. */
+const shelfWidth = () => (settings.covers <= USUAL ? 400
+  : Math.min(800, imageWidth(Math.max(150 * COVER_SIZES[settings.covers]!, innerWidth > 720 ? 0 : innerWidth / (settings.covers > USUAL + 1 ? 1 : 2)), devicePixelRatio)));
+
 /** A cover, in the shape of its picture. */
-export function Cover({ comic, width = 400, children }: { comic: Comic; width?: number; children?: ComponentChildren }) {
+export function Cover({ comic, width = shelfWidth(), children }: { comic: Comic; width?: number; children?: ComponentChildren }) {
   const src = coverUrl(comic, width);
   const seen = coverUrl(comic, 0);      // the same for every width
   const [shape, setShape] = useState(shapes.get(seen)), [none, setNone] = useState(false);
@@ -75,7 +81,7 @@ export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
       style={shown ? { aspectRatio: String(shown.shape) } : undefined}>
       {shown ? (
         <>
-          <img alt="" src={pageUrl(c, stop.page, imageWidth((240 * shown.shape) / shown.w, devicePixelRatio))} style={{
+          <img alt="" src={pageUrl(c, stop.page, imageWidth((240 * Math.max(1, COVER_SIZES[settings.covers]!) * shown.shape) / shown.w, devicePixelRatio))} style={{
             width: `${100 / shown.w}%`, height: `${100 / shown.h}%`,
             left: `${(-100 * shown.x) / shown.w}%`, top: `${(-100 * shown.y) / shown.h}%`,
           }} />
@@ -107,13 +113,13 @@ export function ShelfRow({ shelf }: { shelf: Shelf }) {
 /** Several comics together, such as a series: their covers fanned out, and how many there are. `volumes` is the whole series, to show how far it is. */
 export function Fan({ name, note, href, comics, volumes }: { name: string; note?: string; href: string; comics: Comic[]; volumes?: Comic[] }) {
   const { read, of, state } = readOf(volumes ?? []), few = comics.length < 5;
-  const from = `max(0px, 50% - (var(--slice) + ${(comics.length - 1) * 44}px) / 2)`;      // a few are in the middle
+  const from = `max(0px, 50% - (var(--slice) + ${comics.length - 1} * var(--fanned)) / 2)`;      // a few are in the middle
   return (
     <div class="stand"><a class="fan-card" href={href} title={name}>
       <span class="fan">
         {comics[0] && few && <img class="backdrop" src={coverUrl(comics[0], 200)} alt="" loading="lazy" />}
         {comics.slice(0, 6).map((c, i) => (
-          <span key={c.id} class="slice" style={{ left: `calc(${few ? from : "0px"} + ${i * 44}px)`, zIndex: 6 - i }}>
+          <span key={c.id} class="slice" style={{ left: `calc(${few ? from : "0px"} + ${i} * var(--fanned))`, zIndex: 6 - i }}>
             <Cover comic={{ ...c, place: null, finished: null }} />
           </span>
         ))}

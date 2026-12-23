@@ -8,11 +8,13 @@ from panelglide.web import create_app
 
 NEW = "a longer one"
 OPEN, EVERYONE, FIXER, EDITOR, ADMIN = "no sign-in", "everyone", "whoever may fix", "whoever may edit", "the admin"
-UPLOADER = "whoever may upload"
+UPLOADER, DOWNLOADER = "whoever may upload", "whoever may download"
 # Who may use each address of the server
 WHO = {
     "GET /": OPEN, "GET /assets/{name}": OPEN, "GET /api/health": OPEN, "POST /api/login": OPEN,
     "POST /api/logout": EVERYONE, "GET /api/me": EVERYONE, "PUT /api/me/password": EVERYONE, "PUT /api/me/preferences": EVERYONE,
+    "GET /api/me/sessions": EVERYONE, "DELETE /api/me/sessions": EVERYONE, "DELETE /api/me/sessions/{session_id}": EVERYONE,
+    "POST /api/comics/{comic_id}/finished/undo": EVERYONE, "GET /api/comics/{comic_id}/file": DOWNLOADER,
     "GET /api/comics": EVERYONE, "GET /api/home": EVERYONE, "GET /api/stats": EVERYONE,
     "GET /api/comics/{comic_id}": EVERYONE, "GET /api/comics/{comic_id}/cover": EVERYONE,
     "GET /api/comics/{comic_id}/pages/{number}": EVERYONE, "PUT /api/comics/{comic_id}/place": EVERYONE,
@@ -42,6 +44,7 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
+    "POST /api/comics/{comic_id}/finished/undo": {"page": 0},
     "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/me/preferences": {"whole_page": True}, "PUT /api/comics/{comic_id}/place": {"page": 0},
     "PUT /api/comics/{comic_id}/finished": {"finished": True}, "POST /api/comics/{comic_id}/reading": {"seconds": 1, "pages": 1},
     "PUT /api/comics/{comic_id}/hidden": {"hidden": True}, "PUT /api/series/hidden": {"library": "main", "key": "good", "hidden": True},
@@ -77,7 +80,7 @@ def titles(c, library=None):
 
 def ask(c, name, comic, collection="none"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", provider="google", key="1")
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1")
     return c.request(method, url, params={"version": "x", "at": 0}, json=BODY.get(name))
 
 

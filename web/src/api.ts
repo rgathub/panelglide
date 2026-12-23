@@ -20,6 +20,10 @@ function askToSignIn() {
   return waiting;
 }
 
+let onEnded: () => Promise<unknown> = async () => {};
+/** Hears that this device was signed out from another one. */
+export const onSignedOutElsewhere = (then: () => Promise<unknown>) => { onEnded = then; };
+
 /** The server's answer to something it did not do. */
 export class Refused extends Error {
   constructor(message: string, readonly status: number, /** The one that is not right. */ readonly field?: string, /** Of several sent at once. */ readonly row?: number) { super(message); }
@@ -64,7 +68,11 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
       method, keepalive, signal: timeout ? AbortSignal.timeout(timeout) : signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
       headers: { ...(file ? { "Content-Type": "application/octet-stream" } : body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
     });
-    if (response.status === 401) await askToSignIn();
+    if (response.status === 401) {
+      const { ended } = (await response.json().catch(() => null)) ?? {};
+      if (ended) await onEnded().catch(() => {});
+      await askToSignIn();
+    }
     else if (!response.ok) throw await problem(response);
     else if (bytes) return response.blob() as Promise<T>;
     else return response.status === 200 ? response.json() : (null as T);

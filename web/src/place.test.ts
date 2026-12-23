@@ -155,3 +155,9 @@ test("a page reached with the slider counts once it is read", async () => {
   keeper.looked(40); keeper.finish(); await wait(60_000);
   expect(of("reading").at(-1)![1]).toBe(1);
 });
+test("two pages side by side both count as read", async () => {
+  keeper.moved(at(1), true, 2); keeper.moved(at(1, 0), true, 2); keeper.moved(at(3), true, 2);
+  keeper.looked(7, 2); keeper.moved(at(9), true, 1);
+  await wait(2000); keeper.close();
+  expect(of("reading").map((r) => r[1])).toEqual([7]);
+});

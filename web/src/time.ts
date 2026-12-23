@@ -5,6 +5,14 @@ const DAY = 86_400_000;
 export const daysBack = (today: string, n: number) =>
   Array.from({ length: n }, (_, i) => new Date(Date.parse(today) - (n - 1 - i) * DAY).toISOString().slice(0, 10));
 
+const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+/** The day of a time in seconds, as it goes after "last used". */
+export function dayName(seconds: number, now = new Date()) {
+  const then = new Date(seconds * 1000), midnight = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = (midnight(now) - midnight(then)) / DAY;
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : `on ${DATE.format(then)}`;
+}
+
 export function duration(seconds: number) {
   const minutes = Math.round(seconds / 60);
   if (!minutes) return seconds > 0 ? "<1 min" : "0 min";

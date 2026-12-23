@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, password TEXT NOT NULL DEFAULT '',
   must_change INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, fix INTEGER NOT NULL DEFAULT 0,
   all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only', edit INTEGER NOT NULL DEFAULT 0,
-  whole_page INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0, age_limit INTEGER, unrated INTEGER NOT NULL DEFAULT 0);
+  whole_page INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0, age_limit INTEGER, unrated INTEGER NOT NULL DEFAULT 0,
+  download INTEGER NOT NULL DEFAULT 0, near_end INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
   removed INTEGER NOT NULL DEFAULT 0, finding INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -63,16 +64,19 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS unread (user_id TEXT, comic_id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
 CREATE TABLE IF NOT EXISTS counted (user_id TEXT, id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, id));
-CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL, id TEXT,
+  device TEXT NOT NULL DEFAULT '', used REAL);
+CREATE TABLE IF NOT EXISTS ended (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
-VERSION = 19    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 20    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
                 # 13: panels are looked for by library. 14: what each user hid from Home. 15: age ratings.
                 # 16: bookmarks. 17: names of genres. 18: when a comic was marked as unread, and time counted once
+                # 19: names in one form. 20: downloads, the devices one is signed in on, and finishing near the end
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -151,6 +155,16 @@ TO_VERSION_18 = """
 CREATE TABLE IF NOT EXISTS unread (user_id TEXT, comic_id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
 CREATE TABLE IF NOT EXISTS counted (user_id TEXT, id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, id));
 """
+# `ended` has the sign-ins that were ended from another device, so that this one can be told
+TO_VERSION_20 = """
+ALTER TABLE users ADD COLUMN download INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN near_end INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE sessions ADD COLUMN id TEXT;
+ALTER TABLE sessions ADD COLUMN device TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN used REAL;
+UPDATE sessions SET id=lower(hex(randomblob(16)));
+CREATE TABLE IF NOT EXISTS ended (token TEXT PRIMARY KEY, expires REAL NOT NULL);
+"""
 # What the admin calls a genre of the files, or nothing to leave it out. The key is the genre without capitals
 TO_VERSION_17 = "CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);"
 TO_VERSION_16 = """
@@ -199,7 +213,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -431,6 +445,17 @@ class Store:
                 db.execute("DELETE FROM progress WHERE user_id=? AND comic_id=?", (user_id, comic_id))
                 db.execute("INSERT OR REPLACE INTO unread VALUES (?,?,?)", (user_id, comic_id, now))
 
+    def undo_finish(self, user_id, comic_id, page, panel):
+        """Takes back that a comic was just finished, and keeps the place. That it was finished earlier stays."""
+        now = time.time()
+        with self.db() as db:
+            db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=? AND finished=(SELECT finished FROM progress WHERE user_id=? AND comic_id=?)",
+                       (user_id, comic_id, user_id, comic_id))
+            db.execute("INSERT INTO progress (user_id, comic_id, page, panel, updated, started) VALUES (?,?,?,?,?,?) ON CONFLICT(user_id, comic_id) "
+                       "DO UPDATE SET page=excluded.page, panel=excluded.panel, updated=excluded.updated, finished=NULL",
+                       (user_id, comic_id, page, panel, now, now))
+            db.execute("DELETE FROM unread WHERE user_id=? AND comic_id=?", (user_id, comic_id))
+
     def add_reading(self, user_id, comic_id, seconds, pages, day=None, once=None):
         """`once` is the number of this time. It is the same when it is sent again because the answer was lost."""
         with self.db() as db:
@@ -579,7 +604,7 @@ class Store:
                 db.execute("INSERT INTO users (id, name) VALUES (?,?)", (key, name))
             if name is not None:
                 db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
-            for flag in ("disabled", "fix", "edit", "upload", "all_libraries", "tag_access", "unrated"):
+            for flag in ("disabled", "fix", "edit", "upload", "download", "all_libraries", "tag_access", "unrated"):
                 if flags.get(flag) is not None:
                     db.execute(f"UPDATE users SET {flag}=? WHERE id=?", (flags[flag], key))
             if (limit := flags.get("age_limit")) is not None:
@@ -594,9 +619,22 @@ class Store:
                 self._set_password(db, key, password)
             return key
 
-    def save_preferences(self, key, whole_page):
+    def save_preferences(self, key, whole_page=None, near_end=None):
         with self.db() as db:
-            db.execute("UPDATE users SET whole_page=? WHERE id=?", (whole_page, key))
+            db.execute("UPDATE users SET whole_page=coalesce(?,whole_page), near_end=coalesce(?,near_end) WHERE id=?", (whole_page, near_end, key))
+
+    def sessions(self, user_id):
+        """Where a user is signed in, the last used first."""
+        with self.db() as db:
+            return db.execute("SELECT * FROM sessions WHERE user_id=? AND expires>? ORDER BY used DESC", (user_id, time.time())).fetchall()
+
+    def end_sessions(self, user_id, but, session_id=None):
+        """Signs a user out on one device, or on all, but not where the token is `but`."""
+        which, values = "user_id=? AND token<>? AND coalesce(?,id)=id", (user_id, but, session_id)
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(f"INSERT OR IGNORE INTO ended SELECT token, expires FROM sessions WHERE {which}", values)
+            db.execute(f"DELETE FROM sessions WHERE {which}", values)
 
     def delete_user(self, key):
         with self.db() as db:

@@ -38,12 +38,14 @@ export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "o
 /** `shared`: other comics are in this folder too, so only files with the name of this one are listed. Only the admin is told. `problem`: why nothing can be deleted. */
 export type BesideFiles = { folder: string; shared: boolean; files: BesideFile[]; problem: string | null };
 
-export type Me = { id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; libraries: { id: string; name: string; upload: boolean }[] };
+export type Me = { id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** Closing a comic on its last pages finishes it. */ near_end: boolean; download: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; libraries: { id: string; name: string; upload: boolean }[] };
 export type User = {
-  id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; all_libraries: boolean; libraries: string[];
+  id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; download: boolean; all_libraries: boolean; libraries: string[];
   tag_access: "all" | "only" | "except"; tags: string[]; /** How many they can see. */ comics: number;
   /** The oldest rating they see. */ age_limit: number | null; /** Also what has no rating. */ unrated: boolean; /** Hidden only because it has none. */ without_rating: number;
 };
+/** Where this user is signed in. `device` is empty and `used` nothing when it is not known. */
+export type Device = { id: string; device: string; used: number | null; current: boolean };
 export type Tag = { id: string; name: string; comics: number; users: string[] };
 /** All genres, and those the admin gave another name, or none to leave them out. */
 export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };

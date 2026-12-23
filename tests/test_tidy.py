@@ -219,8 +219,9 @@ def test_what_a_comic_lacks(client):
 def test_upgrade_from_16(tmp_path):
     Store(tmp_path)
     db = sqlite3.connect(tmp_path / "panelglide.db")
-    db.execute("DROP TABLE genre_rules")
-    db.execute("PRAGMA user_version=16")
+    from test_upgrade import TWENTY
+    for change in ("DROP TABLE genre_rules", *TWENTY, "PRAGMA user_version=16"):
+        db.execute(change)
     db.commit()
     db.close()
     assert Store(tmp_path).genres() == {"genres": [], "changed": []}

@@ -1,14 +1,15 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { Choose } from "../cards";
+import { Asking, Choose, focusTitle } from "../cards";
 import { PasswordForm } from "../frame";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { remember, settings, type Settings } from "../settings";
-import type { Comic, Provider, Status } from "../types";
+import type { Comic, Device, Provider, Status } from "../types";
 import { forgetAll, sendWaiting } from "../kept";
 import { KeptList } from "./offline";
+import { dayName } from "../time";
 import { LibrariesPage, OneUser, Tags, Users } from "./admin";
 
 type Section = { id: string; name: string; admin?: boolean; page: (value: string) => JSX.Element };
@@ -186,21 +187,22 @@ function MatchProviders() {
 /** How comics look and open, for this person or on this device. */
 function Reading() {
   const { me, refresh } = useMe();
-  const [, redraw] = useState(settings), [whole, setWhole] = useState(me.whole_page), [unsaved, setUnsaved] = useState("");
+  const [, redraw] = useState(settings), [mine, setMine] = useState({ whole_page: me.whole_page, near_end: me.near_end }), [unsaved, setUnsaved] = useState("");
   useScroll(true);
   const change = (next: Partial<Settings>) => {
     remember(next);
     document.body.dataset.shelves = settings.shelves;
     redraw(settings);
   };
-  const showWhole = async (whole_page: boolean) => {
-    setWhole(whole_page);
+  const prefer = async (next: Partial<typeof mine>) => {
+    const before = mine;
+    setMine({ ...mine, ...next });
     try {
-      await api("me/preferences", { method: "PUT", body: { whole_page } });
+      await api("me/preferences", { method: "PUT", body: next });
       setUnsaved("");
       await refresh();
     } catch (e) {
-      setWhole(!whole_page);
+      setMine(before);
       setUnsaved((e as Error).message);
     }
   };
@@ -210,11 +212,16 @@ function Reading() {
       <section>
         <h2>Pages</h2>
         <p>How a comic opens on this device.</p>
-        <Choose label="Open comics in" value={settings.view} choices={{ panels: "Panels", full: "Full pages" }} onChange={(view) => change({ view })} />
+        <Choose label="Open comics in" value={settings.view} choices={{ panels: "Panels", full: "Full pages", two: "Two pages" }} onChange={(view) => change({ view })} />
+        <p><small>Two pages are shown side by side, as in the printed comic. An upright phone or a narrow window shows one.</small></p>
+      </section>
+      <section>
+        <h2>For you, on every device</h2>
         <div class="boxes">
-          <label><input type="checkbox" checked={whole} onChange={(e) => showWhole(e.currentTarget.checked)} />Show the whole page after its last panel</label>
+          <label><input type="checkbox" checked={mine.whole_page} onChange={(e) => prefer({ whole_page: e.currentTarget.checked })} />Show the whole page after its last panel</label>
+          <label><input type="checkbox" checked={mine.near_end} onChange={(e) => prefer({ near_end: e.currentTarget.checked })} />Finish a comic when I close it near the end</label>
         </div>
-        <p><small>For you, on every device. When you read by panel, each page is shown whole before the next one.</small></p>
+        <p><small>Near the end is the last tenth of a comic, with 5 pages or fewer left. The comic’s page then lets you keep your place.</small></p>
         {unsaved && <p class="problem" role="alert">{unsaved}</p>}
       </section>
       <section>
@@ -230,7 +237,18 @@ function Reading() {
 function Account() {
   const { me } = useMe();
   const [problem, setProblem] = useState(""), [changed, setChanged] = useState(false);
+  const { data: devices, error, reload } = useLoad<Device[]>("me/sessions"), others = devices?.filter((d) => !d.current) ?? [];
   useScroll(true);
+  const end = async (which: string) => {
+    try {
+      await api(`me/sessions${which}`, { method: "DELETE" });
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await reload();
+    focusTitle();      // the button is gone
+  };
   const signOut = async () => {
     try {
       await sendWaiting();
@@ -251,9 +269,24 @@ function Account() {
         <button class="button" onClick={signOut}>Sign out</button>
         <details onToggle={() => setChanged(false)}>
           <summary>Change password</summary>
-          <PasswordForm name={me.name} onDone={() => setChanged(true)} />
+          <PasswordForm name={me.name} onDone={() => { setChanged(true); void reload(); }} />
           <p role="status">{changed && "Your password is changed. Other devices have to sign in again."}</p>
         </details>
+      </section>
+      <section>
+        <h2>Signed-in devices</h2>
+        {error && <p class="problem" role="alert">{error}</p>}
+        <ul class="rows devices">{devices?.map((d) => (
+          <li key={d.id}>
+            <span>{d.device || "Unknown device"}<small>{d.current ? "This device" : d.used === null ? "Not used since the last update" : `Last used ${dayName(d.used)}`}</small></span>
+            {!d.current && <button class="button" aria-label={`Sign out ${d.device || "unknown device"}`} onClick={() => end(`/${d.id}`)}>Sign out</button>}
+          </li>
+        ))}</ul>
+        {!!others.length && <p><small>A device you sign out also loses the comics kept on it, once it connects again.</small></p>}
+        {others.length > 1 && <Asking button="Sign out all other devices" sure={`Sign out ${others.length} devices`} onYes={async () => {
+          await api("me/sessions", { method: "DELETE" });
+          await reload();
+        }}>This signs you out everywhere but here.</Asking>}
       </section>
     </div>
   );

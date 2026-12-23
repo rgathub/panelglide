@@ -2,11 +2,17 @@
 import type { Filter, Sort } from "./library";
 import type { View } from "./steps";
 
+/** How a comic opens: "two" shows two pages side by side where there is room, else one. */
+export type Opening = View | "two";
+/** The steps for covers: the middle one is the usual size. The factors are in style.css too. */
+export const COVER_SIZES = [0.65, 0.8, 1, 1.3, 1.65];
+const MOST_SHIFTED = 200;
+
 export type Settings = {
-  view: View; shelves: "slate" | "wood"; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
+  view: Opening; /** A place in COVER_SIZES. */ covers: number; /** Comics whose pages pair up another way, see `spreads`. */ shifted: Record<string, number[]>; shelves: "slate" | "wood"; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
   library: string; /** Whose filter and library these are, and their name. */ user: string; name: string;
 };
-const DEFAULTS: Settings = { view: "panels", shelves: "slate", sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };
+const DEFAULTS: Settings = { view: "panels", covers: 2, shifted: {}, shelves: "slate", sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };
 
 function read(): Settings {
   try {
@@ -24,3 +30,11 @@ export function remember(change: Partial<Settings>) {
     localStorage.setItem("panelglide", JSON.stringify(settings));
   } catch { /* private windows may refuse; the choice then lasts until the page is closed */ }
 }
+
+export function rememberShifted(comic: string, starts: number[]) {
+  const { [comic]: _, ...rest } = settings.shifted;
+  remember({ shifted: Object.fromEntries([...Object.entries(rest), ...(starts.length ? [[comic, starts] as const] : [])].slice(-MOST_SHIFTED)) });
+}
+
+/** Shows covers in the size chosen on this device. */
+export const sizeCovers = () => { document.documentElement.dataset.covers = String(settings.covers); };

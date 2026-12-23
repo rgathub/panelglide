@@ -7,7 +7,7 @@ import { compare, decade, filterComics, type Filter, groupSeries, groupsOf, type
 import { useComics, useMe } from "../me";
 import { to, useScroll } from "../route";
 import { Holder, SelectButton } from "../picking";
-import { remember, settings } from "../settings";
+import { COVER_SIZES, remember, settings, sizeCovers } from "../settings";
 import type { Tag } from "../types";
 import { Covering } from "./covering";
 
@@ -40,7 +40,7 @@ const asked = (kind: string, value: string) =>
 /** `kind` and `value` come from the address: a search, or the comics of one author or genre. */
 export function Library({ kind, value }: { kind: string; value: string }) {
   const { data, error, reload } = useComics(), { me, library } = useMe(), tags = useTags();
-  const [{ sort, descending, group, seed, filters: kept }, redraw] = useState(settings);
+  const [{ sort, descending, group, seed, covers, filters: kept }, redraw] = useState(settings);
   const filters = useMemo(() => {
     const one = asked(kind, value), wanted = !kind ? kept : one ? [one] : [];
     return me.admin ? wanted : wanted.filter((f) => f.kind !== "tag");
@@ -116,6 +116,12 @@ export function Library({ kind, value }: { kind: string; value: string }) {
         </select>
         {sort === "random" ? <button type="button" class="button" onClick={() => change({ seed: Date.now() % 2 ** 31 })}>Shuffle</button> : <button type="button" class="button icon" aria-label={descending ? "Sorted high to low" : "Sorted low to high"}
           title="Reverse the order" onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>}
+        <span class="sizes" role="group" aria-label="Cover size">
+          {([["Smaller covers", "−", -1], ["Larger covers", "+", 1]] as const).map(([name, sign, by]) => (
+            <button key={sign} type="button" class="button icon" aria-label={name} title={name} disabled={!COVER_SIZES[covers + by]}
+              onClick={() => { change({ covers: covers + by }); sizeCovers(); }}>{sign}</button>
+          ))}
+        </span>
         {!!missing.length && (
           <Asking button="Clear missing comics" sure={`Clear ${missing.length}`} onYes={async () => {
             const { cleared } = await api<{ cleared: number }>("comics/clear", { method: "POST", body: { comics: missing.map((c) => c.id) } });

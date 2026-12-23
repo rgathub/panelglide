@@ -27,7 +27,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 
 - **`web.py`**: the HTTP API and the web app's files.
 - **`access.py`**: which comics a user may see. Everything that shows comics to a person goes through `rule`; new endpoints must too.
-- **`accounts.py`**: passwords and the admin account.
+- **`accounts.py`**: passwords and the admin account. **`devices.py`**: names for signed-in devices.
 - **`store.py`**: the SQLite index, the worker queue, settings, and the panel JSON files.
 - **`scan.py`** and **`libraries.py`**: keep the index in step with the comics mount, where each top-level folder is a library.
 - **`archive.py`**: read-only page access in ZIP and RAR archives.

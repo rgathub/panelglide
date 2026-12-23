@@ -21,6 +21,7 @@ from .archive import ArchiveError
 from . import fetch, files
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS, with_authors
+from .devices import device
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
 from .scan import ignored, scan
@@ -31,6 +32,7 @@ from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
 COOKIE = "panelglide"
 SESSION_SECONDS = 90 * 24 * 3600
+USED_SECONDS = 3600      # how exactly the last use of a sign-in is known
 ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one name, for all names, and the seconds
 STATIC = Path(__file__).with_name("static")
 WHO = "PanelGlide-User"      # the user a request is meant for
@@ -39,6 +41,13 @@ FILE_CHANGED = "The file of this comic has changed. Open this page again to choo
 ASSET = re.compile(r"[\w-][\w.-]*")
 PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "state", "missing", "error",
           "page_count", "pages_done", "unsure_pages")
+
+class Ended(HTTPException):
+    """This device was signed out from another one, so it must not keep comics either."""
+
+    def __init__(self):
+        super().__init__(401, "This device was signed out")
+
 
 Page = Annotated[int, PathParameter(ge=0, le=100_000)]
 PanelNumber = Annotated[int, PathParameter(ge=0, le=10_000)]
@@ -126,7 +135,9 @@ class Direction(BaseModel):
 
 
 class Preferences(BaseModel):
-    whole_page: bool        # shown after the last panel of a page
+    """Only what was sent changes."""
+    whole_page: bool = Field(None)      # shown after the last panel of a page
+    near_end: bool = Field(None)        # closing a comic on its last pages finishes it
 
 
 class Place(BaseModel):
@@ -207,6 +218,7 @@ class ChangedUser(BaseModel):
     fix: bool | None = None
     edit: bool | None = None
     upload: bool | None = None
+    download: bool | None = None
     all_libraries: bool | None = None
     libraries: list[str] | None = Field(None, max_length=10_000)
     tag_access: Literal["all", "only", "except"] | None = None
@@ -402,9 +414,14 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def signed_in(request: Request):
         """The user, who may still have to choose a password."""
         if token := request.cookies.get(COOKIE):
+            key, now = session_key(token), time.time()
             with store.db() as db:
-                found = db.execute("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>? "
-                                   "AND u.disabled=0", (session_key(token), time.time())).fetchone()
+                found = db.execute("SELECT u.*, s.used FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>? "
+                                   "AND u.disabled=0", (key, now)).fetchone()
+                if found and not now - USED_SECONDS < (found["used"] or 0) <= now:
+                    db.execute("UPDATE sessions SET used=?, device=? WHERE token=?", (now, device(request.headers.get("User-Agent", "")), key))
+                elif not found and db.execute("SELECT 1 FROM ended WHERE token=?", (key,)).fetchone():
+                    raise Ended
             # A page that someone else left open must not act as the one who signed in after them
             if found and request.headers.get(WHO, found["id"]) == found["id"]:
                 return found
@@ -435,6 +452,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             raise HTTPException(403, "You cannot upload comics. Ask the admin")
         return found
 
+    def downloader(found=Depends(user)):
+        if found["id"] != ADMIN and not found["download"]:
+            raise HTTPException(403, "You cannot download comics. Ask the admin")
+        return found
+
     async def received(request, most, problem):
         data = bytearray()
         async for part in request.stream():
@@ -447,9 +469,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         """False if `password`, as it is stored, is not theirs any more, or they may not sign in now."""
         token, now = secrets.token_urlsafe(32), time.time()
         with store.db() as db:
-            db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
-            if not db.execute("INSERT INTO sessions SELECT ?, id, ? FROM users WHERE id=? AND password=? AND disabled=0",
-                              (session_key(token), now + SESSION_SECONDS, user_id, password)).rowcount:
+            for table in ("sessions", "ended"):
+                db.execute(f"DELETE FROM {table} WHERE expires<=?", (now,))
+            if not db.execute("INSERT INTO sessions (token, user_id, expires, id, device, used) SELECT ?, id, ?, ?, ?, ? FROM users WHERE id=? AND password=? AND disabled=0",
+                              (session_key(token), now + SESSION_SECONDS, secrets.token_hex(16), device(request.headers.get("User-Agent", "")), now,
+                               user_id, password)).rowcount:
                 return False
         response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https")
@@ -503,6 +527,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return JSONResponse({"detail": first["msg"].removeprefix("Value error, "), "field": field,
                              **({"row": row} if row is not None else {})}, 422)
 
+    @app.exception_handler(Ended)
+    async def ended(_, error):
+        return JSONResponse({"detail": error.detail, "ended": True}, error.status_code)
+
     @app.exception_handler(Problem)
     async def refused(_, problem):
         return JSONResponse({"detail": str(problem)}, problem.status)
@@ -546,8 +574,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 shown = {r[0] for r in db.execute(f"SELECT DISTINCT c.library FROM comics c WHERE {allowed}", values)}
             mine = [one for one in mine if one["id"] in shown | into]
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
-                "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]),
-                "upload": bool(into),
+                "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]), "near_end": bool(me["near_end"]),
+                "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]),
                 "must_change": bool(me["must_change"]),
                 "libraries": [{"id": one["id"], "name": one["name"], "upload": one["id"] in into} for one in mine]}
 
@@ -561,7 +589,25 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/me/preferences", status_code=204)
     def own_preferences(body: Preferences, me=Depends(user)):
-        store.save_preferences(me["id"], body.whole_page)
+        store.save_preferences(me["id"], **body.model_dump(exclude_unset=True))
+
+    @app.get("/api/me/sessions")
+    def own_sessions(request: Request, me=Depends(user)):
+        """Where one is signed in. The tokens stay here."""
+        here = session_key(request.cookies[COOKIE])
+        found = [{"id": s["id"], "device": s["device"], "used": s["used"], "current": s["token"] == here} for s in store.sessions(me["id"])]
+        return sorted(found, key=lambda s: not s["current"])
+
+    @app.delete("/api/me/sessions", status_code=204)
+    def end_other_sessions(request: Request, me=Depends(user)):
+        store.end_sessions(me["id"], session_key(request.cookies[COOKIE]))
+
+    @app.delete("/api/me/sessions/{session_id}", status_code=204)
+    def end_session(session_id: str, request: Request, me=Depends(user)):
+        here = session_key(request.cookies[COOKIE])
+        if any(s["id"] == session_id and s["token"] == here for s in store.sessions(me["id"])):
+            raise HTTPException(409, "This is the device you are using. Press Sign out instead")
+        store.end_sessions(me["id"], here, session_id)
 
     def person(user_id: str):
         if user_id == ADMIN:
@@ -577,7 +623,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/users", dependencies=admins)
     def users():
-        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "all_libraries", "whole_page", "unrated")}} for u in store.users()]
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "download", "all_libraries", "whole_page", "near_end", "unrated")}} for u in store.users()]
 
     @app.post("/api/users", dependencies=admins)
     def add_user(body: NewUser):
@@ -986,6 +1032,19 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/comics/{comic_id}/finished", status_code=204)
     def finished(body: Finished, comic=Depends(wanted), me=Depends(user)):
         store.set_finished(me["id"], comic["id"], body.finished, body.age)
+
+    @app.post("/api/comics/{comic_id}/finished/undo", status_code=204)
+    def unfinished(body: Place, comic=Depends(wanted), me=Depends(user)):
+        """It counted as finished because it was closed near its end."""
+        store.undo_finish(me["id"], comic["id"], body.page, body.panel)
+
+    @app.get("/api/comics/{comic_id}/file", dependencies=[Depends(downloader)])
+    def download(comic=Depends(readable)):
+        """The file itself, as it is in the library."""
+        path, root = folders.path(comic), folders.root(comic["folder"])
+        if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):      # nor through a link
+            raise HTTPException(404, "The comic's file is missing from the library")
+        return FileResponse(path, filename=path.name, media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
 
     @app.put("/api/comics/{comic_id}/hidden", status_code=204)
     def hide(body: Hidden, comic=Depends(wanted), me=Depends(user)):

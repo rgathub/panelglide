@@ -6,10 +6,10 @@ import { Cover, Direction, focused, focusTitle, Notice, useReturn } from "../car
 import { ageName } from "../ages";
 import { progress } from "../library";
 import { useMe } from "../me";
-import { setFinished } from "../place";
+import { finishedEarly, forgetEarly, keepPlace, setFinished } from "../place";
 import { Collect } from "./collections";
 import { replace, to, useScroll } from "../route";
-import type { OpenComic, Tag } from "../types";
+import type { OpenComic, Spot, Tag } from "../types";
 import { ComicMarks } from "./bookmarks";
 import { Keep } from "./offline";
 import { AgePicker, TagPicker } from "./tags";
@@ -60,6 +60,9 @@ export function ComicPage({ id }: { id: string }) {
   const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false), [busy, setBusy] = useState(false);
   const { me, library, pick } = useMe(), unread = useReturn(asking), remover = useReturn(deleting);
   useScroll(!!c);
+  // It says once that closing it near the end finished it
+  const early = c?.finished ? finishedEarly(id) : undefined;
+  useEffect(() => () => forgetEarly(id), [id]);
   // Its series and genres are those of its own library
   useEffect(() => { if (c && c.library !== library && me.libraries.some((l) => l.id === c.library)) pick(c.library); }, [c?.library, me]);
   if (error) return <Notice title="This comic did not open"><p>{error}</p><a class="button" href="#/library">Library</a></Notice>;
@@ -75,10 +78,11 @@ export function ComicPage({ id }: { id: string }) {
     await reload();
     if (path === "hidden") focusTitle();      // the button can be gone
   };
-  const finish = async (finished: boolean) => {
+  const finish = async (finished: boolean, place?: Spot) => {
     setBusy(true);
     try {
-      await setFinished(c.id, finished);
+      await (place ? keepPlace(c.id, place) : setFinished(c.id, finished));
+      if (!place) forgetEarly(c.id);
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);
@@ -107,6 +111,12 @@ export function ComicPage({ id }: { id: string }) {
         {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` #${c.series_index}`}</p>}
         <Credits authors={c.authors} roles={c.roles} />
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
+        {early && !asking && (
+          <p class="asking early">
+            <span role="status">Marked as finished, {early.left ? `${early.left} ${early.left === 1 ? "page" : "pages"} left` : "on its last page"}.</span>
+            <button class="button" disabled={busy} onClick={() => finish(false, early.spot)}>Keep my place</button>
+          </p>
+        )}
         {/* In place of the buttons, so that it is seen, and nothing offers to go on meanwhile */}
         {asking ? (
           <p class="asking" onClickCapture={once}>
@@ -123,6 +133,7 @@ export function ComicPage({ id }: { id: string }) {
             {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>Mark as unread</button>}
             {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}
             {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
+            {me.download && !c.missing && <a class="button" href={`/api/comics/${c.id}/file`} download>Download</a>}
             {me.admin && c.uploaded && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
           </div>
         )}

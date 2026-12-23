@@ -28,14 +28,32 @@ export const anyUnsaved = () => [...keepers.values()].some((k) => k.waiting);
 /** Gives up on an unsaved place, because something newer was decided elsewhere. */
 export const dropPlace = (comic: string) => { keepers.get(comic)?.stop(); dropWaitingPlace(comic); };
 
-/** Marks a comic as finished or unread, whatever its place was. */
-export async function setFinished(comic: string, finished: boolean) {
+/** Nothing that was read comes after this. A place on its way would, and bring it back. */
+async function quiet(comic: string) {
   dropPlace(comic);
-  // A place on its way would come after this, and bring it back
   await Promise.race([Promise.all([keepers.get(comic)?.sent, placeSent(comic)]), new Promise((r) => setTimeout(r, SLOW))]);
   await settled();
+}
+
+/** Marks a comic as finished or unread, whatever its place was. */
+export async function setFinished(comic: string, finished: boolean) {
+  await quiet(comic);
   await api(`comics/${comic}/finished`, { method: "PUT", body: { finished } });
   remarkKnown(comic, finished);
+  void renew(comic);
+}
+
+/** Comics that counted as finished because they were closed near the end, until their page was seen. */
+const early = new Map<string, { spot: Spot; left: number }>();
+export const finishedEarly = (comic: string) => early.get(comic);
+export const noteEarly = (comic: string, spot: Spot, left: number) => { early.set(comic, { spot, left }); };
+export const forgetEarly = (comic: string) => { early.delete(comic); };
+
+/** Takes that back, and keeps the place. */
+export async function keepPlace(comic: string, spot: Spot) {
+  await quiet(comic);
+  await api(`comics/${comic}/finished/undo`, { method: "POST", body: spot });
+  forgetEarly(comic);
   void renew(comic);
 }
 
@@ -55,7 +73,7 @@ export class Keeper {
   /** Reading time the server has not answered for. */
   private parts: { id: string; seconds: number; pages: number; going: boolean; again: boolean }[] = [];
   private page: number | null = null;       // the last one counted
-  private landed: number | null = null;     // where the slider was left
+  private landed: { page: number; together: number } | null = null;     // where the slider was left
 
   /** `onSaved` hears false when the place could not be saved, and true once it is. */
   constructor(comic: string, private send: Send, private onSaved: (saved: boolean) => void) {
@@ -71,25 +89,25 @@ export class Keeper {
   }
 
   /** The slider is on this page. It counts as read once the reader goes on from it. */
-  looked(page: number) {
+  looked(page: number, together = 1) {
     this.active();
-    this.landed = page;
+    this.landed = { page, together };
   }
 
-  private read(page: number) {
-    if (page !== this.page) this.pages++;
+  private read(page: number, together: number) {
+    if (page !== this.page) this.pages += together;
     this.page = page;
   }
 
   private landing() {
-    if (this.landed !== null) this.read(this.landed);
+    if (this.landed) this.read(this.landed.page, this.landed.together);
     this.landed = null;
   }
 
-  /** `read` is false for a place chosen with the slider, see `looked`. */
-  moved(spot: Spot, read = true) {
+  /** `read` is false for a place chosen with the slider, see `looked`. `together` is how many pages are shown there. */
+  moved(spot: Spot, read = true, together = 1) {
     this.active();
-    if (read) { this.landing(); this.read(spot.page); }
+    if (read) { this.landing(); this.read(spot.page, together); }
     this.waiting = { spot, at: Date.now() };
     this.later(SETTLE);
   }

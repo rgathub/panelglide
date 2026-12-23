@@ -5,19 +5,68 @@ import { screenSize, widthFor } from "./width";
 import type { Box, Comic, Page } from "../types";
 
 type Free = { x: number; y: number; scale: number };
+type Sheet = { page: Page | undefined; number: number };
 type Props = {
-  comic: Comic; page: Page | undefined; number: number; box: Box | null; full: boolean;
+  comic: Comic; /** The pages from left to right: one, or two side by side. */ sheets: Sheet[]; box: Box | null; full: boolean;
+  /** The size of a page that came without one. */ onSize: (number: number, size: Size) => void;
   onTap: (x: number) => void; onInput: () => void; onSkip: () => void; onBack: () => void; onClose: () => void;
 };
 
-/** One page: glides to the box, and can be zoomed and moved by hand. Give it a new key for each page. */
-export function Stage({ comic, page, number, box, full, onTap, onInput, onSkip, onBack, onClose }: Props) {
-  const [screen, setScreen] = useState(screenSize);
-  const [natural, setNatural] = useState<Size | null>(page?.width && page.height ? { w: page.width, h: page.height } : null);
-  const [width, setWidth] = useState(() => widthFor(page, full));
+/** The picture of one page. Without a page, for the second of only one, it does nothing. */
+function usePicture(comic: Comic, sheet: Sheet | undefined, full: boolean, half: boolean, onSize: Props["onSize"]) {
+  const page = sheet?.page, number = sheet?.number ?? 0;
+  const [size, setSize] = useState<Size | null>(page?.width && page.height ? { w: page.width, h: page.height } : null);
+  const [width, setWidth] = useState(() => widthFor(page, full, half));
   const [source, setSource] = useState(() => pageUrl(comic, number, width));
-  const [state, setState] = useState<"loading" | "shown" | "failed">("loading");
+  const [state, setState] = useState<"loading" | "shown" | "failed">(sheet ? "loading" : "shown");
   const [tries, setTries] = useState(0);
+  const load = () => {
+    setState("loading");
+    setTries((n) => n + 1);
+    setSource(`${pageUrl(comic, number, width)}&try=${Date.now()}`);
+  };
+  const failed = async () => {
+    if (tries) return setState("failed");
+    try {
+      await api("status");   // if the session has ended, this waits for the sign-in
+      load();
+    } catch {
+      setState("failed");
+    }
+  };
+  const loaded = (image: HTMLImageElement) => {
+    const found = { w: image.naturalWidth, h: image.naturalHeight };
+    if (!size) { setSize(found); onSize(number, found); }
+    setState("shown");
+  };
+  return { sheet, size, width, setWidth, source, setSource, state, load, failed, loaded };
+}
+
+/** Enlarged further than the picture is sharp: fetches a better one, and swaps it in once it is ready. `shown` is its width on the screen. */
+function useSharp(comic: Comic, { sheet, width, setWidth, setSource, state }: ReturnType<typeof usePicture>, shown: number) {
+  const wanted = sheet && shown ? imageWidth(Math.min(shown * devicePixelRatio, sheet.page?.width || Infinity), 1) : 0;
+  useEffect(() => {
+    if (wanted <= width || state !== "shown") return;
+    let current = true;
+    const timer = setTimeout(() => {
+      const image = new Image();
+      image.src = pageUrl(comic, sheet!.number, wanted);
+      image.decode().then(() => { if (current) { setWidth(wanted); setSource(image.src); } }, () => {});
+    }, 250);
+    return () => { current = false; clearTimeout(timer); };
+  }, [wanted, width, state]);
+}
+
+/** One page, or two side by side: glides to the box, and can be zoomed and moved by hand. Give it a new key for other pages. */
+export function Stage({ comic, sheets, box, full, onSize, onTap, onInput, onSkip, onBack, onClose }: Props) {
+  const [screen, setScreen] = useState(screenSize);
+  const pair = sheets.length > 1;
+  const one = usePicture(comic, sheets[0], full, pair, onSize), other = usePicture(comic, sheets[1], full, pair, onSize);
+  const pictures = pair ? [one, other] : [one];
+  // Two pages are as high as each other. Until both are known, one is taken to be like the other
+  const known = one.size ?? other.size, shapes = known ? pictures.map(({ size }) => (size ?? known).w / (size ?? known).h) : [];
+  const broad = shapes.reduce((sum, s) => sum + s, 0);
+  const natural: Size | null = !known ? null : pair ? { w: broad * known.h, h: known.h } : known;
   const [free, setFree] = useState<Free | null>(null);
   const [glide, setGlide] = useState(false);
   const layer = useRef<HTMLDivElement>(null);
@@ -42,33 +91,9 @@ export function Stage({ comic, page, number, box, full, onTap, onInput, onSkip, 
     setFree(null);
   }, [spot, full]);
 
-  // Zoomed further than the image is sharp: fetch a better one, and swap it in once it is ready
-  const wanted = view ? imageWidth(Math.min(view.w * view.scale * devicePixelRatio, page?.width || Infinity), 1) : 0;
-  useEffect(() => {
-    if (wanted <= width || state !== "shown") return;
-    let current = true;
-    const timer = setTimeout(() => {
-      const image = new Image();
-      image.src = pageUrl(comic, number, wanted);
-      image.decode().then(() => { if (current) { setWidth(wanted); setSource(image.src); } }, () => {});
-    }, 250);
-    return () => { current = false; clearTimeout(timer); };
-  }, [wanted, width, state]);
-
-  const load = () => {
-    setState("loading");
-    setTries((n) => n + 1);
-    setSource(`${pageUrl(comic, number, width)}&try=${Date.now()}`);
-  };
-  const failed = async () => {
-    if (tries) return setState("failed");
-    try {
-      await api("status");   // if the session has ended, this waits for the sign-in
-      load();
-    } catch {
-      setState("failed");
-    }
-  };
+  const across = (i: number) => (view && shapes[i] ? (view.w * view.scale * shapes[i]) / broad : 0);
+  useSharp(comic, one, across(0));
+  useSharp(comic, other, across(1));
 
   // Before the page is painted, so that a quick second tap is not lost
   useLayoutEffect(() => {
@@ -133,6 +158,7 @@ export function Stage({ comic, page, number, box, full, onTap, onInput, onSkip, 
     };
   }, [onTap, onInput]);
 
+  const failed = pictures.find((p) => p.state === "failed"), loading = pictures.find((p) => p.state === "loading");
   const hole = box ?? { x: 0, y: 0, w: 1, h: 1 };
   return (
     <>
@@ -140,22 +166,21 @@ export function Stage({ comic, page, number, box, full, onTap, onInput, onSkip, 
         <div class={glide ? "stage glide" : "stage"} style={view ? {
           width: `${view.w}px`, height: `${view.h}px`, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
         } : { visibility: "hidden" }}>
-          <img src={source} alt={`Page ${number + 1}`} draggable={false} decoding="sync" onError={failed} onLoad={(e) => {
-            const image = e.currentTarget;
-            setNatural((known) => known ?? { w: image.naturalWidth, h: image.naturalHeight });
-            setState("shown");
-          }} />
+          {pictures.map((p, i) => (
+            <img key={i} src={p.source} alt={`Page ${p.sheet!.number + 1}`} draggable={false} decoding="sync" onError={p.failed} onLoad={(e) => p.loaded(e.currentTarget)}
+              style={pair && broad ? { width: `${(100 * shapes[i]!) / broad}%` } : undefined} />
+          ))}
           <div class={box && !free ? "hole" : "hole off"} style={{
             left: `${hole.x * 100}%`, top: `${hole.y * 100}%`, width: `${hole.w * 100}%`, height: `${hole.h * 100}%`,
           }} />
         </div>
       </div>
-      {state === "loading" && <p class="message quiet" role="status">Loading page {number + 1}</p>}
-      {state === "failed" && (
+      {!failed && loading && <p class="message quiet" role="status">Loading page {loading.sheet!.number + 1}</p>}
+      {failed && (
         <div class="message" role="alert">
-          <p>Page {number + 1} did not load</p>
+          <p>Page {failed.sheet!.number + 1} did not load</p>
           <div class="actions">
-            <button class="button main" onClick={load}>Try again</button>
+            <button class="button main" onClick={failed.load}>Try again</button>
             <button class="button" onClick={onSkip}>Skip</button>
             <button class="button" onClick={onBack}>Back</button>
             <button class="button" onClick={onClose}>Close</button>
