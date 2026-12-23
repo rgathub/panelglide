@@ -157,7 +157,7 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
   // A found number that was not touched must not stop the rest from being saved
   const limits = (field: "year" | "series_index", range: { min: number; max: number; step?: number }) => (draft[field] === String(before[field] ?? "") ? {} : range);
   const names = (field: "authors" | "genres", one: string) => (field === "authors"
-    ? <Chips field={field} one={one} names={draft.authors} options={options.authors} onNames={(n) => set("authors", n)} roles={draft.roles} onRoles={(r) => set("roles", r)} />
+    ? <Chips field={field} one={one} names={draft.authors} options={options.authors} onNames={(n) => set("authors", n)} {...(details.kind === "book" ? {} : { roles: draft.roles, onRoles: (r) => set("roles", r) })} />
     : <Chips field={field} one={one} names={draft.genres} options={options.genres} onNames={(n) => set("genres", n)} />);
   return (
     <form class="profile editing" onSubmit={submit}>
@@ -182,7 +182,7 @@ function OneForm({ id, details, tab, onTab, from, changed: report, onSaved, onDe
           onMaking={(on) => { setMaking(on); if (!on) setProblem(null); }} />
       </div>
       <div hidden={tab !== "match"}>
-        <MatchTab id={id} draft={draft} onApply={(next, ticked, picture) => {
+        <MatchTab id={id} book={details.kind === "book"} draft={draft} onApply={(next, ticked, picture) => {
           const taken = new Set<Field>([...ticked, ...(ticked.includes("authors") ? ["roles" as const] : []), ...(ticked.includes("series_index") ? ["series" as const] : [])]);
           setDraft(next);
           setBack((b) => b.filter((f) => !taken.has(f)));
@@ -225,7 +225,7 @@ function KindPicker({ id, kind, changed, onChange }: { id: string; kind: Comic["
       <p>{kind === "book" ? "A book, which opens as text." : "A comic, whose panels are found."}</p>
       {!asking ? <button type="button" class="button" disabled={changed} title={changed ? "Save your changes first" : undefined} onClick={() => setAsking(true)}>This is a {other}</button> : (
         <p class="asking">
-          <span>{other === "book" ? "It then opens as text, and shows only where the library includes books. Settings, Libraries lists it elsewhere." : "Its pictures are then its pages, and its panels are found."} Everyone’s place and bookmarks in it start anew.</span>
+          <span>{other === "book" ? "It then opens as text." : "Its pictures are then its pages, and its panels are found."} Everyone’s place and bookmarks in it start anew.</span>
           <button type="button" class="button" disabled={busy} onClick={change}>Make it a {other}</button>
           <button type="button" class="button" onClick={() => setAsking(false)}>Keep it</button>
         </p>

@@ -227,7 +227,7 @@ export function Empty() {
   }
   return me.admin ? (
     <Notice title="No comics yet">
-      <p>Put CBZ, CBR or EPUB files in the folder of this library, then look for new comics in the panel finder. EPUBs that are books come in once Include books is on, in <a href="#/settings/libraries">Libraries</a>.</p>
+      <p>Put CBZ, CBR or EPUB files in the folder of this library, then look for new comics in the panel finder.</p>
       <a class="button" href="#/settings/panels">Open the panel finder</a>
       <a class="button" href="#/upload">Upload</a>
     </Notice>

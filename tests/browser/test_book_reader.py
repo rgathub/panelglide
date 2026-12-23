@@ -1,8 +1,8 @@
-"""Reading a book in the browser, and choosing which EPUBs are in a library."""
+"""Reading a book in the browser, and adding one."""
 import re
 
 import pytest
-from epubs import book, comic, epub, jpeg
+from epubs import comic, epub, jpeg
 from test_chapters import NCX
 from test_reader import browser, expect, page, server, wait_until  # noqa: F401
 
@@ -24,7 +24,6 @@ def novel(path):
 @pytest.fixture
 def books(server):
     novel(server.uploads / "novel.epub")
-    server.store.set_books("uploads", True)
     scan(server.store, server.folders, "uploads")
     server.key = next(r["id"] for r in server.store.library(ADMIN) if r["title"] == "A novel")
     return server
@@ -207,25 +206,66 @@ def test_a_chapter_that_does_not_open_can_be_tried_again(page, books):
     page.problems.clear()
 
 
-def test_the_switch_and_what_was_left_out(page, server):
+def test_books_beside_comics_and_what_was_left_out(page, server):
     novel(server.uploads / "novel.epub")
-    book(server.uploads / "other.epub", metadata="<dc:title>Other</dc:title>")
     comic(server.uploads / "drawn.epub", metadata="<dc:title>Drawn</dc:title>")
+    (server.uploads / "bad.epub").write_bytes(b"nothing")
     scan(server.store, server.folders, "uploads")
     page.goto(f"{server.url}/#/settings/libraries")
+    expect(page.get_by_text("1 comic, 1 book")).to_be_visible()
     page.get_by_role("button", name="EPUBs left out of Uploads").click()
-    page.get_by_role("searchbox", name="Find a file").fill("other")
     group = page.get_by_role("group", name="Left out of Uploads")
-    expect(group.get_by_role("listitem")).to_have_count(1)
-    group.get_by_role("button", name="Add other.epub as a comic").click()
-    wait_until(lambda: any(r["title"] == "Other" and r["kind"] == "comic" for r in server.store.library(ADMIN)))
-    page.get_by_role("checkbox", name="Include books in Uploads").check()
-    wait_until(lambda: any(r["title"] == "A novel" for r in server.store.library(ADMIN)))
+    expect(group.get_by_role("listitem")).to_have_text(re.compile("bad.epub.*Cannot be read"))
     page.get_by_role("combobox", name="Library").select_option(label="Uploads")
     page.goto(f"{server.url}/#/library")
-    expect(page.get_by_role("heading", name="3 titles")).to_be_visible()
+    expect(page.get_by_role("heading", name="2 titles")).to_be_visible()
     page.get_by_role("combobox", name="Show").select_option(label="Books")
-    expect(page.get_by_role("heading", name="1 of 3 titles")).to_be_visible()
+    expect(page.get_by_role("heading", name="1 of 2 titles")).to_be_visible()
+    quiet(page, "422")
+
+
+PROVIDERS = [{"id": "comicvine", "name": "Comic Vine", "ready": True, "needs": [], "on": True}, {"id": "google", "name": "Google Books", "ready": True, "needs": [], "on": True}]
+
+
+def test_a_book_has_a_card_of_its_own(page, server, tmp_path):
+    asked = []
+    page.route("**/api/match/providers", lambda route: route.fulfill(json=PROVIDERS))
+    page.route("**/api/match/search?**", lambda route: (asked.append(route.request.url), route.fulfill(json=[])))
+    page.goto(f"{server.url}/#/library")
+    page.get_by_label("Library", exact=True).select_option("Uploads")
+    page.goto(f"{server.url}/#/upload")
+    text = novel(tmp_path / "x1.epub").read_bytes()
+    drawn = comic(tmp_path / "x2.epub", metadata='<dc:title>Drawn</dc:title><meta property="belongs-to-collection" id="c">Saga</meta><meta refines="#c" property="group-position">2</meta>').read_bytes()
+    page.get_by_label("Files", exact=True).set_input_files([{"name": n, "mimeType": "application/epub+zip", "buffer": b} for n, b in (("x1.epub", text), ("x2.epub", drawn))])
+    expect(page.get_by_role("heading", name="2 titles")).to_be_visible()
+    one, two = page.get_by_role("group", name="x1.epub"), page.get_by_role("group", name="x2.epub")
+    expect(one).to_contain_text("Book: x1.epub")
+    expect(one.get_by_label("Title")).to_have_value("A novel")
+    expect(one.get_by_label("Author", exact=True)).to_have_value("Some One")
+    expect(one).to_contain_text("The book’s own cover will be used")
+    expect(one.get_by_text("artists")).to_have_count(0)
+    expect(two).to_contain_text("Comic: x2.epub")
+    expect(two.get_by_label("Authors and artists")).to_be_visible()
+    expect(two.get_by_label("Series")).to_have_value("Saga")
+    expect(two.get_by_label("Number")).to_have_value("2")
+    for card in (one, two):
+        card.get_by_role("button", name="Look up").click()
+        expect(card.get_by_text("found nothing")).to_be_visible()
+    assert "provider=google" in asked[0] and "provider=comicvine" in asked[1]
+    page.get_by_role("main").get_by_role("button", name="Upload", exact=True).click()
+    expect(page.get_by_role("heading", name="2 added")).to_be_visible(timeout=15_000)
+    assert {r["title"]: r["kind"] for r in server.store.library(ADMIN) if r["title"] in ("A novel", "Drawn")} == {"A novel": "book", "Drawn": "comic"}
+    assert (server.uploads / "Some One/A novel/x1.epub").is_file()
+
+
+def test_the_details_of_a_book_have_no_artists(page, books):
+    page.route("**/api/match/providers", lambda route: route.fulfill(json=PROVIDERS))
+    page.goto(f"{books.url}/#/edit/{books.key}")
+    expect(page.get_by_role("button", name="Remove Some One")).to_be_visible()
+    expect(page.get_by_role("button", name="Roles of Some One")).to_have_count(0)
+    page.get_by_role("tab", name="Match").click()
+    expect(page.get_by_text("In Google Books")).to_be_visible()
+    expect(page.get_by_role("combobox", name="Provider")).to_have_count(0)
     quiet(page, "422")
 
 
@@ -258,7 +298,6 @@ def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):
 def test_a_book_from_right_to_left(page, server):
     epub(server.uploads / "h.epub", {f"c{n}.xhtml": f"<h1>פרק {n}</h1>" + "".join(f"<p>{m} " + "בראשית ברא אלהים את השמים ואת הארץ " * 9 + "</p>" for m in range(25)) for n in range(2)},
          metadata="<dc:title>Hebrew</dc:title>")
-    server.store.set_books("uploads", True)
     scan(server.store, server.folders, "uploads")
     page.goto(f"{server.url}/#/read/{next(r['id'] for r in server.store.library(ADMIN) if r['title'] == 'Hebrew')}")
     expect(page.locator(".text h1")).to_be_visible()

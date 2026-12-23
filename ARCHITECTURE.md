@@ -81,8 +81,8 @@ all of them, and the scan notes what it found beneath it, so that a correction c
 An EPUB is looked into to tell comics from books. The list of its files settles most: a book has few
 pictures, or pictures that are small beside its text. For the rest, the text is counted: a comic has
 under 60 letters for each picture. The answer is kept with the fingerprint, so only new and changed
-files are opened. What a person says about a file wins. Books are left out unless their library
-includes them, and `access.rule` hides them again when that is switched off.
+files are opened. What a person says about a file wins. Both are in the library. `left_out` has
+the EPUBs that are not, with the reason: copy-protected, broken, or a comic that is there as CBZ or CBR too.
 
 A book has `kind='book'` in the index. Its chapters take the part of pages, and its paragraphs that
 of panels, so places, bookmarks and the offline queue work the same for both.

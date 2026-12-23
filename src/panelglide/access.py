@@ -12,7 +12,6 @@ def rule(user, library=None, deleted=False):
     conditions, values = ["c.library IN (SELECT id FROM libraries WHERE removed=0)"], []
     if not deleted:
         conditions.append("c.missing<2")
-    conditions.append("(c.kind='comic' OR c.library IN (SELECT id FROM libraries WHERE books=1))")
     if library is not None:
         conditions.append("c.library=?")
         values.append(library)

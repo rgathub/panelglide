@@ -11,6 +11,8 @@ export type Sent = { title: string; authors: string[]; series: string; series_in
 /** What the files say, with the authors told apart: a name can have a comma in it. */
 export type Known = { title: string; authors: string[]; series: string; series_index: number | null };
 
+export const isEpub = (file: File) => /\.epub$/i.test(file.name);
+
 const KINDS = { comic: /\.(cbz|cbr|epub)$/i, picture: /\.(jpe?g|png|webp)$/i, opf: /\.opf$/i };
 /** Files that systems leave in folders, not worth a word. */
 const SYSTEM = /(^|\/)(\.|__MACOSX\/|@eaDir\/|thumbs\.db$|desktop\.ini$)/i;
@@ -67,9 +69,12 @@ export function fromOpf(text: string): Partial<Known> {
   const [title] = texts("title"), authors = texts("creator").filter((c) => c !== "Unknown"), series = meta("calibre:series");
   if (title) found.title = title;
   if (authors.length) found.authors = authors;
-  if (series) {
-    const n = parseFloat(meta("calibre:series_index") ?? "");
-    Object.assign(found, { series, series_index: Number.isFinite(n) ? n : null });
+  // EPUB 3 has its own way to say it
+  const all = [...doc.getElementsByTagNameNS(OPF, "meta")], of = all.find((e) => e.getAttribute("property") === "belongs-to-collection" && e.textContent!.trim());
+  if (series || of) {
+    const n = parseFloat((series ? meta("calibre:series_index")
+      : all.find((e) => e.getAttribute("property") === "group-position" && e.getAttribute("refines") === `#${of!.id}`)?.textContent) ?? "");
+    Object.assign(found, { series: series || of!.textContent!.trim(), series_index: Number.isFinite(n) ? n : null });
   }
   return found;
 }

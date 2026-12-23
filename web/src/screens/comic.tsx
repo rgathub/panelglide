@@ -109,7 +109,7 @@ export function ComicPage({ id }: { id: string }) {
       <div>
         <h1>{c.title}</h1>
         {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` #${c.series_index}`}</p>}
-        <Credits authors={c.authors} roles={c.roles} />
+        <Credits authors={c.authors} roles={c.kind === "book" ? {} : c.roles} />
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
         {early && !asking && (
           <p class="asking early">

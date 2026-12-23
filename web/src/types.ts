@@ -50,7 +50,7 @@ export type Tag = { id: string; name: string; comics: number; users: string[] };
 /** All genres, and those the admin gave another name, or none to leave them out. */
 export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; /** It has the books among its EPUBs too. */ books: boolean; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; error: string | null }[];
+  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; error: string | null }[];
   /** Folders in the comics folder that are not libraries yet. */
   available: string[];
   /** The app may make folders in the comics folder. */
@@ -58,7 +58,7 @@ export type Libraries = {
 };
 
 /** The EPUBs that are not in a library. There can be thousands, so `files` has only the first. */
-export type LeftOut = { counts: Partial<Record<"book" | "locked" | "broken", number>>; found: number; files: { path: string; reason: "book" | "locked" | "broken"; size: number }[] };
+export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", number>>; found: number; files: { path: string; reason: "locked" | "broken" | "twin"; size: number }[] };
 
 export type Collection = { id: string; name: string; comics: string[] };
 export type Day = { day: string; seconds: number; pages: number };

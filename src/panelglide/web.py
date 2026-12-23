@@ -338,10 +338,6 @@ class Kind(BaseModel):
     kind: Literal["comic", "book"]
 
 
-class LeftOut(BaseModel):
-    paths: list[str] = Field(min_length=1, max_length=1000)
-
-
 class Link(BaseModel):
     url: str = Field(max_length=4000)
 
@@ -738,7 +734,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         errors = (store.get("scan") or {}).get("errors") or {}
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
-                               "books": bool(one["books"]), "left_out": left.get(one["id"], 0),
+                               "books": one["books"], "left_out": left.get(one["id"], 0),
                                "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
                                "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added]),
@@ -785,27 +781,12 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         """Start or pause looking for panels in this library."""
         store.set_finding(body.running, key)
 
-    @app.put("/api/libraries/{library_id}/books", status_code=204, dependencies=admins)
-    def include_books(body: Switch, key=Depends(shelf)):
-        store.set_books(key, body.on)
-        scanner.start(key)      # they come in, or into the list of what was left out
-
     @app.get("/api/libraries/{library_id}/left-out", dependencies=admins)
     def left_out(q: str = Query("", max_length=500), key=Depends(shelf)):
         """The EPUBs that are not in this library, and why. There can be thousands, so only the first ones with these words."""
         words, every = folded(q).split(), store.left_out(key)
         found = [r for r in every if all(w in folded(r["path"]) for w in words)]
         return {"counts": dict(Counter(r["reason"] for r in every)), "found": len(found), "files": [{k: r[k] for k in ("path", "reason", "size")} for r in found[:SHOWN]]}
-
-    @app.post("/api/libraries/{library_id}/left-out", status_code=202, dependencies=admins)
-    def add_as_comics(body: LeftOut, key=Depends(shelf)):
-        """These books are comics after all."""
-        wanted = set(body.paths)
-        chosen = [r for r in store.left_out(key) if r["path"] in wanted and r["reason"] == "book"]
-        if len(chosen) != len(wanted):
-            raise HTTPException(409, "This list has changed. Open it again")
-        store.say_kind([r["fingerprint"] for r in chosen], "comic")
-        scanner.start(key)
 
     @app.put("/api/comics/{comic_id}/kind", status_code=204, dependencies=admins)
     def set_kind(body: Kind, comic=Depends(wanted)):
@@ -830,7 +811,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         shown, values = rule(me)
         with store.db() as db:
             counts, missing = {}, {}
-            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND {shown} "
+            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND c.kind='comic' AND {shown} "
                                 "GROUP BY c.library, c.state, c.missing", values):
                 if r[2]:
                     missing[r[0]] = missing.get(r[0], 0) + r[3]

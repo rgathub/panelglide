@@ -369,10 +369,6 @@ def reclassify(store, folders, comic, kind):
         if now["fingerprint"] == comic["fingerprint"]:
             db.execute("UPDATE comics SET kind=? WHERE id=?", (entry["kind"], comic["id"]))
             _set_kind(db, comic["id"], entry, now)
-            db.execute("DELETE FROM left_out WHERE library=? AND path=?", (now["library"], now["path"]))
-            if entry["kind"] == "book":     # where books are not included, that is where to find it again
-                db.execute("INSERT INTO left_out SELECT id, ?, ?, ?, ?, 'book' FROM libraries WHERE id=? AND books=0",
-                           (now["path"], now["size"], now["mtime"], now["fingerprint"], now["library"]))
 
 
 class LibraryUnavailable(Exception):
@@ -554,7 +550,7 @@ def scan(store, folders, library=MAIN):
     """Looks through one library. Returns counts of what changed."""
     key, folders = library, Folders.of(folders)
     with store.db() as db:
-        folder, books = db.execute("SELECT folder, books FROM libraries WHERE id=?", (key,)).fetchone()
+        folder = db.execute("SELECT folder FROM libraries WHERE id=?", (key,)).fetchone()[0]
     library = folders.root(folder)
     if not library.is_dir():
         raise LibraryUnavailable("The library folder is not there")
@@ -570,8 +566,8 @@ def scan(store, folders, library=MAIN):
         return row and (row["size"], row["mtime"]) == (size, mtime)
 
     files, unseen = list(_walk(library, skipped)), []
-    for path, twin in files:
-        if path.suffix.lower() == EPUB and not twin:
+    for path, _ in files:
+        if path.suffix.lower() == EPUB:
             relative = path.relative_to(library).as_posix()
             try:
                 stat = path.stat()
@@ -584,12 +580,6 @@ def scan(store, folders, library=MAIN):
     for path, twin in files:
         relative = path.relative_to(library).as_posix()
         old = known.get(relative)
-        if twin:        # the CBZ or CBR of it is in the list
-            found.add(relative)
-            if old and old["missing"] != 2:
-                with store.db() as db:
-                    db.execute("UPDATE comics SET missing=2, uploaded=0 WHERE id=? AND path=?", (old["id"], relative))
-            continue
         try:
             stat = path.stat()
             size, mtime = stat.st_size, int(stat.st_mtime)
@@ -614,12 +604,15 @@ def scan(store, folders, library=MAIN):
             except (ArchiveError, OSError) as e:
                 print(f"cannot read {relative}: {e}", flush=True)
                 kind = "broken"
-            hidden = kind == "book" and not books
-            if kind in ("locked", "broken") or hidden:
+            if kind == "comic" and twin:        # the CBZ or CBR of it is in the list. A book of that name is something else
+                kind = "twin"
+            if kind in ("locked", "broken", "twin"):
                 left.append((key, relative, size, mtime, mark, kind))
-            if kind in ("locked", "broken") or hidden and (not old or old["missing"] == 2):     # one that was in the list keeps what was read
-                if kind == "broken" and old:
+                if kind == "twin" or kind == "broken" and old:
                     found.add(relative)     # as a CBZ that is damaged stays too
+                if kind == "twin" and old and old["missing"] != 2:
+                    with store.db() as db:
+                        db.execute("UPDATE comics SET missing=2, uploaded=0 WHERE id=? AND path=?", (old["id"], relative))
                 continue
         found.add(relative)
         entry = {"path": relative, "size": size, "mtime": mtime, "fingerprint": mark, **described(store, path, relative, mark)}

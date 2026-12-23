@@ -24,7 +24,7 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-TWENTYONE = ("DROP INDEX same_file", "ALTER TABLE comics DROP COLUMN kind", "ALTER TABLE libraries DROP COLUMN books")
+TWENTYONE = ("DROP INDEX same_file", "ALTER TABLE comics DROP COLUMN kind")
 TWENTY = (*TWENTYONE, "ALTER TABLE users DROP COLUMN download", "ALTER TABLE users DROP COLUMN near_end", "ALTER TABLE sessions DROP COLUMN id",
           "ALTER TABLE sessions DROP COLUMN device", "ALTER TABLE sessions DROP COLUMN used")
 AGES = (*TWENTY, "ALTER TABLE comics DROP COLUMN age", "ALTER TABLE comics DROP COLUMN age_set", "ALTER TABLE users DROP COLUMN age_limit",

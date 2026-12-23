@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, passw
   whole_page INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0, age_limit INTEGER, unrated INTEGER NOT NULL DEFAULT 0,
   download INTEGER NOT NULL DEFAULT 0, near_end INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
-  removed INTEGER NOT NULL DEFAULT 0, finding INTEGER NOT NULL DEFAULT 0, books INTEGER NOT NULL DEFAULT 0);
+  removed INTEGER NOT NULL DEFAULT 0, finding INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tagged (comic_id TEXT, tag_id TEXT, PRIMARY KEY (comic_id, tag_id));
 CREATE TABLE IF NOT EXISTS user_tags (user_id TEXT, tag_id TEXT, PRIMARY KEY (user_id, tag_id));
@@ -171,10 +171,9 @@ ALTER TABLE sessions ADD COLUMN used REAL;
 UPDATE sessions SET id=lower(hex(randomblob(16)));
 CREATE TABLE IF NOT EXISTS ended (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 """
-# What is in each EPUB, what a person said it is, and those that are in no list, with the reason: "book", "locked", "broken" or "twin"
+# What is in each EPUB, what a person said it is, and those that are in no list, with the reason: "locked", "broken" or "twin"
 TO_VERSION_21 = """
 ALTER TABLE comics ADD COLUMN kind TEXT NOT NULL DEFAULT 'comic';
-ALTER TABLE libraries ADD COLUMN books INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS same_file ON comics (size, fingerprint);
 CREATE TABLE IF NOT EXISTS epubs (fingerprint TEXT PRIMARY KEY, kind TEXT NOT NULL, found TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS epub_kinds (fingerprint TEXT PRIMARY KEY, kind TEXT NOT NULL);
@@ -773,8 +772,9 @@ class Store:
         """Those of one user, or all of them."""
         with self.db() as db:
             rows = [dict(r) for r in db.execute(
-                "SELECT l.*, (SELECT count(*) FROM comics WHERE library=l.id AND missing=0 AND (kind='comic' OR l.books=1)) AS comics, "
-                "(SELECT count(*) FROM comics WHERE library=l.id AND missing=1 AND (kind='comic' OR l.books=1)) AS missing FROM libraries l")]
+                "SELECT l.*, (SELECT count(*) FROM comics WHERE library=l.id AND missing=0 AND kind='comic') AS comics, "
+                "(SELECT count(*) FROM comics WHERE library=l.id AND missing=0 AND kind='book') AS books, "
+                "(SELECT count(*) FROM comics WHERE library=l.id AND missing=1) AS missing FROM libraries l")]
             mine = {r[0] for r in db.execute("SELECT library_id FROM user_libraries WHERE user_id=?", (user["id"],))} if user else ()
         every = not user or user["id"] == ADMIN or user["all_libraries"]
         return sorted((r for r in rows if (removed or not r["removed"]) and (every or r["id"] in mine)),
@@ -825,10 +825,6 @@ class Store:
         for old in self.covers.glob(f"{comic_id}-*.jpg"):
             if old.name != f"{comic_id}-{mark}.jpg":
                 old.unlink(missing_ok=True)
-
-    def set_books(self, key, on):
-        with self.db() as db:
-            db.execute("UPDATE libraries SET books=? WHERE id=?", (bool(on), key))
 
     def left_out(self, key=None):
         """The EPUBs that are in no list of a library, or of all, by path."""

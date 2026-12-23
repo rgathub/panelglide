@@ -204,20 +204,20 @@ Under Settings, Libraries, you choose a folder that is not a library yet, or mak
 
 ### EPUB files
 
-A scan looks inside each EPUB. One that is nearly all pictures, with hardly any text, is a comic: it joins the library and gets its panels found. The rest are books. They join only where **Include books** is on, for each library under Settings, Libraries; it is off at first. A library with both has a filter for comics or books.
+Every EPUB in a library's folder is in the library. A scan looks inside each one. One that is nearly all pictures, with hardly any text, is a comic, and gets its panels found. The rest are books, and open as text. A library with both has a filter for comics or books. Wrong about one? Press "This is a comic" or "This is a book" in its Edit details. That choice stays through scans.
 
-The same place tells how many EPUBs were left out, and lists them: books, copy-protected files and files that cannot be read. Wrong about one? Press "Add as a comic" there, or "This is a comic" or "This is a book" in its Edit details. That choice stays through scans.
+Only EPUBs that are copy-protected or cannot be read are left out. Settings, Libraries counts and lists them, with the reason.
 
-A comic that is there as CBZ or CBR and as EPUB, with the same name in the same folder, appears once, as the CBZ or CBR. The first scan of thousands of EPUBs takes some minutes; after that only new and changed files are looked at.
+A comic that is there as CBZ or CBR and as EPUB, with the same name in the same folder, appears once, as the CBZ or CBR. A book of that name is something else, and appears too. The first scan of thousands of EPUBs takes some minutes; after that only new and changed files are looked at.
 
 ## Uploads
 
-Comics can be added from the browser, also from a phone, to any library whose folder the app may write to. Press Upload, at the top right or on a phone in the library, then choose or drop files or whole folders. Each comic gets a card with its title, author, series and number, to check or change before you press Upload.
+Comics and books can be added from the browser, also from a phone, to any library whose folder the app may write to. Press Upload, at the top right or on a phone in the library, then choose or drop files or whole folders. Each gets a card with its title, authors, series and number, to check or change before you press Upload. The card of a book is filled from the EPUB itself, and asks for its author, not for artists.
 
 - **Where it goes:** to the library chosen at the top, in a new folder `Author/Series/Title`.
 - **Cover and details:** a `cover.jpg` (or the only picture) and a `metadata.opf`, as Calibre writes them, go with the comic in the same folder. If a folder holds several comics they are not used, as nobody can tell whose they are.
 - **What counts:** what you type wins, then the `ComicInfo.xml` in the file, then `metadata.opf`, then what the names tell.
-- **Look up:** fills a card from a provider that is turned on under Settings, Match, for whoever may edit details.
+- **Look up:** fills a card from a provider that is turned on under Settings, Match, for whoever may edit details. Books are looked up only in Google Books, as the others know comics.
 
 Mounted with `:ro`, as above, a folder can only be read, and the Upload page says so. To upload to it, mount it without `:ro` (Read/Write on Unraid), writable by the user the container runs as: 1000 unless you set one with `--user`. From then on the app's own rules protect your files, not Docker:
 

@@ -382,17 +382,13 @@ class Uploads:
         except ArchiveError as e:
             print(f"upload refused: {about['name']}: {e}", flush=True)
             self._drop(pieces, key)
-            raise Problem(422, "This file does not open as a comic. It may be damaged or have a password") from e
+            raise Problem(422, f"This file does not open as a {'book' if about['name'].endswith('.epub') else 'comic'}. It may be damaged or have a password") from e
         if about["name"].endswith(".epub") != epub["epub"]:
             self._drop(pieces, key)
             raise Problem(422, "This file is not what its name says. Give it the ending .epub if it is an EPUB, else .cbz or .cbr")
         if epub["kind"] == "locked":
             self._drop(pieces, key)
             raise Problem(422, LOCKED)
-        if epub["kind"] == "book" and not self._books(library):
-            self._drop(pieces, key)
-            raise Problem(422, "This is a book, and this library takes only comics" + (
-                ". To add it, switch on Include books in Settings, Libraries" if user["id"] == ADMIN else ""))
         with self.finishing:
             if same := self._same(user, about["size"], mark):
                 self._drop(pieces, key)
@@ -426,9 +422,6 @@ class Uploads:
         # "Name (2)" would tell them that there is another, which they may not see
         return {"name": name if user["id"] == ADMIN and not details else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False,
                 "place": self._shown(folder, root, user) if details else None}
-
-    def _books(self, library):
-        return any(one["id"] == library and one["books"] for one in self.store.libraries())
 
     @staticmethod
     def _shown(folder, root, user):

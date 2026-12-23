@@ -272,7 +272,7 @@ def test_a_comic_with_its_cover_and_details(page, server):
     add(page, file("Lost Girls, Book 1 - Alan Moore.cbz", comic(70)), file("cover.jpg", picture()), file("metadata.opf", OPF), file("notes.txt", b"x"))
     expect(page.get_by_role("heading", name="1 comic")).to_be_visible()
     card = page.get_by_role("group", name="Lost Girls, Book 1 - Alan Moore.cbz")
-    for label, value in (("Title", "Lost Girls, Book 1"), ("Author", "Alan Moore"), ("Series", "Lost Girls"), ("Number", "1")):
+    for label, value in (("Title", "Lost Girls, Book 1"), ("Authors and artists", "Alan Moore"), ("Series", "Lost Girls"), ("Number", "1")):
         expect(card.get_by_label(label, exact=True)).to_have_value(value)
     expect(card.get_by_text("with metadata.opf")).to_be_visible()
     shown = card.get_by_alt_text("Cover of Lost Girls, Book 1 - Alan Moore.cbz")
@@ -368,14 +368,14 @@ def test_looking_up(page, server):
         route.fulfill(json={**found, "authors": ["A", "B"]} if "results" in url else [found])
     page.route("**/api/match/**", answer)
     to_uploads(page, server)
-    page.get_by_label("Look up details of new comics").check()
+    page.get_by_label("Look up details").check()
     add(page, file("Any.cbz", comic(74)), file("Nothing.cbz", comic(75)), file("Keep.cbz", comic(77)))
     kept = page.get_by_role("group", name="Keep.cbz")
-    expect(kept.get_by_label("Author", exact=True)).to_have_value("A, B")
+    expect(kept.get_by_label("Authors and artists")).to_have_value("A, B")
     expect(kept.get_by_label("Title", exact=True)).to_have_value("Keep")      # "TPB" is no title
     card, other = page.get_by_role("group", name="Any.cbz"), page.get_by_role("group", name="Nothing.cbz")
     expect(card.get_by_label("Title", exact=True)).to_have_value("Found")
-    expect(card.get_by_label("Author", exact=True)).to_have_value("A, B")
+    expect(card.get_by_label("Authors and artists")).to_have_value("A, B")
     expect(other.get_by_text("Metron found nothing")).to_be_visible()
     send(page)
     expect(page.get_by_role("heading", name="3 added")).to_be_visible()
@@ -430,7 +430,7 @@ def test_a_comic_that_is_only_a_number_is_not_looked_up_without_its_series(page,
                              "publisher": "", "year": None, "genres": [], "description": "", "cover": None, "full": True}])
     page.route("**/api/match/**", answer)
     to_uploads(page, server)
-    page.get_by_label("Look up details of new comics").check()
+    page.get_by_label("Look up details").check()
     add(page, file("v01.cbz", comic(78)))
     card = page.get_by_role("group", name="v01.cbz")
     expect(card.get_by_text("Type the series first")).to_be_visible()
@@ -438,6 +438,6 @@ def test_a_comic_that_is_only_a_number_is_not_looked_up_without_its_series(page,
     assert asked == []
     card.get_by_label("Series", exact=True).fill("Saga")
     card.get_by_role("button", name="Look up").click()
-    expect(card.get_by_label("Author", exact=True)).to_have_value("A")
+    expect(card.get_by_label("Authors and artists")).to_have_value("A")
     expect(card.get_by_text("Type the series first")).to_have_count(0)
     assert "q=Saga+v01&series=Saga" in asked[0]

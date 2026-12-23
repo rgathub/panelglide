@@ -37,10 +37,6 @@ def titles(client):
     return {c["title"]: c for c in client.get("/api/comics").json()}
 
 
-def include(client, on=True):
-    assert client.put("/api/libraries/main/books", json={"on": on}).status_code == 204
-
-
 def test_an_epub_comic_reads_like_any_other(client):
     key = titles(client)["Epub comic"]["id"]
     opened = client.get(f"/api/comics/{key}").json()
@@ -49,31 +45,23 @@ def test_an_epub_comic_reads_like_any_other(client):
     assert client.get(f"/api/comics/{key}/cover").status_code == 200
 
 
-def test_the_switch_brings_the_books_in(client):
-    assert "Novel" not in titles(client)
-    about = client.get("/api/libraries").json()["libraries"][0]
-    assert (about["books"], about["left_out"], about["comics"]) == (False, 2, 2)
-    include(client)
+def test_books_are_there_without_asking(client):
     novel = titles(client)["Novel"]
     assert (novel["kind"], novel["page_count"], novel["state"]) == ("book", 3, "done")
-    assert client.get("/api/libraries").json()["libraries"][0]["left_out"] == 1
+    about = client.get("/api/libraries").json()["libraries"][0]
+    assert (about["comics"], about["books"], about["left_out"]) == (2, 1, 1)
     opened = client.get(f"/api/comics/{novel['id']}").json()
     assert len(opened["pages"]) == 3 and client.get(f"/api/comics/{novel['id']}/pages/0").status_code == 404
-    include(client, False)
-    assert "Novel" not in titles(client) and client.get(f"/api/comics/{novel['id']}").status_code == 404
+    assert sum(client.get("/api/status").json()["libraries"][0]["counts"].values()) == 2      # no panels are found in a book
 
 
 def test_the_list_of_what_was_left_out(client):
     found = client.get("/api/libraries/main/left-out").json()
-    assert found["counts"] == {"book": 1, "locked": 1} and [f["path"] for f in found["files"]] == ["locked.epub", "novel.epub"]
-    assert [f["path"] for f in client.get("/api/libraries/main/left-out", params={"q": "NOV"}).json()["files"]] == ["novel.epub"]
-    assert client.post("/api/libraries/main/left-out", json={"paths": ["locked.epub"]}).status_code == 409
-    assert client.post("/api/libraries/main/left-out", json={"paths": ["novel.epub"]}).status_code == 202
-    assert titles(client)["Novel"]["kind"] == "comic"
+    assert found["counts"] == {"locked": 1} and [f["path"] for f in found["files"]] == ["locked.epub"]
+    assert client.get("/api/libraries/main/left-out", params={"q": "NOV"}).json()["files"] == []
 
 
 def test_a_comic_becomes_a_book_and_back(client):
-    include(client)
     key = titles(client)["Epub comic"]["id"]
     assert client.get(f"/api/comics/{key}/details").json()["epub"]
     assert client.put(f"/api/comics/{key}/kind", json={"kind": "book"}).status_code == 204
@@ -87,7 +75,7 @@ def test_a_book_has_the_cover_it_names(client, store, tmp_path):
     files = {"a.jpg": jpeg("red"), "b.jpg": jpeg("blue")}
     epub(tmp_path / "comics" / "with.epub", {"c.xhtml": '<img src="a.jpg"/><p>' + "words " * 500 + "</p>"}, files, metadata='<dc:title>With</dc:title><meta name="cover" content="i2"/>')
     epub(tmp_path / "comics" / "first.epub", {"c.xhtml": '<img src="a.jpg"/><p>' + "words " * 500 + "</p>"}, files, metadata="<dc:title>First</dc:title>")
-    include(client)
+    client.post("/api/scan")
 
     def color(title):
         r = client.get(f"/api/comics/{titles(client)[title]['id']}/cover")
@@ -109,9 +97,6 @@ def test_uploads(client, tmp_path):
     assert send(client, comic(tmp_path / "up.epub", 9, metadata="<dc:title>Sent</dc:title>")).status_code == 200
     assert titles(client)["Sent"]["kind"] == "comic"
     novel = book(tmp_path / "book.epub", 6, metadata="<dc:title>Sent novel</dc:title>")
-    refused = send(client, novel)
-    assert refused.status_code == 422 and "Include books" in refused.json()["detail"]
-    include(client)
     assert send(client, novel).status_code == 200 and titles(client)["Sent novel"]["kind"] == "book"
     locked = book(tmp_path / "l.epub", 7, extra=protection("http://www.w3.org/2001/04/xmlenc#aes128-cbc"))
     assert "copy-protected" in send(client, locked).json()["detail"]
@@ -140,7 +125,7 @@ def test_a_long_list_is_sent_small(client, store):
 def test_reading_a_book(client, tmp_path):
     epub(tmp_path / "comics" / "read.epub", {"a.xhtml": '<h1>One</h1><p>' + "words " * 500 + '<img src="p.jpg"/></p>', "b.xhtml": "<p>Two</p>"},
          {"p.jpg": jpeg()}, metadata="<dc:title>Read me</dc:title>")
-    include(client)
+    client.post("/api/scan")
     key = titles(client)["Read me"]["id"]
     found = client.get(f"/api/comics/{key}/contents").json()
     assert [e["chapter"] for e in found["contents"]] == [0, 1] and len(found["sizes"]) == 2
@@ -153,22 +138,3 @@ def test_reading_a_book(client, tmp_path):
     assert client.get(f"/api/comics/{titles(client)['one']['id']}/contents").status_code == 404
     assert client.put(f"/api/comics/{key}/place", json={"page": 1, "panel": 4}).status_code < 300
     assert titles(client)["Read me"]["place"] == {"page": 1, "panel": 4}
-
-
-def test_what_became_a_book_where_there_are_none_can_be_undone(client):
-    key = titles(client)["Epub comic"]["id"]
-    client.put(f"/api/comics/{key}/place", json={"page": 3})
-    out = lambda: [f["path"] for f in client.get("/api/libraries/main/left-out?q=comic").json()["files"]]
-    assert client.put(f"/api/comics/{key}/kind", json={"kind": "book"}).status_code == 204
-    assert "Epub comic" not in titles(client) and out() == ["comic.epub"]
-    client.post("/api/libraries/main/scan")
-    assert out() == ["comic.epub"]
-    assert client.post("/api/libraries/main/left-out", json={"paths": ["comic.epub"]}).status_code == 202
-    assert titles(client)["Epub comic"]["id"] == key and out() == []
-
-
-def test_books_that_were_switched_off_are_left_out_again(client):
-    include(client)
-    assert client.get("/api/libraries/main/left-out").json()["counts"] == {"locked": 1}
-    include(client, False)
-    assert client.get("/api/libraries/main/left-out").json()["counts"] == {"locked": 1, "book": 1}
