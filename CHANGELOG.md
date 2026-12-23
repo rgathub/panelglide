@@ -2,12 +2,18 @@
 
 ## [Unreleased]
 
-Coming from 1.1, your data is kept, and a copy of the old database is saved in `/data` first.
+## [1.2.0] - 2026-12-23
 
+EPUB comics and books, and two pages side by side. Coming from 1.1, your data is kept, nobody has to sign in
+again, and a copy of the old database is saved in `/data` first, as `panelglide-before-v21.db`.
+
+- EPUBs that are in your libraries' folders already are added by the first scan. With thousands of books it takes a
+  few minutes.
 - Comics in EPUB files, with panels, covers and uploads like CBZ. A scan tells them from books by what is inside.
   Wrong about one? Change it in Edit details. Settings, Libraries lists the EPUBs that cannot be opened, and why.
-- Books in EPUB files, from the folders and from uploads, where their details have no artists. They open as text, as pages or as a scroll, with
-  contents, footnotes, bookmarks, text size, font, spacing, margins and light, sepia or dark paper.
+- Books in EPUB files, from the folders and from uploads. A book has authors, and no artists. They open as text, as
+  pages or as a scroll, with contents, footnotes, bookmarks, text size, font, spacing, margins and light, sepia or dark
+  paper.
 - Libraries with tens of thousands of titles open much faster.
 - A scan goes on when folders are moved meanwhile, as Calibre does, and says so. A problem in the panel finder links to
   its library in Settings, Libraries, where "Look again" starts a new scan.
