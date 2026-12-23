@@ -244,3 +244,14 @@ def test_scrolling_names_the_chapter_the_reader_names(page, plain):
     page.goto(f"{plain.url}/#/comic/{plain.key}")
     expect(page.locator("dt", has_text="Progress").locator("+ dd")).to_contain_text("Chapter 2 (2 of 5)")
     quiet(page, "422")
+
+
+def test_contents_pressed_as_the_controls_leave_stays_open(page, plain):
+    page.goto(f"{plain.url}/#/read/{plain.key}")
+    contents = page.locator(".controls.lower button", has_text="Contents")
+    expect(contents).to_be_visible()
+    expect(page.locator(".hushed")).to_be_attached(timeout=8000)       # they leave by themselves
+    contents.dispatch_event("click")                                   # and were still fading when it was pressed
+    expect(page.locator(".book-panel")).to_be_visible()
+    expect(page.locator(".hushed")).not_to_be_attached()
+    quiet(page, "422")

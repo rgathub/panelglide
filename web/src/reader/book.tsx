@@ -335,6 +335,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     e.stopPropagation();
     used();
     opener.current = e.currentTarget as HTMLElement;
+    setMenu(true);          // pressed as the controls were leaving
     setOpen(open === which ? "" : which);
   };
   const shut = () => { setOpen(""); opener.current?.focus(); };

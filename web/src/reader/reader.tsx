@@ -303,7 +303,7 @@ function Reading({ comic, anew, marked, reload, onGone }: { comic: OpenComic; /*
         )}
         {further && (
           <span class="further" dir="ltr">
-            <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => setMore(!more)}><Dots /></button>
+            <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => { setMenu(true); setMore(!more); }}><Dots /></button>
             {more && (
               <span class={rtl ? "further-menu left" : "further-menu"} role="group" aria-label="More">
                 {two && <button class="button" onClick={() => {

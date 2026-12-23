@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Your data is kept, and a copy of the old database is saved in `/data` first, as `panelglide-before-v22.db`.
+Your data is kept, and a copy of the old database is saved in `/data` first, as `panelglide-before-v23.db`.
 
 - Find chapters, for books without a contents table or with a poor one: on the book's page, under Contents in the reader, or for a whole
   library in Settings, Libraries. The table is kept in the app, your files stay as they are, and it can be removed.
