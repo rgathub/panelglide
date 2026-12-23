@@ -464,3 +464,43 @@ def test_a_note_box_closes_when_another_place_is_shown(page, server):
     expect(page.locator(".note-form")).to_have_count(0)
     page.get_by_role("button", name="Back", exact=True).click()
     expect(page.get_by_role("button", name="Add note")).to_be_visible()
+
+
+def test_a_page_zoomed_by_hand_stays_when_the_controls_go(page, server):
+    page.goto(f"{server.url}/#/read/{row(server, 'Plain')['id']}")
+    page.get_by_role("group", name="View").get_by_text("Full page").click()
+    sheet, size = page.locator(".stage"), page.viewport_size
+    expect(sheet).to_be_visible()
+    page.wait_for_timeout(700)
+    before = sheet.bounding_box()
+    page.mouse.move(size["width"] / 2, size["height"] / 2)
+    page.mouse.wheel(0, -400)
+    wait_until(lambda: sheet.bounding_box()["width"] > before["width"] * 1.2)
+    page.wait_for_timeout(300)
+    zoomed = sheet.bounding_box()
+    page.keyboard.press("m")
+    page.wait_for_timeout(700)
+    after = sheet.bounding_box()
+    assert all(abs(after[k] - zoomed[k]) <= 1 for k in zoomed)
+
+
+def test_a_comic_opened_again_at_once_waits_for_what_is_being_saved(page, server, long):
+    server.store.save_place(server.store.user("admin")["id"], long, 5, 0)
+    page.goto(f"{server.url}/#/read/{long}")
+    listening(page)
+    to_page(page, 19)
+    page.evaluate("""() => {
+      const real = window.fetch, later = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.fetch = async (at, how) => {
+        const saves = how?.method === "PUT", opens = !saves && /comics\\/[^/?]+$/.test(String(at));
+        if (saves) await later(200);
+        const answer = await real(at, how);
+        if (opens) await later(600);
+        return answer;
+      };
+    }""")
+    page.keyboard.press("Escape")
+    expect(page.locator(".reader")).to_have_count(0)
+    page.evaluate("id => { location.hash = `#/read/${id}`; }", long)
+    listening(page)
+    expect(page.locator(".where")).to_have_text("Page 1 of 20")

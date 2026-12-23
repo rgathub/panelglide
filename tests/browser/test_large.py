@@ -55,6 +55,7 @@ def test_home_does_not_wait_for_the_list_of_every_title(page, server):
     page.goto(server.url + "/#/")
     expect(page.get_by_text("Loading", exact=True)).to_be_visible()
     assert not [u for u in asked if u.startswith("comics?")]
+    wait_until(lambda: held)
     held[0].continue_()
     expect(page.locator(".shelves")).to_be_visible()
     page.get_by_role("combobox", name="Search").fill("west")

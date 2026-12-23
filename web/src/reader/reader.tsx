@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { api, isAnswering, pageUrl, Refused } from "../api";
+import { api, isAnswering, pageUrl, Refused, settled } from "../api";
 import { Choose, Direction, Notice } from "../cards";
 import { isAway, mark, openComic } from "../kept";
 import { useMe } from "../me";
@@ -28,7 +28,8 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
   useEffect(() => { if (fromStart || mark) replace(to("read", id)); }, []);
   const [comic, setComic] = useState<OpenComic | null>(null);
   const [problem, setProblem] = useState(""), [gone, setGone] = useState(false);
-  const load = () => openComic(id).then((c) => {
+  // What was read just before may be on its way to the server still
+  const load = () => settled().then(() => openComic(id)).then((c) => {
     if (!c.pages.length) throw new Error(c.error || "This comic has no pages");
     setComic(c);
     return c;

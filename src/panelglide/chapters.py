@@ -93,7 +93,7 @@ class _Cleaner(HTMLParser):
         tag = RENAMED.get(tag, tag)
         if tag not in KEPT or len(self.open) >= DEEPEST:
             if tag not in KEPT and (key := attrs.get("id")):       # such as the body, which a contents table can lead to
-                self.out.append(f'<a id="b-{escape(key)}"></a>')
+                self.out.append(f'<span id="b-{escape(key)}"></span>')
             return
         kept = self._attributes(tag, attrs)
         if kept is None:

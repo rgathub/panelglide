@@ -77,14 +77,15 @@ export function Stage({ comic, sheets, box, full, bars, onSize, onTap, onInput, 
     return () => removeEventListener("resize", resize);
   }, []);
 
-  // A panel is in the middle, and seldom reaches them
-  const [between, setBetween] = useState({ top: 0, bottom: 0 }), placed = useRef(false);
+  // A panel is in the middle, and seldom reaches them. A page zoomed by hand stays where it is
+  const [between, setBetween] = useState({ top: 0, bottom: 0 }), placed = useRef<boolean | null>(null), byHand = !!free;
   useLayoutEffect(() => {
+    if (byHand) return;
     const high = (which: string) => (bars ? layer.current!.closest(".reader")?.querySelector<HTMLElement>(`.controls.${which}`)?.offsetHeight ?? 0 : 0);
-    if (placed.current) setGlide(true);
-    placed.current = true;
+    if (placed.current !== null && placed.current !== bars) setGlide(true);      // not for a new size of the window
+    placed.current = bars;
     setBetween({ top: high("upper"), bottom: high("lower") });
-  }, [bars, screen]);
+  }, [bars, screen, byHand]);
   const fitted = natural && frame(natural, box, box ? screen : { w: screen.w, h: Math.max(1, screen.h - between.top - between.bottom) });
   const target: Frame | null = fitted && (box ? fitted : { ...fitted, y: fitted.y + between.top });
   const view = target && { ...target, ...free };

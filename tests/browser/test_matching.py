@@ -88,6 +88,9 @@ def test_saving_before_apply_does_not_lose_what_is_ticked(page, server):
     edit.get_by_role("button", name="Back to the results").click()
     expect(edit.get_by_role("alert")).to_have_count(0)
     edit.get_by_role("button", name="Pick The Long Night, 2011").click()
+    expect(edit.get_by_role("img", name="The cover now")).to_be_visible()
+    edit.get_by_role("button", name="Close the window").click()
+    edit.get_by_role("button", name="Keep editing").click()        # it asked first
     edit.get_by_role("button", name="Apply").click()
     edit.get_by_role("button", name="Save", exact=True).click()
     expect(edit.get_by_text("Saved", exact=True)).to_be_visible()

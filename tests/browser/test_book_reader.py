@@ -350,15 +350,18 @@ def test_back_from_a_footnote_brings_the_place_back(page, books):
 
 
 @pytest.mark.parametrize("size", [(1440, 860), (375, 812), (812, 375)])
-def test_the_controls_do_not_cover_the_first_line(page, books, size):
+def test_the_controls_do_not_cover_the_text(page, books, size):
     page.set_viewport_size({"width": size[0], "height": size[1]})
     opened(page, books)
-    bar, first = page.locator(".controls.upper"), page.locator(".sheet")
+    bar, foot, text = page.locator(".controls.upper"), page.locator(".controls.lower"), page.locator(".sheet")
     page.keyboard.press("m")
     page.keyboard.press("m")
     expect(bar).to_be_visible()
     wait_until(lambda: bar.bounding_box()["y"] == 0)
-    assert first.bounding_box()["y"] >= bar.bounding_box()["height"]
+    b = text.bounding_box()
+    assert b["y"] >= bar.bounding_box()["height"]
+    wait_until(lambda: abs(foot.bounding_box()["y"] + foot.bounding_box()["height"] - size[1]) < 1)
+    assert b["y"] + b["height"] <= foot.bounding_box()["y"]
 
 
 def test_a_picture_in_a_book_keeps_its_shape(page, books):

@@ -113,7 +113,7 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
   const first = details.own_cover ? "own" : details.cover_page;
   const corrected = (Object.keys(details.found) as Field[]).filter((f) => !back.includes(f));
   const changed = Object.fromEntries(Object.entries(changes(before, valuesOf(draft))).filter(([f]) => !back.includes(f as Field)));
-  const any = !!Object.keys(changed).length || !!back.length || cover !== first || making === "touched";
+  const any = !!Object.keys(changed).length || !!back.length || cover !== first || making === "touched" || matching;
   report.current = any;
   const closing = useRef(false);
 

@@ -176,4 +176,6 @@ def test_a_quoted_bracket_closes_nothing(tmp_path, piece):
 def test_a_place_on_what_is_left_out_stays(tmp_path):
     whole = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body id="ch1"><p>a</p></body></html>'
     html = cleaned(tmp_path, f'<?xml version="1.0"?>{whole}')
-    assert bare(html).replace("\n", "") == '<a id="b-ch1"></a><p>a</p>'
+    assert bare(html).replace("\n", "") == '<span id="b-ch1"></span><p>a</p>'
+    html = cleaned(tmp_path, whole.replace("<p>a</p>", '<p><a href="https://example.org"><svg id="s"></svg>Go</a></p>'))
+    assert html.count("<a") == 1 and 'id="b-s"' in html      # a link in a link would end the outer one
