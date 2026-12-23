@@ -1,6 +1,6 @@
 :root {
   --bg: #262b34; --frame: #1b1f26; --field: #14171c; --ledge: #3d4654; --text: #eeebe3; --soft: #a9b1bf;
-  --accent: #8fd0ea; --finished: #83bd6b; --on-accent: #10202a; --bad: #f0a08c;
+  --accent: #8fd0ea; --finished: #83bd6b; --on-accent: #10202a; --bad: #f0a08c; --star: #f2c14e;
   --size: 1; --cover: calc(150px * var(--size)); --slice: var(--cover); --fanned: calc(44px * var(--size)); --top: 60px; --rail: 84px; --side: 28px;
   color-scheme: dark;
 }
@@ -80,6 +80,7 @@ main:has(> .selecting) { display: flex; flex-direction: column; padding-bottom: 
 .card > small:first-of-type { margin-top: 6px; color: var(--text); }
 .number { position: absolute; left: 6px; bottom: 9px; z-index: 1; padding: 0 7px; font-size: 14px; background: #12151af0; border-radius: 4px; }
 .number.count { top: 6px; right: 6px; bottom: auto; left: auto; z-index: 8; background: var(--accent); color: var(--on-accent); }
+.number + .rated { bottom: 38px; } .rated { color: var(--star); }
 .progress { position: absolute; left: 0; bottom: 0; height: 5px; background: var(--accent); }
 .progress.finished { background: var(--finished); }
 .cover > .name, .stop > .name { position: absolute; inset: auto 0 0; padding: 28px 12px 0; border-bottom: 11px solid transparent; font-size: 15px; line-height: 1.25; background: linear-gradient(transparent, #000d 60%) border-box; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
@@ -163,7 +164,7 @@ main:has(> .selecting) { display: flex; flex-direction: column; padding-bottom: 
 .item p a:hover, .item dd a:hover { text-decoration: underline; }
 .item dl { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 7px 12px; margin: 20px 0; }
 dt { color: var(--soft); }
-dt:has(+ dd .choose) { align-self: center; }
+dt:has(+ dd .choose) { align-self: center; }  dt:has(+ dd .rate) { line-height: 44px; }
 .asking { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .asking span { min-width: 0; overflow-wrap: anywhere; } .asking .button, .bar .button.main { max-width: 100%; overflow-wrap: anywhere; }
 .about { max-width: 68ch; white-space: pre-line; color: #d5d3cd; }
 @container (min-width: 820px) {       /* the story beside the facts */
@@ -405,6 +406,9 @@ dt:has(+ dd .choose) { align-self: center; }
 [data-flow="scroll"] .sheet { width: 100%; height: 100%; margin-top: 0; overflow-y: auto; overscroll-behavior: contain; padding-inline: max(var(--margin), calc((100% - var(--wide)) / 2)); padding-block: calc(var(--bar) + 12px) calc(var(--foot) + 22px); }
 .ends { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 3em; font: 16px/1.45 Barlow, sans-serif; color: var(--text); }
 [data-font="serif"] .text { font-family: Georgia, "Iowan Old Style", "Noto Serif", "Times New Roman", serif; }
+[data-font="literata"] .text { font-family: "Literata Variable", Georgia, "Noto Serif", serif; } [data-font="lora"] .text { font-family: "Lora Variable", Georgia, "Noto Serif", serif; }
+[data-font="atkinson"] .text { font-family: "Atkinson Hyperlegible Next Variable", Barlow, sans-serif; } [data-font="dyslexic"] .text { font-family: OpenDyslexic, Barlow, sans-serif; }
+[data-align="justify"] .text { text-align: justify; } [data-align="justify"] .text :is(h1, h2, h3, h4, h5, h6, pre, figcaption):not(.b-c, .b-r, .b-c *, .b-r *) { text-align: start; }
 .text { overflow-wrap: break-word; hyphens: auto; }
 .text p { margin: 0; orphans: 2; widows: 2; } .text p + p { text-indent: 1.4em; } .text p.b-c + p, .text p.b-c, .text p.b-r { text-indent: 0; }
 .text :is(h1, h2, h3, h4, h5, h6) { margin: 1.4em 0 .8em; line-height: 1.25; break-after: avoid; break-inside: avoid; } .text h1 { font-size: 1.6em; } .text h2 { font-size: 1.4em; } .text h3 { font-size: 1.2em; }
@@ -431,7 +435,7 @@ dt:has(+ dd .choose) { align-self: center; }
 @media (max-width: 640px) { .book:not(.hushed) :is(.to-return, .pick), .book:not(.hushed) .lit-note.low { bottom: calc(126px + env(safe-area-inset-bottom)); } }
  .lit-note p { flex: 1 1 100%; }
 .marked .lit { display: block; min-width: 0; padding-inline-start: 12px; border-inline-start: 4px solid var(--lit); overflow-wrap: anywhere; } .lit q { display: block; quotes: none; }
-.look .one { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .look .one > :last-child { display: flex; width: 230px; } .look .choose button { flex: 1; } .look .sizes .button { flex: 1; }
+.look .one { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .look .one > :last-child { display: flex; width: 230px; } .look .choose button { flex: 1; } .look select { min-width: 0; } .look .sizes .button { flex: 1; }
 .book .where { min-width: 9em; }
 
 /* Bookmarks, your year, and comics on this device */
@@ -527,6 +531,10 @@ main.away { margin: 0; padding: env(safe-area-inset-top) 0 28px; }
 .add-library > label { display: block; margin: 12px 0; }
 .add-library .field { display: block; width: 100%; margin: 4px 0 8px; }
 
+.rate { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; } .rate small { display: inline-flex; align-items: center; gap: 6px; }
+.rate button { width: 44px; min-height: 44px; padding: 0; font-size: 26px; line-height: 1; color: var(--soft); opacity: .55; background: none; border: 0; border-radius: 4px; } .rate button:first-child { margin-left: -9px; }
+.rate button.full { color: var(--star); opacity: 1; } .rate button:hover { opacity: 1; }
+.stars::before { content: "★★★★★"; font-size: 17px; letter-spacing: 1px; color: transparent; background: linear-gradient(90deg, var(--star) var(--filled), color-mix(in srgb, var(--soft) 45%, transparent) var(--filled)); background-clip: text; -webkit-background-clip: text; }
 .credits { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.9rem; margin: 0.4rem 0 0.8rem; }
 .credits dt { color: var(--soft); }
 .credits dd { margin: 0; }
@@ -699,6 +707,7 @@ body.windowed { overflow: hidden; }
   .grid .card, .grid .holder.one { width: var(--cover); }
   .bar { position: static; gap: 8px; padding: 8px var(--side); }
   .bar h1, .bar:has(.choose) h1 { flex: 0 1 auto; font-size: 16px; }
+  .rate button { width: 36px; } .rate button:first-child { margin-left: -5px; }
   .bar .button, .bar .button.main, .bar select, .bar .choose, .selecting .button { flex: none; min-height: 38px; padding: 6px 10px; font-size: 15px; }
   .bar select { max-width: 120px; } .roomy { display: none; } .bar .choose { padding: 0; } .bar .choose button { min-height: 36px; padding: 6px 10px; }
   .bar .button.icon { flex: none; width: 38px; padding: 0; }

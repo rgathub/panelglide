@@ -13,6 +13,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
 - Books too: EPUBs with text open in a reader of their own
+- Star ratings of your own, which start with those from Calibre or `ComicInfo.xml`
 - Stats: reading time, days in a row, and what the library holds
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
 - Titles, series, authors and covers from the `ComicInfo.xml` inside a CBZ or CBR, and from Calibre's `metadata.opf` and `cover.jpg`, when they are there
@@ -43,7 +44,7 @@ An EPUB can be a comic or a book. A comic opens panel by panel like any other. A
 - **Contents** lists the chapters. A footnote opens where it is, and "Back to where you were" leads back.
 - **Search**, or the / key, finds words anywhere in the book. Capitals and accents do not matter. Choose a place to go there, and "Back to where you were" leads back.
 - **Highlights**: select text and pick one of four colors. Tap a highlight to change its color, add a note or remove it. They are yours alone, and are listed on the book's page and in Bookmarks. In Firefox they need version 140 or later.
-- **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing and margins, for each device.
+- **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing, margins and justified text, for each device. Besides your device's own serif font, there are Literata, Lora, Atkinson Hyperlegible (for poor sight) and OpenDyslexic (for dyslexia).
 - Your place is kept to the paragraph, and so are bookmarks. They stay right when you change the text size or go on on another device.
 
 The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
@@ -288,6 +289,8 @@ Each detail, such as the title, series, number, authors, publisher, year, descri
 To leave out a folder inside a library, such as one with extras, put a file named `.ignore` in it. Scans then skip it with all that is in it. Comics that were already found there show as missing until you take the file away.
 
 Comics whose files are gone stay in the library, marked as missing. Choose Missing in the library's filter, then Clear missing comics, to take them off the lists. Places, reading time and tags stay in the database, and come back with the same file.
+
+**Star ratings** are each user's own, from 1 to 5: on a title's page, when you finish it, or for several with Select. Press the same star again to take it back. Until you rate a title, it has the rating of its file: Calibre's, or else the CommunityRating in `ComicInfo.xml`. The library can be sorted and filtered by it. Your ratings are never written to the files.
 
 The comic files are only read, never changed. A scan opens a file for its `ComicInfo.xml` only when the file is new or changed, and once more after some updates.
 

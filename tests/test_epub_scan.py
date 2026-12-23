@@ -148,12 +148,12 @@ def test_upgrade_from_20(tmp_path):
     store = Store(tmp_path)
     with store.db() as db:
         db.execute("INSERT INTO comics (id, path, size, mtime, fingerprint, title, added) VALUES ('a','a.cbz',1,2,'f','A',5)")
-        for change in ("ALTER TABLE progress DROP COLUMN share", "ALTER TABLE progress DROP COLUMN upto", "DROP INDEX same_file", "DROP TABLE epubs", "DROP TABLE epub_kinds", "DROP TABLE left_out", "ALTER TABLE comics DROP COLUMN kind",
+        for change in ("ALTER TABLE comics DROP COLUMN stars", "ALTER TABLE progress DROP COLUMN share", "ALTER TABLE progress DROP COLUMN upto", "DROP INDEX same_file", "DROP TABLE epubs", "DROP TABLE epub_kinds", "DROP TABLE left_out", "ALTER TABLE comics DROP COLUMN kind",
                        "PRAGMA user_version=20"):
             db.execute(change)
     store = Store(tmp_path)
     assert store.comic("a")["kind"] == "comic" and store.left_out() == []
-    assert (tmp_path / "panelglide-before-v23.db").is_file()
+    assert (tmp_path / "panelglide-before-v24.db").is_file()
 
 
 def test_a_book_named_like_a_comic_can_be_called_a_comic(root, store, tmp_path):

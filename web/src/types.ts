@@ -10,6 +10,7 @@ export type Comic = {
   finished: number | null; updated: number | null;
   /** This user hid it, or its series, from what Home continues, and has not read on since. */ hidden: boolean; series_hidden: boolean;
   /** The youngest it is for, if it has a rating. */ age: number | null; /** What its file says. */ age_file: number | null; /** By the admin, not by its file. */ rated: boolean;
+  /** This user's own, from 1 to 5. */ stars: number | null; /** What its file says, also parts of one. */ stars_file: number | null;
 };
 
 export type Stop = { page: number; width: number | null; height: number | null; box: Box | null };
@@ -76,6 +77,7 @@ export type Stats = {
 export type Year = {
   year: number; years: number[]; seconds: number; pages: number; days: number; run: number; /** Seconds, from January. */ months: number[]; finished: number;
   covers: Pick<Comic, "id" | "title" | "cover_version">[]; top_series: [string, number][]; top_authors: [string, number][]; top_genres: [string, number][];
+  /** The highest that this user gave in it. */ rated: (Pick<Comic, "id" | "title" | "cover_version"> & { stars: number })[];
 };
 
 export type Status = {

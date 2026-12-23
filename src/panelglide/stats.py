@@ -56,9 +56,11 @@ def in_year(db, user, year, today):
     mine = f"user_id=? AND comic_id IN (SELECT c.id FROM comics c WHERE {allowed})"
     own = (user["id"], *values)
     when = "strftime('%Y', finished, 'unixepoch', 'localtime')"
+    rated_when = "strftime('%Y', at, 'unixepoch', 'localtime')"
     named = f"{year:04d}"
     years = {today.year} | {int(r[0]) for r in db.execute(f"SELECT DISTINCT substr(day, 1, 4) FROM reading WHERE {mine}", own)} \
-        | {int(r[0]) for r in db.execute(f"SELECT DISTINCT {when} FROM finishes WHERE {mine}", own)}
+        | {int(r[0]) for r in db.execute(f"SELECT DISTINCT {when} FROM finishes WHERE {mine}", own)} \
+        | {int(r[0]) for r in db.execute(f"SELECT DISTINCT {rated_when} FROM ratings WHERE {mine}", own)}
     read = f"SELECT comic_id, day, seconds, pages FROM reading WHERE {mine} AND substr(day, 1, 4)=?"
     own = (*own, named)
     days = db.execute(f"SELECT day, sum(seconds) AS seconds, sum(pages) AS pages FROM ({read}) GROUP BY day", own).fetchall()
@@ -73,7 +75,8 @@ def in_year(db, user, year, today):
 
     finished = [r[0] for r in db.execute(
         f"SELECT comic_id FROM finishes WHERE {mine} AND {when}=? GROUP BY comic_id ORDER BY max(finished)", own)]
-    return {"year": year, "years": sorted(years, reverse=True), "seconds": sum(d["seconds"] for d in days), "pages": sum(d["pages"] for d in days),
+    rated = [tuple(r) for r in db.execute(f"SELECT comic_id, stars FROM ratings WHERE {mine} AND {rated_when}=? ORDER BY stars DESC, at DESC, comic_id", own)]
+    return {"year": year, "rated": rated, "years": sorted(years, reverse=True), "seconds": sum(d["seconds"] for d in days), "pages": sum(d["pages"] for d in days),
             "days": sum(d["seconds"] >= COUNTED for d in days), "run": runs([d["day"] for d in days if d["seconds"] >= COUNTED], today)[1],
             "months": months, "finished": len(finished), "covers": finished,
             "top_series": top("c.series", "comics c ON c.id=r.comic_id"), "top_authors": top("a.name", "comic_authors a ON a.comic_id=r.comic_id"),

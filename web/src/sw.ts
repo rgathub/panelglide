@@ -1,6 +1,8 @@
 /** Answers for the server with the app's own files and the pages of kept comics and the pictures of kept books, and with nothing else. Built as /sw.js, see vite.config.ts.
  * It may not import anything: browsers run it as a plain script. */
 declare const __FILES__: string[];
+/** Fonts for books, which are saved when they are first used: few people want them all. */
+declare const __LATER__: string[];
 type Waiting = Event & { waitUntil(what: Promise<unknown>): void };
 type Fetching = Waiting & { request: Request; respondWith(answer: Promise<Response>): void };
 const worker = self as unknown as { skipWaiting(): Promise<void>; clients: { claim(): Promise<void> } };
@@ -17,7 +19,7 @@ on<Waiting>("install", (e) => e.waitUntil((async () => {
 
 on<Waiting>("activate", (e) => e.waitUntil((async () => {
   const app = await caches.open(APP);
-  for (const r of await app.keys()) if (!__FILES__.includes(new URL(r.url).pathname)) await app.delete(r);
+  for (const r of await app.keys()) if (![...__FILES__, ...__LATER__].includes(new URL(r.url).pathname)) await app.delete(r);
   await worker.clients.claim();
 })()));
 
@@ -44,7 +46,13 @@ async function start(request: Request) {
   }
 }
 
-const file = async (request: Request, path: string) => (await caches.match(path, { cacheName: APP })) ?? fetch(request);
+async function file(request: Request, path: string) {
+  const saved = await caches.match(path, { cacheName: APP });
+  if (saved) return saved;
+  const answer = await fetch(request);
+  if (answer.ok && __LATER__.includes(path)) await (await caches.open(APP)).put(path, answer.clone()).catch(() => {});      // without room it is only not saved
+  return answer;
+}
 
 async function picture(request: Request, url: URL, id: string, what: string) {
   const kept = await caches.match(`/kept/${id}/${what}`, { cacheName: KEPT });

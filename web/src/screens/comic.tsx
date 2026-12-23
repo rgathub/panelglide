@@ -13,6 +13,7 @@ import { replace, to, useScroll } from "../route";
 import type { Comic, OpenComic, Spot, Tag } from "../types";
 import { BookLights, ComicMarks } from "./bookmarks";
 import { BookContents } from "./chapters";
+import { Rate } from "../stars";
 import { Keep } from "./offline";
 import { AgePicker, TagPicker } from "./tags";
 
@@ -159,6 +160,7 @@ export function ComicPage({ id }: { id: string }) {
               {c.finished ? `Finished ${DAY.format(c.finished * 1000)}`
                 : c.place ? book ? <InBook place={c} at={within?.now} of={within?.entries} /> : `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
             </Fact>
+            <Fact name="Rating"><Rate comic={c} onChange={reload} /></Fact>
             {published && <Fact name="Published">{published}</Fact>}
             {/* Without tags of the admin's own, Tags has the same */}
             {!!(c.genres.length && c.tags.length) && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}

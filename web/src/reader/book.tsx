@@ -10,7 +10,7 @@ import { newId, sorted } from "../queue";
 import { leave, to } from "../route";
 import { NoteForm } from "../screens/bookmarks";
 import { FindChapters } from "../screens/chapters";
-import { type BookLook, remember, settings, TEXT_SIZES } from "../settings";
+import { type BookLook, FONTS, remember, settings, TEXT_SIZES } from "../settings";
 import { lettersOf, paragraphOf, rangeOf } from "../text";
 import type { Light, OpenComic, Spot } from "../types";
 import { End } from "./end";
@@ -189,7 +189,8 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
     const loaded = () => { clearTimeout(timer); timer = setTimeout(again, 30); };
     text.current!.addEventListener("load", loaded, true);
     void document.fonts.ready.then(loaded);
-    return () => { observer.disconnect(); clearTimeout(timer); text.current?.removeEventListener("load", loaded, true); };
+    document.fonts.addEventListener("loadingdone", loaded);      // a font that was just chosen, or more letters of it
+    return () => { document.fonts.removeEventListener("loadingdone", loaded); observer.disconnect(); clearTimeout(timer); text.current?.removeEventListener("load", loaded, true); };
   }, []);
 
   useKeeper(keeper, comic.id, {
@@ -360,7 +361,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
         return void (sheet.current!.scrollTop += e.key === "ArrowDown" ? 60 : -60);
       }
       const forward = { ArrowRight: !rtl.current, ArrowLeft: rtl.current, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
-      if (forward === undefined || target.matches("input") || (e.key === " " && target.matches("button, a"))) return;
+      if (forward === undefined || target.matches("input, select") || (e.key === " " && target.matches("button, a"))) return;
       e.preventDefault();
       move(forward);
     };
@@ -412,7 +413,7 @@ export function BookReading({ comic, anew, marked, onGone }: { comic: OpenComic;
   const position = [title, paged && loaded && `page ${shown.screen + 1} of ${shown.screens} in this chapter`, percent].filter(Boolean).join(", ");
   return (
     <div class={menu ? "reader book" : "reader book hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}
-      data-paper={look.paper} data-flow={look.flow} data-font={look.font} data-lines={look.lines} data-margins={look.margins}>
+      data-paper={look.paper} data-flow={look.flow} data-font={look.font} data-align={look.align} data-lines={look.lines} data-margins={look.margins}>
       {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>Show controls</button>}
       <p class="unseen" role="status">{loaded ? position : "Opening"}</p>
       <div class="desk" onClick={click} onWheel={wheel} onPointerDown={(e) => { hadPick.current = !!picked; touch.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY }; }} onPointerUp={lifted} onPointerCancel={() => { touch.current = null; }}>
@@ -517,7 +518,9 @@ function LookPanel({ look, onChange }: { look: BookLook; onChange: (next: Partia
       </span></div>
       <div class="one"><span aria-hidden="true">Layout</span><Choose label="Layout" value={look.flow} choices={{ pages: "Pages", scroll: "Scroll" }} onChange={(flow) => onChange({ flow })} /></div>
       <div class="one"><span aria-hidden="true">Paper</span><Choose label="Paper" value={look.paper} choices={{ light: "Light", sepia: "Sepia", dark: "Dark" }} onChange={(paper) => onChange({ paper })} /></div>
-      <div class="one"><span aria-hidden="true">Font</span><Choose label="Font" value={look.font} choices={{ serif: "Serif", sans: "Sans serif" }} onChange={(font) => onChange({ font })} /></div>
+      <div class="one"><span aria-hidden="true">Font</span><select aria-label="Font" value={look.font} onChange={(e) => onChange({ font: e.currentTarget.value as BookLook["font"] })}>
+        {Object.entries(FONTS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></div>
+      <div class="one"><span aria-hidden="true">Alignment</span><Choose label="Alignment" value={look.align} choices={{ start: "Normal", justify: "Justified" }} onChange={(align) => onChange({ align })} /></div>
       <div class="one"><span aria-hidden="true">Line spacing</span><Choose label="Line spacing" value={look.lines} choices={{ tight: "Tight", normal: "Normal", loose: "Loose" }} onChange={(lines) => onChange({ lines })} /></div>
       <div class="one"><span aria-hidden="true">Margins</span><Choose label="Margins" value={look.margins} choices={{ narrow: "Narrow", normal: "Normal", wide: "Wide" }} onChange={(margins) => onChange({ margins })} /></div>
     </div>

@@ -11,7 +11,7 @@ const KINDS = { comic: "What you read here", book: "The book in another format",
 /** What else goes with it. */
 const LOST: Record<string, string> = {
   "cover.jpg": "The found cover is then the comic’s first page.",
-  "metadata.opf": "The comic keeps its details, as corrections of yours.",
+  "metadata.opf": "The comic keeps its details, as corrections of yours. Only a star rating in this file goes with it.",
 };
 
 /** `onDeleted`: what is found about the comic can be different then. */

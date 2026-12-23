@@ -103,6 +103,15 @@ AGES = {"everyone": 0, "g": 0, "earlychildhood": 0, "kidstoadults": 0, "everyone
         "m": 17, "ma15": 17, "mature17": 17, "r18": 18, "x18": 18, "adultsonly18": 18}      # to the stricter side
 
 
+def _stars(text, most):
+    """A rating as stars, of 5. Nothing for 0, which files have for comics that nobody rated."""
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return None
+    return round(value * 5 / most, 1) or None if 0 < value <= most else None
+
+
 def comicinfo(data):
     """The details in a ComicInfo.xml, only those it has. Empty when it is broken, or could be an attack."""
     try:
@@ -139,6 +148,8 @@ def comicinfo(data):
         found["tags"] = tags
     if (age := AGES.get(re.sub(r"[^a-z0-9]", "", values.get("AgeRating", "").lower()))) is not None:
         found["age"] = age
+    if stars := _stars(values.get("CommunityRating"), 5):
+        found["stars"] = stars
     if values.get("Manga") == "YesAndRightToLeft":
         found["direction"] = "rtl"
     for page in root.iter():
@@ -152,7 +163,10 @@ def comicinfo(data):
 def metadata(path, relative, info=None, opf=True, inside=None):
     """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then what is `inside` an EPUB, then its name."""
     found = _calibre(path, relative, opf, inside or {})
+    own = found["stars"]
     found.update(info or {})
+    if own:
+        found["stars"] = own        # one's own in Calibre says more than that of a community
     found = {name: composed(value) for name, value in found.items()}
     found["from_folder"] = found["from_folder"] and "creators" not in (info or {})
     found["authors"] = ", ".join(found["creators"])
@@ -163,7 +177,7 @@ def metadata(path, relative, info=None, opf=True, inside=None):
 def _calibre(path, relative, opf, inside):
     found = from_names(relative)
     found.update(creators=[found["authors"]] if found["authors"] else [], tags=[], description="", publisher="",
-                 year=None, added=None, cover=0, cover_page=None, age=None)
+                 year=None, added=None, cover=0, cover_page=None, age=None, stars=None)
     try:
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
     except OSError:
@@ -228,6 +242,8 @@ def _package(root):
     if (year := re.match(r"\d{4}", next(iter(texts("date")), ""))) and int(year[0]) >= 1000:
         found["year"] = int(year[0])
     found["added"] = _timestamp(metas.get("calibre:timestamp"))
+    if stars := _stars(metas.get("calibre:rating"), 10):
+        found["stars"] = stars
     if series := metas.get("calibre:series"):
         found["series"] = series
         try:
@@ -346,7 +362,7 @@ def _info(store, path, mark):
 
 
 DETAILS = "title=:title, authors=:authors, series=:series, series_index=:series_index, " \
-          "description=:description, publisher=:publisher, year=:year, cover=:cover, age=:age, added=coalesce(:added, added), kind=:kind"
+          "description=:description, publisher=:publisher, year=:year, cover=:cover, age=:age, stars=:stars, added=coalesce(:added, added), kind=:kind"
 
 
 def _values(entry):
@@ -439,9 +455,9 @@ def _take_twins(db, comic_id, before):
         # The stricter of the two
         db.execute("UPDATE comics SET age_set=max(coalesce(age_set, t.set_), coalesce(t.set_, age_set)) FROM (SELECT age_set AS set_ FROM comics WHERE id=?) t "
                    "WHERE id=?", (twin, comic_id))
-        for table in ("finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights"):
+        for table in ("finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights", "ratings"):
             db.execute(f"UPDATE OR IGNORE {table} SET comic_id=? WHERE comic_id=?", (comic_id, twin))
-        for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights"):
+        for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights", "ratings"):
             db.execute(f"DELETE FROM {table} WHERE comic_id=?", (twin,))
 
 
@@ -475,9 +491,9 @@ def _place(store, library, entry, before, stale=None, after=lambda db, comic_id:
             _set_kind(db, comic_id, entry, before)
         else:
             db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, series, "
-                       "series_index, direction, added, description, publisher, year, cover, cover_page, age, uploaded, kind) VALUES (:id, :library, "
+                       "series_index, direction, added, description, publisher, year, cover, cover_page, age, stars, uploaded, kind) VALUES (:id, :library, "
                        ":path, :size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
-                       ":added, :description, :publisher, :year, :cover, :cover_page, :age, :uploaded, :kind)",
+                       ":added, :description, :publisher, :year, :cover, :cover_page, :age, :stars, :uploaded, :kind)",
                        {**values, "added": values["added"] or time.time()})
             _set_kind(db, comic_id, entry, None)
             # The admin rated this same file before, as another copy or one that was deleted

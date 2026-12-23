@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Cover } from "../cards";
-import { openComic } from "../kept";
+import { isAway, openComic } from "../kept";
 import { replace, to } from "../route";
+import { Rate } from "../stars";
 import type { OpenComic } from "../types";
 
 export function End({ comic, onBack, onClose }: { comic: OpenComic; onBack: () => void; onClose: () => void }) {
@@ -14,6 +15,7 @@ export function End({ comic, onBack, onClose }: { comic: OpenComic; onBack: () =
   return (
     <div class="message" role="dialog" aria-label="Finished">
       <p>You finished {comic.title}</p>
+      {!isAway() && <Rate comic={comic} />}
       {following && <Cover comic={following} />}
       {following && <h2>Next: {following.title}</h2>}
       <div class="actions">

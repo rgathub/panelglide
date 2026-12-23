@@ -2,13 +2,17 @@
 
 ## [Unreleased]
 
-Your data is kept, and a copy of the old database is saved in `/data` first, as `panelglide-before-v23.db`.
+Your data is kept, and a copy of the old database is saved in `/data` first, as `panelglide-before-v24.db`.
 
 - Find chapters, for books without a contents table or with a poor one: on the book's page, under Contents in the reader, or for a whole
   library in Settings, Libraries. The table is kept in the app, your files stay as they are, and it can be removed.
 - Search in a book, with the button or the / key.
 - Highlights in books, in four colors, with notes. Each user has their own, listed on the book's page and in Bookmarks.
 - Keep on this device works for books too, with search and highlights while there is no connection.
+- Star ratings: rate comics and books from 1 to 5, on their page, at the end of reading, or several at once with Select. Each user has their
+  own. Until you rate one, the rating from Calibre or `ComicInfo.xml` shows. Sort and filter the library by rating, and see your highest of the
+  year in Stats. The first scan after the update reads the ratings in your files.
+- Books: justified text, and four more fonts: Literata, Lora, Atkinson Hyperlegible and OpenDyslexic.
 - Large libraries: Home and the lists show that they are loading, the filter finds series, authors and genres by typing, and Authors can be
   sorted and opened at a letter.
 - Edit details asks before it closes over a made cover or ticked matches that are not applied, and says when it has saved.

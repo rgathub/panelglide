@@ -37,6 +37,7 @@ from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
 COOKIE = "panelglide"
+RATED = 10          # of the year, the highest
 SHOWN = 200         # of the EPUBs that were left out
 SESSION_SECONDS = 90 * 24 * 3600
 USED_SECONDS = 3600      # how exactly the last use of a sign-in is known
@@ -226,6 +227,11 @@ class Tagging(BaseModel):
 class Rating(BaseModel):
     comics: list[str] = Field(max_length=100_000)
     age: Literal[0, 10, 13, 17, 18] | None
+
+
+class Stars(BaseModel):
+    comics: list[str] = Field(max_length=100_000)
+    stars: Literal[1, 2, 3, 4, 5] | None
 
 
 class Comics(BaseModel):
@@ -710,6 +716,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/ages", status_code=204, dependencies=admins)
     def rate(body: Rating):
         store.rate(body.comics, body.age)
+
+    @app.put("/api/stars", status_code=204)
+    def give_stars(body: Stars, me=Depends(user)):
+        store.give_stars(me, body.comics, body.stars)
 
     @app.get("/api/genres", dependencies=admins)
     def genres():
@@ -1287,7 +1297,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         with store.db() as db:
             found = in_year(db, me, year or today.year, today)
         seen = {e["id"]: e for e in entries(store.library(me)) if not e["missing"]}
-        return {**found, "covers": [{k: seen[c][k] for k in ("id", "title", "cover_version")} for c in found["covers"] if c in seen]}
+        shown = lambda c: {k: seen[c][k] for k in ("id", "title", "cover_version")}
+        return {**found, "covers": [shown(c) for c in found["covers"] if c in seen],
+                "rated": [{**shown(c), "stars": stars} for c, stars in found["rated"] if c in seen][:RATED]}
 
     def volumes(me, library, key):
         """The ids of the volumes of a series that this user may see."""
