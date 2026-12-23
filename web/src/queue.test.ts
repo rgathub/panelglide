@@ -75,3 +75,15 @@ test("a comic with what is not sent yet", () => {
   expect(overlay({ ...comic, updated: 10 }, queue.jobs()).finished).toBe(3);       // read on since, on another device
 });
 test("the day is that of the reader", () => expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05"));
+
+test("taking back a finish is sent before what is read after it, and replaces what was read before", async () => {
+  const undo: Job = { kind: "place", comic: "a", spot: { page: 18, panel: 0, undo: true }, at: 20 };
+  for (const j of [place(17, 10), undo, place(3, 30), place(4, 40)]) queue.put(j);
+  expect(queue.undoing("a")).toBe(true);
+  expect(overlay({ id: "a", updated: 0, finished: 5, bookmarks: [] } as unknown as OpenComic, queue.jobs())).toMatchObject({ place: { page: 4 }, finished: null });
+  await queue.flush();
+  expect(sent).toEqual([undo, place(4, 40)]);
+  queue.put(undo); queue.put(place(3, 30));
+  queue.dropPlace("a");
+  expect(queue.empty).toBe(true);
+});

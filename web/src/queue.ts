@@ -12,7 +12,7 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 const NAME = "panelglide-queue", MOST = 600, MOST_PAGES = 1000;
 
-const keyOf = (j: Job) => (j.kind === "place" ? `place/${j.comic}` : j.kind === "reading" ? `reading/${j.comic}/${j.day}${j.id ? `/${j.id}` : ""}` : `mark/${j.comic}/${j.page}/${j.panel}`);
+const keyOf = (j: Job) => (j.kind === "place" ? `${j.spot !== "finished" && j.spot.undo ? "undo" : "place"}/${j.comic}` : j.kind === "reading" ? `reading/${j.comic}/${j.day}${j.id ? `/${j.id}` : ""}` : `mark/${j.comic}/${j.page}/${j.panel}`);
 
 /** A number for some reading time. `randomUUID` needs https. */
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -40,9 +40,10 @@ export class Queue {
 
   get empty() { return !Object.keys(this.jobs()).length; }
 
-  /** The newest place and note win, and reading time adds up. */
+  /** The newest place and note win, and reading time adds up. Taking back a finish stays, and goes before the places after it. */
   put(job: Job) {
     const jobs = this.jobs(), key = keyOf(job), before = jobs[key];
+    if (key.startsWith("undo/")) delete jobs[`place/${job.comic}`];
     jobs[key] = job.kind === "reading" && before?.kind === "reading" && !job.id
       ? { ...before, seconds: before.seconds + job.seconds, pages: before.pages + job.pages } : job;
     this.write(jobs);
@@ -51,10 +52,14 @@ export class Queue {
   /** Something newer was decided about its place. */
   dropPlace(comic: string) {
     const jobs = this.jobs();
-    if (!jobs[`place/${comic}`]) return;
+    if (!jobs[`place/${comic}`] && !jobs[`undo/${comic}`]) return;
     delete jobs[`place/${comic}`];
+    delete jobs[`undo/${comic}`];
     this.write(jobs);
   }
+
+  /** Taking back that it was finished waits here. */
+  undoing(comic: string) { return !!this.jobs()[`undo/${comic}`]; }
 
   forget(comic: string) {
     this.write(Object.fromEntries(Object.entries(this.jobs()).filter(([, j]) => j.comic !== comic)));
@@ -113,8 +118,8 @@ export class Queue {
 
 /** The comic with what is not on the server yet. `newest` when nothing newer can be known, whatever the clocks say. */
 export function overlay(comic: OpenComic, jobs: Jobs, newest = false): OpenComic {
-  const c = { ...comic }, place = jobs[`place/${c.id}`];
-  if (place?.kind === "place" && (newest || place.at > (c.updated ?? 0) * 1000)) {
+  const c = { ...comic };
+  for (const place of [jobs[`undo/${c.id}`], jobs[`place/${c.id}`]]) if (place?.kind === "place" && (newest || place.at > (c.updated ?? 0) * 1000)) {
     c.updated = place.at / 1000;
     if (place.spot === "finished") c.finished = c.updated;
     else { c.place = place.spot; c.finished = null; }

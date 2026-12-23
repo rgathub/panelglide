@@ -1,6 +1,7 @@
 """The HTTP API, and the files of the web app."""
 import contextlib
 import hashlib
+import os
 import re
 import secrets
 import threading
@@ -1040,10 +1041,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/comics/{comic_id}/file", dependencies=[Depends(downloader)])
     def download(comic=Depends(readable)):
         """The file itself, as it is in the library."""
-        path, root = folders.path(comic), folders.root(comic["folder"])
-        if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):      # nor through a link
+        # Where it really is, and that is what is sent. Never out of the library, through a link
+        path, root = os.path.realpath(folders.path(comic)), os.path.realpath(folders.root(comic["folder"]))
+        if not path.startswith(root + os.sep) or not os.path.isfile(path):
             raise HTTPException(404, "The comic's file is missing from the library")
-        return FileResponse(path, filename=path.name, media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
+        return FileResponse(path, filename=Path(comic["path"]).name, media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
 
     @app.put("/api/comics/{comic_id}/hidden", status_code=204)
     def hide(body: Hidden, comic=Depends(wanted), me=Depends(user)):

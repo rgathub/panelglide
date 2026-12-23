@@ -171,7 +171,7 @@ export function sendWaiting() {
 /** Kept first, so that nothing is lost when the app closes before the server answers. */
 export function putPlace(comic: string, spot: Extract<Job, { kind: "place" }>["spot"], when: number) {
   const job: Job = { kind: "place", comic, spot, at: when };
-  if (document.hidden && !isAway()) return void track(queue.now(job));     // the page may be closing: there is no time to wait for other tabs
+  if (document.hidden && !isAway() && !queue.undoing(comic)) return void track(queue.now(job));     // the page may be closing: there is no time to wait for other tabs
   queue.put(job);
   void sendWaiting();
 }

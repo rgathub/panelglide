@@ -1,5 +1,6 @@
 """The version, and whether a newer release is out."""
 import json
+import re
 import threading
 import tomllib
 from pathlib import Path
@@ -26,6 +27,7 @@ def answering(answer, asked=None):
 
 def test_the_version_is_the_one_that_is_released():
     project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text("utf-8"))["project"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", __version__), "it is compared as numbers"
     assert __version__ == project["version"]
     assert fetch.AGENT == f"PanelGlide/{__version__}"
 

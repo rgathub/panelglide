@@ -625,7 +625,7 @@ body.windowed { overflow: hidden; }
   .by-title { display: inline-flex; }
   #found { position: absolute; top: calc(100% + 4px); left: auto; right: 0; width: max(100%, 320px); max-height: calc(100dvh - 60px); }
   .rail { top: var(--top); right: auto; bottom: 0; width: var(--rail); display: flex; flex-direction: column; padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left); overflow-y: auto; scrollbar-width: none; box-shadow: none; }
-  .rail .version { display: none; } .sections > nav .version { display: flex; flex-direction: row; justify-content: flex-start; padding: 8px 10px; } .sections > nav .version a { min-height: 40px; padding: 0 12px; border: 0; }
+  .rail .version { display: none; } .sections > nav .version a::after { content: none; } .sections > nav .version { display: flex; flex-direction: row; justify-content: flex-start; padding: 8px 10px; } .sections > nav .version a { min-height: 40px; padding: 0 12px; border: 0; }
   .rail > a, .rail .authors, .rail .bookmarks, .rail .stats { display: flex; flex: 1 0 36px; justify-content: center; max-height: 60px; padding: 0; border-width: 0 0 0 3px; font-size: 0; gap: 0; }
   .rail .more { display: none; }
   main { padding-right: env(safe-area-inset-right); padding-bottom: 24px; }

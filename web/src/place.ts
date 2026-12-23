@@ -20,10 +20,10 @@ type Job = { spot: Spot | "finished"; at: number };
 const keepers = new Map<string, Keeper>();
 
 /** The place of this comic that is not on the server yet. */
-export const unsaved = (comic: string) => keepers.get(comic)?.waiting?.spot ?? null;
+export const unsaved = (comic: string) => keepers.get(comic)?.next()?.spot ?? null;
 
 /** Some place is not on the server yet. */
-export const anyUnsaved = () => [...keepers.values()].some((k) => k.waiting);
+export const anyUnsaved = () => [...keepers.values()].some((k) => k.next());
 
 /** Gives up on an unsaved place, because something newer was decided elsewhere. */
 export const dropPlace = (comic: string) => { keepers.get(comic)?.stop(); dropWaitingPlace(comic); };
@@ -64,7 +64,9 @@ export async function keepPlace(comic: string, spot: Spot) {
 }
 
 export class Keeper {
-  waiting: Job | null = null;
+  private waiting: Job | null = null;
+  /** Takes back a finish. It goes before `waiting`, which must not replace it. */
+  private undo: Job | null = null;
   private sending = false;
   /** Done when nothing is on its way to the server. */
   sent: Promise<unknown> = Promise.resolve();
@@ -86,13 +88,17 @@ export class Keeper {
     const before = keepers.get(comic);
     keepers.set(comic, this);
     if (before) this.sent = before.sent;
-    if (!before?.waiting) return;
+    if (!before?.next()) return;
     this.waiting = before.waiting;
+    this.undo = before.undo;
     this.failures = 1;
     before.stop();
     onSaved(false);
     this.later(0);
   }
+
+  /** The newest that is not on the server yet. */
+  next() { return this.waiting ?? this.undo; }
 
   /** The slider is on this page. It counts as read once the reader goes on from it. */
   looked(page: number, together = 1) {
@@ -114,7 +120,9 @@ export class Keeper {
   moved(spot: Spot, read = true, together = 1) {
     this.active();
     if (read) { this.landing(); this.read(spot.page, together); }
-    this.waiting = { spot, at: Date.now() };
+    const job = { spot, at: Date.now() };
+    if (spot.undo) this.undo = job;
+    this.waiting = spot.undo ? null : job;
     this.later(SETTLE);
   }
 
@@ -149,7 +157,7 @@ export class Keeper {
   }
 
   stop() {
-    this.waiting = null;
+    this.waiting = this.undo = null;
     clearTimeout(this.timer);
   }
 
@@ -160,25 +168,26 @@ export class Keeper {
 
   private async flush() {
     clearTimeout(this.timer);
-    const job = this.waiting;
+    const job = this.undo ?? this.waiting;
     if (!job || this.sending) return;   // what is waiting goes out when the one being sent is done
     this.sending = true;
     try {
       const going = job.spot === "finished" ? this.send.finished(job.at) : this.send.place(job.spot, job.at);
       this.sent = going.catch(() => {});
       await going;
+      if (this.undo === job) this.undo = null;
       if (this.waiting === job) this.waiting = null;
       if (this.failures) this.onSaved(true);
       this.failures = 0;
     } catch {
-      if (!this.waiting) return;
+      if (!this.next()) return;
       if (!this.failures) this.onSaved(false);
       this.later(RETRIES[Math.min(this.failures++, RETRIES.length - 1)]!);
       return;
     } finally {
       this.sending = false;
     }
-    if (this.waiting) this.flush();
+    if (this.next()) this.flush();
   }
 
   private count() {
