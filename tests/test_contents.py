@@ -196,3 +196,26 @@ def test_a_run_does_not_bring_back_what_was_removed_meanwhile(client, plain, sto
     client.delete(f"/api/comics/{plain}/contents")
     look(store, tmp_path / "comics" / "plain.epub", waiting["fingerprint"], again=False)
     assert store.made_contents(waiting["fingerprint"]) == []
+
+
+def test_numbers_with_a_name(tmp_path):
+    lines = ("I. Lisele", "II. Tregare", "III.IVAN", "IV Elzh", "V.", "VI. Lisele")
+    body = "<p>A Bantam Book I June 1984</p>" + READ + "".join(f"<p>{line}</p>{READ}" for line in lines)
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == list(lines)
+    listed = "".join(f"<p>{line}</p>" for line in lines)
+    found = found_in(epub(tmp_path / "b.epub", {"a.xhtml": listed + body}))
+    assert [e["title"] for e in found] == list(lines) and found[0]["panel"] > len(lines)
+    files = {f"c{n}.xhtml": body for n, body in enumerate((f"<p>A Bantam Book</p>{READ}", *(f"<p>{line}</p>{READ}" for line in lines), f"<p>A last word</p>{READ}"))}
+    assert [n for n, *_ in names(epub(tmp_path / "c.epub", files))] == list(lines)
+
+
+def test_a_stray_number_does_not_end_the_count(tmp_path):
+    lines = ("I. Lisele", "II. Tregare", "III. Ivan", "I. Asimov", "IV. Elzh", "V. Lisele", "VI. Ivan")
+    body = "".join(f"<p>{line}</p>{READ}" for line in lines)
+    assert [n for n, *_ in names(epub(tmp_path / "a.epub", {"a.xhtml": body}))] == [line for line in lines if "Asimov" not in line]
+
+
+@pytest.mark.parametrize("lines", [("1. Preheat the oven", "2. Add the eggs", "3. Serve it"), ("1.5 Million", "2.5 Million", "3.5 Million")])
+def test_steps_are_no_chapters(tmp_path, lines):
+    near = "".join(f"<p>{line}</p>{LONG}" for line in lines)
+    assert names(epub(tmp_path / "a.epub", {"a.xhtml": near})) == []

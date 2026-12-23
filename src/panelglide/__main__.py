@@ -41,6 +41,7 @@ def keep_alive(context, args, stopping):
 
 
 def main():
+    worker.any_text()
     if sys.argv[1:] not in ([], ["reset-admin"]):
         sys.exit("Usage: python -m panelglide [reset-admin]")
     device = setting("DEVICE", "auto")

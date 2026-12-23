@@ -92,6 +92,8 @@ class _Cleaner(HTMLParser):
             tag, attrs = "img", {"src": attrs.get("xlink:href") or attrs.get("href") or ""}
         tag = RENAMED.get(tag, tag)
         if tag not in KEPT or len(self.open) >= DEEPEST:
+            if tag not in KEPT and (key := attrs.get("id")):       # such as the body, which a contents table can lead to
+                self.out.append(f'<a id="b-{escape(key)}"></a>')
             return
         kept = self._attributes(tag, attrs)
         if kept is None:

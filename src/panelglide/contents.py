@@ -29,6 +29,7 @@ LABEL = re.compile(rf"({PARTS}|{UNITS})\s+({NUMBER})(?![\w'’])\s*([.:)—–-]
 NAMED = re.compile(r"(?:prologue|epilogue|introduction|preface|foreword|afterword|acknowledge?ments|appendix(?: [a-z0-9])?|conclusion|interlude|about the authors?"
                    r"|author['’]s note|prolog|epilog|vorwort|nachwort|prólogo|epílogo|introducción)(?:\s*[:.—–-]\s*\S.*)?", re.I)
 PLAIN = re.compile(rf"({NUMBER})[.)]?", re.I)
+NUMBERED = (re.compile(rf"({NUMBER})[.:)]\s*([^\W\d_].*)", re.I), re.compile(r"([IVXLC]{2,9}|\d{1,3})\s+([^\W\d_].*)"))      # "IV. The hill", "IV The hill"
 QUOTES = "\"'“”‘’«»„-—–"
 
 
@@ -114,6 +115,15 @@ def _named(line):
     return line.text, False
 
 
+def _count(text):
+    """The number this line has in front, if it is only that number, or that and a name."""
+    if plain := PLAIN.fullmatch(text):
+        return number(plain[1])
+    if len(text) <= LABEL_LONGEST and (named := NUMBERED[0].fullmatch(text) or NUMBERED[1].fullmatch(text)) and _is_name(named[2]):
+        return number(named[1])
+    return None
+
+
 def _is_name(text):
     """Whether this can be the name of a chapter. A line of a sentence that was broken is none."""
     return any(map(str.isalpha, text)) and not text[0].islower() and text[-1] not in ".,;:" and not any(quote in text for quote in '"“”«»„') and text[0] not in QUOTES
@@ -147,11 +157,16 @@ def _without_lists(lines):
 
 
 def _counting(lines):
-    """Plain numbers, if they count up from the beginning and are too far apart to be those of pages."""
-    kept = []
+    """Numbered lines, if they count up from the beginning and are too far apart to be those of pages."""
+    kept, before = [], 0        # how many there were when it last began again
     for line in lines:
-        value, last = number(PLAIN.fullmatch(line.text)[1]), number(PLAIN.fullmatch(kept[-1].text)[1]) if kept else 0
-        if value is not None and value in (1, last + 1, last + 2) and value != last:
+        value, last = _count(line.text), _count(kept[-1].text) if kept else 0
+        if value in (last + 1, last + 2):
+            kept.append(line)
+        elif before and value in (_count(kept[before - 1].text) + 1, _count(kept[before - 1].text) + 2):        # it had not begun again
+            kept[before:], before = [line], 0
+        elif value == 1 and last != 1:
+            before = len(kept)
             kept.append(line)
     if len(kept) < FEWEST or (kept[-1].start - kept[0].start) / (len(kept) - 1) < APART:
         return []
@@ -183,9 +198,10 @@ def found_in(path):
                     continue
                 if _starts(block.text):
                     starts.append(line)
-                elif PLAIN.fullmatch(block.text):
+                    continue
+                if _count(block.text) is not None:
                     plain.append(line)
-                elif i == 0 and length >= 500 and len(block.text) <= LABEL_LONGEST and _is_name(block.text):
+                if not PLAIN.fullmatch(block.text) and i == 0 and length >= 500 and len(block.text) <= LABEL_LONGEST and _is_name(block.text):
                     tops.append(line)
             before += length + 1
 
@@ -199,8 +215,9 @@ def found_in(path):
         depth = lambda line: levels[line.level]
     else:
         starts, tops = _without_lists(starts), not_everywhere(tops)
-        tops = tops if len(tops) >= FEWEST else []
-        chosen = sorted({(line.chapter, line.panel): line for line in (*tops, *starts, *(_counting(plain) if sum(bool(LABEL.fullmatch(line.text)) for line in starts) < FEWEST else ()))}.values())
+        counted = _counting(_without_lists(plain)) if sum(bool(LABEL.fullmatch(line.text)) for line in starts) < FEWEST else []
+        tops = tops if len(tops) >= FEWEST and len(counted) < len(tops) / 2 else []
+        chosen = sorted({(line.chapter, line.panel): line for line in (*tops, *starts, *counted)}.values())
         if sum(not NAMED.fullmatch(line.text) for line in chosen) < FEWEST:
             return []
         inside, parted = set(), False       # chapters belong to a part once there was one

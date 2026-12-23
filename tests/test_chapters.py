@@ -171,3 +171,9 @@ def test_a_quoted_bracket_closes_nothing(tmp_path, piece):
     started = time.perf_counter()
     assert "<p" in chapter(path, 0, "/")
     assert time.perf_counter() - started < 2
+
+
+def test_a_place_on_what_is_left_out_stays(tmp_path):
+    whole = '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>x</title></head><body id="ch1"><p>a</p></body></html>'
+    html = cleaned(tmp_path, f'<?xml version="1.0"?>{whole}')
+    assert bare(html).replace("\n", "") == '<a id="b-ch1"></a><p>a</p>'

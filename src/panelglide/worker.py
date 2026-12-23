@@ -1,6 +1,7 @@
 """Background process that finds panels, one comic and one page at a time."""
 import os
 import signal
+import sys
 import threading
 import time
 from pathlib import Path
@@ -16,6 +17,13 @@ DETECTOR = "pair-1"
 UNREADABLE = "unreadable page"
 IDLE_SECONDS = 60  # keep the models loaded this long when the queue is empty
 MODELS = (("yolo", "inkwell.onnx"), ("rfdetr", "koharu.onnx"))
+
+
+def any_text():
+    """Lets the log take a name in any script. Where the terminal cannot show it, its codes are written instead of stopping."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
 
 
 class Pair:
@@ -88,6 +96,7 @@ def take(store, library):
 
 
 def run(store, library, models, device="auto", threads=4):
+    any_text()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, signal.SIG_IGN)

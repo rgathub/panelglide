@@ -412,8 +412,10 @@ class Store:
                 key = series_key(beside["series"])
                 spelled = [r[0] for r in db.execute("SELECT DISTINCT series FROM comics WHERE library=?", (beside["library"],)) if key and series_key(r[0]) == key]
                 allowed, values = f"(c.id=? OR c.series IN ({','.join('?' * len(spelled))})) AND {allowed}", [beside["id"], *spelled, *values]
+            # Not the descriptions themselves: they are longer than all the rest, and a list only tells whether there is one
+            columns = ", ".join("c.description<>'' AS description" if d[0] == "description" else f"c.{d[0]}" for d in db.execute("SELECT * FROM comics LIMIT 0").description)
             rows = [dict(r) for r in db.execute(
-                "SELECT c.*, p.page, p.panel, p.updated, p.started, p.finished FROM comics c "
+                f"SELECT {columns}, p.page, p.panel, p.updated, p.started, p.finished FROM comics c "
                 f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? WHERE {allowed} "
                 "ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], *values))]
             lists = {"genres": {}, "authors": {}, "tags": {}}
