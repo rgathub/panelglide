@@ -54,7 +54,7 @@ export type Tag = { id: string; name: string; comics: number; users: string[] };
 /** All genres, and those the admin gave another name, or none to leave them out. */
 export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** EPUBs that are not in it. */ left_out: number; /** Those that were taken off that list. */ forgotten: number; /** It takes uploads. */ upload: boolean; scanning: boolean; error: string | null;
+  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; scanning: boolean; error: string | null;
     /** Looking for the chapters of its books, since the server started. */ chapters: { active: boolean; done: number; of: number; made: number } | null }[];
   /** Folders in the comics folder that are not libraries yet. */
   available: string[];

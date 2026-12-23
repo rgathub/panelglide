@@ -391,7 +391,6 @@ class SeveralDetails(Shared):
 
 class Forget(BaseModel):
     path: str | None        # without, all
-    forget: bool
 
 
 class Often(BaseModel):
@@ -795,7 +794,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         errors, going = scanned.get("errors") or {}, scanned.get("libraries", []) if scanned.get("active") else []
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
-                               "books": one["books"], "left_out": left.get(one["id"], (0, 0))[0], "forgotten": left.get(one["id"], (0, 0))[1],
+                               "books": one["books"], "left_out": left.get(one["id"], 0),
                                "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
                                "chapters": finder.state(one["id"]),
                                "scanning": one["id"] in going or scanner.waits(one["id"]), "error": errors.get(one["id"])} for one in added],
@@ -844,15 +843,15 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         store.set_finding(body.running, key)
 
     @app.get("/api/libraries/{library_id}/left-out", dependencies=admins)
-    def left_out(q: str = Query("", max_length=500), forgotten: bool = False, key=Depends(shelf)):
+    def left_out(q: str = Query("", max_length=500), key=Depends(shelf)):
         """The EPUBs that are not in this library, and why. There can be thousands, so only the first ones with these words."""
-        words, every = folded(q).split(), store.left_out(key, forgotten)
+        words, every = folded(q).split(), store.left_out(key)
         found = [r for r in every if all(w in folded(r["path"]) for w in words)]
         return {"counts": dict(Counter(r["reason"] for r in every)), "found": len(found), "files": [{k: r[k] for k in ("path", "reason", "size")} for r in found[:SHOWN]]}
 
     @app.put("/api/libraries/{library_id}/left-out", status_code=204, dependencies=admins)
     def forget_left_out(body: Forget, key=Depends(shelf)):
-        store.forget_left_out(key, body.path, body.forget)
+        store.forget_left_out(key, body.path)
 
     @app.put("/api/comics/{comic_id}/kind", status_code=204, dependencies=admins)
     def set_kind(body: Kind, comic=Depends(wanted)):

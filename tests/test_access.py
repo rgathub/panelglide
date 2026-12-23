@@ -52,7 +52,7 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
-    "PUT /api/scan": {"hours": 6}, "PUT /api/libraries/{library_id}/left-out": {"path": None, "forget": True},
+    "PUT /api/scan": {"hours": 6}, "PUT /api/libraries/{library_id}/left-out": {"path": None},
     "PUT /api/stars": {"comics": ["x"], "stars": 4},
     "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/me/preferences": {"whole_page": True}, "PUT /api/comics/{comic_id}/place": {"page": 0},
     "PUT /api/comics/{comic_id}/finished": {"finished": True}, "POST /api/comics/{comic_id}/reading": {"seconds": 1, "pages": 1},

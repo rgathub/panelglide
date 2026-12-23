@@ -920,25 +920,22 @@ class Store:
             if old.name != f"{comic_id}-{mark}.jpg":
                 old.unlink(missing_ok=True)
 
-    def left_out(self, key=None, forgotten=False):
-        """The EPUBs that are in no list of a library, or of all, by path. Those that someone forgot are apart, until the file is another."""
+    def left_out(self, key=None):
+        """The EPUBs that are in no list of a library, or of all, by path. Not those that someone forgot, until the file is another."""
         with self.db() as db:
             return [dict(r) for r in db.execute("SELECT o.* FROM left_out o JOIN libraries l ON l.id=o.library "
-                                                f"WHERE l.removed=0 AND (o.library=? OR ? IS NULL) AND {'' if forgotten else 'NOT '}{FORGOTTEN} "
+                                                f"WHERE l.removed=0 AND (o.library=? OR ? IS NULL) AND NOT {FORGOTTEN} "
                                                 "ORDER BY o.path COLLATE NOCASE", (key, key))]
 
     def count_left_out(self):
-        """How many EPUBs are in no list, by library, and how many of that kind someone forgot."""
+        """How many EPUBs are in no list, by library, without those that someone forgot."""
         with self.db() as db:
-            return {r[0]: (r[1] - r[2], r[2]) for r in db.execute(f"SELECT o.library, count(*), sum({FORGOTTEN}) FROM left_out o GROUP BY o.library")}
+            return dict(db.execute(f"SELECT o.library, count(*) FROM left_out o WHERE NOT {FORGOTTEN} GROUP BY o.library").fetchall())
 
-    def forget_left_out(self, key, path, forget):
-        """Take this EPUB, or without `path` all, off the list of those that were left out, or put them back. The files are not touched."""
+    def forget_left_out(self, key, path):
+        """Take this EPUB, or without `path` all, off the list of those that were left out. The files are not touched."""
         with self.db() as db:
-            if forget:
-                db.execute("INSERT OR REPLACE INTO forgotten SELECT library, path, size, mtime FROM left_out WHERE library=? AND (path=? OR ? IS NULL)", (key, path, path))
-            else:
-                db.execute("DELETE FROM forgotten WHERE library=? AND (path=? OR ? IS NULL)", (key, path, path))
+            db.execute("INSERT OR REPLACE INTO forgotten SELECT library, path, size, mtime FROM left_out WHERE library=? AND (path=? OR ? IS NULL)", (key, path, path))
 
     def say_kind(self, fingerprints, kind):
         """What a person says these EPUBs are: "comic" or "book". The next scan acts on it."""

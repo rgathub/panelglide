@@ -391,7 +391,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
                   This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.
                 </Asking>
               </div>
-              {!!(l.left_out || l.forgotten) && <LeftOutOf library={l} onChange={reload} />}
+              {!!l.left_out && <LeftOutOf library={l} onChange={reload} />}
             </li>
           ))}
         </ul>
@@ -428,40 +428,34 @@ const REASONS = { locked: "Copy-protected", broken: "Cannot be read", twin: "The
 
 /** The EPUBs that are not in a library, and why. */
 function LeftOutOf({ library: l, onChange }: { library: Libraries["libraries"][number]; onChange: () => Promise<unknown> }) {
-  const [list, setList] = useState<"" | "left" | "forgotten">(""), [problem, setProblem] = useState(""), [words, setWords] = useState(""), [found, setFound] = useState<LeftOut | null>(null);
-  // The one that is open may have nothing left
-  const forgotten = list === "forgotten", open = forgotten ? !!l.forgotten : !!list && !!l.left_out;
+  const [open, setOpen] = useState(false), [problem, setProblem] = useState(""), [words, setWords] = useState(""), [found, setFound] = useState<LeftOut | null>(null);
   useEffect(() => {
     if (!open) return;
     let current = true;
-    const timer = setTimeout(() => api<LeftOut>(`libraries/${l.id}/left-out?q=${encodeURIComponent(words)}&forgotten=${forgotten}`)
+    const timer = setTimeout(() => api<LeftOut>(`libraries/${l.id}/left-out?q=${encodeURIComponent(words)}`)
       .then((f) => { if (current) { setFound(f); setProblem(""); } }, (e: Error) => { if (current) setProblem(e.message); }), words ? 250 : 0);
     return () => { current = false; clearTimeout(timer); };
-  }, [list, open, words, l.left_out, l.forgotten]);
-  const show = (which: "left" | "forgotten") => { setFound(null); setWords(""); setList(list === which ? "" : which); };
-  const put = async (path: string | null) => {
+  }, [open, words, l.left_out]);
+  const forget = async (path: string | null) => {
     try {
-      await api(`libraries/${l.id}/left-out`, { method: "PUT", body: { path, forget: !forgotten } });
+      await api(`libraries/${l.id}/left-out`, { method: "PUT", body: { path } });
       setProblem("");
-      if (path === null) setList("");
     } catch (e) {
       setProblem((e as Error).message);
     }
     await onChange();
   };
-  const verb = forgotten ? "Put back" : "Forget";
   return (
     <div class="its-epubs">
-      {!!l.left_out && <button type="button" class="button" aria-expanded={list === "left"} aria-label={`EPUBs left out of ${l.name}`} onClick={() => show("left")}>{some(l.left_out, "EPUB")} left out</button>}
-      {!!l.forgotten && <button type="button" class="button" aria-expanded={forgotten} aria-label={`Forgotten EPUBs of ${l.name}`} onClick={() => show("forgotten")}>{l.forgotten.toLocaleString()} forgotten</button>}
+      <button type="button" class="button" aria-expanded={open} aria-label={`EPUBs left out of ${l.name}`} onClick={() => setOpen(!open)}>{some(l.left_out, "EPUB")} left out</button>
       {problem && <p class="problem" role="alert">{problem}</p>}
       {open && found && (
-        <div class="left-out" role="group" aria-label={`${forgotten ? "Forgotten in" : "Left out of"} ${l.name}`}>
-          <p>{forgotten ? "These are no longer listed. One that changes is looked at again." : "These files are still in the folder. Forget takes them off this list, and leaves the files as they are."}</p>
+        <div class="left-out" role="group" aria-label={`Left out of ${l.name}`}>
+          <p>These files are still in the folder. Forget takes a file off this list for good, unless it changes. The file itself stays.</p>
           <p><small>{(Object.keys(REASONS) as (keyof typeof REASONS)[]).filter((r) => found.counts[r]).map((r) => `${REASONS[r]}: ${found.counts[r]!.toLocaleString()}`).join(", ")}.</small></p>
-          {!words && found.found > 1 && <button type="button" class="button" onClick={() => put(null)}>{verb} all {found.found.toLocaleString()}</button>}
+          {!words && found.found > 1 && <button type="button" class="button" onClick={() => forget(null)}>Forget all {found.found.toLocaleString()}</button>}
           <input class="field" type="search" aria-label="Find a file" placeholder="Find a file" value={words} onInput={(e) => setWords(e.currentTarget.value)} />
-          <ul>{found.files.map((f) => <li key={f.path}><span>{f.path}<small>{REASONS[f.reason]}, {size(f.size)}</small></span><button type="button" class="button" aria-label={`${verb} ${f.path}`} onClick={() => put(f.path)}>{verb}</button></li>)}</ul>
+          <ul>{found.files.map((f) => <li key={f.path}><span>{f.path}<small>{REASONS[f.reason]}, {size(f.size)}</small></span><button type="button" class="button" aria-label={`Forget ${f.path}`} onClick={() => forget(f.path)}>Forget</button></li>)}</ul>
           {!found.files.length ? <p>Nothing matches.</p> : found.found > found.files.length && <p><small>These are the first {found.files.length} of {found.found.toLocaleString()}. Type a name to find others.</small></p>}
         </div>
       )}

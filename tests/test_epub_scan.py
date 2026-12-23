@@ -249,15 +249,13 @@ def test_forget_files_that_cannot_be_read(root, store, tmp_path):
         (root / name).write_bytes(b"not a zip")
     scan(store, tmp_path)
     assert set(reasons(store)) == {"a.epub", "b.epub"}
-    store.forget_left_out("main", "a.epub", True)
-    assert set(reasons(store)) == {"b.epub"} and store.count_left_out() == {"main": (1, 1)}
+    store.forget_left_out("main", "a.epub")
+    assert set(reasons(store)) == {"b.epub"} and store.count_left_out() == {"main": 1}
     scan(store, tmp_path)
     assert set(reasons(store)) == {"b.epub"} and (root / "a.epub").is_file()        # it stays forgotten, and stays there
-    assert [r["path"] for r in store.left_out("main", forgotten=True)] == ["a.epub"]
     (root / "a.epub").write_bytes(b"other, but still not a zip")
     scan(store, tmp_path)
     assert set(reasons(store)) == {"a.epub", "b.epub"}        # another file, so it is news
-    store.forget_left_out("main", None, True)
-    assert reasons(store) == {} and store.count_left_out() == {"main": (0, 2)}
-    store.forget_left_out("main", None, False)
-    assert set(reasons(store)) == {"a.epub", "b.epub"}
+    store.forget_left_out("main", None)
+    assert reasons(store) == {} and store.count_left_out() == {}
+    assert (root / "a.epub").is_file() and (root / "b.epub").is_file()

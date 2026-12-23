@@ -218,9 +218,7 @@ def test_forget_what_cannot_be_read(page, server):
     expect(group.get_by_role("listitem")).to_have_count(2)
     group.get_by_role("button", name="Forget all 2").click()
     expect(page.get_by_role("button", name="EPUBs left out of Uploads")).to_have_count(0)
-    page.get_by_role("button", name="Forgotten EPUBs of Uploads").click()
-    page.get_by_role("button", name="Put back bad1.epub").click()
-    expect(page.get_by_role("button", name="EPUBs left out of Uploads")).to_have_text("1 EPUB left out")
+    expect(page.get_by_text("forgotten")).to_have_count(0)
     assert (server.uploads / "bad2.epub").is_file()
 
 
