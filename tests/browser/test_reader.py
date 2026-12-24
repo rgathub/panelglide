@@ -598,6 +598,90 @@ def test_fewer_panels_than_the_place(page, server):
     assert where(page) == "Page 2 of 3, panel 1 of 4"
 
 
+def test_find_panels_again(page, server):
+    comic = row(server, "West 1")["id"]
+    open_comic = lambda: page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
+    again = page.get_by_role("button", name="Find panels again")
+    assert server.store.comic(comic)["unsure_pages"] == 0       # it is there for every comic, also when nothing is shown whole
+    for finding in (True, False):           # and whether or not the finder is on for the library
+        server.store.set_finding(finding)
+        open_comic()
+        page.reload()
+        again.click()
+        expect(page.get_by_text("Being found again. The ones from before are used meanwhile.")).to_be_visible()
+        expect(again).to_have_count(0)
+        if finding:
+            worker.process(server.store, page_library(server), server.store.claim(), Detector())
+            expect(again).to_be_visible(timeout=9000)
+    page.get_by_role("link", name="Read", exact=True).click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+
+
+def test_why_the_panels_were_not_found_again(page, server):
+    comic = row(server, "West 1")["id"]
+    page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
+    again = page.get_by_role("button", name="Find panels again")
+    again.click()
+    expect(page.get_by_text("Being found again.")).to_be_visible()
+    server.store.release(server.store.claim()["id"])            # what the worker does without its models
+    server.store.set("worker", {"device": None, "warning": "Model files missing"})
+    server.store.set_finding(False)
+    expect(page.get_by_text("The panel finder did not start: Model files missing")).to_be_visible(timeout=9000)
+    again.click()
+    expect(page.get_by_text("Being found again.")).to_be_visible()
+    server.store.fail(server.store.claim()["id"], "its pages could not be read")
+    expect(page.get_by_text("The panels could not be found again: its pages could not be read. The ones from before are kept.")).to_be_visible(timeout=9000)
+
+
+def test_find_the_panels_of_one_comic(page, server):
+    server.store.set_finding(False)
+    comic = row(server, "Plain")["id"]
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET state='queued' WHERE id=?", (comic,))
+    (server.store.panels / f"{comic}.json").unlink()
+    page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
+    expect(page.get_by_text("Not found yet. You can read full pages meanwhile.")).to_be_visible()
+    page.get_by_role("button", name="Find panels", exact=True).click()
+    expect(page.get_by_text("Waiting to be found. You can read full pages meanwhile.")).to_be_visible()
+    expect(page.get_by_role("button", name="Find panels", exact=True)).to_have_count(0)
+    page.route(f"**/api/comics/{comic}", lambda route: route.fulfill(status=502))
+    with page.expect_response(lambda r: r.status == 502, timeout=9000):
+        pass
+    expect(page.get_by_role("heading", name="Plain")).to_be_visible()       # one refresh that fails changes nothing
+    page.unroute(f"**/api/comics/{comic}")
+    page.problems.clear()
+    worker.process(server.store, page_library(server), server.store.claim(), Detector())
+    expect(page.get_by_text("Waiting to be found.")).to_have_count(0, timeout=9000)      # without loading the page again
+    assert server.store.comic(comic)["state"] == "done"
+
+
+def test_an_unsure_page_starts_from_the_boxes_found(page, server):
+    comic = row(server, "West 1")["id"]
+    result = server.store.read_panels(comic)
+    first = result["pages"][0]
+    first.update(mode="full", reason="models unsure", maybe=first["panels"], panels=[])
+    server.store.write_json(server.store.panels / f"{comic}.json", result)
+    edit(page, server)
+    boxes = page.locator("[data-box]")
+    expect(boxes).to_have_count(4)
+    expect(page.get_by_role("status").filter(has_text="not sure of these panels")).to_be_visible()
+    page.get_by_role("button", name="Cancel").click()       # nothing to lose, and the page stays whole
+    expect(page.locator(".editor")).to_have_count(0)
+    expect(page.locator(".where")).to_have_text("Page 1 of 3")
+    assert saved(server) is None
+    further(page, "Fix panels").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+    assert len(saved(server)) == 4
+    further(page, "Fix panels").click()
+    page.get_by_role("button", name="Show page whole").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3")
+    further(page, "Fix panels").click()                      # whole by choice: not suggested again
+    expect(page.get_by_text("Shown whole.")).to_be_visible()
+    expect(boxes).to_have_count(0)
+
+
 def delete_one(page):
     page.get_by_role("button", name="Panel 4").focus()
     page.keyboard.press("Delete")

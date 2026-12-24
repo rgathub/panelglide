@@ -16,8 +16,11 @@ export type Comic = {
 export type Stop = { page: number; width: number | null; height: number | null; box: Box | null };
 export type Shelf = { name: string; comics: (Comic & { stop?: Stop })[] };
 /** A page of a comic that is not processed yet has only a name. */
-export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[]; corrected?: boolean };
-export type OpenComic = Comic & { /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; /** What each author did, by name, from ComicInfo.xml. */ roles: Record<string, string[]>; pages: Page[]; next: string | null; bookmarks: Mark[]; highlights: Light[] };
+export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[]; corrected?: boolean;
+  /** Boxes found on a page that is shown whole because they are unsure. */
+  maybe?: Box[] };
+export type OpenComic = Comic & { /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; /** What each author did, by name, from ComicInfo.xml. */ roles: Record<string, string[]>; pages: Page[]; next: string | null; bookmarks: Mark[]; highlights: Light[];
+  /** Its panels are looked for: in its library, or because the admin asked for this one. */ finding: boolean; /** Why the panel finder did not start, for the admin. */ finder_problem: string | null };
 /** A bookmark of this user. */
 export type Mark = Spot & { note: string; created: number };
 export const COLORS = ["yellow", "green", "blue", "pink"] as const;

@@ -924,7 +924,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         spot = spot or entry["place"]
         page, panel = spot["page"], spot["panel"]
         found = {"page": page, "width": None, "height": None, "box": None}
-        pages = store.pages(entry["id"]) if entry["state"] == "done" and entry["kind"] == "comic" else None
+        pages = store.ready_pages(entry["id"])
         if pages and page < len(pages):
             saved = pages[page]
             found.update(width=saved["width"], height=saved["height"])
@@ -939,7 +939,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def open_comic(comic=Depends(readable), me=Depends(user)):
         """Opening a comic that is still waiting moves it to the front of the queue."""
         store.bump(comic["id"])
-        found = store.pages(comic["id"]) if comic["state"] == "done" and comic["kind"] == "comic" else None
+        found = store.ready_pages(comic["id"])
         if comic["kind"] == "book":
             found = [{"name": str(n + 1)} for n in range(comic["page_count"])]
         try:
@@ -958,7 +958,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         for name, role in with_authors(entry["authors"], pairs):
             roles.setdefault(name, []).append(role)
         roles = {name: sorted(roles[name], key=CREATORS.index) for name in entry["authors"] if name in roles}
-        return {**entry, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
+        finder = store.get("worker") or {}
+        return {**entry, "finding": bool(store.finding(comic["library"]) or store.asked(comic["id"])),
+                "finder_problem": finder.get("warning") if me["id"] == ADMIN and not finder.get("device") else None, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
                 "bookmarks": store.bookmarks(me["id"], comic["id"]), "highlights": store.highlights(me["id"], comic["id"]),
                 "next": following(everything, comic["id"])}
 
@@ -1374,8 +1376,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=admins)
     def process(comic=Depends(readable)):
-        store.retry(comic["id"])
-        store.bump(comic["id"])
+        store.ask(comic["id"])
 
     @app.get("/")
     def index():

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Find panels, on the page of a comic, finds the panels of just that comic, also while the panel finder is off for its library. For the admin.
+- Fix panels starts from the panels that were found when a page is shown whole because the finder was not sure of them, instead of an
+  empty page. For a comic that is already done, press the new Find panels again on its page first.
+- Find panels again, on the page of every comic that is done, finds its panels anew, whether the panel finder is on or off for its library.
+  The panels from before are used until the new ones are ready, and stay if that fails. The ones you corrected by hand are kept. For the admin.
+
 ## [1.3.0] - 2026-12-23
 
 Star ratings, and much more for books: search, highlights, found chapters and reading without a connection. Coming from 1.2,

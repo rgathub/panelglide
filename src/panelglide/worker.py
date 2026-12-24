@@ -50,10 +50,11 @@ def find_page(path, name, direction, detector):
     except ArchiveError as e:
         print(f"{path} {name}: {e}", flush=True)
         found = Detection(reason=UNREADABLE)
-    boxes = order(found.boxes, direction, width > height) if found.mode == "panels" else []
-    return {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
-            "confidence": round(float(found.confidence), 3),
-            "panels": [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in boxes]}
+    boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
+    page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
+            "confidence": round(float(found.confidence), 3), "panels": boxes if found.mode == "panels" else []}
+    # Never shown while reading: Fix panels starts from them. One box alone is a picture, not panels
+    return {**page, "maybe": boxes} if found.mode == "full" and len(boxes) > 1 else page
 
 
 def process(store, library, comic, detector, stopping=lambda: False):
@@ -64,7 +65,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         if not names:
             raise ArchiveError("no pages found")
         for name in names:
-            if stopping() or not store.finding(comic["library"]):
+            if stopping() or not (store.finding(comic["library"]) or store.asked(comic["id"])):
                 store.release(comic["id"])
                 return len(pages)
             pages.append(find_page(path, name, comic["direction"], detector))
@@ -73,6 +74,9 @@ def process(store, library, comic, detector, stopping=lambda: False):
         unreadable = sum(p["reason"] == UNREADABLE for p in pages)
         if unreadable * 2 > len(pages):
             raise ArchiveError(f"{unreadable} of {len(pages)} pages could not be read")
+        if unreadable:      # a page that could be read the last time keeps what was found then
+            before = store.found_before(comic)
+            pages = [before.get(p["name"], p) if p["reason"] == UNREADABLE else p for p in pages]
         # A file replaced meanwhile is left for the next scan to requeue
         stat = path.stat()
         if (stat.st_size, int(stat.st_mtime)) != (comic["size"], comic["mtime"]):
@@ -84,7 +88,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         store.fail(comic["id"], e)
         return len(pages)
     store.finish(comic, {
-        "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"]},
+        "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"], "fingerprint": comic["fingerprint"]},
         "detector": DETECTOR, "direction": comic["direction"], "pages": pages})
     return len(pages)
 
@@ -106,7 +110,7 @@ def run(store, library, models, device="auto", threads=4):
     store.set("worker", {"device": None, "warning": None})
     detector, idle_since = None, time.monotonic()
     while not stop.is_set():
-        if not store.finding():
+        if not store.wanted():
             detector = None  # gives the GPU memory back
             stop.wait(1)
             continue

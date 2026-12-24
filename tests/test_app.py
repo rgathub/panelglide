@@ -280,6 +280,196 @@ def test_changing_direction_reorders_the_saved_panels(client, store, library):
     assert client.put(url, json={"direction": "up"}).status_code == 422
 
 
+class Unsure(Detector):
+    def __init__(self, *boxes):
+        super().__init__()
+        self.boxes = list(boxes)
+
+    def detect(self, rgb):
+        return Detection(self.boxes, .55, "full", "models unsure")
+
+
+def test_an_unsure_page_is_whole_but_keeps_the_boxes_found(client, store, library):
+    sign_in(client)
+    left, right = {"x": 0, "y": 0, "w": .5, "h": 1}, {"x": .5, "y": 0, "w": .5, "h": 1}
+    comic = work(store, library, Unsure(Box(0, 0, .5, 1), Box(.5, 0, .5, 1)))["id"]
+    page = client.get(f"/api/comics/{comic}").json()["pages"][0]
+    assert (page["mode"], page["panels"], page["maybe"]) == ("full", [], [right, left])      # in reading order
+    assert store.comic(comic)["unsure_pages"] == store.comic(comic)["page_count"]
+    client.put(f"/api/comics/{comic}/direction", json={"direction": "ltr"})
+    assert store.read_panels(comic)["pages"][0]["maybe"] == [left, right]
+
+
+def test_panels_of_one_comic_while_its_library_is_off(client, store, library):
+    sign_in(client)
+    scan(store, library.parent)
+    one, other = (rows(store)[t]["id"] for t in ("Good, Vol. 1", "Other Vol. 3"))
+    url = f"/api/comics/{one}"
+    assert not store.wanted() and store.claim() is None and client.get(url).json()["finding"] is False
+    assert client.post(f"{url}/process").status_code == 204
+    assert store.wanted() and client.get(url).json()["finding"] is True and client.get(f"/api/comics/{other}").json()["finding"] is False
+    comic = store.claim()
+    assert comic["id"] == one and store.claim() is None
+    worker.process(store, library.parent, comic, Detector())
+    assert store.comic(one)["state"] == "done" and not store.asked(one) and not store.wanted()
+    client.post(f"{url}/process")           # again, for a comic that is done
+    assert store.claim()["id"] == one
+
+
+def test_switching_the_finder_off_also_drops_the_comics_asked_for(client, store, library):
+    sign_in(client)
+    scan(store, library.parent)
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    client.post(f"/api/comics/{comic}/process")
+    worker.process(store, library.parent, store.claim(), Detector(lambda: store.set_finding(False, "main")))
+    assert store.comic(comic)["state"] == "queued" and not store.wanted()
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+def test_a_request_that_is_dropped_leaves_a_done_comic_done(client, store, library, claimed):
+    sign_in(client)
+    comic = work(store, library)["id"]
+    store.set_finding(False)
+    client.post(f"/api/comics/{comic}/process")
+    if claimed:
+        worker.process(store, library.parent, store.claim(), Detector(lambda: store.set_finding(False)))
+    else:
+        store.set_finding(False)
+    now = store.comic(comic)
+    assert now["state"] == "done" and now["pages_done"] == now["page_count"] > 0 and not store.wanted()
+
+
+def test_removing_a_library_drops_the_comics_asked_for(client, store, library):
+    sign_in(client)
+    scan(store, library.parent)
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    client.post(f"/api/comics/{comic}/process")
+    store.remove_library("main")
+    assert not store.asked(comic)
+
+
+def test_a_comic_asked_for_that_fails_is_not_tried_for_ever(client, store, library):
+    sign_in(client)
+    scan(store, library.parent)
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    client.post(f"/api/comics/{comic}/process")
+    store.claim()
+    store.fail(comic, "broken")
+    assert not store.asked(comic)
+
+
+def test_the_page_says_why_the_finder_did_not_start(client, store, library, monkeypatch):
+    class Stop(threading.Event):
+        def wait(self, timeout=None):
+            self.set()
+
+    sign_in(client)
+    scan(store, library.parent)
+    url = f"/api/comics/{rows(store)['Good, Vol. 1']['id']}"
+    client.post(f"{url}/process")
+    monkeypatch.setattr(worker, "Pair", Failing)
+    monkeypatch.setattr(worker.threading, "Event", Stop)
+    monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
+    worker.run(store, library.parent, None)
+    found = client.get(url).json()
+    assert (found["finding"], found["finder_problem"]) == (False, "no models")
+
+
+class Failing:
+    def __init__(self, *_):
+        raise RuntimeError("no models")
+
+
+def test_the_panels_from_before_are_used_while_they_are_found_again(client, store, library):
+    """Also by a device that keeps the comic, which takes over what it gets here."""
+    sign_in(client)
+    comic = work(store, library)["id"]
+    url = f"/api/comics/{comic}"
+    before = client.get(url).json()["pages"]
+    assert before[0]["panels"]
+    client.post(f"{url}/process")
+    assert client.get(url).json()["pages"] == before
+    store.claim()
+    assert store.comic(comic)["state"] == "processing" and client.get(url).json()["pages"] == before
+    store.release(comic)            # the models cannot be loaded, for example
+    assert client.get(url).json()["pages"] == before
+    with store.db() as db:          # another file now, so they are not its panels
+        db.execute("UPDATE comics SET size=size+1 WHERE id=?", (comic,))
+    assert client.get(url).json()["pages"] == [{"name": p["name"]} for p in before]
+
+
+@pytest.mark.parametrize("version", ["1.3", "1.4"])
+def test_the_panels_from_before_stay_when_only_the_date_of_the_file_changed(client, store, library, monkeypatch, version):
+    sign_in(client)
+    comic = work(store, library)
+    if version == "1.3":        # which saved no fingerprint
+        saved = store.read_panels(comic["id"])
+        del saved["comic"]["fingerprint"]
+        store.write_json(store.panels / f"{comic['id']}.json", saved)
+    os.utime(library / comic["path"], (1, 1))
+    scan(store, library.parent)
+    url = f"/api/comics/{comic['id']}"
+    before = client.get(url).json()["pages"]
+    client.post(f"{url}/process")
+    assert before[0]["panels"] and client.get(url).json()["pages"] == before
+    os.utime(library / comic["path"], (2, 2))
+    scan(store, library.parent)             # and once more while it waits
+    assert client.get(url).json()["pages"] == before
+    store.set_finding(False)
+    assert store.comic(comic["id"])["state"] == "done"
+    client.post(f"{url}/process")
+    monkeypatch.setattr(worker, "read_page", unreadable)
+    worker.process(store, library.parent, store.claim(), Detector())
+    assert store.comic(comic["id"])["state"] == "done" and client.get(url).json()["pages"] == before
+
+
+@pytest.mark.parametrize("crash", [False, True])
+def test_the_panels_from_before_stay_when_finding_them_again_fails(client, store, library, monkeypatch, crash):
+    sign_in(client)
+    comic = work(store, library)["id"]
+    url = f"/api/comics/{comic}"
+    before = client.get(url).json()["pages"]
+    client.post(f"{url}/process")
+    if crash:
+        for _ in range(MAX_ATTEMPTS):
+            assert store.claim()["id"] == comic
+            store.recover()
+    else:
+        monkeypatch.setattr(worker, "read_page", unreadable)
+        worker.process(store, library.parent, store.claim(), Detector())
+    now = store.comic(comic)
+    assert now["state"] == "done" and now["error"] and not store.asked(comic)
+    assert before[0]["panels"] and client.get(url).json()["pages"] == before
+    monkeypatch.undo()
+    client.post(f"{url}/process")
+    worker.process(store, library.parent, store.claim(), Detector())
+    assert store.comic(comic)["state"] == "done" and not store.comic(comic)["error"]
+
+
+def test_a_page_that_cannot_be_read_this_time_keeps_its_panels(client, store, library, monkeypatch):
+    sign_in(client)
+    comic = work(store, library)["id"]
+    url = f"/api/comics/{comic}"
+    before, read = client.get(url).json()["pages"], worker.read_page
+    assert len(before) > 1
+    client.post(f"{url}/process")
+    monkeypatch.setattr(worker, "read_page", lambda path, name: unreadable() if name == before[0]["name"] else read(path, name))
+    worker.process(store, library.parent, store.claim(), Detector())
+    assert not store.comic(comic)["error"]      # it did not fail as a whole
+    assert client.get(url).json()["pages"] == before
+
+
+def unreadable(*_):
+    raise ArchiveError("not now")
+
+
+@pytest.mark.parametrize("detector", [Detector(), Unsure(Box(0, 0, 1, 1)), Unsure()])
+def test_only_a_page_with_unsure_panels_keeps_boxes(store, library, detector):
+    scan(store, library.parent)
+    comic = work(store, library, detector)["id"]
+    assert not any("maybe" in p for p in store.read_panels(comic)["pages"])
+
+
 def test_changing_direction_while_processing_starts_the_comic_again(store, library):
     scan(store, library.parent)
     comic = work(store, library, Detector(lambda: store.set_direction(rows(store)["Good, Vol. 1"]["id"], "ltr")))

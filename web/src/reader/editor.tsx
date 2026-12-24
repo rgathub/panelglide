@@ -13,7 +13,8 @@ type Drag = { finger: number; from: Point; at: Point; box: number | null; handle
 /** Changes the panels of one page. Nothing is saved until Save. */
 export function Editor({ comic, number, onDone }: { comic: OpenComic; number: number; onDone: (changed: boolean) => Promise<void> }) {
   const page = comic.pages[number]!;
-  const [boxes, setBoxes] = useState<Box[]>(page.mode === "panels" ? (page.panels ?? []).map(widen) : []);
+  const unsure = page.mode === "full" && !page.corrected && !!page.maybe?.length;     // whole by choice stays whole
+  const [boxes, setBoxes] = useState<Box[]>(((unsure ? page.maybe : page.mode === "panels" && page.panels) || []).map(widen));
   const [past, setPast] = useState<Box[][]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [tapped, setTapped] = useState<number[] | null>(null);    // while renumbering
@@ -134,6 +135,7 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
   const layer = (b: Box) => 100 - Math.round(b.w * b.h * 100);
   const selected = chosen !== null && !tapped ? shown[chosen] : undefined;
   const hint = tapped ? `Tap the panels in reading order: number ${tapped.length + 1} of ${boxes.length}`
+    : unsure && !past.length ? "Shown whole: the finder is not sure of these panels. Correct them, then press Save."
     : !boxes.length ? "Shown whole. Drag on the page to draw a panel." : "Drag on the page to draw. Drag a panel to move it, or its handles to resize it.";
   return (
     <div class="editor" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Fix panels, page ${number + 1}`} onKeyDown={key}>

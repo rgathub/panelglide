@@ -74,6 +74,7 @@ Download, on the page of a comic or a book, saves the original file, unchanged. 
 
 Open the page in the reader, show the controls, press ⋮ and then Fix panels. The panel finder must be done with the comic first.
 
+- A page can be shown whole because the finder was not sure of its panels. Fix panels then starts from the ones it found: correct them and press Save. For a comic that was done before version 1.4, the admin first presses Find panels again on its page.
 - Drag on the page to draw a panel. Drag a panel to move it, or its handles to resize it.
 - Renumber: tap the panels in reading order.
 - Show page whole: removes all panels of this page.
@@ -135,7 +136,7 @@ Then open `http://<your server>:8080`:
 
 1. Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
 2. Add your libraries under Settings, Libraries. Each folder directly in the comics folder can be one, see [Libraries](#libraries).
-3. Switch on finding panels for each, in Settings, under Panel finder. It needs the two [panel models](#panel-models). While it is off, comics are read as full pages.
+3. Switch on finding panels for each, in Settings, under Panel finder. It needs the two [panel models](#panel-models). While it is off, comics are read as full pages. For a single comic, press Find panels on its page instead. Once a comic is done, Find panels again on its page does it over, whether this is on or off. The panels you corrected by hand are kept.
 
 Good to know:
 

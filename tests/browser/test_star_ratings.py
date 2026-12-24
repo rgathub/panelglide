@@ -129,6 +129,7 @@ def test_a_chosen_font_is_there_without_a_connection(page, books):  # noqa: F811
     page.reload()
     wait_until(lambda: page.evaluate("navigator.serviceWorker.controller !== null"))
     assert page.evaluate(saved) == []       # not all of them for everyone
+    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible()      # else the app, still starting, saves its own settings over these
     page.evaluate("() => localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.panelglide ?? '{}'), book: { font: 'literata' } }))")
     page.reload()
     opened(page, books)
