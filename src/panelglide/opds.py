@@ -12,7 +12,7 @@ FEED = "application/atom+xml;profile=opds-catalog;kind="
 DESCRIPTION = "application/opensearchdescription+xml"
 TYPES = {".cbz": "application/vnd.comicbook+zip", ".cbr": "application/vnd.comicbook-rar", ".epub": "application/epub+zip"}
 # XML has no way to write these
-NOT_XML = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def file_type(name):
