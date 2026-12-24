@@ -136,7 +136,7 @@ Then open `http://<your server>:8080`:
 
 1. Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
 2. Add your libraries under Settings, Libraries. Each folder directly in the comics folder can be one, see [Libraries](#libraries).
-3. Switch on finding panels for each, in Settings, under Panel finder. It needs the two [panel models](#panel-models). While it is off, comics are read as full pages. For a single comic, press Find panels on its page instead.
+3. Switch on finding panels for each, in Settings, under Panel finder. It needs the two [panel models](#panel-models). While it is off, comics are read as full pages. For a single comic, press Find panels on its page instead. Once a comic is done, Find panels again on its page does it over, whether this is on or off. The panels you corrected by hand are kept.
 
 Good to know:
 

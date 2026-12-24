@@ -74,6 +74,9 @@ def process(store, library, comic, detector, stopping=lambda: False):
         unreadable = sum(p["reason"] == UNREADABLE for p in pages)
         if unreadable * 2 > len(pages):
             raise ArchiveError(f"{unreadable} of {len(pages)} pages could not be read")
+        if unreadable:      # a page that could be read the last time keeps what was found then
+            before = store.found_before(comic)
+            pages = [before.get(p["name"], p) if p["reason"] == UNREADABLE else p for p in pages]
         # A file replaced meanwhile is left for the next scan to requeue
         stat = path.stat()
         if (stat.st_size, int(stat.st_mtime)) != (comic["size"], comic["mtime"]):
@@ -85,7 +88,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         store.fail(comic["id"], e)
         return len(pages)
     store.finish(comic, {
-        "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"]},
+        "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"], "fingerprint": comic["fingerprint"]},
         "detector": DETECTOR, "direction": comic["direction"], "pages": pages})
     return len(pages)
 

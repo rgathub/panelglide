@@ -322,8 +322,10 @@ class Store:
     def recover(self):
         """Requeue what a stopped worker left half done; give up on a comic that keeps killing it."""
         with self.db() as db:
-            db.execute("UPDATE comics SET state='failed', error='The worker stopped unexpectedly on this comic' "
-                       "WHERE state='processing' AND attempts>=?", (MAX_ATTEMPTS,))
+            killers = db.execute("SELECT id FROM comics WHERE state='processing' AND attempts>=?", (MAX_ATTEMPTS,)).fetchall()
+        for one in killers:
+            self.fail(one["id"], "The worker stopped unexpectedly on this comic")
+        with self.db() as db:
             db.execute("UPDATE comics SET state='queued', pages_done=0 WHERE state='processing'")
             db.execute(ANSWERED)
 
@@ -355,6 +357,7 @@ class Store:
 
     def ask(self, comic_id):
         """Find the panels of this comic, or find them again, also when finding is off for its library."""
+        self._mark_file(comic_id)
         self.retry(comic_id)
         with self.db() as db:
             db.execute("INSERT OR REPLACE INTO settings SELECT 'asked:' || id, 'true' FROM comics WHERE id=? AND kind='comic'", (comic_id,))
@@ -383,9 +386,21 @@ class Store:
                            (comic_id, comic["size"], comic["mtime"]))
 
     def _same_file(self, comic):
-        """Whether the panels that are saved are of the file as it is now."""
+        """Whether the panels that are saved are of the file as it is now. A new date alone does not make it another."""
         file = (self.read_panels(comic["id"]) or {}).get("comic")
-        return bool(file) and (file["size"], file["mtime"]) == (comic["size"], comic["mtime"])
+        mark = "fingerprint" if file and "fingerprint" in file else "mtime"     # versions before 1.4 saved no fingerprint
+        return bool(file) and (file["size"], file[mark]) == (comic["size"], comic[mark])
+
+    def _mark_file(self, comic_id):
+        """The panels of a comic that is done are of its file. From here on that shows, whatever its date was when they were found."""
+        comic, saved = self.comic(comic_id), self.read_panels(comic_id)
+        if saved and comic["state"] == "done" and "fingerprint" not in saved["comic"]:
+            self.write_json(self.panels / f"{comic_id}.json",
+                            {**saved, "comic": {**saved["comic"], **{k: comic[k] for k in ("size", "mtime", "fingerprint")}}})
+
+    def found_before(self, comic):
+        """The pages as they were found the last time, by name, if the file is still the same."""
+        return {p["name"]: p for p in self.read_panels(comic["id"])["pages"]} if self._same_file(comic) else {}
 
     def release(self, comic_id):
         """Put a comic back because of a pause or shutdown, which is not its fault."""
@@ -413,9 +428,11 @@ class Store:
             db.execute(ANSWERED)
 
     def fail(self, comic_id, error):
+        """A comic that has panels from before is done with those, and says why they were not found again."""
+        comic = self.comic(comic_id)
+        state = "done" if comic and self._same_file(comic) else "failed"
         with self.db() as db:
-            db.execute("UPDATE comics SET state='failed', error=? WHERE id=? AND state='processing'",
-                       (str(error)[:500], comic_id))
+            db.execute("UPDATE comics SET state=?, error=? WHERE id=? AND state='processing'", (state, str(error)[:500], comic_id))
             db.execute(ANSWERED)
 
     def retry(self, comic_id):

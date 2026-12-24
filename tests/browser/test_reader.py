@@ -602,18 +602,35 @@ def test_find_panels_again(page, server):
     comic = row(server, "West 1")["id"]
     open_comic = lambda: page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
     again = page.get_by_role("button", name="Find panels again")
-    open_comic()
-    expect(page.get_by_role("heading", name="West 1")).to_be_visible()
-    expect(again).to_have_count(0)                  # nothing is shown whole
-    with server.store.db() as db:
-        db.execute("UPDATE comics SET unsure_pages=1 WHERE id=?", (comic,))
-    page.reload()
-    server.store.set_finding(False)         # one comic does not need it
-    again.click()
-    expect(page.get_by_text("Being found again. The ones from before are used meanwhile.")).to_be_visible()
-    expect(again).to_have_count(0)
+    assert server.store.comic(comic)["unsure_pages"] == 0       # it is there for every comic, also when nothing is shown whole
+    for finding in (True, False):           # and whether or not the finder is on for the library
+        server.store.set_finding(finding)
+        open_comic()
+        page.reload()
+        again.click()
+        expect(page.get_by_text("Being found again. The ones from before are used meanwhile.")).to_be_visible()
+        expect(again).to_have_count(0)
+        if finding:
+            worker.process(server.store, page_library(server), server.store.claim(), Detector())
+            expect(again).to_be_visible(timeout=9000)
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+
+
+def test_why_the_panels_were_not_found_again(page, server):
+    comic = row(server, "West 1")["id"]
+    page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
+    again = page.get_by_role("button", name="Find panels again")
+    again.click()
+    expect(page.get_by_text("Being found again.")).to_be_visible()
+    server.store.release(server.store.claim()["id"])            # what the worker does without its models
+    server.store.set("worker", {"device": None, "warning": "Model files missing"})
+    server.store.set_finding(False)
+    expect(page.get_by_text("The panel finder did not start: Model files missing")).to_be_visible(timeout=9000)
+    again.click()
+    expect(page.get_by_text("Being found again.")).to_be_visible()
+    server.store.fail(server.store.claim()["id"], "its pages could not be read")
+    expect(page.get_by_text("The panels could not be found again: its pages could not be read. The ones from before are kept.")).to_be_visible(timeout=9000)
 
 
 def test_find_the_panels_of_one_comic(page, server):
