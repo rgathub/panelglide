@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Scroll, a new choice under View in the reader, has the pages of a comic below each other. Comics that are mostly wide strips, like those in
+  a newspaper, open this way by themselves, except on an upright phone. They
+  have only Panels and Scroll to choose from, and Settings, Reading has a choice of its own for them, Open strips in.
+- In Scroll, a double tap on a panel opens the page panel to panel, starting there. A double tap in the middle of the screen goes back.
+- On an upright phone, Back and Next in the reader of comics are arrows, so that the controls still fit in two rows.
 - Fix panels has its own button at the top right of the reader, for the page you are on, instead of being in the ⋮ menu.
 - Users whom the admin lets fix panels can now also find the panels of a single comic, or find them again, on its page. This comes with the
   right they already have. Whole libraries stay with the admin.

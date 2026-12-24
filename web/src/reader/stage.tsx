@@ -13,10 +13,10 @@ type Props = {
 };
 
 /** The picture of one page. Without a page, for the second of only one, it does nothing. */
-function usePicture(comic: Comic, sheet: Sheet | undefined, full: boolean, half: boolean, onSize: Props["onSize"]) {
+export function usePicture(comic: Comic, sheet: Sheet | undefined, full: boolean, half: boolean, onSize: Props["onSize"], /** How wide it is shown, if that does not follow from the screen. */ across?: number) {
   const page = sheet?.page, number = sheet?.number ?? 0;
   const [size, setSize] = useState<Size | null>(page?.width && page.height ? { w: page.width, h: page.height } : null);
-  const [width, setWidth] = useState(() => widthFor(page, full, half));
+  const [width, setWidth] = useState(() => (across ? imageWidth(Math.min(across * devicePixelRatio, page?.width || Infinity), 1) : widthFor(page, full, half)));
   const [source, setSource] = useState(() => pageUrl(comic, number, width));
   const [state, setState] = useState<"loading" | "shown" | "failed">(sheet ? "loading" : "shown");
   const [tries, setTries] = useState(0);
@@ -43,7 +43,7 @@ function usePicture(comic: Comic, sheet: Sheet | undefined, full: boolean, half:
 }
 
 /** Enlarged further than the picture is sharp: fetches a better one, and swaps it in once it is ready. `shown` is its width on the screen. */
-function useSharp(comic: Comic, { sheet, width, setWidth, setSource, state }: ReturnType<typeof usePicture>, shown: number) {
+export function useSharp(comic: Comic, { sheet, width, setWidth, setSource, state }: ReturnType<typeof usePicture>, shown: number) {
   const wanted = sheet && shown ? imageWidth(Math.min(shown * devicePixelRatio, sheet.page?.width || Infinity), 1) : 0;
   useEffect(() => {
     if (wanted <= width || state !== "shown") return;

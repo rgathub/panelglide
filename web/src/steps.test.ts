@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { back, count, frame, imageWidth, next, open } from "./steps";
+import { panelNear, back, count, frame, imageWidth, next, open } from "./steps";
 import type { Page } from "./types";
 
 const box = { x: 0, y: 0, w: 0.5, h: 0.5 };
@@ -76,4 +76,11 @@ test("opens at the whole page, or at the last panel once that is switched off", 
   expect(open(pages, at(0, 2), false, true)).toEqual(at(0, 2));
   expect(open(pages, at(0, 2), false)).toEqual(at(0, 1));
   expect(open(pages, at(0, 5), false, true)).toEqual(at(0, 2));     // there were more panels
+});
+test("a tap finds the panel under it, or the nearest", () => {
+  const boxes = [{ x: 0, y: 0, w: .3, h: 1 }, { x: .35, y: 0, w: .3, h: 1 }, { x: .7, y: 0, w: .3, h: 1 }, { x: .4, y: .4, w: .1, h: .1 }];
+  expect(panelNear(boxes, .1, .5)).toBe(0);
+  expect(panelNear(boxes, .68, .5)).toBe(2);
+  expect(panelNear(boxes, .45, .45)).toBe(3);
+  expect(panelNear([], .5, .5)).toBe(0);
 });
