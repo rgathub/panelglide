@@ -148,6 +148,11 @@ class Running(BaseModel):
     running: bool
 
 
+class Splitting(BaseModel):
+    on: bool
+    sure: int = Field(ge=70, le=90)
+
+
 class Direction(BaseModel):
     direction: Literal["ltr", "rtl"]
 
@@ -842,6 +847,16 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         """Start or pause looking for panels in this library."""
         store.set_finding(body.running, key)
 
+    @app.put("/api/libraries/{library_id}/splitting", status_code=204, dependencies=admins)
+    def split_more(body: Splitting, key=Depends(shelf)):
+        """Whether to split pages that the finder is not sure of in this library, and how sure it must be, in percent."""
+        store.set_splitting(key, body.on, body.sure)
+
+    @app.post("/api/libraries/{library_id}/panels", dependencies=admins)
+    def find_library_again(key=Depends(shelf)):
+        """Find the panels again of the comics in it that were done before the finder saved how sure it is."""
+        return {"comics": store.find_again(key)}
+
     @app.get("/api/libraries/{library_id}/left-out", dependencies=admins)
     def left_out(q: str = Query("", max_length=500), key=Depends(shelf)):
         """The EPUBs that are not in this library, and why. There can be thousands, so only the first ones with these words."""
@@ -895,7 +910,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
         scanned = store.get("scan") or {}
         going = scanned.get("libraries", []) if scanned.get("active") else []
-        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "counts": counts.get(one["id"], {}),
+        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "splitting": store.splitting(one["id"]), "counts": counts.get(one["id"], {}),
                                "missing": missing.get(one["id"], 0), "scanning": one["id"] in going or scanner.waits(one["id"]),
                                "error": (scanned.get("errors") or {}).get(one["id"])} for one in store.libraries()],
                 "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,

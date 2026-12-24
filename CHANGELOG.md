@@ -7,6 +7,9 @@
   empty page. For a comic that is already done, press the new Find panels again on its page first.
 - Find panels again, on the page of every comic that is done, finds its panels anew, whether the panel finder is on or off for its library.
   The panels from before are used until the new ones are ready, and stay if that fails. The ones you corrected by hand are kept. For the admin.
+- Split more pages, for each library in Settings, Panel finder, also goes panel to panel on pages where the finder is not quite sure. It is off
+  at first, and a slider sets how sure the finder must be, from 70 to 90%. Comics that are already done need their panels found again once,
+  which a button there does for the whole library.
 
 ## [1.3.0] - 2026-12-23
 

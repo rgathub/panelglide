@@ -77,6 +77,44 @@ export function SettingsPage({ section, value }: { section: string; value: strin
   );
 }
 
+type Finder = Status["libraries"][number];
+
+/** Whether a library splits pages that the finder is not sure of, and how sure it must be. Takes effect at once. */
+function Splitting({ library: l, act }: { library: Finder; act: (path: string, method?: "POST" | "PUT", body?: unknown) => Promise<unknown> }) {
+  const [mine, setMine] = useState<Finder["splitting"] | null>(null), [said, setSaid] = useState(""), [busy, setBusy] = useState(false);      // mine until the server has it
+  const now = mine ?? l.splitting;
+  const save = async (next: Finder["splitting"]) => {
+    setMine(next);
+    await act(`libraries/${l.id}/splitting`, "PUT", next);
+    setMine((last) => (last === next ? null : last));
+  };
+  const again = async () => {
+    setBusy(true);
+    const found = (await act(`libraries/${l.id}/panels`)) as { comics: number } | undefined;
+    setBusy(false);
+    if (found) setSaid(!found.comics ? "No comic needs it." : `${found.comics.toLocaleString()} ${found.comics === 1 ? "comic waits" : "comics wait"} to be done again. The panels from before are used until then.`);
+  };
+  return (
+    <div class="splitting">
+      <label class="switch"><input type="checkbox" role="switch" aria-label={`Split more pages of ${l.name}`} checked={now.on} onChange={(e) => save({ ...now, on: e.currentTarget.checked })} />Split more pages</label>
+      <small>Also goes panel to panel on pages that are now shown whole because the finder is not quite sure. In a test, about 1 in 5 of these had a wrong or missing panel.</small>
+      {now.on && (
+        <>
+          <label class="sureness">How sure the finder must be
+            <span><input type="range" min={70} max={90} step={5} value={now.sure} aria-valuetext={`${now.sure}%`} aria-label={`How sure the finder must be in ${l.name}`}
+              onInput={(e) => setMine({ on: true, sure: Number(e.currentTarget.value) })} onChange={(e) => save({ on: true, sure: Number(e.currentTarget.value) })} /><b aria-hidden="true">{now.sure}%</b></span>
+          </label>
+          <small>Lower splits more pages. This is the finder’s own estimate, not the share of pages that come out right.</small>
+          <div class="again">
+            <button type="button" class="button" aria-label={`Find panels again in older comics of ${l.name}`} disabled={!l.running || busy} onClick={again}>Find panels again in older comics</button>
+            <small role="status">{said || `Comics done before version 1.4 need this once.${l.running ? "" : " Switch on Find panels in new comics first."}`}</small>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function PanelFinder() {
   const { data: s, error, reload } = useLoad<Status>("status");
   const { data: comics = [], reload: reloadComics } = useLoad<Comic[]>("comics");
@@ -91,13 +129,15 @@ function PanelFinder() {
     return () => clearInterval(timer);
   }, []);
   const act = async (path: string, method: "POST" | "PUT" = "POST", body?: unknown) => {
+    let answer: unknown;
     try {
-      await api(path, { method, body });
+      answer = await api(path, { method, body });
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);
     }
     await Promise.all([reload(), reloadComics()]);
+    return answer;
   };
   const turn = async (id: string, on: boolean) => {
     setTurning((now) => ({ ...now, [id]: on }));
@@ -134,6 +174,7 @@ function PanelFinder() {
                 <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />Find panels in new comics</label>
                 <button type="button" class="button" aria-label={`Rescan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Scanning" : "Rescan"}</button>
               </div>
+              {!books && <Splitting library={l} act={act} />}
               {!!failed.length && (
                 <div class="failed">
                   <h2>Failed comics</h2>

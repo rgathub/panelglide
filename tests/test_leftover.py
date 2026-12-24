@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+import pytest
 
 from panelglide.detect import Detection
 from panelglide.leftover import complete, without_borders
@@ -49,6 +50,39 @@ def test_caption_and_figure_become_one_panel():
 def test_background_art_around_insets_is_full():
     insets = [Box(.1, .1, .2, .2), Box(.6, .6, .2, .2)]
     assert complete(page((0, 0, 1000, 1500)), panels(insets)).mode == "full"
+
+
+def unsure(boxes, sure=.9):
+    return Detection(list(boxes), .6, "full", "models unsure", sure)
+
+
+TIDY = page((50, 50, 950, 700), (50, 750, 950, 1450))
+TWO = [Box(.05, .0333, .9, .4333), Box(.05, .5, .9, .4667)]
+
+
+def test_an_unsure_page_says_how_sure_its_boxes_are():
+    found = complete(TIDY, unsure(TWO))
+    assert (found.mode, found.boxes, found.reason, found.sure) == ("full", TWO, "models unsure", .9)
+
+
+@pytest.mark.parametrize("im, boxes, sure", [
+    (TIDY, TWO, .69),                                               # less than any library can ask for
+    (TIDY, [TWO[0], Box(.05, .3, .9, .6667)], .9),                  # two that overlap
+    (page(TOP, LEFT), BOXES, .9),                                   # little of the page
+    (TIDY, [*TWO, Box(0, .1, .04, .5)], .9),                        # a strip of its edge
+    (page((0, 0, 1000, 1500)), TWO, .9),                            # art all around
+])
+def test_boxes_that_do_not_make_a_tidy_page_are_never_sure(im, boxes, sure):
+    found = complete(im, unsure(boxes, sure))
+    assert (found.mode, found.boxes, found.sure) == ("full", boxes, 0)
+
+
+def test_art_outside_sure_panels():
+    everywhere, insets = page((0, 0, 1000, 1500)), [Box(.1, .1, .2, .2), Box(.6, .6, .2, .2)]
+    large = [Box(.1, .1, .8, .35), Box(.1, .5, .8, .35)]
+    assert complete(everywhere, panels(large)).sure == .9
+    assert complete(everywhere, panels(insets)).sure == 0           # small ones on one large picture
+    assert complete(everywhere, Detection(large, .8, "panels")).sure == 0
 
 
 def test_page_number_is_ignored():

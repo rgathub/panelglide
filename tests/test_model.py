@@ -26,6 +26,10 @@ def test_doubtful_box_lowers_confidence():
     assert decide([LEFT, RIGHT, (.1, .1, .3, .3)], [.9, .95, .45]).confidence == pytest.approx(.55)
 
 
+def test_doubtful_boxes_do_not_count_in_how_sure_the_kept_ones_are():
+    assert decide([LEFT, RIGHT, (.1, .1, .3, .3)], [.9, .95, .45]).sure == pytest.approx(.9)
+
+
 class FakeSession:
     def __init__(self, outputs, shape):
         self.outputs, self.shape = outputs, shape

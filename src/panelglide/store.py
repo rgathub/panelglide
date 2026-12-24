@@ -206,6 +206,7 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 """
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
+SPLITTING = {"on": False, "sure": 85}
 MOST_HIGHLIGHTS = 5000      # of one user in one book
 # How far in a book one is, from 0 to 1, by the length of its text, and the last paragraph that began on the screen
 TO_VERSION_23 = """
@@ -355,13 +356,14 @@ class Store:
     def asked(self, comic_id):
         return self.get(f"asked:{comic_id}", False)
 
-    def ask(self, comic_id):
+    def ask(self, comic_id, first=True):
         """Find the panels of this comic, or find them again, also when finding is off for its library."""
         self._mark_file(comic_id)
         self.retry(comic_id)
         with self.db() as db:
             db.execute("INSERT OR REPLACE INTO settings SELECT 'asked:' || id, 'true' FROM comics WHERE id=? AND kind='comic'", (comic_id,))
-        self.bump(comic_id)
+        if first:
+            self.bump(comic_id)
 
     def set_finding(self, on, library=None):
         """Start or pause in this library, or in all. A pause also drops the comics that were asked for there."""
@@ -1015,6 +1017,35 @@ class Store:
 
     # --- panel files ---
 
+    def splitting(self, library):
+        """Whether pages that the finder is not sure of are split in this library, and how sure it must be then, in percent."""
+        return {**SPLITTING, **(self.get(f"splitting:{library}") or {})}
+
+    def set_splitting(self, library, on, sure):
+        """Takes effect at once: the panels are chosen when a page is opened."""
+        self.set(f"splitting:{library}", {"on": on, "sure": sure})
+        with self.db() as db:
+            comics = [r["id"] for r in db.execute("SELECT id FROM comics WHERE library=? AND kind='comic' AND state='done'", (library,))]
+        # Few pages of few comics can change, so most files are not taken apart
+        changed = [(self._unsure(one), one) for one in comics if '"sure":' in self._panels_text(one)]
+        with self.db() as db:
+            db.executemany("UPDATE comics SET unsure_pages=? WHERE id=?", changed)
+
+    def find_again(self, library):
+        """Find the panels again of the comics that were done before the finder saved how sure it is. Returns how many."""
+        with self.db() as db:
+            comics = [r["id"] for r in db.execute("SELECT id FROM comics WHERE library=? AND kind='comic' AND state='done' AND missing=0", (library,))]
+        old = [one for one in comics if '"sureness":true' not in self._panels_text(one)]
+        for one in old:
+            self.ask(one, first=False)
+        return len(old)
+
+    def _panels_text(self, comic_id):
+        try:
+            return (self.panels / f"{comic_id}.json").read_text("utf-8")
+        except FileNotFoundError:
+            return ""
+
     def _corrections(self, comic_id):
         try:
             return json.loads((self.corrections / f"{comic_id}.json").read_text("utf-8"))["pages"]
@@ -1026,12 +1057,14 @@ class Store:
         result = self.read_panels(comic_id)
         if not result:
             return None
-        fixed = self._corrections(comic_id)
+        fixed, more = self._corrections(comic_id), self.splitting(self.comic(comic_id)["library"])
 
         def shown(page):
             fix = fixed.get(page["name"])
             # A replaced file can hold another page under the same name
             if not fix or (fix["width"], fix["height"]) != (page["width"], page["height"]):
+                if more["on"] and page["mode"] == "full" and page.get("sure", 0) * 100 >= more["sure"]:
+                    return {**page, "mode": "panels", "panels": page["maybe"]}
                 return page
             return {**page, "mode": fix["mode"], "panels": fix["panels"], "corrected": True}
         return [shown(p) for p in result["pages"]]

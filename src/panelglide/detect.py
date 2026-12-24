@@ -16,6 +16,7 @@ class Detection:
     confidence: float = 0.0
     mode: str = "full"
     reason: str = ""
+    sure: float = 0.0       # on a page shown whole: how sure the finder is of these boxes, if they could serve as its panels
 
 
 def _split(content, x0, y0, x1, y1, gap, depth=0):

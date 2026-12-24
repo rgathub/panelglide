@@ -300,6 +300,52 @@ def test_an_unsure_page_is_whole_but_keeps_the_boxes_found(client, store, librar
     assert store.read_panels(comic)["pages"][0]["maybe"] == [left, right]
 
 
+class HalfSure(Unsure):
+    def detect(self, rgb):
+        return Detection(self.boxes, .55, "full", "models unsure", .8)
+
+
+def test_a_library_can_split_more_pages(client, store, library):
+    sign_in(client)
+    comic = work(store, library, HalfSure(Box(0, 0, .5, 1), Box(.5, 0, .5, 1)))["id"]
+    url, count = "/api/libraries/main/splitting", store.comic(comic)["page_count"]
+
+    def page(number=0):
+        return client.get(f"/api/comics/{comic}").json()["pages"][number]
+
+    def unsure():
+        return client.get(f"/api/comics/{comic}").json()["unsure_pages"]
+    assert client.get("/api/status").json()["libraries"][0]["splitting"] == {"on": False, "sure": 85}
+    assert page()["mode"] == "full" and unsure() == count
+    for on, sure, mode in ((True, 85, "full"), (True, 80, "panels"), (True, 70, "panels"), (False, 70, "full"), (True, 80, "panels")):
+        assert client.put(url, json={"on": on, "sure": sure}).status_code == 204
+        assert (page()["mode"], unsure()) == (mode, 0 if mode == "panels" else count)
+        assert page()["panels"] == (page()["maybe"] if mode == "panels" else [])
+    assert client.get("/api/status").json()["libraries"][0]["splitting"] == {"on": True, "sure": 80}
+    version = client.get(f"/api/comics/{comic}").json()["version"]
+    assert client.put(f"/api/comics/{comic}/pages/0/panels", params={"version": version}, json={"mode": "full"}).status_code == 204     # what a person said stays
+    assert page()["mode"] == "full" and page(1)["mode"] == "panels" and unsure() == 0
+    for wrong in ({"on": True, "sure": 69}, {"on": True, "sure": 91}, {"on": True}):
+        assert client.put(url, json=wrong).status_code == 422
+    assert client.put("/api/libraries/none/splitting", json={"on": True, "sure": 80}).status_code == 404
+
+
+def test_comics_from_before_are_found_again_for_a_whole_library(client, store, library):
+    sign_in(client)
+    comic = work(store, library)["id"]
+    url = "/api/libraries/main/panels"
+    assert client.post(url).json() == {"comics": 0} and store.comic(comic)["state"] == "done"
+    saved = store.read_panels(comic)
+    del saved["sureness"]           # as version 1.3 saved it
+    store.write_json(store.panels / f"{comic}.json", saved)
+    answer = client.post(url)
+    assert (answer.status_code, answer.json()) == (200, {"comics": 1})
+    assert store.comic(comic)["state"] == "queued" and store.asked(comic)
+    assert client.get(f"/api/comics/{comic}").json()["pages"][0]["mode"] == "panels"      # those from before serve meanwhile
+    store.set_finding(False)
+    assert store.comic(comic)["state"] == "done" and client.post(url).json() == {"comics": 1}
+
+
 def test_panels_of_one_comic_while_its_library_is_off(client, store, library):
     sign_in(client)
     scan(store, library.parent)

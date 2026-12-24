@@ -499,6 +499,42 @@ def test_a_link_to_a_library_on_a_phone(page, server):
     expect(page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text="Is it mounted?")).to_be_focused()
 
 
+def test_splitting_more_pages_of_a_library(page, server):
+    server.store.set_finding(True)
+    server.store.set_splitting("main", False, 85)
+    page.goto(server.url + "/#/settings/panels")
+    row = page.get_by_role("group", name="Comics", exact=True)
+    switch, slider = row.get_by_role("switch", name="Split more pages"), row.get_by_role("slider")
+    expect(switch).not_to_be_checked()
+    expect(slider).to_have_count(0)
+    switch.click()
+    expect(slider).to_have_value("85")
+    expect(row.get_by_text("85%", exact=True)).to_be_visible()
+    wait_until(lambda: server.store.splitting("main") == {"on": True, "sure": 85})
+    slider.press("ArrowLeft")
+    expect(row.get_by_text("80%", exact=True)).to_be_visible()
+    wait_until(lambda: server.store.splitting("main") == {"on": True, "sure": 80})
+    slider.press("Home")
+    wait_until(lambda: server.store.splitting("main")["sure"] == 70)
+    slider.press("End")
+    wait_until(lambda: server.store.splitting("main")["sure"] == 90)
+    again = row.get_by_role("button", name="Find panels again in older comics")
+    again.click()
+    expect(row.get_by_role("status")).to_have_text("No comic needs it.")
+    old = next(f for f in server.store.panels.glob("*.json") if server.store.comic(f.stem)["state"] == "done")
+    saved = server.store.read_panels(old.stem)
+    server.store.write_json(old, {k: v for k, v in saved.items() if k != "sureness"})
+    again.click()
+    expect(row.get_by_role("status")).to_contain_text("1 comic waits to be done again. The panels from before are used until then.")
+    row.get_by_role("switch", name="Find panels in new comics").click()
+    expect(again).to_be_disabled()
+    page.reload()
+    expect(slider).to_have_value("90")
+    switch.click()
+    expect(slider).to_have_count(0)
+    wait_until(lambda: not server.store.splitting("main")["on"])
+
+
 def test_the_panel_finder_says_if_it_is_off(page, server):
     server.store.set_finding(False)
     page.goto(server.url + "/#/settings/panels")
@@ -509,7 +545,7 @@ def test_the_panel_finder_says_if_it_is_off(page, server):
     expect(row.get_by_text("5 of 5 comics done. Off, so new comics get no panels.")).to_be_visible()
     server.store.set_finding(True)
     expect(row.get_by_text("5 of 5 comics done. Nothing left to do.")).to_be_visible()
-    expect(row.get_by_role("switch")).to_be_checked()
+    expect(row.get_by_role("switch", name="Find panels")).to_be_checked()
 
 
 def test_the_panel_finder_switch_stays_while_it_is_saved(page, server):
@@ -532,7 +568,7 @@ def test_the_panel_finder_switch_stays_while_it_is_saved(page, server):
 def test_the_panel_finder_switch_goes_back_when_refused(page, server):
     server.store.set_finding(False)
     page.goto(server.url + "/#/settings/panels")
-    switch = page.get_by_role("group", name="Comics").get_by_role("switch")
+    switch = page.get_by_role("group", name="Comics").get_by_role("switch", name="Find panels")
     page.route("**/finding", lambda route: route.fulfill(status=500, json={"detail": "No"}))
     switch.click()
     expect(page.get_by_role("alert")).to_have_text("No")

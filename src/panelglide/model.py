@@ -47,7 +47,7 @@ def decide(corners, scores):
     confidence = min([scores[i] for i in sure] + [1 - scores[i] for i in doubtful])
     if len(boxes) == 1:
         return Detection(boxes, float(confidence), "full", "single image")
-    return Detection(boxes, float(confidence), "panels", "unsure box" if doubtful else "")
+    return Detection(boxes, float(confidence), "panels", "unsure box" if doubtful else "", float(min(scores[sure])))
 
 
 class YoloModel:
@@ -119,7 +119,9 @@ class SecondOpinion:
             return b
         if a.mode == b.mode == "panels" and same_panels(a.boxes, b.boxes):
             return a
-        boxes = a.boxes if len(a.boxes) > 1 else b.boxes or a.boxes     # a start for whoever fixes the page
+        if a.mode == "panels":      # a start for whoever fixes the page, or its panels in a library that splits more pages
+            return Detection(a.boxes, a.confidence, "full", "models unsure", a.sure)
+        boxes = b.boxes or a.boxes
         return Detection(boxes, a.confidence, "full", "models unsure" if boxes else "no panels")
 
 
