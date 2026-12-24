@@ -26,11 +26,11 @@ def _sure_of(first, second):
 
 
 def _second_backed(first, second):
-    """The second model's panels, if one of the two is sure of each, and the first saw nothing else."""
+    """The second model's panels, if one of the two is sure of each, and neither saw anything else."""
     kept = [(score, box) for score, box in second if score >= KEEP]
     if any(max([score] + [s for s, b in first if _alike(box, b) > .75]) < SURE for score, box in kept):
         return []
-    known = all(any(_alike(b, box) > .75 or _within(box, b) > .9 for _, b in kept) for _, box in first)
+    known = all(any(_alike(b, box) > .75 or _within(box, b) > .9 for _, b in kept) for _, box in first + second)
     return [box for _, box in kept] if known else []
 
 

@@ -52,6 +52,12 @@ def test_art_outside_the_panels_stays_whole():
     assert combine(page((0, 0, 1000, 1500)), [(.9, insets[0])], [(.9, insets[1])]) is None
 
 
+def test_a_caption_that_only_one_model_half_saw_stays_whole():
+    caption, left, right = (.05, .02, .95, .09), (.05, .12, .48, .97), (.52, .12, .95, .97)     # too thin to count as art outside
+    im = page((50, 30, 950, 135), (50, 180, 480, 1455), (520, 180, 950, 1455))
+    assert combine(im, [(.65, left)], [(.9, left), (.9, right), (.45, caption)]) is None
+
+
 class Model:
     device = "cpu"
 
