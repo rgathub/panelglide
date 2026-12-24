@@ -15,7 +15,7 @@
 - Other apps can open your library: e-readers and comic apps that know OPDS, such as KOReader, can browse and search it, download files, and read
   comics page by page. Each uses a key, which you make in Settings, Account, Other apps, instead of your password.
 - KOReader can keep your place in PanelGlide, in books and in comics, so that you go on where you stopped, here and there.
-- An API for your own scripts, described in [API.md](https://github.com/rgathub/panelglide/blob/main/API.md).
+- A REST API for your own scripts and other services, described in [API.md](https://github.com/rgathub/panelglide/blob/main/API.md) and as an OpenAPI (Swagger) file.
 - The database is upgraded, and a copy of the old one is saved in `/data` first, as `panelglide-before-v26.db`.
 - Messages about a comic that cannot be read no longer name folders of the server.
 

@@ -62,6 +62,10 @@ class Catalog:
             "c.id", None, "AND p.finished IS NULL AND NOT EXISTS (SELECT 1 FROM hidden h WHERE h.user_id=? AND h.comic_id=c.id AND h.since>=p.updated) ORDER BY p.updated DESC",
             [self.user["id"]], "JOIN progress p ON p.comic_id=c.id AND p.user_id=?", [self.user["id"]])]
 
+    def lists(self, library):
+        """Whether anything has a series, and an author."""
+        return bool(self._rows("1", library, "AND c.series<>'' LIMIT 1")), bool(self._rows("1", library, "LIMIT 1", join="JOIN comic_authors a ON a.comic_id=c.id"))
+
     def series(self, library=None):
         """The key, the name as most volumes have it, and how many there are."""
         groups = {}

@@ -21,7 +21,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError, why
-from . import apps, chapters, fetch, files
+from . import api, apps, chapters, fetch, files
 from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS, with_authors
@@ -603,10 +603,12 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return response
 
     @app.exception_handler(RequestValidationError)
-    async def invalid(_, error):
+    async def invalid(request, error):
         # One sentence for the screen. Leaves out the input, which can hold numbers that JSON does not know
         first = error.errors()[0]
         field = next((part for part in reversed(first["loc"]) if isinstance(part, str)), None)
+        if api.owns(request):
+            return api.problem(422, first["msg"].removeprefix("Value error, "), field=field if field != "body" else None)
         row = next((part for a, part in zip(first["loc"], first["loc"][1:]) if a == "rows" and isinstance(part, int)), None)
         return JSONResponse({"detail": first["msg"].removeprefix("Value error, "), "field": field,
                              **({"row": row} if row is not None else {})}, 422)

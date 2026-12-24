@@ -117,9 +117,9 @@ def _title(entry, c, download):
 
 
 def search_description():
-    root = ET.Element(f"{{{SEARCH}}}OpenSearchDescription")
-    _add(root, "ShortName", "PanelGlide", SEARCH)
-    _add(root, "Description", "Titles, series and authors", SEARCH)
-    _add(root, "InputEncoding", "UTF-8", SEARCH)
-    _add(root, "Url", None, SEARCH, type="application/atom+xml;profile=opds-catalog;kind=acquisition", template="/opds/search?q={searchTerms}")
+    """Its names have no prefix, as KOReader does not know them otherwise."""
+    root = ET.Element("OpenSearchDescription", xmlns=SEARCH)
+    for name, text in (("ShortName", "PanelGlide"), ("Description", "Titles, series and authors"), ("InputEncoding", "UTF-8")):
+        ET.SubElement(root, name).text = text
+    ET.SubElement(root, "Url", type="application/atom+xml;profile=opds-catalog;kind=acquisition", template="/opds/search?q={searchTerms}")
     return _written(root)

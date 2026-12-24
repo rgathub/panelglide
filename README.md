@@ -80,7 +80,7 @@ E-readers and comic apps that know OPDS, such as KOReader, can open your library
 - **KOReader** also keeps your place: in a book or comic, open Progress sync, set `http://your-server:8080/koreader` as the custom sync server, and log in with your name and a key. You go on in PanelGlide where you stopped in KOReader, and the other way round, also with files that you copied there yourself, as long as they are the same files. Registering there does not work, as you already have a user.
 - A key is shown once, and works until you remove it, until the end you choose, or until your password changes.
 - Over plain `http`, others on the network can read the key, as with your password. Away from home, use `https` or a VPN.
-- For your own scripts, there is an [API](API.md).
+- For your own scripts and other services, there is a REST [API](API.md), with an [OpenAPI (Swagger) file](openapi.json).
 
 ## Fixing panels
 

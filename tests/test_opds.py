@@ -234,3 +234,19 @@ def test_names_that_xml_cannot_hold(reader, signed, store):
         db.execute("UPDATE comics SET title='A \x0b & <b> ]]>', series='\x01S' WHERE title LIKE 'Good%'")
     assert "A  & <b> ]]>" in reader.names("/opds/recent")
     assert "S" in reader.names(reader.follow("/opds", "Comics", "Series"))
+
+
+def test_the_search_description_has_plain_names(reader):
+    """KOReader looks for them as they are, without a namespace's prefix."""
+    text = reader.http.get("/opds/search.xml").text
+    assert "<OpenSearchDescription xmlns=" in text and "<Url " in text and "opensearch:" not in text
+
+
+def test_a_library_has_no_empty_lists(reader, store):
+    names = reader.names("/opds/libraries/main")
+    assert names == ["Series", "Titles", "Authors", "Recently added"]
+    with store.db() as db:
+        db.execute("UPDATE comics SET series=''")
+        db.execute("DELETE FROM comic_authors")
+    names = reader.names("/opds/libraries/main")
+    assert names == ["Titles", "Recently added"]

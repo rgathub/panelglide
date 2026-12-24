@@ -40,7 +40,7 @@ def test_fresh_install_opens_only_the_form_for_a_new_password(store, library):
     assert r.json() == {"id": "admin", "must_change": True}
     assert c.get("/api/me").json() == {"id": "admin", "name": "admin", "admin": True, "fix": True, "edit": True, "upload": False, "download": True, "whole_page": False, "near_end": True, "must_change": True, "version": __version__, "update": None, "libraries": []}
     for route in c.app.routes:
-        if not route.path.startswith("/api/") or route.path in ("/api/health", "/api/login", "/api/logout", "/api/me", "/api/me/password"):
+        if not route.path.startswith("/api/") or route.path in ("/api/health", "/api/v1/openapi.json", "/api/login", "/api/logout", "/api/me", "/api/me/password"):
             continue
         for method in route.methods - {"HEAD"}:
             url = route.path.replace("{number}", "0")

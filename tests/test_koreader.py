@@ -170,7 +170,8 @@ def test_a_finished_one_is_at_its_end(kobo, signed, book):
     comic, document = book
     signed.put(f"/api/comics/{comic}/finished", json={"finished": True})
     found = kobo.pull(document)
-    assert (found["percentage"], found["progress"]) == (1, "")
+    # Without a position, KOReader would go to the beginning
+    assert (found["percentage"], found["progress"]) == (1, "/body/DocFragment[2]/body/section[1]/ul[1]/li[2].0")
 
 
 def test_no_time_is_counted(kobo, store, book):

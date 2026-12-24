@@ -186,10 +186,13 @@ def to_place(path, progress, percentage):
 
 
 def to_pointer(path, number, panel):
+    """KOReader's position of a paragraph. -1 is the last part, and the last paragraph."""
     with opened(path) as book:
+        number = range(len(book.chapters))[number]
         parts = _parts(book)
         fragment = len(parts) - parts[::-1].index(number)       # the part itself, after what is none
         paths = _paths(book, number)
+    panel = max(0, len(paths) - 1) if panel < 0 else panel
     steps = "".join(f"/{tag}[{n}]" for tag, n in paths[panel]) if panel < len(paths) else ""
     return f"/body/DocFragment[{fragment}]/body{steps}.0"
 
@@ -229,7 +232,7 @@ def pull(store, folders, user, document):
     path, book = folders.path(comic), comic["kind"] == "book"
     try:
         if place["finished"]:
-            progress, percentage = "" if book else str(len(page_names(path, comic))), 1
+            progress, percentage = to_pointer(path, -1, -1) if book else str(len(page_names(path, comic))), 1
         elif book:
             progress, percentage = to_pointer(path, place["page"], place["panel"]), place["share"]
             if percentage is None:

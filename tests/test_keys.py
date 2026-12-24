@@ -46,7 +46,8 @@ def test_a_key_opens_as_its_user_however_it_is_typed(signed):
     assert signed.get("/api/me/keys").json()[0]["used"] == pytest.approx(time.time(), abs=9)
     for wrong in ("", "x", key[:-1], "é" * 20, "a" * 100_000):
         refused = TestClient(signed.app).get("/api/v1/me", headers={"Authorization": f"Bearer {wrong}".encode()})
-        assert refused.status_code == 401 and refused.headers["www-authenticate"].startswith("Basic")
+        assert refused.status_code == 401 and refused.headers["www-authenticate"].startswith("Bearer")
+    assert TestClient(signed.app).get("/opds").headers["www-authenticate"].startswith("Basic")       # so that an app asks for the name and password
 
 
 def test_making_one_needs_the_password(signed):

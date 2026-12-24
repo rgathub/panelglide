@@ -48,7 +48,8 @@ In `src/panelglide`:
 | `access.py` | Which comics a user may see |
 | `accounts.py` | Passwords (scrypt) and the admin account |
 | `keys.py` | The keys that other apps use instead of a password |
-| `apps.py` | The addresses for other apps: the OPDS catalog, KOReader's sync and the API |
+| `apps.py` | The addresses for other apps: the OPDS catalog and KOReader's sync |
+| `api.py` | The API for scripts and other services, and its description as OpenAPI |
 | `catalog.py`, `opds.py` | The lists for other apps, and writing them as OPDS |
 | `koreader.py` | What KOReader calls a file, and its positions in books |
 | `updates.py` | Whether a newer release is on GitHub |
@@ -144,7 +145,7 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
 
 - **Users** sign in with a password. The session is a random token in a cookie that scripts
   cannot read and that other sites cannot send.
-- **Other apps** sign in with a key, and only at the addresses in `apps.py`, where the cookie does
+- **Other apps** sign in with a key, and only at the addresses in `apps.py` and `api.py`, where the cookie does
   not work. A key can read what its user sees, and change only that user's place and what is finished.
   The database has only hashes of it (SHA-256). KOReader sends an MD5 of what was typed, which it has built in,
   so there is a second hash, of that, which opens nothing but the place sync.
@@ -167,7 +168,7 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
 ## Other apps
 
 Everything in [API.md](API.md) stays as it is described there. The addresses under `/api/` without `v1` are for the web app
-alone, and change with it.
+alone, and change with it. `openapi.json` is written from the code by `python tools/openapi.py`, and a test compares them.
 
 KOReader names a file by an MD5 of a few samples of it. These are kept in the table `files`: for one file when it is
 downloaded, and for all of them, in the background, once KOReader asks for one that is not known. A position in a book is a path of elements, such as

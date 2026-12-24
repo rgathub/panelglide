@@ -3,13 +3,13 @@ import base64
 import binascii
 import contextlib
 import time
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from . import koreader, opds
+from . import api, koreader, opds
 from .archive import ArchiveError, why
 from .catalog import LETTERS, LONG, PART, Catalog, letter, may_download
 from .contents import whereabouts
@@ -25,16 +25,6 @@ class Synced(BaseModel):
     percentage: float = Field(allow_inf_nan=False)
     device: str = Field(max_length=200)
     device_id: str = Field(max_length=200)
-
-
-class At(BaseModel):
-    page: int = Field(ge=0, le=100_000)
-    panel: int = Field(0, ge=0, le=10_000)
-    share: float | None = Field(None, ge=0, le=1)
-
-
-class Done(BaseModel):
-    finished: bool
 
 
 def keep_place(store, folders, user, comic, page, panel, age=0, share=None, upto=None, undo=False):
@@ -174,10 +164,11 @@ def add(app, store, folders, cache):
 
     @app.get("/opds/libraries/{library}")
     def library_lists(found=Depends(catalog), one=Depends(of_library)):
+        series, authors = found.lists(one["id"])
         return leading(one["name"], f"/libraries/{one['id']}", [
-            (name, opds.address(path, library=one["id"]), about, titles) for name, path, about, titles in (
-                ("Series", "/series", "By name", False), ("Titles", "/titles", "By name", True),
-                ("Authors", "/authors", "By name", False), ("Recently added", "/recent", "The newest first", True))])
+            (name, opds.address(path, library=one["id"]), about, titles) for name, path, about, titles, there in (
+                ("Series", "/series", "By name", False, series), ("Titles", "/titles", "By name", True, True),
+                ("Authors", "/authors", "By name", False, authors), ("Recently added", "/recent", "The newest first", True, True)) if there])
 
     @app.get("/opds/reading")
     def reading(page: Part = 1, found=Depends(catalog)):
@@ -276,47 +267,4 @@ def add(app, store, folders, cache):
             learner.start()
         return {"document": body.document, "timestamp": int(at)}
 
-    # --- the API ---
-
-    def shown(c):
-        return {"id": c["id"], "kind": c["kind"], "title": c["title"], "series": c["series"], "number": c["series_index"], "authors": c["authors"], "genres": c["genres"],
-                "publisher": c["publisher"], "year": c["year"], "library": c["library"], "pages": c["pages"], "added": c["added"], "direction": c["direction"], "size": c["size"],
-                "place": None if c["page"] is None else {"page": c["page"], "panel": c["panel"], "share": c["share"], "updated": c["updated"]}, "finished": c["finished"]}
-
-    def everything(me=Depends(reader)):
-        return Catalog(store, folders, me, books=True)
-
-    @app.get("/api/v1/me")
-    def api_me(me=Depends(reader)):
-        return {"name": me["name"], "download": may_download(me)}
-
-    @app.get("/api/v1/libraries")
-    def api_libraries(found=Depends(everything)):
-        counts = found.counts()
-        return [{"id": one["id"], "name": one["name"], "comics": counts.get((one["id"], "comic"), 0), "books": counts.get((one["id"], "book"), 0)} for one in found.libraries()]
-
-    @app.get("/api/v1/comics")
-    def api_comics(q: str = Query("", max_length=500), library: str | None = None, kind: Literal["comic", "book"] | None = None, sort: Literal["title", "added"] = "title",
-                   limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), found=Depends(everything)):
-        if library is not None and not any(one["id"] == library for one in found.libraries()):
-            raise HTTPException(404, "No such library")
-        ids = found.search(q, library, kind, sort)
-        return {"total": len(ids), "comics": [shown(c) for c in found.details(ids[offset:offset + limit])]}
-
-    @app.get("/api/v1/comics/{comic_id}")
-    def api_comic(comic=Depends(readable), found=Depends(everything)):
-        for c in found.details([comic["id"]]):
-            return {**shown(c), "description": c["description"]}
-        raise HTTPException(404, "No such comic")       # hidden a moment ago
-
-    app.get("/api/v1/comics/{comic_id}/cover")(cover)
-    app.get("/api/v1/comics/{comic_id}/pages/{number}")(page)
-    serve("/api/v1/comics/{comic_id}/file", file)
-
-    @app.put("/api/v1/comics/{comic_id}/place", status_code=204)
-    def api_place(body: At, comic=Depends(readable), me=Depends(reader)):
-        keep_place(store, folders, me, comic, body.page, body.panel, share=body.share)
-
-    @app.put("/api/v1/comics/{comic_id}/finished", status_code=204)
-    def api_finished(body: Done, comic=Depends(readable), me=Depends(reader)):
-        store.set_finished(me["id"], comic["id"], body.finished)
+    api.add(app, store, folders, reader, readable, keep_place, cover, page, file)

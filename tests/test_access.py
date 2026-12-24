@@ -53,20 +53,20 @@ WHO = {
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
     "GET /api/me/keys": EVERYONE, "POST /api/me/keys": EVERYONE, "DELETE /api/me/keys/{key_id}": EVERYONE,
-    "POST /koreader/users/create": OPEN,
+    "POST /koreader/users/create": OPEN, "GET /api/v1/openapi.json": OPEN,
     **dict.fromkeys((
         "GET /opds", "GET /opds/reading", "GET /opds/recent", "GET /opds/collections", "GET /opds/collections/{collection_id}", "GET /opds/libraries/{library}",
         "GET /opds/series", "GET /opds/series/volumes", "GET /opds/titles", "GET /opds/authors", "GET /opds/authors/titles", "GET /opds/search", "GET /opds/search.xml",
         "GET /opds/comics/{comic_id}/cover", "GET /opds/comics/{comic_id}/pages/{number}", "GET /opds/comics/{comic_id}/file/{name}",
         "GET /koreader/users/auth", "GET /koreader/syncs/progress/{document}", "PUT /koreader/syncs/progress",
-        "GET /api/v1/me", "GET /api/v1/libraries", "GET /api/v1/comics", "GET /api/v1/comics/{comic_id}", "GET /api/v1/comics/{comic_id}/cover",
-        "GET /api/v1/comics/{comic_id}/pages/{number}", "GET /api/v1/comics/{comic_id}/file", "PUT /api/v1/comics/{comic_id}/place", "PUT /api/v1/comics/{comic_id}/finished"), KEY),
+        "GET /api/v1/me", "GET /api/v1/libraries", "GET /api/v1/libraries/{library_id}", "GET /api/v1/comics", "GET /api/v1/comics/{comic_id}", "GET /api/v1/comics/{comic_id}/cover",
+        "GET /api/v1/comics/{comic_id}/pages/{number}", "GET /api/v1/comics/{comic_id}/file", "GET /api/v1/comics/{comic_id}/progress", "PUT /api/v1/comics/{comic_id}/progress", "DELETE /api/v1/comics/{comic_id}/progress"), KEY),
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
     "POST /api/me/keys": {"name": "Kobo", "days": None, "password": NEW},
     "PUT /koreader/syncs/progress": {"document": "0" * 32, "progress": "1", "percentage": .5, "device": "x", "device_id": "x"},
-    "PUT /api/v1/comics/{comic_id}/place": {"page": 0}, "PUT /api/v1/comics/{comic_id}/finished": {"finished": True},
+    "PUT /api/v1/comics/{comic_id}/progress": {"finished": True},
     "PUT /api/scan": {"hours": 6}, "PUT /api/libraries/{library_id}/left-out": {"path": None},
     "PUT /api/stars": {"comics": ["x"], "stars": 4},
     "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/me/preferences": {"whole_page": True}, "PUT /api/comics/{comic_id}/place": {"page": 0},
@@ -134,8 +134,8 @@ def test_every_address_for_a_key_that_may_not_see_the_comic(client, store, libra
             assert answer.status_code < 300 or answer.status_code == 404, (name, answer.text)
             if "{comic_id}" in name:
                 unknown = ask(app, name, "none")
-                assert (answer.status_code, answer.text) == (unknown.status_code, unknown.text) == (404, '{"detail":"No such comic"}'), name
-            assert "Good" not in answer.text.replace("good", "") and comic not in answer.text, name
+                assert (answer.status_code, answer.text) == (unknown.status_code, unknown.text) and answer.status_code == 404 and answer.json()["detail"] == "No such comic", name
+            assert "Good" not in answer.text and comic not in answer.text, name
         elif who != OPEN:
             assert answer.status_code == 401, name       # a key opens nothing else
     with store.db() as db:
