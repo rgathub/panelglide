@@ -974,8 +974,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             roles.setdefault(name, []).append(role)
         roles = {name: sorted(roles[name], key=CREATORS.index) for name in entry["authors"] if name in roles}
         finder = store.get("worker") or {}
+        stopped = finder.get("warning") if not finder.get("device") else None
+        if me["id"] != ADMIN:       # it can name folders of the server
+            stopped = "the admin can see why" if stopped and me["fix"] else None
         return {**entry, "finding": bool(store.finding(comic["library"]) or store.asked(comic["id"])),
-                "finder_problem": finder.get("warning") if me["id"] == ADMIN and not finder.get("device") else None, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
+                "finder_problem": stopped, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
                 "bookmarks": store.bookmarks(me["id"], comic["id"]), "highlights": store.highlights(me["id"], comic["id"]),
                 "next": following(everything, comic["id"])}
 
@@ -1389,7 +1392,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def direction(body: Direction, comic=Depends(wanted)):
         store.set_direction(comic["id"], body.direction)
 
-    @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=admins)
+    @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=fixers)
     def process(comic=Depends(readable)):
         store.ask(comic["id"])
 

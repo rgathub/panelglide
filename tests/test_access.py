@@ -40,7 +40,7 @@ WHO = {
     "GET /api/uploads": UPLOADER, "POST /api/uploads": UPLOADER, "PUT /api/uploads/{upload_id}": UPLOADER,
     "PUT /api/uploads/{upload_id}/files/{name}": UPLOADER,
     "POST /api/uploads/{upload_id}/finish": UPLOADER, "DELETE /api/uploads/{upload_id}": UPLOADER,
-    "GET /api/status": ADMIN, "PUT /api/libraries/{library_id}/finding": ADMIN, "PUT /api/libraries/{library_id}/splitting": ADMIN, "POST /api/libraries/{library_id}/panels": ADMIN, "POST /api/libraries/{library_id}/scan": ADMIN, "POST /api/scan": ADMIN, "PUT /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": ADMIN,
+    "GET /api/status": ADMIN, "PUT /api/libraries/{library_id}/finding": ADMIN, "PUT /api/libraries/{library_id}/splitting": ADMIN, "POST /api/libraries/{library_id}/panels": ADMIN, "POST /api/libraries/{library_id}/scan": ADMIN, "POST /api/scan": ADMIN, "PUT /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": FIXER,
     "GET /api/users": ADMIN, "POST /api/users": ADMIN, "PUT /api/users/{user_id}": ADMIN, "DELETE /api/users/{user_id}": ADMIN,
     "GET /api/users/{user_id}/comics": ADMIN,
     "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,
@@ -137,9 +137,26 @@ def test_fixing_only_what_one_can_see(client, store, library, kid):
     assert kid.get("/api/me").json()["fix"]
     assert kid.put(f"/api/comics/{seen['id']}/direction", json={"direction": "rtl"}).status_code == 204
     for name in ("PUT /api/comics/{comic_id}/direction", "PUT /api/comics/{comic_id}/pages/{number}/panels",
-                 "DELETE /api/comics/{comic_id}/pages/{number}/panels", "PUT /api/series/direction"):
+                 "DELETE /api/comics/{comic_id}/pages/{number}/panels", "PUT /api/series/direction", "POST /api/comics/{comic_id}/process"):
         assert ask(kid, name, hidden["id"]).status_code == 404, name
+    assert store.comic(hidden["id"])["state"] == "done" and not store.asked(hidden["id"])
     assert rows(store)["Good, Vol. 1"]["direction"] == hidden["direction"]
+
+
+def test_finding_the_panels_of_one_comic_with_the_right_to_fix(client, store, library, kid):
+    work(store, library)
+    store.set_finding(False)
+    seen = rows(store)["Other Vol. 3"]["id"]
+    give(client, kid, seen)
+    store.set("worker", {"device": None, "warning": "No models in /data/models"})
+    assert ask(kid, "POST /api/comics/{comic_id}/process", seen).status_code == 403
+    assert kid.get(f"/api/comics/{seen}").json()["finder_problem"] is None
+    client.put(f"/api/users/{kid.id}", json={"fix": True})
+    assert ask(kid, "POST /api/comics/{comic_id}/process", seen).status_code == 204
+    assert store.claim()["id"] == seen and store.claim() is None        # just this one
+    assert kid.get(f"/api/comics/{seen}").json()["finder_problem"] == "the admin can see why"      # not the folders of the server
+    assert client.get(f"/api/comics/{seen}").json()["finder_problem"] == "No models in /data/models"
+    assert ask(kid, "POST /api/libraries/{library_id}/panels", seen).status_code == 403
 
 
 def test_only_these_tags(client, store, kid):

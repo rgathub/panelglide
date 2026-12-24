@@ -122,7 +122,7 @@ export function ComicPage({ id }: { id: string }) {
         {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` #${c.series_index}`}</p>}
         <Credits authors={c.authors} roles={c.kind === "book" ? {} : c.roles} />
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
-        {c.state === "done" && !book && me.admin && (c.error || (pressed && !c.finding && c.finder_problem)) && (
+        {c.state === "done" && !book && me.fix && (c.error || (pressed && !c.finding && c.finder_problem)) && (
           <p class="problem">
             {c.error ? `The panels could not be found again: ${c.error.replace(/\.$/, "")}.` : `The panel finder did not start: ${c.finder_problem!.replace(/\.$/, "")}.`} The ones from before are kept.
           </p>
@@ -144,9 +144,9 @@ export function ComicPage({ id }: { id: string }) {
           <div class="actions" onClickCapture={once}>
             {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
             {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
-            {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
-            {waits && !c.finding && me.admin && <button class="button" onClick={() => send("process", "POST")}>Find panels</button>}
-            {c.state === "done" && !book && !c.missing && me.admin && <button class="button" onClick={() => { setPressed(true); void send("process", "POST"); }}>Find panels again</button>}
+            {c.state === "failed" && me.fix && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
+            {waits && !c.finding && me.fix && <button class="button" onClick={() => send("process", "POST")}>Find panels</button>}
+            {c.state === "done" && !book && !c.missing && me.fix && <button class="button" onClick={() => { setPressed(true); void send("process", "POST"); }}>Find panels again</button>}
             {!c.finished && <button class="button" disabled={busy} onClick={() => finish(true)}>Mark as finished</button>}
             {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>Mark as unread</button>}
             {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}

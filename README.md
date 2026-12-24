@@ -74,7 +74,9 @@ Download, on the page of a comic or a book, saves the original file, unchanged. 
 
 Open the page in the reader, show the controls and press Fix panels, at the top right. The panel finder must be done with the comic first.
 
-- A page can be shown whole because the finder was not sure of its panels. Fix panels then starts from the ones it found: correct them and press Save. For a comic that was done before version 1.4, the admin first presses Find panels again on its page.
+The admin can let other users do this too: in Settings, Users, tick "May find a comic’s panels again, fix them, and set the reading direction, for everyone". They can then also press Find panels and Find panels again on the page of a comic they can see. What they change is changed for everyone.
+
+- A page can be shown whole because the finder was not sure of its panels. Fix panels then starts from the ones it found: correct them and press Save. For a comic that was done before version 1.4, first press Find panels again on its page.
 - Drag on the page to draw a panel. Drag a panel to move it, or its handles to resize it.
 - Renumber: tap the panels in reading order.
 - Show page whole: removes all panels of this page.
@@ -203,7 +205,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 - In the library, "No rating" under Show lists what is left to rate.
 - A new volume of a tagged series has no tag yet, so someone on Only these tags does not see it until you add one.
 - Hidden comics do not show up anywhere: not in search, stats or as the next volume, nor by their address.
-- Panels and reading directions are the same for everyone. A profile says whether that person may change them.
+- Panels and reading directions are the same for everyone. A profile says whether that person may find a comic's panels again, fix them, and change its direction.
 - A profile also says who may download comics, as files. For everyone but the admin this is off until you allow it.
 
 Everyone sees the devices they are signed in on under Account, and can sign out one, or all the others at once. A device from before this list is an "Unknown device" until it is used again.
