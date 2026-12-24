@@ -185,7 +185,7 @@ export function ComicPage({ id }: { id: string }) {
               <Fact name="Panels">
                 {before ? (c.finding ? "Being found again." : "Not found again yet.") : !c.finding ? "Not found yet." : c.state === "queued" ? "Waiting to be found." : `Being found, ${c.pages_done} of ${pages} pages.`}
                 {before ? " The ones from before are used meanwhile." : " You can read full pages meanwhile."}
-                {!c.finding && c.finder_problem && <span class="problem"> The panel finder did not start: {c.finder_problem}</span>}
+                {!c.finding && c.finder_problem && <span class="problem"> The panel finder did not start: {c.finder_problem.replace(/\.$/, "")}.</span>}
               </Fact>
             )}
             {!book && <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />

@@ -602,6 +602,17 @@ def test_fewer_panels_than_the_place(page, server):
     assert where(page) == "Page 2 of 3, panel 1 of 4"
 
 
+def test_fix_panels_keeps_the_focus_on_the_next_page(page, server):
+    read(page, server, "West 1")
+    fixer(page).focus()
+    for _ in range(4):
+        page.keyboard.press("ArrowRight")
+    expect(page.locator(".where")).to_contain_text("Page 2 of 3")
+    expect(fixer(page)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("dialog", name="Fix panels, page 2")).to_be_visible()
+
+
 def test_find_panels_again(page, server):
     comic = row(server, "West 1")["id"]
     open_comic = lambda: page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")

@@ -21,7 +21,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
-from .archive import ArchiveError
+from .archive import ArchiveError, why
 from . import chapters, fetch, files
 from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
@@ -961,7 +961,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             pages = found if found is not None else [{"name": n} for n in page_names(folders.path(comic), comic)]
         except (ArchiveError, OSError) as e:
             if comic["state"] != "failed":
-                raise HTTPException(422, f"Cannot read this comic: {e}") from e
+                raise HTTPException(422, f"Cannot read this comic: {why(e, folders.path(comic))}") from e
             pages = []  # its own page still shows why it failed
         everything = entries(store.library(me, comic["library"], beside=comic))
         entry = next((e for e in everything if e["id"] == comic["id"]), None)
@@ -991,7 +991,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         except IndexError:
             raise HTTPException(404, "No such page") from None
         except (ArchiveError, OSError) as e:
-            raise HTTPException(422, f"Cannot read this page: {e}") from e
+            raise HTTPException(422, f"Cannot read this page: {why(e, folders.path(comic))}") from e
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     def text_of_book(comic=Depends(readable)):
@@ -1000,17 +1000,17 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return comic
 
     @contextlib.contextmanager
-    def reading_book():
+    def reading_book(comic):
         try:
             yield
         except IndexError:
             raise HTTPException(404, "There is no such part in this book") from None
         except (ArchiveError, OSError) as e:
-            raise HTTPException(422, f"Cannot read this book: {e}") from e
+            raise HTTPException(422, f"Cannot read this book: {why(e, folders.path(comic))}") from e
 
     @app.get("/api/comics/{comic_id}/contents", dependencies=private)
     def contents(comic=Depends(text_of_book)):
-        with reading_book():
+        with reading_book(comic):
             return chapters.contents(folders.path(comic), store.made_contents(comic["fingerprint"]))
 
     @app.get("/api/comics/{comic_id}/progress")
@@ -1021,7 +1021,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         spots = [(m["page"], m["panel"], m["panel"]) for m in marks]
         if now:
             spots.append((now["page"], now["panel"], now["panel"] if now["upto"] is None else now["upto"]))
-        with reading_book():
+        with reading_book(comic):
             found = whereabouts(folders.path(comic), store.made_contents(comic["fingerprint"]), spots)
         at = found["places"].pop() if now else None
         if at and now["share"] is not None:
@@ -1033,7 +1033,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.post("/api/comics/{comic_id}/contents", dependencies=editors)
     def find_contents(comic=Depends(text_of_book)):
         """Looks for the chapters of a book without a good table of its own. The file stays as it is."""
-        with reading_book():
+        with reading_book(comic):
             path = folders.path(comic)
             found = look(store, path, comic["fingerprint"])
             if found is None:
@@ -1048,12 +1048,12 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/comics/{comic_id}/chapters/{number}", dependencies=private)
     def chapter(request: Request, number: int, comic=Depends(text_of_book)):
         """The cleaned HTML of a chapter."""
-        with reading_book():
+        with reading_book(comic):
             return listing(request, {"html": chapters.chapter(folders.path(comic), number, f"/api/comics/{comic['id']}/pictures?v={comic['fingerprint'][:8]}&name=")})
 
     @app.get("/api/comics/{comic_id}/pictures", dependencies=private)
     def book_picture(name: str = Query(max_length=1000), comic=Depends(text_of_book)):
-        with reading_book():
+        with reading_book(comic):
             data, kind = chapters.picture(folders.path(comic), name)
         return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=2592000"})
 
@@ -1062,7 +1062,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         try:
             data = cache.cover(folders.path(comic), comic, width, found, store.own_cover(comic))
         except (ArchiveError, OSError) as e:
-            raise HTTPException(422, f"Cannot read this cover: {e}") from e
+            raise HTTPException(422, f"Cannot read this cover: {why(e, folders.path(comic))}") from e
         # The address includes the cover's version, so a replaced cover has a new address
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=2592000"})
 

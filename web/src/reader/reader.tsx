@@ -286,8 +286,9 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
         {problem && <p class="problem" role="alert">{problem}</p>}
         {!!fixing.length && (
           <span class="fixing">
-            {fixing.map((n) => (
-              <button key={n} class="button" onClick={() => { setMore(false); setEditing(n); }}>{shown.length > 1 ? `Fix panels on page ${n + 1}` : "Fix panels"}</button>
+            {/* By place, not by page, so that the focus stays on it when the page is turned */}
+            {fixing.map((n, i) => (
+              <button key={i} class="button" onClick={() => { setMore(false); setEditing(n); }}>{shown.length > 1 ? `Fix panels on page ${n + 1}` : "Fix panels"}</button>
             ))}
           </span>
         )}
