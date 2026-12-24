@@ -146,11 +146,11 @@ def test_a_book_with_a_good_table_offers_nothing(page, books):
     epub(books.uploads / "good.epub", {f"c{n}.xhtml": f"<h1>Part {n}</h1><p>{'Some words. ' * 300}</p>" for n in range(3)}, {"toc.ncx": longer}, metadata="<dc:title>Good book</dc:title>")
     scan(books.store, books.folders, "uploads")
     key = next(r["id"] for r in books.store.library(ADMIN) if r["title"] == "Good book")
-    with page.expect_response(lambda r: r.url.endswith("/contents")):
+    with page.expect_event("console", lambda m: "422" in m.text), page.expect_response(lambda r: r.url.endswith("/contents")):      # it has no cover
         page.goto(f"{books.url}/#/comic/{key}")
     expect(page.get_by_role("button", name="Keep on this device")).to_be_visible()
     expect(page.get_by_role("button", name="Find chapters")).to_have_count(0)
-    page.problems.clear()       # it has no cover
+    page.problems.clear()
 
 
 def test_finding_the_chapters_of_a_library(page, plain):
