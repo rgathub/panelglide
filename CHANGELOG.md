@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fix panels has its own button at the top right of the reader, for the page you are on, instead of being in the ⋮ menu.
+
 ## [1.4.0] - 2026-12-24
 
 More say over the panel finder: for a single comic, for pages it is not sure of, and a better start when you fix panels by hand. Coming
