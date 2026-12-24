@@ -33,7 +33,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`archive.py`**: read-only page access in ZIP and RAR archives, and in EPUB comics.
 - **`epub.py`**: what an EPUB holds, and whether it is a comic or a book. **`chapters.py`**: a book's text, cleaned with an allowlist, its contents and pictures. **`contents.py`**: finds the chapters of books without a good contents table. **`xmls.py`**: reading XML from files safely.
 - **`details.py`**: a comic's details from `ComicInfo.xml`, `metadata.opf` and the name, and corrections to them.
-- **`worker.py`**, **`model.py`**, **`detect.py`**, **`leftover.py`**, **`order.py`**: panel finding, one comic and page at a time, and reading order.
+- **`worker.py`**, **`model.py`**, **`combine.py`**, **`detect.py`**, **`leftover.py`**, **`order.py`**: panel finding, one comic and page at a time, and reading order.
 - **`pages.py`**: resized pages, cached in `/data/cache`.
 - **`fetch.py`**, **`match.py`**: fetching from the internet, never from private addresses, and details from Google Books, Comic Vine and Metron.
 - **`shelves.py`**, **`stats.py`**, **`uploads.py`**, **`files.py`**: Home shelves and series, figures, uploads in pieces, and the files beside a comic.

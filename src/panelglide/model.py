@@ -9,6 +9,7 @@ from .order import Box
 
 KEEP = 0.5
 MAYBE = 0.25
+SURE = 0.7      # of a page, or of one panel
 
 
 def _overlap(a, b):
@@ -19,6 +20,10 @@ def _overlap(a, b):
 
 def _area(b):
     return max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+
+
+def corners(boxes):
+    return [(x, y, x + w, y + h) for x, y, w, h in boxes]
 
 
 def suppress(corners, scores, limit=0.6):
@@ -41,13 +46,14 @@ def decide(corners, scores):
     sure = [i for i in picked if scores[i] >= KEEP]
     doubtful = [i for i in picked if scores[i] < KEEP]
     boxes = [Box(float(a), float(b), float(c - a), float(d - b)) for a, b, c, d in corners[sure]]
+    seen = ([(float(scores[i]), tuple(map(float, corners[i]))) for i in picked],)
     if not boxes:
-        return Detection(reason="no panels")
+        return Detection(reason="no panels", seen=seen)
     # An unsure extra box counts against the page as much as an unsure kept one
     confidence = min([scores[i] for i in sure] + [1 - scores[i] for i in doubtful])
     if len(boxes) == 1:
-        return Detection(boxes, float(confidence), "full", "single image")
-    return Detection(boxes, float(confidence), "panels", "unsure box" if doubtful else "", float(min(scores[sure])))
+        return Detection(boxes, float(confidence), "full", "single image", seen=seen)
+    return Detection(boxes, float(confidence), "panels", "unsure box" if doubtful else "", float(min(scores[sure])), seen)
 
 
 class YoloModel:
@@ -93,9 +99,8 @@ def same_panels(p, q):
     """True if two sets of boxes match one to one."""
     if len(p) != len(q):
         return False
-    corners = [[(x, y, x + w, y + h) for x, y, w, h in boxes] for boxes in (p, q)]
-    left = list(corners[1])
-    for a in corners[0]:
+    left = corners(q)
+    for a in corners(p):
         match = next((b for b in left if _overlap(a, b) > 0.75 * (_area(a) + _area(b) - _overlap(a, b))), None)
         if match is None:
             return False
@@ -106,7 +111,7 @@ def same_panels(p, q):
 class SecondOpinion:
     """Trust the fast model when it is sure, else a slower one, else show the full page."""
 
-    def __init__(self, first, second, sure=0.7):
+    def __init__(self, first, second, sure=SURE):
         self.first, self.second, self.sure = first, second, sure
         self.device = "/".join(sorted({first.device, second.device}))
 
@@ -120,9 +125,9 @@ class SecondOpinion:
         if a.mode == b.mode == "panels" and same_panels(a.boxes, b.boxes):
             return a
         if a.mode == "panels":      # a start for whoever fixes the page, or its panels in a library that splits more pages
-            return Detection(a.boxes, a.confidence, "full", "models unsure", a.sure)
+            return Detection(a.boxes, a.confidence, "full", "models unsure", a.sure, a.seen + b.seen)
         boxes = b.boxes or a.boxes
-        return Detection(boxes, a.confidence, "full", "models unsure" if boxes else "no panels")
+        return Detection(boxes, a.confidence, "full", "models unsure" if boxes else "no panels", seen=a.seen + b.seen if boxes else ())
 
 
 PROVIDERS = {"nvidia": "CUDAExecutionProvider", "intel": "OpenVINOExecutionProvider"}

@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from .archive import ArchiveError, decode, list_pages, read_page, why
+from .combine import combine
 from .detect import Detection
 from .leftover import complete
 from .libraries import Folders
@@ -37,7 +38,9 @@ class Pair:
         self.device = self.model.device
 
     def detect(self, rgb):
-        return complete(rgb, self.model.detect(rgb))
+        found = self.model.detect(rgb)
+        both = combine(rgb, *found.seen) if len(found.seen) == 2 else None      # only where neither was sure
+        return both or complete(rgb, found)
 
 
 def find_page(path, name, direction, detector):

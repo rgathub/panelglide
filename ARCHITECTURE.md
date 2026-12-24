@@ -59,7 +59,7 @@ In `src/panelglide`:
 | `xmls.py` | Reads XML from files, without entities |
 | `details.py` | The details of a comic, and the corrections to them |
 | `worker.py` | Finds panels, one comic and one page at a time |
-| `model.py` | Runs the ONNX models, and decides between them |
+| `model.py`, `combine.py` | Runs the ONNX models and decides between them, and joins what they found |
 | `detect.py`, `leftover.py` | Classic detection from the gutters, and artwork the panels leave out |
 | `order.py` | The reading order of panels |
 | `pages.py` | Pages, covers and other pictures beside a comic, resized and cached |
@@ -114,7 +114,8 @@ can also ask for a single comic, on its page, whatever its library's switch says
 
 1. `archive.py` reads and decodes the page, within limits on its size and pixels.
 2. A fast model looks for panels. If it is not sure, a second, slower model does. If neither is
-   sure, the page is shown whole, and the boxes found are kept as `maybe`, for Fix panels to start from.
+   sure of the page, `combine.py` joins the panels that each is sure of. That page is used only if nothing
+   either model saw is left unexplained and no panel lies inside another. Else the page is shown whole, and the boxes found are kept as `maybe`, for Fix panels to start from.
    If they make a tidy page, `sure` says how sure the finder is of them. A library with Split more pages
    on shows them as panels from the percentage set there, decided when a comic is opened (`Store.pages`).
 3. `leftover.py` looks for artwork outside the panels. It adds a panel that was missed, or shows

@@ -10,6 +10,8 @@
 - Fix panels has its own button at the top right of the reader, for the page you are on, instead of being in the ⋮ menu.
 - Users whom the admin lets fix panels can now also find the panels of a single comic, or find them again, on its page. This comes with the
   right they already have. Whole libraries stay with the admin.
+- The panel finder splits more pages by itself: where neither of its two models is sure of the whole page, it joins the panels that each is
+  sure of. Newspaper strips with a title across the top gain most. For comics that are already done, press Find panels again.
 - Messages about a comic that cannot be read no longer name folders of the server.
 
 ## [1.4.0] - 2026-12-24
