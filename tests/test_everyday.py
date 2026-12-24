@@ -174,7 +174,7 @@ def test_upgrade_from_19(tmp_path):
     db.close()
     store = Store(tmp_path)
     kid = store.user(user)
-    assert (kid["download"], kid["near_end"]) == (0, 1) and (tmp_path / "panelglide-before-v24.db").is_file()
+    assert (kid["download"], kid["near_end"]) == (0, 1) and (tmp_path / "panelglide-before-v25.db").is_file()
     with store.db() as db:
         found = db.execute("SELECT * FROM sessions").fetchall()
     assert len({s["id"] for s in found}) == 2 and all(s["id"] and s["device"] == "" and s["used"] is None for s in found)

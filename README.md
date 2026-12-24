@@ -138,6 +138,8 @@ Then open `http://<your server>:8080`:
 2. Add your libraries under Settings, Libraries. Each folder directly in the comics folder can be one, see [Libraries](#libraries).
 3. Switch on finding panels for each, in Settings, under Panel finder. It needs the two [panel models](#panel-models). While it is off, comics are read as full pages. For a single comic, press Find panels on its page instead. Once a comic is done, Find panels again on its page does it over, whether this is on or off. The panels you corrected by hand are kept.
 
+   Split more pages, under the same switch, also goes panel to panel on pages where the finder is not quite sure. It is off at first. How sure the finder must be is 85%, and can be set from 70 to 90%: lower splits more pages. It is the finder's own estimate, not the share of pages that come out right: in a test on 120 pages, about 4 in 5 of the extra pages were right, at every setting. Changes take effect at once, and switching it off shows those pages whole again. Comics that were done before version 1.4 first need Find panels again in older comics, once.
+
 Good to know:
 
 - Unraid: see [below](#unraid).
@@ -266,7 +268,7 @@ The version is at the bottom of the menu at the left, on a phone under More, and
 
 For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
 
-What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v24.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
+What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v25.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
 
 ## Match
 

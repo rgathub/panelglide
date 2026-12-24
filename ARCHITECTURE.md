@@ -115,6 +115,8 @@ can also ask for a single comic, on its page, whatever its library's switch says
 1. `archive.py` reads and decodes the page, within limits on its size and pixels.
 2. A fast model looks for panels. If it is not sure, a second, slower model does. If neither is
    sure, the page is shown whole, and the boxes found are kept as `maybe`, for Fix panels to start from.
+   If they make a tidy page, `sure` says how sure the finder is of them. A library with Split more pages
+   on shows them as panels from the percentage set there, decided when a comic is opened (`Store.pages`).
 3. `leftover.py` looks for artwork outside the panels. It adds a panel that was missed, or shows
    the page whole when that is not clear.
 4. `order.py` sorts the panels, from left to right or from right to left.
@@ -131,7 +133,7 @@ cannot be used leads to the CPU, with a warning in the app.
 
 `/data` holds everything the app writes: the database, panel files, corrections, uploaded covers
 and the page cache. The database has a version number. An upgrade first saves a copy beside it,
-such as `panelglide-before-v24.db`, and then changes it step by step.
+such as `panelglide-before-v25.db`, and then changes it step by step.
 
 ## Access and security
 

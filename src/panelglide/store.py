@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS comics (
   unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
   description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER,
   cover INTEGER NOT NULL DEFAULT 0, cover_page INTEGER, own_cover TEXT NOT NULL DEFAULT '',
-  uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', stars REAL, UNIQUE (library, path));
+  uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', stars REAL, splits TEXT, UNIQUE (library, path));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE INDEX IF NOT EXISTS same_file ON comics (size, fingerprint);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -84,7 +84,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 """
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE key LIKE 'asked:%' AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 24    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 25    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -92,7 +92,7 @@ VERSION = 24    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 16: bookmarks. 17: names of genres. 18: when a comic was marked as unread, and time counted once
                 # 19: names in one form. 20: downloads, the devices one is signed in on, and finishing near the end
                 # 21: EPUBs, and books. 22: contents that were made for books, and highlights
-                # 23: how far in the text of a book one is. 24: star ratings, and EPUBs that someone forgot
+                # 23: how far in the text of a book one is. 24: star ratings, and EPUBs that someone forgot. 25: pages that can be split
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -206,6 +206,7 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 """
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
+SPLITTING = {"on": False, "sure": 85}
 MOST_HIGHLIGHTS = 5000      # of one user in one book
 # How far in a book one is, from 0 to 1, by the length of its text, and the last paragraph that began on the screen
 TO_VERSION_23 = """
@@ -220,11 +221,18 @@ CREATE TABLE IF NOT EXISTS forgotten (library TEXT, path TEXT, size INTEGER NOT 
 DELETE FROM comic_info;
 DELETE FROM epubs;
 """
+# How sure the finder is of each page that is shown whole but could be split: a JSON list. NULL until the panels are found again
+TO_VERSION_25 = "ALTER TABLE comics ADD COLUMN splits TEXT;"
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
 FORGOTTEN = "EXISTS (SELECT 1 FROM forgotten f WHERE f.library=o.library AND f.path=o.path AND f.size=o.size AND f.mtime=o.mtime)"
 FEW = 500
 # A mark from later than now is from before the server's clock was set back, and would keep out all that is read
 NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND comic_id=? AND at>? AND at<=strftime('%s','now')+60)"
+
+
+def _split(sure, more):
+    """Whether a page that the finder is this `sure` of is split, with this setting of its library."""
+    return more["on"] and sure * 100 >= more["sure"]
 
 
 # Not part of the store, which is copied to the worker process
@@ -263,7 +271,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -357,7 +365,7 @@ class Store:
 
     def ask(self, comic_id):
         """Find the panels of this comic, or find them again, also when finding is off for its library."""
-        self._mark_file(comic_id)
+        self._mark_file(self.comic(comic_id))
         self.retry(comic_id)
         with self.db() as db:
             db.execute("INSERT OR REPLACE INTO settings SELECT 'asked:' || id, 'true' FROM comics WHERE id=? AND kind='comic'", (comic_id,))
@@ -374,16 +382,15 @@ class Store:
         with self.db() as db:
             dropped = db.execute("DELETE FROM settings WHERE key>='asked:' AND key<'asked;' AND (? IS NULL OR substr(key, 7) IN "
                                  "(SELECT id FROM comics WHERE library=?)) RETURNING substr(key, 7) id", (library, library)).fetchall()
-        for one in dropped:
-            self._as_before(one["id"])
+        self._as_before([one["id"] for one in dropped])
 
-    def _as_before(self, comic_id):
-        """A comic that waits to be found again, but will not be now, is done with the panels it has."""
-        comic = self.comic(comic_id)
-        if comic and self._same_file(comic):
-            with self.db() as db:
-                db.execute("UPDATE comics SET state='done', attempts=0, pages_done=page_count WHERE id=? AND state='queued' AND size=? AND mtime=?",
-                           (comic_id, comic["size"], comic["mtime"]))
+    def _as_before(self, comic_ids):
+        """Comics that wait to be found again, but will not be now, are done with the panels they have."""
+        with self.db() as db:
+            comics = [db.execute("SELECT id, size, mtime, fingerprint FROM comics WHERE id=?", (one,)).fetchone() for one in comic_ids]
+        same = [(c["id"], c["size"], c["mtime"]) for c in comics if c and self._same_file(c)]
+        with self.db() as db:
+            db.executemany("UPDATE comics SET state='done', attempts=0, pages_done=page_count WHERE id=? AND state='queued' AND size=? AND mtime=?", same)
 
     def _same_file(self, comic):
         """Whether the panels that are saved are of the file as it is now. A new date alone does not make it another."""
@@ -391,11 +398,11 @@ class Store:
         mark = "fingerprint" if file and "fingerprint" in file else "mtime"     # versions before 1.4 saved no fingerprint
         return bool(file) and (file["size"], file[mark]) == (comic["size"], comic[mark])
 
-    def _mark_file(self, comic_id):
+    def _mark_file(self, comic):
         """The panels of a comic that is done are of its file. From here on that shows, whatever its date was when they were found."""
-        comic, saved = self.comic(comic_id), self.read_panels(comic_id)
+        saved = self.read_panels(comic["id"])
         if saved and comic["state"] == "done" and "fingerprint" not in saved["comic"]:
-            self.write_json(self.panels / f"{comic_id}.json",
+            self.write_json(self.panels / f"{comic['id']}.json",
                             {**saved, "comic": {**saved["comic"], **{k: comic[k] for k in ("size", "mtime", "fingerprint")}}})
 
     def found_before(self, comic):
@@ -409,7 +416,7 @@ class Store:
                        (comic_id,))
         comic = self.comic(comic_id)
         if comic and not self.finding(comic["library"]) and not self.asked(comic_id):
-            self._as_before(comic_id)
+            self._as_before([comic_id])
 
     def page_done(self, comic_id, done, total):
         """False if the comic changed or vanished since it was claimed."""
@@ -420,11 +427,11 @@ class Store:
     def finish(self, comic, result):
         pages = result["pages"]
         self.write_json(self.panels / f"{comic['id']}.json", result)
-        unsure = self._unsure(comic["id"])
         with self.db() as db:
-            db.execute("UPDATE comics SET state='done', attempts=0, page_count=?, pages_done=?, unsure_pages=?, "
+            db.execute("BEGIN IMMEDIATE")       # a correction meanwhile is counted here, or counts after this
+            db.execute("UPDATE comics SET state='done', attempts=0, page_count=?, pages_done=?, unsure_pages=?, splits=?, "
                        "processed=? WHERE id=? AND state='processing' AND size=? AND mtime=?",
-                       (len(pages), len(pages), unsure, time.time(), comic["id"], comic["size"], comic["mtime"]))
+                       (len(pages), len(pages), *self._unsure(comic["id"]), time.time(), comic["id"], comic["size"], comic["mtime"]))
             db.execute(ANSWERED)
 
     def fail(self, comic_id, error):
@@ -513,7 +520,10 @@ class Store:
             hidden = {(r["library"], r["series"], r["comic_id"]): r["since"]
                       for r in db.execute("SELECT * FROM hidden WHERE user_id=?", (user["id"],))}
             first = dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? GROUP BY comic_id", (user["id"],)).fetchall())
+            splitting = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
         for r in rows:
+            if r["splits"] and (more := splitting.get(r["library"])):
+                r["unsure_pages"] -= sum(_split(sure, more) for sure in json.loads(r["splits"]))
             # Comics from before the upgrade have no author rows until the next scan
             r["authors"] = lists["authors"].get(r["id"]) or ([r["authors"]] if r["authors"] else [])
             r["genres"], r["tags"] = lists["genres"].get(r["id"], []), lists["tags"].get(r["id"], [])
@@ -1015,6 +1025,29 @@ class Store:
 
     # --- panel files ---
 
+    def splitting(self, library):
+        """Whether pages that the finder is not sure of are split in this library, and how sure it must be then, in percent."""
+        return {**SPLITTING, **(self.get(f"splitting:{library}") or {})}
+
+    def set_splitting(self, library, on, sure):
+        """Takes effect at once: panels are chosen when a comic is opened, and pages counted when comics are listed."""
+        self.set(f"splitting:{library}", {"on": on, "sure": sure})
+
+    def find_again(self, library):
+        """Find the panels again of the comics that were done before the finder saved how sure it is, after all others. Returns how many."""
+        with self.db() as db:
+            old = db.execute("SELECT * FROM comics WHERE library=? AND kind='comic' AND state='done' AND missing=0 AND splits IS NULL", (library,)).fetchall()
+        for one in old:
+            self._mark_file(one)
+        asked = []
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for one in old:
+                asked += db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, priority=-1 WHERE id=? AND state='done' "
+                                    "RETURNING 'asked:' || id", (one["id"],)).fetchall()
+            db.executemany("INSERT OR REPLACE INTO settings VALUES (?, 'true')", asked)
+        return len(asked)
+
     def _corrections(self, comic_id):
         try:
             return json.loads((self.corrections / f"{comic_id}.json").read_text("utf-8"))["pages"]
@@ -1026,12 +1059,14 @@ class Store:
         result = self.read_panels(comic_id)
         if not result:
             return None
-        fixed = self._corrections(comic_id)
+        fixed, more = self._corrections(comic_id), self.splitting(self.comic(comic_id)["library"])
 
         def shown(page):
             fix = fixed.get(page["name"])
             # A replaced file can hold another page under the same name
             if not fix or (fix["width"], fix["height"]) != (page["width"], page["height"]):
+                if page["mode"] == "full" and "sure" in page and _split(page["sure"], more):
+                    return {**page, "mode": "panels", "panels": page["maybe"]}
                 return page
             return {**page, "mode": fix["mode"], "panels": fix["panels"], "corrected": True}
         return [shown(p) for p in result["pages"]]
@@ -1046,8 +1081,14 @@ class Store:
         return self.pages(comic_id)
 
     def _unsure(self, comic_id):
-        return sum(p["mode"] == "full" and p["reason"] not in ("no panels", "single image") and not p.get("corrected")
-                   for p in self.pages(comic_id))
+        """How many pages are shown whole in doubt, in a library that splits no more pages, and for those that could be split how sure the finder is."""
+        fixed, whole = self._corrections(comic_id), []
+        for page in self.read_panels(comic_id)["pages"]:
+            fix = fixed.get(page["name"])
+            if page["mode"] == "full" and page["reason"] not in ("no panels", "single image") and not (
+                    fix and (fix["width"], fix["height"]) == (page["width"], page["height"])):
+                whole.append(page)
+        return len(whole), json.dumps([p["sure"] for p in whole if "sure" in p])
 
     def correct(self, comic_id, number, fix):
         """Save the owner's panels for a page, or go back to the ones found when `fix` is None."""
@@ -1061,7 +1102,8 @@ class Store:
             self.corrections.mkdir(exist_ok=True)
             self.write_json(self.corrections / f"{comic_id}.json", {"schema": 1, "pages": pages})
             with self.db() as db:
-                db.execute("UPDATE comics SET unsure_pages=? WHERE id=?", (self._unsure(comic_id), comic_id))
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("UPDATE comics SET unsure_pages=?, splits=iif(splits IS NULL, NULL, ?) WHERE id=?", (*self._unsure(comic_id), comic_id))
 
     def read_panels(self, comic_id):
         try:

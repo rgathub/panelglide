@@ -111,13 +111,13 @@ def test_the_highest_of_a_year(client, store, good):  # noqa: F811
 def test_upgrade_from_23(tmp_path):
     Store(tmp_path)
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
-        for change in ("INSERT INTO comic_info VALUES ('f', '{}')", "ALTER TABLE comics DROP COLUMN stars", "DROP TABLE ratings", "DROP TABLE forgotten", "PRAGMA user_version=23"):
+        for change in ("INSERT INTO comic_info VALUES ('f', '{}')", "ALTER TABLE comics DROP COLUMN stars", "ALTER TABLE comics DROP COLUMN splits", "DROP TABLE ratings", "DROP TABLE forgotten", "PRAGMA user_version=23"):
             db.execute(change)
     db.close()
     with Store(tmp_path).db() as db:
         assert db.execute("SELECT count(*) FROM ratings").fetchone()[0] == 0 and not db.execute("SELECT stars FROM comics").fetchall()
         assert db.execute("SELECT count(*) FROM comic_info").fetchone()[0] == 0        # so each is read again
-    assert (tmp_path / "panelglide-before-v24.db").is_file()
+    assert (tmp_path / "panelglide-before-v25.db").is_file()
 
 
 def test_stars_inside_epubs_that_were_looked_into_before(tmp_path):
@@ -133,7 +133,7 @@ def test_stars_inside_epubs_that_were_looked_into_before(tmp_path):
         for part in (found, *(v for v in found.values() if isinstance(v, dict))):
             part.pop("stars", None)
         db.execute("UPDATE epubs SET found=?", (json.dumps(found),))
-        for change in ("ALTER TABLE comics DROP COLUMN stars", "DROP TABLE ratings", "DROP TABLE forgotten", "PRAGMA user_version=23"):
+        for change in ("ALTER TABLE comics DROP COLUMN stars", "ALTER TABLE comics DROP COLUMN splits", "DROP TABLE ratings", "DROP TABLE forgotten", "PRAGMA user_version=23"):
             db.execute(change)
     store = Store(tmp_path / "data")
     scan(store, tmp_path)

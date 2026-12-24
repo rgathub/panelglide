@@ -654,6 +654,13 @@ body.windowed { overflow: hidden; }
 .rows > .asked { outline: 2px solid var(--ledge); outline-offset: 8px; border-radius: 4px; }
 .finder > li > span { flex: 1 1 260px; }
 .finder progress { width: 100%; margin: 6px 0 0; }
+.splitting { flex: 1 1 100%; display: grid; gap: 6px; justify-items: start; margin-bottom: 12px; }
+.splitting small { max-width: 70ch; color: var(--soft); }
+.sureness { display: grid; gap: 2px; width: 100%; max-width: 420px; margin-top: 6px; }
+.sureness > span { display: flex; align-items: center; gap: 12px; }
+.sureness input { flex: 1; min-width: 0; height: 40px; margin: 0; accent-color: var(--accent); }
+.sureness b { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; }
 .finder .failed { flex: 1 1 100%; padding-left: 16px; border-left: 2px solid var(--ledge); margin-bottom: 12px; }
 
 /* Settings: a menu, and one section beside it */

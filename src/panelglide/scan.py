@@ -335,12 +335,12 @@ def _look_at(store, files):
 def _set_kind(db, comic_id, entry, before):
     """A book has nothing to find, so it is done. What was a book, or a comic, `before` begins anew: a place in one means nothing in the other."""
     if before and before["kind"] != entry["kind"]:
-        db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, unsure_pages=0, cover_page=NULL WHERE id=?", (comic_id,))
+        db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, unsure_pages=0, splits=NULL, cover_page=NULL WHERE id=?", (comic_id,))
         db.execute("UPDATE progress SET page=0, panel=0, share=NULL, upto=NULL WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM bookmarks WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM highlights WHERE comic_id=?", (comic_id,))
     if entry["kind"] == "book":
-        db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0 WHERE id=?", (entry["chapters"], comic_id))
+        db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0, splits=NULL WHERE id=?", (entry["chapters"], comic_id))
 
 
 def _info(store, path, mark):

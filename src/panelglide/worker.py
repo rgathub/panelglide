@@ -53,8 +53,11 @@ def find_page(path, name, direction, detector):
     boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
     page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
             "confidence": round(float(found.confidence), 3), "panels": boxes if found.mode == "panels" else []}
-    # Never shown while reading: Fix panels starts from them. One box alone is a picture, not panels
-    return {**page, "maybe": boxes} if found.mode == "full" and len(boxes) > 1 else page
+    # Fix panels starts from these. They are shown while reading only in a library that splits more pages, if the finder
+    # is as sure of them as is asked there. One box alone is a picture, not panels
+    if found.mode == "panels" or len(boxes) < 2:
+        return page
+    return {**page, "maybe": boxes, **({"sure": round(float(found.sure), 3)} if found.sure else {})}
 
 
 def process(store, library, comic, detector, stopping=lambda: False):

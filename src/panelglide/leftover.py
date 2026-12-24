@@ -6,6 +6,9 @@ from .detect import Detection
 from .order import Box
 
 WORK_SIZE = 800
+THIN = 0.12         # of the page's shorter side
+LEAST_SURE = 0.7    # a library can ask for this much or more
+SURE_OF_ART = 0.85  # art outside the panels is left out only from here
 
 
 def _is_border(b):
@@ -65,19 +68,58 @@ def _join(boxes, gap=0.05):
     return boxes
 
 
+def _covered(boxes):
+    """The share of the page that lies in the boxes."""
+    page = np.zeros((200, 200), bool)
+    for b in boxes:
+        page[int(b.y * 200):int((b.y + b.h) * 200), int(b.x * 200):int((b.x + b.w) * 200)] = True
+    return page.mean()
+
+
+def _apart(boxes):
+    """Whether no two boxes share a good part of the smaller, unless one lies in the other as an inset does."""
+    for i, a in enumerate(boxes):
+        for b in boxes[:i]:
+            shared = (max(0, min(a.x + a.w, b.x + b.w) - max(a.x, b.x)) *
+                      max(0, min(a.y + a.h, b.y + b.h) - max(a.y, b.y)) / min(a.w * a.h, b.w * b.h))
+            if 0.1 < shared < 0.97:
+                return False
+    return True
+
+
+def _could_split(rgb, found):
+    """A page shown whole because the models are unsure. Says how sure the first one is only if its boxes make a tidy page."""
+    whole = Detection(found.boxes, found.confidence, "full", found.reason)
+    if found.sure < LEAST_SURE or not _apart(found.boxes) or _covered(found.boxes) < 0.6:
+        return whole
+    if any(b.w < 0.14 and b.h > 0.3 and (b.x < 0.03 or b.x + b.w > 0.97) for b in found.boxes):    # the edge of the page
+        return whole
+    h, w = rgb.shape[:2]
+    if any(min(e.w * w, e.h * h) < THIN * min(w, h) for e in _join(leftovers(rgb, found.boxes))):   # cut off or missed
+        return whole
+    split = complete(rgb, Detection(found.boxes, found.confidence, "panels"))
+    return Detection(split.boxes, found.confidence, "full", found.reason, found.sure) if split.mode == "panels" else whole
+
+
 def complete(rgb, found):
     """Add missed panels that stand clear of the others; otherwise show the full page."""
     if found.mode != "panels":
-        return found
+        return _could_split(rgb, found) if found.sure else found
     boxes = without_borders(found.boxes)
     if len(boxes) < 2:
         return Detection(boxes, found.confidence, "full", "single image")
     h, w = rgb.shape[:2]
     # Thin pieces are gutter text, logos or the edge of a panel already found
-    extra = [e for e in _join(leftovers(rgb, boxes)) if min(e.w * w, e.h * h) >= 0.12 * min(w, h)]
+    extra = [e for e in _join(leftovers(rgb, boxes)) if min(e.w * w, e.h * h) >= THIN * min(w, h)]
+    clear = []
     for e in extra:
         covered = sum(max(0, min(e.x + e.w, b.x + b.w) - max(e.x, b.x)) *
                       max(0, min(e.y + e.h, b.y + b.h) - max(e.y, b.y)) for b in boxes)
         if covered > 0.08 * e.w * e.h:
-            return Detection(boxes, found.confidence, "full", "art outside the panels")
+            continue
+        clear.append(e)
+    if len(clear) < len(extra):
+        # Small insets on a large picture are not its panels
+        sure = found.confidence if found.confidence >= SURE_OF_ART and _covered(boxes) >= 0.4 else 0.0
+        return Detection(boxes, found.confidence, "full", "art outside the panels", sure)
     return Detection(boxes + extra, found.confidence, "panels", "added missed panel" if extra else found.reason)
