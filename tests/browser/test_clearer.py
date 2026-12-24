@@ -159,8 +159,9 @@ def test_the_menu_of_the_reader(page, server):
     expect(turn).to_have_count(0)       # it does not come back with the controls
 
 
-def test_the_reader_on_a_phone_leaves_the_page_in_view(page, server):
-    page.set_viewport_size({"width": 375, "height": 812})
+@pytest.mark.parametrize("width", [360, 375, 430])
+def test_the_reader_on_a_phone_leaves_the_page_in_view(page, server, width):
+    page.set_viewport_size({"width": width, "height": 812})
     read(page, server, "West 1")
     upper, lower = (page.locator(f".controls.{n}").bounding_box()["height"] for n in ("upper", "lower"))
     assert upper + lower <= 812 * .22

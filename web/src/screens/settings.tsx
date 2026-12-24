@@ -5,7 +5,7 @@ import { Asking, Choose, focusTitle } from "../cards";
 import { PasswordForm, Version } from "../frame";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
-import { remember, settings, type Settings } from "../settings";
+import { openStrips, type Opening, remember, settings, type Settings } from "../settings";
 import type { Comic, Device, Provider, Status } from "../types";
 import { forgetAll, sendWaiting } from "../kept";
 import { KeptList } from "./offline";
@@ -33,6 +33,8 @@ function usePhone() {
   }, []);
   return phone;
 }
+
+const OPENINGS: Record<Opening, string> = { panels: "Panels", full: "Full pages", two: "Two pages", scroll: "Scroll" };
 
 /** The menu, and beside it one section. On a phone the menu is a screen of its own. */
 export function SettingsPage({ section, value }: { section: string; value: string }) {
@@ -255,8 +257,9 @@ function Reading() {
       <section>
         <h2>Pages</h2>
         <p>How a comic opens on this device.</p>
-        <Choose label="Open comics in" value={settings.view} choices={{ panels: "Panels", full: "Full pages", two: "Two pages" }} onChange={(view) => change({ view })} />
-        <p><small>Two pages are shown side by side, as in the printed comic. An upright phone or a narrow window shows one.</small></p>
+        <Choose label="Open comics in" value={settings.view} choices={OPENINGS} onChange={(view) => change({ view })} />
+        <Choose label="Open strips in" value={openStrips()} choices={OPENINGS} onChange={(strips) => change({ strips })} />
+        <p><small>Two pages are shown side by side, as in the printed comic. An upright phone or a narrow window shows one. Scroll has the pages below each other. Strips are comics with mostly wide, low pages, as in a newspaper.</small></p>
       </section>
       <section>
         <h2>For you, on every device</h2>

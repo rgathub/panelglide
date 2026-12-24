@@ -46,3 +46,10 @@ export function frame(page: Size, box: Box | null, screen: Size): Frame {
 
 /** The image width to ask for, so that a page this wide on screen is sharp. */
 export const imageWidth = (shown: number, ratio: number) => WIDTHS.find((w) => w >= shown * ratio) ?? WIDTHS.at(-1)!;
+
+/** The smallest panel at this point of a page, or the one nearest to it. */
+export function panelNear(panels: Box[], x: number, y: number) {
+  const off = (b: Box) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+  const order = panels.map((b, i) => ({ i, off: off(b), size: b.w * b.h })).sort((a, b) => a.off - b.off || a.size - b.size);
+  return order[0]?.i ?? 0;
+}

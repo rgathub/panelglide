@@ -160,7 +160,7 @@ such as `panelglide-before-v25.db`, and then changes it step by step.
 `web/` is TypeScript and Preact, built with Vite into `src/panelglide/static`. Addresses are
 after the `#`, handled by `route.ts`. The rules live in plain modules with their own unit tests
 (`library.ts`, `place.ts`, `queue.ts`, `steps.ts` and others), and the screens in `screens/`
-and `reader/` use them. `reader/reader.tsx` is for comics, and `reader/book.tsx` for books.
+and `reader/` use them. `reader/reader.tsx` is for comics, with `reader/stage.tsx` for one page or two and `reader/roll.tsx` for pages to scroll through, and `reader/book.tsx` for books.
 
 A service worker (`sw.ts`) keeps the comics and books that someone downloaded for reading without a
 connection. Places, reading time, bookmarks and highlights wait in a queue until the server is back.
