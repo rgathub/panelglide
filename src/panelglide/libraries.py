@@ -61,6 +61,11 @@ class Folders:
         """The file of a comic from `Store.comic`, which comes with its library's folder."""
         return self.root(comic["folder"]) / comic["path"]
 
+    def real(self, comic):
+        """Where its file really is, to send it as it is, or None if there is none. Never out of the library, through a link."""
+        path, root = os.path.realpath(self.path(comic)), os.path.realpath(self.root(comic["folder"]))
+        return path if path.startswith(root + os.sep) and os.path.isfile(path) else None
+
     def available(self, used):
         """Names of the folders that could be added, without those in `used`."""
         try:

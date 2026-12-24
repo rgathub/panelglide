@@ -73,4 +73,4 @@ def test_upgrade_from_21(tmp_path):
     db.close()
     store = Store(tmp_path)  # noqa: F811
     assert store.highlight("admin", "a", ONE, **WHOLE) and store.made_contents("f") is None
-    assert (tmp_path / "panelglide-before-v25.db").is_file()
+    assert (tmp_path / "panelglide-before-v26.db").is_file()

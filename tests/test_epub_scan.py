@@ -153,7 +153,7 @@ def test_upgrade_from_20(tmp_path):
             db.execute(change)
     store = Store(tmp_path)
     assert store.comic("a")["kind"] == "comic" and store.left_out() == []
-    assert (tmp_path / "panelglide-before-v25.db").is_file()
+    assert (tmp_path / "panelglide-before-v26.db").is_file()
 
 
 def test_a_book_named_like_a_comic_can_be_called_a_comic(root, store, tmp_path):

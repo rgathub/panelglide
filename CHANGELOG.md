@@ -12,6 +12,11 @@
   right they already have. Whole libraries stay with the admin.
 - The panel finder splits more pages by itself: where neither of its two models is sure of the whole page, it joins the panels that each is
   sure of. Newspaper strips with a title across the top gain most. For comics that are already done, press Find panels again.
+- Other apps can open your library: e-readers and comic apps that know OPDS, such as KOReader, can browse and search it, download files, and read
+  comics page by page. Each uses a key, which you make in Settings, Account, Other apps, instead of your password.
+- KOReader can keep your place in PanelGlide, in books and in comics, so that you go on where you stopped, here and there.
+- A REST API for your own scripts and other services, described in [API.md](https://github.com/rgathub/panelglide/blob/main/API.md) and as an OpenAPI (Swagger) file.
+- The database is upgraded, and a copy of the old one is saved in `/data` first, as `panelglide-before-v26.db`.
 - Messages about a comic that cannot be read no longer name folders of the server.
 
 ## [1.4.0] - 2026-12-24

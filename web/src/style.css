@@ -808,3 +808,6 @@ body.windowed { overflow: hidden; }
   .controls.lower:has(.turn) { gap: 6px 2px; padding-left: 6px; padding-right: 6px; } .controls.lower:has(.turn) .choose button { padding: 8px 5px; font-size: 14px; }
   .controls.lower:has(.turn) :is(.turn, .to-mark, .button.icon) { display: grid; place-items: center; width: 44px; min-width: 0; padding: 0; }
 }
+.to-copy { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; margin: 12px 0; } .to-copy label { flex: 1 1 200px; max-width: 420px; } .to-copy .field { display: block; width: 100%; margin-top: 4px; text-overflow: ellipsis; }
+.to-copy small { align-self: center; } .to-copy small:empty { display: none; }
+.new-key { margin: 16px 0; padding: 4px 16px 16px; border: 1px solid var(--accent); border-radius: 6px; } .new-key .main { width: auto; min-width: 120px; }

@@ -236,14 +236,20 @@ def test_no_finishing_while_the_server_is_away(page, server, long):
     page.goto(f"{server.url}/#/comic/{long}")
     page.get_by_role("link", name="Read", exact=True).click()
     listening(page)
-    page.route("**/api/**", lambda r: r.abort())
+    refused = []
+    page.route("**/api/**", lambda r: (refused.append(r.request.url), r.abort()))
     to_page(page, 19)
     expect(page.get_by_text("Place not saved yet")).to_be_visible()
     page.keyboard.press("Escape")
     page.unroute("**/api/**")
     wait_until(lambda: row(server, "Long")["page"] == 18)
     assert not row(server, "Long")["finished"]
-    page.problems.clear()
+    said = lambda: [p for p in page.problems if "ERR_FAILED" in p]       # noqa: E731
+    for _ in range(250):        # one for each, and on a busy computer some come late
+        if len(said()) >= len(refused):
+            break
+        page.wait_for_timeout(20)
+    page.problems[:] = [p for p in page.problems if p not in said()]
 
 
 def test_no_finishing_while_the_server_hangs(page, server, long):
