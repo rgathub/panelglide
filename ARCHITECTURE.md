@@ -133,7 +133,7 @@ cannot be used leads to the CPU, with a warning in the app.
 
 `/data` holds everything the app writes: the database, panel files, corrections, uploaded covers
 and the page cache. The database has a version number. An upgrade first saves a copy beside it,
-such as `panelglide-before-v24.db`, and then changes it step by step.
+such as `panelglide-before-v25.db`, and then changes it step by step.
 
 ## Access and security
 

@@ -86,7 +86,7 @@ function Splitting({ library: l, act }: { library: Finder; act: (path: string, m
   const save = async (next: Finder["splitting"]) => {
     setMine(next);
     await act(`libraries/${l.id}/splitting`, "PUT", next);
-    setMine((last) => (last === next ? null : last));
+    setMine((last) => (last?.on === next.on && last.sure === next.sure ? null : last));
   };
   const again = async () => {
     setBusy(true);
@@ -102,7 +102,7 @@ function Splitting({ library: l, act }: { library: Finder; act: (path: string, m
         <>
           <label class="sureness">How sure the finder must be
             <span><input type="range" min={70} max={90} step={5} value={now.sure} aria-valuetext={`${now.sure}%`} aria-label={`How sure the finder must be in ${l.name}`}
-              onInput={(e) => setMine({ on: true, sure: Number(e.currentTarget.value) })} onChange={(e) => save({ on: true, sure: Number(e.currentTarget.value) })} /><b aria-hidden="true">{now.sure}%</b></span>
+              onInput={(e) => { const sure = Number(e.currentTarget.value); setMine(sure === l.splitting.sure && l.splitting.on ? null : { on: true, sure }); }} onChange={(e) => save({ on: true, sure: Number(e.currentTarget.value) })} /><b aria-hidden="true">{now.sure}%</b></span>
           </label>
           <small>Lower splits more pages. This is the finder’s own estimate, not the share of pages that come out right.</small>
           <div class="again">

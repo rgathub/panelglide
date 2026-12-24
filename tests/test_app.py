@@ -335,9 +335,8 @@ def test_comics_from_before_are_found_again_for_a_whole_library(client, store, l
     comic = work(store, library)["id"]
     url = "/api/libraries/main/panels"
     assert client.post(url).json() == {"comics": 0} and store.comic(comic)["state"] == "done"
-    saved = store.read_panels(comic)
-    del saved["sureness"]           # as version 1.3 saved it
-    store.write_json(store.panels / f"{comic}.json", saved)
+    with store.db() as db:
+        db.execute("UPDATE comics SET splits=NULL")         # as version 1.3 left it
     answer = client.post(url)
     assert (answer.status_code, answer.json()) == (200, {"comics": 1})
     assert store.comic(comic)["state"] == "queued" and store.asked(comic)
@@ -573,3 +572,60 @@ def test_the_worker_process_can_be_started(store, library):
     finally:
         started.kill()
         started.join()
+
+
+def half_sure(store, library):
+    return work(store, library, HalfSure(Box(0, 0, .5, 1), Box(.5, 0, .5, 1)))["id"]
+
+
+def shown_whole(client, comic):
+    return client.get(f"/api/comics/{comic}").json()["unsure_pages"], sum(p["mode"] == "full" for p in client.get(f"/api/comics/{comic}").json()["pages"])
+
+
+def test_the_count_of_whole_pages_is_right_while_a_comic_waits(client, store, library):
+    sign_in(client)
+    comic = half_sure(store, library)
+    count = store.comic(comic)["page_count"]
+    store.set_splitting("main", True, 70)
+    client.post(f"/api/comics/{comic}/process")
+    store.set_splitting("main", False, 70)
+    assert shown_whole(client, comic) == (count, count)
+    store.set_finding(False)
+    assert store.comic(comic)["state"] == "done" and shown_whole(client, comic) == (count, count)
+
+
+def test_the_count_of_whole_pages_follows_a_comic_to_another_library(client, store, library):
+    sign_in(client)
+    comic = half_sure(store, library)
+    count = store.comic(comic)["page_count"]
+    store.set_splitting("main", True, 70)
+    assert shown_whole(client, comic) == (0, 0)
+    with store.db() as db:
+        db.execute("INSERT INTO libraries (id, name, folder) VALUES ('second', 'Second', 'Second')")
+        db.execute("UPDATE comics SET library='second' WHERE id=?", (comic,))
+    assert shown_whole(client, comic) == (count, count)
+
+
+def test_comics_that_are_found_again_wait_behind_new_ones(client, store, library):
+    sign_in(client)
+    old = work(store, library)["id"]
+    store.bump(old)
+    with store.db() as db:
+        db.execute("UPDATE comics SET splits=NULL, priority=9e9 WHERE id=?", (old,))
+    assert store.find_again("main") == 1 and store.asked(old)
+    order = []
+    while comic := store.claim():
+        order.append(comic["id"])
+    assert len(order) > 1 and order[-1] == old
+
+
+def test_older_panels_serve_until_found_again_though_the_date_changed(client, store, library):
+    comic = work(store, library)["id"]
+    saved = store.read_panels(comic)
+    del saved["comic"]["fingerprint"]
+    store.write_json(store.panels / f"{comic}.json", saved)
+    with store.db() as db:
+        db.execute("UPDATE comics SET splits=NULL, mtime=mtime+5 WHERE id=?", (comic,))
+    assert store.find_again("main") == 1 and store.ready_pages(comic)
+    store.set_finding(False)
+    assert store.comic(comic)["state"] == "done"

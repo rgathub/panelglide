@@ -10,6 +10,7 @@
 - Split more pages, for each library in Settings, Panel finder, also goes panel to panel on pages where the finder is not quite sure. It is off
   at first, and a slider sets how sure the finder must be, from 70 to 90%. Comics that are already done need their panels found again once,
   which a button there does for the whole library.
+- The database changes a little. A copy of the old one is saved in `/data` first, as `panelglide-before-v25.db`.
 
 ## [1.3.0] - 2026-12-23
 

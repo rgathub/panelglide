@@ -92,7 +92,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         return len(pages)
     store.finish(comic, {
         "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"], "fingerprint": comic["fingerprint"]},
-        "detector": DETECTOR, "sureness": True, "direction": comic["direction"], "pages": pages})
+        "detector": DETECTOR, "direction": comic["direction"], "pages": pages})
     return len(pages)
 
 
