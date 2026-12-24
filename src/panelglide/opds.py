@@ -1,5 +1,4 @@
 """Lists as OPDS 1.2, the catalog format of e-readers and comic apps, with its extension for reading comics page by page."""
-import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
@@ -12,7 +11,7 @@ FEED = "application/atom+xml;profile=opds-catalog;kind="
 DESCRIPTION = "application/opensearchdescription+xml"
 TYPES = {".cbz": "application/vnd.comicbook+zip", ".cbr": "application/vnd.comicbook-rar", ".epub": "application/epub+zip"}
 # XML has no way to write these
-NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+NOT_XML = dict.fromkeys([*(n for n in range(0x20) if chr(n) not in "\t\n\r"), *range(0xD800, 0xE000), 0xFFFE, 0xFFFF])
 
 
 def file_type(name):
@@ -30,9 +29,9 @@ def _time(seconds):
 
 
 def _add(parent, name, text=None, space=ATOM, **attributes):
-    made = ET.SubElement(parent, f"{{{space}}}{name}", {k: NOT_XML.sub("", str(v)) for k, v in attributes.items()})
+    made = ET.SubElement(parent, f"{{{space}}}{name}", {k: str(v).translate(NOT_XML) for k, v in attributes.items()})
     if text is not None:
-        made.text = NOT_XML.sub("", str(text))
+        made.text = str(text).translate(NOT_XML)
     return made
 
 
@@ -73,7 +72,7 @@ def places(title, here, now, entries, parts=None, up="/opds"):
         _parts(root, "navigation", *parts)
     for name, href, about, titles in entries:
         entry = _add(root, "entry")
-        _add(entry, "title", NOT_XML.sub("", name).strip() or "Unnamed")
+        _add(entry, "title", name.translate(NOT_XML).strip() or "Unnamed")
         _add(entry, "link", rel="subsection", type=FEED + ("acquisition" if titles else "navigation"), href=href)
         _add(entry, "id", f"urn:panelglide:{href}")
         _add(entry, "updated", _time(now))
@@ -92,7 +91,7 @@ def titles(title, here, now, comics, download, parts=None, up="/opds"):
 
 
 def _title(entry, c, download):
-    _add(entry, "title", NOT_XML.sub("", c["title"]).strip() or "Unnamed")
+    _add(entry, "title", c["title"].translate(NOT_XML).strip() or "Unnamed")
     _add(entry, "id", f"urn:panelglide:comic:{c['id']}")
     _add(entry, "updated", _time(c["added"]))
     for name in c["authors"]:

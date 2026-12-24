@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_access import give, kid  # noqa: F401 (fixture)
 from test_app import client, library, make_comic, rows, sign_in, store  # noqa: F401 (fixtures)
+from epubs import jpeg
 from test_epub import epub
 
 from panelglide import koreader
@@ -147,6 +148,98 @@ def test_a_comic_goes_by_its_pages(kobo, signed, store, library):
     signed.put(f"/api/comics/{comic['id']}/place", json={"page": 1})
     found = kobo.pull(document)
     assert (found["progress"], found["percentage"]) == ("2", 1)
+
+
+@pytest.fixture
+def drawn(signed, store, library):
+    """A comic that is an EPUB. Its first document has two pages, its third fragment is none, and its last one is a picture alone."""
+    path = library / "drawn.epub"
+    documents = {"a.xhtml": '<div><img src="p0.jpg"/></div><div><p><img src="p1.jpg"/></p></div>', "text.xhtml": "<p>By no one</p>",
+                 **{f"d{n}.xhtml": f'<svg><image xlink:href="p{n}.jpg"/></svg>' for n in range(2, 9)}}
+    epub(path, documents, {f"p{n}.jpg": jpeg("noise") for n in range(10)}, metadata="<dc:title>Drawn</dc:title>",
+         spine=["a.xhtml", "d2.xhtml", "text.xhtml", *(f"d{n}.xhtml" for n in range(3, 9)), "p9.jpg"])
+    scan(store, library.parent)
+    koreader.learn(store, signed.folders)
+    comic = rows(store)["Drawn"]
+    assert comic["kind"] == "comic"
+    return comic["id"], samples(path)
+
+
+def test_a_comic_that_is_an_epub_has_positions(kobo, signed, drawn):
+    """KOReader opens it as a book, which has no numbers for its pages."""
+    comic, document = drawn
+    for progress, page in (("/body/DocFragment[1]/body/div[1]/img.0", 0), ("/body/DocFragment[1]/body/div[2]/p/img.0", 1), ("/body/DocFragment[1].0", 0),
+                           ("/body/DocFragment[2]/body/svg/image.0", 2), ("/body/DocFragment[3]/body/p/text().2", 3), ("/body/DocFragment[4]/body.0", 3),
+                           ("/body/DocFragment[10].0", 9)):
+        kobo.push(document, progress, .4)
+        assert place(signed, comic) == {"page": page, "panel": 0}, progress
+    for page, progress in ((0, "/body/DocFragment[1]/body.0"), (1, "/body/DocFragment[1]/body/div[2]/p[1]/img[1].0"), (2, "/body/DocFragment[2]/body.0"),
+                           (3, "/body/DocFragment[4]/body.0"), (9, "/body/DocFragment[10]/body.0")):
+        signed.put(f"/api/comics/{comic}/place", json={"page": page})
+        found = kobo.pull(document)
+        assert (found["progress"], found["percentage"]) == (progress, (page + 1) / 10)
+        kobo.push(document, progress, .4)
+        assert place(signed, comic)["page"] == page
+    signed.put(f"/api/comics/{comic}/finished", json={"finished": True})
+    assert kobo.pull(document)["progress"] == "/body/DocFragment[10]/body.0"
+
+
+def test_text_between_the_pages_of_a_comic(tmp_path):
+    body = "<p>a</p>" + "".join(f'<div><p>Picture</p><img src="p{n}.jpg"/></div><p>b</p><p>c</p>' for n in range(3))
+    path = epub(tmp_path / "x.epub", {"a.xhtml": body, "b.xhtml": '<img src="p3.jpg"/>'}, {f"p{n}.jpg": jpeg() for n in range(4)})
+    for way, page in (("p[1]/text().0", 0), ("div[1]", 0), ("p[2]", 0), ("p[3]", 0), ("div[2]", 1), ("div[2]/p/text().3", 0), ("div[2]/img", 1), ("p[5]/text()[1].0", 1),
+                      ("div[3]/img", 2), ("p[7]", 2)):
+        assert koreader.to_page(path, f"/body/DocFragment[1]/body/{way}", 0) == page, way
+
+
+def test_an_odd_position_in_a_comic_that_is_an_epub(kobo, signed, drawn):
+    comic, document = drawn
+    for progress in ("", "17", "/body/DocFragment[99]/body/p", "\x00"):
+        kobo.push(document, progress, .55)
+        assert place(signed, comic)["page"] == 5, progress
+
+
+def test_what_is_no_text_after_the_last_part(kobo, signed, store, library):
+    path = library / "odd.epub"
+    epub(path, {"a.xhtml": "<p>One</p>", "b.xhtml": "<p>Two</p>"}, {"p.jpg": b"x"}, metadata="<dc:title>Odd</dc:title>", spine=["a.xhtml", "b.xhtml", "p.jpg"])
+    scan(store, library.parent)
+    koreader.learn(store, signed.folders)
+    comic, document = rows(store)["Odd"]["id"], samples(path)
+    signed.put(f"/api/comics/{comic}/place", json={"page": 1})
+    assert kobo.pull(document)["progress"] == "/body/DocFragment[2]/body/p[1].0"
+    signed.put(f"/api/comics/{comic}/finished", json={"finished": True})
+    assert kobo.pull(document)["progress"] == "/body/DocFragment[2]/body/p[1].0"
+
+
+def test_a_document_as_deep_as_none_is(tmp_path):
+    path = epub(tmp_path / "deep.epub", {"a.xhtml": "<p>One</p>" + "<x>" * 20_000 + "</y>" * 20_000 + "<p>a</p>" * 2000}, metadata="") or tmp_path / "deep.epub"
+    began = time.process_time()
+    assert koreader.to_pointer(path, 0, 0) == "/body/DocFragment[1]/body/p[1].0"
+    assert koreader.to_place(path, "/body/DocFragment[1]/body/p[1]/text().0", .1)[:2] == (0, 0)
+    assert time.process_time() - began < 3
+
+
+def test_a_place_from_before_the_file_was_known(kobo, signed, store, library):
+    path = library / "new.epub"
+    epub(path, {"a.xhtml": ONE, "b.xhtml": TWO}, metadata="<dc:title>New</dc:title>")
+    scan(store, library.parent)
+    comic, document = rows(store)["New"]["id"], samples(path)
+    kobo.push(document, "/body/DocFragment[2]/body/p/text().0", .5)
+    koreader.learn(store, signed.folders)
+    other = Device(signed.app, store.add_key("admin", "Phone", None)["key"], "Phone")
+    assert other.pull(document)["progress"] == "/body/DocFragment[2]/body/p/text().0"
+    signed.put(f"/api/comics/{comic}/finished", json={"finished": False})      # marked as unread
+    assert other.pull(document) == {}
+
+
+def test_a_comic_whose_file_is_away(kobo, signed, store, library):
+    koreader.learn(store, signed.folders)
+    comic = rows(store)["Good, Vol. 1"]
+    document = samples(library / comic["path"])
+    (library / comic["path"]).rename(library / "away")
+    kobo.push(document, 2, .5)
+    with store.db() as db:
+        assert db.execute("SELECT page FROM progress").fetchone()[0] == 1
 
 
 def finishes(store):

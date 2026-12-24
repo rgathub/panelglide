@@ -8,11 +8,12 @@ from .access import rule
 from .archive import ArchiveError
 from .chapters import EMPTY, MAX_DOCUMENT, _Cleaner
 from .contents import whereabouts
-from .epub import OPF, markup, opened
+from .epub import OPF, _Seen, is_one, markup, opened, within
 from .pages import page_names
 
 HERE = "PanelGlide"
 MOST = 5000     # files of one user whose last place is kept
+DEEPEST = 200       # elements in each other
 VOID = EMPTY | {"area", "base", "col", "embed", "input", "link", "meta", "param", "source", "track"}
 POINTER = re.compile(r"/body/DocFragment(?:\[(\d{1,6})\])?(?:/body(.*?))?(?:\.\d+)?", re.S)
 
@@ -77,28 +78,37 @@ def comic_of(store, user, document):
 
 # --- positions ---
 
-class _Placed(_Cleaner):
-    """Where each numbered paragraph is in the document as the file has it: the elements down to it, with their numbers."""
+def _below(way):
+    """What is below the body."""
+    return tuple(way[next((i + 1 for i, (tag, _) in enumerate(way) if tag == "body"), 0):])
 
-    def __init__(self, name, chapters):
-        super().__init__(name, {}, chapters, lambda file: None)
+
+class _Ways:
+    """Keeps, for each thing its parser counts, the elements down to it in the document as the file has it, with their numbers."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
         self.way, self.counts, self.paths = [], [Counter()], []
+        self.sought, self.before = None, None       # an element below the body, and how many were counted before it
 
     def _enter(self, tag):
+        if len(self.way) >= DEEPEST:
+            raise ArchiveError("too many elements in each other")
         self.counts[-1][tag] += 1
         self.way.append((tag, self.counts[-1][tag]))
         self.counts.append(Counter())
+        if self.before is None and self.sought and self.way[-1] == self.sought[-1] and _below(self.way) == self.sought:
+            self.before = self.counted()
 
     def _leave(self):
         self.way.pop()
         self.counts.pop()
 
     def _note(self, before):
-        if self.blocks > before:
-            self.paths.append(tuple(self.way))
+        self.paths += [tuple(self.way)] * (self.counted() - before)
 
     def handle_starttag(self, tag, attrs):
-        before = self.blocks
+        before = self.counted()
         self._enter(tag)
         super().handle_starttag(tag, attrs)
         self._note(before)
@@ -106,7 +116,7 @@ class _Placed(_Cleaner):
             self._leave()
 
     def handle_startendtag(self, tag, attrs):
-        before = self.blocks
+        before = self.counted()
         self._enter(tag)
         super().handle_startendtag(tag, attrs)
         self._note(before)
@@ -120,26 +130,59 @@ class _Placed(_Cleaner):
             self._leave()
 
 
-def _parts(book):
-    """The number of the part that each of KOReader's fragments is. It has one for everything in the reading order, even what
-    is no part here (then the next one counts), and a part that is there twice has two."""
-    numbers = {name: i for i, name in enumerate(book.chapters)}
+class _Placed(_Ways, _Cleaner):
+    """Where each numbered paragraph is."""
+
+    def __init__(self, name, chapters):
+        super().__init__(name, {}, chapters, lambda file: None)
+
+    def counted(self):
+        return self.blocks
+
+
+class _Drawn(_Ways, _Seen):
+    """Where each picture is."""
+
+    def counted(self):
+        return len(self.pictures)
+
+
+def _fragments(book):
+    """The file of each of KOReader's fragments. It has one for everything in the reading order, even what it cannot show."""
     known = {i.get("id") for i in book.package.iter(OPF + "item") if i.get("id") and i.get("href")}
-    found = [numbers.get(book.items.get(r.get("idref"), ("",))[0]) for r in book.package.iter(OPF + "itemref") if r.get("idref") in known]
-    following = len(numbers) - 1
-    for i in range(len(found) - 1, -1, -1):
-        found[i] = following = following if found[i] is None else found[i]
-    return found
+    return [book.items.get(r.get("idref"), (None,))[0] for r in book.package.iter(OPF + "itemref") if r.get("idref") in known]
 
 
-def _paths(book, number):
-    """Below the body, of each paragraph of a part."""
-    found = _Placed(book.chapters[number], {})
+def _paths(book, name, found):
+    """Where all is that the parser `found` counts in a document."""
     try:
-        found.feed(markup(book.read(book.chapters[number], MAX_DOCUMENT)))
+        found.feed(markup(book.read(name, MAX_DOCUMENT)))
     except (ArchiveError, AssertionError):
         pass
-    return [p[next((i + 1 for i, (tag, _) in enumerate(p) if tag == "body"), 0):] for p in found.paths]
+    return [_below(p) for p in found.paths]
+
+
+def _paragraphs(book, number):
+    return _paths(book, book.chapters[number], _Placed(book.chapters[number], {}))
+
+
+def _pages(book, name, numbers, way=()):
+    """The pages of a comic that a fragment shows, with where in it they are. And which of them is the one at `way`, or the last one before it."""
+    if name in numbers:         # a picture without a document
+        return [(numbers[name], ())], 0
+    if name not in book.chapters:
+        return [], 0
+    drawn = _Drawn()
+    drawn.sought = way
+    paths = _paths(book, name, drawn)
+    files = [within(name, source) for source in drawn.pictures]
+    found = [(numbers[file[0]], path, i) for i, (file, path) in enumerate(zip(files, paths)) if file and file[0] in numbers]
+    if drawn.before is None:
+        at = _before([path for _, path, _ in found], way) if way else 0
+    else:
+        inside = drawn.before < len(paths) and paths[drawn.before][:len(way)] == way       # it is the picture, or around it
+        at = max(0, sum(i < drawn.before + inside for *_, i in found) - 1)
+    return [(number, path) for number, path, _ in found], at
 
 
 def _steps(way):
@@ -164,22 +207,30 @@ def _before(paths, way):
     return best
 
 
+def _parsed(progress):
+    """The fragment of a position, from 0, and the elements in it. -1 for what is no position."""
+    found = POINTER.fullmatch(progress)
+    return (int(found[1] or 1) - 1, _steps(found[2] or "")) if found else (-1, ())
+
+
+def _pointer(fragment, path=()):
+    return f"/body/DocFragment[{fragment + 1}]/body" + "".join(f"/{tag}[{n}]" for tag, n in path) + ".0"
+
+
 def to_place(path, progress, percentage):
     """The part and paragraph of KOReader's position in a book, and how far in it that is."""
     with opened(path) as book:
-        parts, sizes = _parts(book), [book.names[name].file_size for name in book.chapters]
-        found = POINTER.fullmatch(progress)
-        fragment = int(found[1] or 1) - 1 if found else -1
-        if 0 <= fragment < len(parts):
-            number = parts[fragment]
-            way = _steps(found[2] or "")
-            panel = _before(_paths(book, number), way) if way else 0
+        numbers, sizes = {name: i for i, name in enumerate(book.chapters)}, [book.names[name].file_size for name in book.chapters]
+        fragments, (fragment, way) = _fragments(book), _parsed(progress)
+        if 0 <= fragment < len(fragments):
+            number = next((numbers[name] for name in fragments[fragment:] if name in numbers), len(numbers) - 1)      # after what is no part, the next one
+            panel = _before(_paragraphs(book, number), way) if way else 0
         else:
             left, number, panel = percentage * sum(sizes), 0, 0
             while number < len(sizes) - 1 and left >= sizes[number]:
                 left -= sizes[number]
                 number += 1
-            if sizes and (paths := _paths(book, number)):
+            if sizes and (paths := _paragraphs(book, number)):
                 panel = min(len(paths) - 1, int(left / (sizes[number] or 1) * len(paths)))
     at = whereabouts(path, None, [(number, panel, panel)])["places"][0]
     return number, panel, at["share"] if at else percentage
@@ -188,13 +239,44 @@ def to_place(path, progress, percentage):
 def to_pointer(path, number, panel):
     """KOReader's position of a paragraph. -1 is the last part, and the last paragraph."""
     with opened(path) as book:
-        number = range(len(book.chapters))[number]
-        parts = _parts(book)
-        fragment = len(parts) - parts[::-1].index(number)       # the part itself, after what is none
-        paths = _paths(book, number)
+        name = book.chapters[number]
+        fragment, paths = _fragments(book).index(name), _paragraphs(book, range(len(book.chapters))[number])
     panel = max(0, len(paths) - 1) if panel < 0 else panel
-    steps = "".join(f"/{tag}[{n}]" for tag, n in paths[panel]) if panel < len(paths) else ""
-    return f"/body/DocFragment[{fragment}]/body{steps}.0"
+    return _pointer(fragment, paths[panel] if panel < len(paths) else ())
+
+
+def to_page(path, progress, percentage):
+    """The page of KOReader's position in a comic that is an EPUB."""
+    fragment, way = _parsed(progress)
+    with opened(path) as book:
+        numbers, fragments = {name: n for n, name in enumerate(book.pictures())}, _fragments(book)
+        if not 0 <= fragment < len(fragments):
+            return max(0, min(len(numbers) - 1, int(percentage * len(numbers))))
+        for name in fragments[fragment:]:       # after what shows no page, the next one
+            pages, at = _pages(book, name, numbers, way)
+            if pages:
+                return pages[at][0]
+            way = ()
+    return max(0, len(numbers) - 1)
+
+
+def to_page_pointer(path, page):
+    """KOReader's position of a page of such a comic."""
+    with opened(path) as book:
+        numbers = {name: n for n, name in enumerate(book.pictures())}
+        for fragment, name in enumerate(_fragments(book)):
+            for i, (number, way) in enumerate(_pages(book, name, numbers)[0]):
+                if number == page:
+                    return _pointer(fragment, way if i else ())
+    raise ArchiveError("no document shows this page")
+
+
+def _has_positions(path):
+    """Whether this comic is an EPUB, which KOReader opens as a book."""
+    try:
+        return is_one(path)
+    except OSError:
+        return False
 
 
 # --- the last place ---
@@ -213,6 +295,11 @@ def push(store, folders, user, document, progress, percentage, device, device_id
                 store.save_place(user["id"], comic["id"], number, panel, 0, share, panel)
             except (ArchiveError, OSError, IndexError):
                 pass
+        elif _has_positions(folders.path(comic)):
+            try:
+                store.save_place(user["id"], comic["id"], to_page(folders.path(comic), progress, percentage), 0)
+            except (ArchiveError, OSError):
+                pass
         elif progress.isdecimal() and 1 <= int(progress[:7]) <= 100_000:
             store.save_place(user["id"], comic["id"], int(progress[:7]) - 1, 0)
     return store.keep_synced(user["id"], document, progress, percentage, device, device_id, MOST), bool(comic)
@@ -225,20 +312,25 @@ def pull(store, folders, user, document):
         return kept or {}, False
     with store.db() as db:
         place = db.execute("SELECT * FROM progress WHERE user_id=? AND comic_id=?", (user["id"], comic["id"])).fetchone()
-    if not place:
-        return {}, True
+        unread = db.execute("SELECT at FROM unread WHERE user_id=? AND comic_id=?", (user["id"], comic["id"])).fetchone()
+    if not place:       # such as from before the file was known
+        return kept if kept and not (unread and unread["at"] >= kept["at"]) else {}, True
     if kept and place["updated"] <= kept["at"]:
         return kept, True
     path, book = folders.path(comic), comic["kind"] == "book"
+
+    def page_at(page):
+        return to_page_pointer(path, page) if _has_positions(path) else str(page + 1)
     try:
+        pages = 0 if book else len(page_names(path, comic))
         if place["finished"]:
-            progress, percentage = to_pointer(path, -1, -1) if book else str(len(page_names(path, comic))), 1
+            progress, percentage = to_pointer(path, -1, -1) if book else page_at(pages - 1), 1
         elif book:
             progress, percentage = to_pointer(path, place["page"], place["panel"]), place["share"]
             if percentage is None:
                 percentage = whereabouts(path, None, [(place["page"], place["panel"], place["panel"])])["places"][0]["share"]
         else:
-            progress, percentage = str(place["page"] + 1), min(1, (place["page"] + 1) / len(page_names(path, comic)))
+            progress, percentage = page_at(place["page"]), min(1, (place["page"] + 1) / pages)
     except (ArchiveError, OSError, ValueError, IndexError, TypeError, ZeroDivisionError):      # the file is another one by now
         return {}, True
     return {"document": document, "progress": progress, "percentage": percentage, "device": HERE, "device_id": HERE, "at": place["updated"]}, True
