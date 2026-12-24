@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 from test_covers import button
 from test_offline import keep
-from test_reader import (BLUE, GREEN, RED, YELLOW, add_comic, browser, expect, further, listening, middle, page, read, row,  # noqa: F401 (fixtures)
+from test_reader import (BLUE, GREEN, RED, YELLOW, add_comic, browser, expect, fixer, further, listening, middle, page, read, row,  # noqa: F401 (fixtures)
                          server, sign_in, wait_until, where)
 
 from panelglide.scan import scan
@@ -124,7 +124,7 @@ def test_zoom_the_slider_and_a_bookmark_on_two_pages(page, server):
     page.mouse.wheel(0, -400)
     wait_until(lambda: page.locator(".stage").bounding_box()["height"] > 900)
     page.reload()
-    further(page, "Fix panels")
+    further(page, "Left to right")
     two(page)
     page.keyboard.press("Escape")       # the menu
 
@@ -134,7 +134,7 @@ def test_fixing_either_of_two_pages(page, server):
     two(page)
     page.keyboard.press("ArrowRight")
     page.keyboard.press("m")
-    further(page, "Fix panels on page 3").click()
+    fixer(page, "Fix panels on page 3").click()
     expect(page.locator(".editor")).to_be_visible()
     page.get_by_role("button", name="Panel 4").click()
     page.get_by_role("button", name="Delete panel").click()

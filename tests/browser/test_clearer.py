@@ -164,8 +164,9 @@ def test_the_reader_on_a_phone_leaves_the_page_in_view(page, server):
     read(page, server, "West 1")
     upper, lower = (page.locator(f".controls.{n}").bounding_box()["height"] for n in ("upper", "lower"))
     assert upper + lower <= 812 * .22
+    assert inside(button(page, "Fix panels"), page.locator(".reader"))
     button(page, "More").click()
-    for name in ("Left to right", "Right to left", "Fix panels"):
+    for name in ("Left to right", "Right to left"):
         assert inside(button(page, name), page.locator(".reader")), name
 
 
@@ -204,8 +205,15 @@ def test_the_menu_of_the_reader_is_on_the_screen(page, server, title, width):
     page.set_viewport_size({"width": width, "height": 700})
     page.goto(f"{server.url}/#/read/{row(server, title)['id']}")
     listening(page)
+    fix = button(page, "Fix panels")
+    if title == "Waiting":
+        expect(fix).to_have_count(0)
+    else:       # at the top right, for a comic from right to left too
+        assert inside(fix, page.locator(".reader"), 0)
+        b = fix.bounding_box()
+        assert b["y"] < 60 and b["x"] + b["width"] > width - 30
     button(page, "More").click()
-    for name in ("Left to right", "Right to left") + (() if title == "Waiting" else ("Fix panels",)):
+    for name in ("Left to right", "Right to left"):
         assert inside(button(page, name), page.locator(".reader"), 0), name
 
 

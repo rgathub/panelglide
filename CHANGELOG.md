@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Fix panels has its own button at the top right of the reader, for the page you are on, instead of being in the ⋮ menu.
+- Users whom the admin lets fix panels can now also find the panels of a single comic, or find them again, on its page. This comes with the
+  right they already have. Whole libraries stay with the admin.
+- Messages about a comic that cannot be read no longer name folders of the server.
+
 ## [1.4.0] - 2026-12-24
 
 More say over the panel finder: for a single comic, for pages it is not sure of, and a better start when you fix panels by hand. Coming

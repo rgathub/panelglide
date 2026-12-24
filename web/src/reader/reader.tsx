@@ -284,6 +284,14 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
         <h1>{comic.title}</h1>
         <span class="here" aria-hidden="true">{position}</span>
         {problem && <p class="problem" role="alert">{problem}</p>}
+        {!!fixing.length && (
+          <span class="fixing">
+            {/* By place, not by page, so that the focus stays on it when the page is turned */}
+            {fixing.map((n, i) => (
+              <button key={i} class="button" onClick={() => { setMore(false); setEditing(n); }}>{shown.length > 1 ? `Fix panels on page ${n + 1}` : "Fix panels"}</button>
+            ))}
+          </span>
+        )}
       </div>
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={clicked} style={{ direction: rtl ? "rtl" : "ltr" }}>
         <button class="button" onClick={() => { step(false); setMenu(true); }} disabled={!first && (two || !panel)}>Back</button>
@@ -313,9 +321,6 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
                   rememberShifted(comic.id, starts);
                 }}>Shift pages by one</button>}
                 {me.fix && <Direction value={comic.direction} onChange={turn} />}
-                {fixing.map((n) => (
-                  <button key={n} class="button" onClick={() => { setMore(false); setEditing(n); }}>{shown.length > 1 ? `Fix panels on page ${n + 1}` : "Fix panels"}</button>
-                ))}
               </span>
             )}
           </span>

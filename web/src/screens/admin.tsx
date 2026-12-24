@@ -156,7 +156,7 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
         )}
         <section class="boxes">
           <h2>Rights</h2>
-          <label><input type="checkbox" checked={u.fix} onChange={(e) => change({ fix: e.currentTarget.checked })} />May fix panels and the reading direction, for everyone</label>
+          <label><input type="checkbox" checked={u.fix} onChange={(e) => change({ fix: e.currentTarget.checked })} />May find a comic’s panels again, fix them, and set the reading direction, for everyone</label>
           <label><input type="checkbox" checked={u.edit} onChange={(e) => change({ edit: e.currentTarget.checked })} />May edit details, for everyone</label>
           <label><input type="checkbox" checked={u.upload} onChange={(e) => change({ upload: e.currentTarget.checked })} />May upload comics, to the libraries they see</label>
           <label><input type="checkbox" checked={u.download} onChange={(e) => change({ download: e.currentTarget.checked })} />May download comics they see, as files</label>

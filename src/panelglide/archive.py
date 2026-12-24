@@ -24,6 +24,11 @@ MAX_DICTIONARY = 128 * 1024 ** 2       # what unpacking LZMA may take. 7-Zip use
 MAX_PIXELS = 100_000_000
 
 
+def why(error, path):
+    """What to tell a reader about a comic that cannot be read: without the folders of the server."""
+    return (getattr(error, "strerror", None) or str(error)).replace(str(path), Path(path).name)
+
+
 class ArchiveError(Exception):
     pass
 

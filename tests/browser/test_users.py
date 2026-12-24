@@ -212,11 +212,26 @@ def test_rename_and_delete_a_tag(page, server):
     expect(page.get_by_role("link", name="Child")).to_have_count(0)
 
 
+@pytest.mark.parametrize("fix", [False, True])
+def test_a_user_who_may_fix_panels_can_find_them_again(page, server, fix):
+    make_kid(server, "West 1", fix=fix)
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
+    expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
+    again = page.get_by_role("button", name="Find panels again")
+    expect(again).to_have_count(int(fix))
+    if fix:
+        again.click()
+        expect(page.get_by_text("Being found again. The ones from before are used meanwhile.")).to_be_visible()
+
+
 def test_change_and_delete_a_user(page, server):
     key = make_kid(server, "Plain")
     page.goto(f"{server.url}/#/settings/users/{key}")
     page.get_by_role("button", name="All comics").click()
-    page.get_by_label("May fix panels").check()
+    page.get_by_label("May find a comic’s panels again, fix them, and set the reading direction, for everyone").check()
     page.get_by_role("button", name="Save").click()
     expect(page.get_by_text("Saved")).to_be_visible()
     expect(page.get_by_text("Kid can see 5 comics")).to_be_visible()

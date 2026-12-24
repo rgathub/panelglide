@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-from .archive import ArchiveError, decode, list_pages, read_page
+from .archive import ArchiveError, decode, list_pages, read_page, why
 from .detect import Detection
 from .leftover import complete
 from .libraries import Folders
@@ -88,7 +88,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         if not Folders.of(library).there(comic["folder"]):      # not the comic's fault
             store.release(comic["id"])
             return len(pages)
-        store.fail(comic["id"], e)
+        store.fail(comic["id"], why(e, path))
         return len(pages)
     store.finish(comic, {
         "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"], "fingerprint": comic["fingerprint"]},

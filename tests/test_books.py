@@ -160,3 +160,12 @@ def test_missing_books_are_counted_like_comics(client, tmp_path):
     (tmp_path / "comics" / "novel.epub").unlink()
     client.post("/api/scan")
     assert client.get("/api/status").json()["libraries"][0]["missing"] == 1
+
+
+def test_a_book_that_cannot_be_read_says_so_without_folders(client, store, tmp_path):
+    key = titles(client)["Novel"]["id"]
+    (tmp_path / "comics" / "novel.epub").write_bytes(b"not an archive")
+    for part in ("contents", "chapters/0", "pictures?name=x.png&version=x"):
+        answer = client.get(f"/api/comics/{key}/{part}")
+        assert answer.status_code == 422, part
+        assert answer.json()["detail"].startswith("Cannot read this book: ") and tmp_path.name not in answer.text, part

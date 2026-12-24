@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from panelglide import worker
-from panelglide.archive import ArchiveError
+from panelglide.archive import ArchiveError, list_pages, why
 from panelglide.detect import Detection
 from panelglide.libraries import Folders
 from panelglide.order import Box
@@ -359,6 +359,28 @@ def test_panels_of_one_comic_while_its_library_is_off(client, store, library):
     assert store.comic(one)["state"] == "done" and not store.asked(one) and not store.wanted()
     client.post(f"{url}/process")           # again, for a comic that is done
     assert store.claim()["id"] == one
+
+
+def test_an_error_does_not_name_folders_of_the_server(client, store, library, monkeypatch):
+    sign_in(client)
+    scan(store, library.parent)
+    store.set_finding(True)
+    comic = store.claim()
+    closed = PermissionError(13, "Permission denied", str(library / comic["path"]))
+    def refuse(*_):
+        raise closed
+    monkeypatch.setattr(worker, "list_pages", refuse)
+    worker.process(store, library.parent, comic, Detector())
+    assert store.comic(comic["id"])["error"] == "Permission denied"
+    path = library / "Broken.cbz"
+    path.write_bytes(b"not an archive")
+    with pytest.raises(ArchiveError) as e:
+        list_pages(path)
+    assert why(e.value, path) == "not a ZIP or RAR archive: Broken.cbz"
+    monkeypatch.setattr("panelglide.web.page_names", refuse)
+    other = store.claim()["id"]
+    answer = client.get(f"/api/comics/{other}")
+    assert (answer.status_code, answer.json()["detail"]) == (422, "Cannot read this comic: Permission denied")
 
 
 def test_switching_the_finder_off_also_drops_the_comics_asked_for(client, store, library):

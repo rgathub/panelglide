@@ -393,6 +393,7 @@ dt:has(+ dd .choose) { align-self: center; }  dt:has(+ dd .rate) { line-height: 
 .no-panels { flex: none; color: var(--soft); }
 .sizes { display: flex; flex: none; } .sizes .button + .button { border-left: 0; border-radius: 0 4px 4px 0; } .sizes .button:first-child { border-radius: 4px 0 0 4px; } .sizes .button:disabled { opacity: .45; }
 .further { flex: none; }
+.fixing { flex: none; margin-left: auto; display: flex; gap: 8px; }
 .further-menu { width: max-content; position: absolute; right: 12px; bottom: calc(100% + 10px); max-width: calc(100% - 24px); display: grid; gap: 8px; padding: 10px; background: var(--frame); border: 1px solid var(--ledge); border-radius: 6px; box-shadow: 0 8px 24px #000a; } .further-menu.left { right: auto; left: 12px; } .further-menu .choose button { white-space: nowrap; }
 
 /* Books */
@@ -740,6 +741,7 @@ body.windowed { overflow: hidden; }
   .controls .button, .controls .choose button { min-height: 38px; padding: 4px 9px; font-size: 14px; } .controls .choose { min-height: 40px; } .controls > span:has(.choose) { flex: none; }
   .controls .slide { order: 0; flex: 1 1 60px; min-width: 60px; height: 40px; }
   .controls .where { display: none; }
+  .fixing { margin-left: 0; }
   .here { display: block; flex: none; margin-left: auto; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
   .editor .tools { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .to-mark svg { display: block; } .to-mark span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
