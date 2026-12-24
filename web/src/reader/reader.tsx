@@ -91,9 +91,12 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
   const around = (page: number) => pairs?.[spreadOf(pairs, page)] ?? [page];
   const noteSize = useCallback((number: number, size: Size) => setSeen((all) => (all[number] ? all : { ...all, [number]: size })), []);
   const roll = useRef<Rolling>(null);
+  const waited = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** A tap that waited for a second one is forgotten once something else happens. */
+  const settle = () => { clearTimeout(waited.current); waited.current = undefined; };
   /** Came here from Scroll, and may go back with a double tap. */
   const scrolling = useRef(false);
-  const change = (next: Opening) => { scrolling.current = scroll && next !== "scroll"; setChosen(next); setWritingAt(""); };
+  const change = (next: Opening) => { settle(); scrolling.current = scroll && next !== "scroll"; setChosen(next); setWritingAt(""); };
   const [menu, setMenu] = useState(true);
   const [more, setMore] = useState(false), opener = useRef<HTMLButtonElement>(null);
   const [ended, setEnded] = useState(false);
@@ -210,11 +213,11 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
   const end = () => { setEnded(true); forgetEarly(comic.id); done.current = finished.current = true; keeper.current?.finish(); };
   /** Goes to a page, wherever pages are scrolled too. */
   const show = (to: Spot, read = true) => { move(to, read); roll.current?.go(to); };
-  const hush = () => { if (!root.current?.querySelector(".controls :focus-visible")) setMenu(false); };
+  const hush = () => { settle(); if (!root.current?.querySelector(".controls :focus-visible")) setMenu(false); };
   const step = (forward: boolean) => {
     hush();
     if (ended) {
-      if (!forward) { setEnded(false); roll.current?.go({ page: pages.length - 1, panel: 0 }); }
+      if (!forward) { setEnded(false); roll.current?.up(); }
       return;
     }
     if (scroll) {
@@ -255,7 +258,6 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
   const closeMore = more && further && (() => { setMore(false); opener.current?.focus(); });
   const latest = useRef({ step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last });
   latest.current = { step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last };
-  const waited = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(waited.current), []);
   /** Waits for a second tap before it takes one for a single one. */
   const tapped = useCallback((once: () => void, twice: () => void) => {
@@ -277,7 +279,7 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
       const { step, rtl, close, closeMore } = latest.current;
       const target = e.target as HTMLElement;
       const down = { ArrowDown: .1, ArrowUp: -.1, " ": e.shiftKey ? -.85 : .85, PageDown: .85, PageUp: -.85 }[e.key];
-      if (down && roll.current && !latest.current.ended && !target.matches("input") && !(target.closest(".controls") && !e.key.startsWith("Page"))) {
+      if (down && !(e.key === " " && target.matches("button, a")) && roll.current && !latest.current.ended && !target.matches("input") && !(target.closest(".controls") && !e.key.startsWith("Page"))) {
         e.preventDefault();
         return roll.current.by(down);
       }

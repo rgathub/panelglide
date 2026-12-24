@@ -251,7 +251,49 @@ def test_a_double_tap_on_a_phone(browser, server, strips):
     page.touchscreen.tap(422, 200)
     page.touchscreen.tap(422, 200)
     expect(page.locator(".roll")).to_be_visible()
+    page.wait_for_timeout(500)
+    expect(page.locator(".reader.hushed")).to_have_count(1)
     context.close()
+
+
+def test_space_presses_a_focused_button(page, server, strips):
+    read(page, server, "Strips")
+    page.keyboard.press("m")
+    expect(page.locator(".reader.hushed")).to_have_count(1)
+    page.get_by_role("button", name="Show controls").focus()
+    page.keyboard.press("Space")
+    expect(page.locator(".reader.hushed")).to_have_count(0)
+    assert page.locator(".roll").evaluate("r => r.scrollTop") == 0
+
+
+def test_a_tap_at_the_side_ends_the_wait_for_a_second(page, server, strips):
+    read(page, server, "Strips")
+    r = page.locator("[data-page='0']").bounding_box()
+    page.mouse.dblclick(r["x"] + 40, r["y"] + 100)
+    expect(page.locator(".stage")).to_be_visible()
+    page.mouse.click(720, 430)
+    page.mouse.click(1300, 430)
+    page.mouse.click(720, 430)
+    page.wait_for_timeout(500)
+    expect(page.locator(".stage")).to_be_visible()
+    assert page.locator(".unseen[role=status]").text_content() == "Page 1 of 60, panel 2 of 3"
+    expect(page.locator(".reader.hushed")).to_have_count(0)      # the last click alone
+
+
+def test_back_from_the_end_of_a_long_page(page, server):
+    add(server, "Long pages", [(600, 3000)] * 2)
+    read(page, server, "Long pages")
+    controls(page)
+    button(page, "Scroll").click()
+    page.keyboard.press("ArrowRight")
+    for _ in range(9):
+        page.keyboard.press("PageDown")
+        page.wait_for_timeout(50)
+    expect(page.get_by_role("dialog", name="Finished")).to_be_visible()
+    page.get_by_role("dialog").get_by_role("button", name="Back").click()
+    expect(page.get_by_role("dialog", name="Finished")).to_have_count(0)
+    r = page.locator("[data-page='1']").bounding_box()
+    assert abs(r["y"] + r["height"] - 860) < 2
 
 
 def test_long_pages(page, server):

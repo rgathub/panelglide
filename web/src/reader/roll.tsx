@@ -9,7 +9,7 @@ import { screenSize } from "./width";
 /** Room below the last page. Scrolling through it finishes the comic. */
 const AFTER = 160;
 
-export type Rolling = { /** Brings a page, or a panel of a long one, to the top. */ go: (to: Spot) => void; /** Scrolls by this many screens. */ by: (screens: number) => void };
+export type Rolling = { /** Brings a page, or a panel of a long one, to the top. */ go: (to: Spot) => void; /** Scrolls by this many screens. */ by: (screens: number) => void; /** From the room below the last page, back to its end. */ up: () => void };
 type Props = {
   comic: Comic; pages: Page[]; sizes: (Size | undefined)[]; at: Spot; handle: RefObject<Rolling | null>; onSize: (number: number, size: Size) => void;
   /** Scrolled to here by hand. */ onMove: (to: Spot) => void; onEnd: () => void; onInput: () => void;
@@ -70,7 +70,8 @@ export function Roll({ comic, pages, sizes, at, handle, onSize, onMove, onEnd, o
     place(row.top + kept.part * row.height - LEAD);
   }, [all, high]);
   useLayoutEffect(() => {
-    handle.current = { go, by: (screens) => { box.current!.scrollTop += screens * high; } };
+    handle.current = { go, by: (screens) => { box.current!.scrollTop += screens * high; },
+      up: () => { place(Math.min(box.current!.scrollTop, height - high - AFTER)); hold(); } };
     return () => { handle.current = null; };
   });
   useEffect(() => {
@@ -92,7 +93,11 @@ export function Roll({ comic, pages, sizes, at, handle, onSize, onMove, onEnd, o
     }
     if (scrollTop + clientHeight >= scrollHeight - 2) onEnd();
   };
+  /** A touch that ended on the page view before this one still sends its click here. */
+  const pressed = useRef(false);
   const click = (e: MouseEvent) => {
+    if (!pressed.current) return;
+    pressed.current = false;
     onInput();
     const sheet = (e.target as HTMLElement).closest<HTMLElement>("[data-page]");
     tapped(onTap, () => {
@@ -104,7 +109,7 @@ export function Roll({ comic, pages, sizes, at, handle, onSize, onMove, onEnd, o
   const shown = [];
   for (let n = loaded[0]; n <= loaded[1]; n++) shown.push(<Sheet key={n} comic={comic} page={pages[n]} number={n} row={all[n]!} width={width} onSize={onSize} />);
   return (
-    <div class="roll" ref={box} onScroll={scrolled} onClick={click}>
+    <div class="roll" ref={box} onScroll={scrolled} onPointerDown={() => { pressed.current = true; }} onClick={click}>
       <div class="rolled" style={{ height: `${height}px`, width: `${width}px` }}>
         {shown}
         <p class="onward" style={{ top: `${last.top + last.height}px` }}>Scroll on to finish</p>

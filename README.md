@@ -27,7 +27,7 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 |---|---|
 | Next or previous panel | Tap or click the sides of the screen, arrow keys, Space, Page Down and Page Up |
 | Show or hide the controls | Tap the middle, or press M |
-| Zoom | Pinch or mouse wheel, then drag; the next step ends it |
+| Zoom | Pinch or mouse wheel, then drag; the next step ends it. Not in Scroll |
 | Close | Escape |
 
 In the controls, View chooses between panels, full pages, two pages and scroll. Settings, Reading sets how comics open on this device.
