@@ -4,8 +4,10 @@ import type { View } from "./steps";
 
 /** How a comic opens: "two" shows two pages side by side where there is room, else one. "scroll" has the pages below each other. */
 export type Opening = View | "two" | "scroll";
+/** Strips have no other: one is as wide as the screen already, and never has another beside it. */
+export type OpenStrips = "panels" | "scroll";
 /** The text of a strip is small on an upright phone, where a panel fills the width. */
-export const openStrips = (): Opening => settings.strips ?? (innerWidth < 640 && innerHeight > innerWidth ? "panels" : "scroll");
+export const openStrips = (): OpenStrips => settings.strips ?? (innerWidth < 640 && innerHeight > innerWidth ? "panels" : "scroll");
 /** The steps for covers: the middle one is the usual size. The factors are in style.css too. */
 export const COVER_SIZES = [0.65, 0.8, 1, 1.3, 1.65];
 /** Steps for the text of books, in pixels. */
@@ -21,7 +23,7 @@ const MOST_SHIFTED = 200;
 
 export type Settings = {
   book: BookLook;
-  view: Opening; /** The same for comic strips, once it was chosen. See `openStrips`. */ strips?: Opening; /** A place in COVER_SIZES. */ covers: number; /** Comics whose pages pair up another way, see `spreads`. */ shifted: Record<string, number[]>; shelves: "slate" | "wood"; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
+  view: Opening; /** The same for comic strips, once it was chosen. See `openStrips`. */ strips?: OpenStrips; /** A place in COVER_SIZES. */ covers: number; /** Comics whose pages pair up another way, see `spreads`. */ shifted: Record<string, number[]>; shelves: "slate" | "wood"; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
   library: string; /** Whose filter and library these are, and their name. */ user: string; name: string;
 };
 const DEFAULTS: Settings = { book: { size: 3, font: "serif", align: "start", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, view: "panels", covers: 2, shifted: {}, shelves: "slate", sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };

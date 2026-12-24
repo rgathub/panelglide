@@ -258,7 +258,7 @@ function Reading() {
         <h2>Pages</h2>
         <p>How a comic opens on this device.</p>
         <Choose label="Open comics in" value={settings.view} choices={OPENINGS} onChange={(view) => change({ view })} />
-        <Choose label="Open strips in" value={openStrips()} choices={OPENINGS} onChange={(strips) => change({ strips })} />
+        <Choose label="Open strips in" value={openStrips()} choices={{ panels: "Panels", scroll: "Scroll" }} onChange={(strips) => change({ strips })} />
         <p><small>Two pages are shown side by side, as in the printed comic. An upright phone or a narrow window shows one. Scroll has the pages below each other. Strips are comics with mostly wide, low pages, as in a newspaper.</small></p>
       </section>
       <section>

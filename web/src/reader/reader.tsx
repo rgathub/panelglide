@@ -80,7 +80,8 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
     const newer = unsaved(comic.id);
     return newer === "finished" ? open(pages, null, true) : open(pages, newer ?? comic.place, !newer && !!comic.finished, me.whole_page);
   });
-  const [chosen, setChosen] = useState<Opening>(() => (isStrips(pages.map((p) => (p.width && p.height ? { w: p.width, h: p.height } : undefined))) ? openStrips() : settings.view)), [broad, setBroad] = useState(innerWidth > innerHeight);
+  const [strips] = useState(() => isStrips(pages.map((p) => (p.width && p.height ? { w: p.width, h: p.height } : undefined))));
+  const [chosen, setChosen] = useState<Opening>(() => (strips ? openStrips() : settings.view)), [broad, setBroad] = useState(innerWidth > innerHeight);
   // Two pages need a screen that is wider than high. On another one, one is shown
   const scroll = chosen === "scroll", two = chosen === "two" && broad, view: View = chosen === "panels" ? "panels" : "full";
   const [seen, setSeen] = useState<Record<number, Size>>({}), [shifted, setShifted] = useState(settings.shifted[comic.id] ?? []);
@@ -299,7 +300,7 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
   const part = view === "full" || !panels.length ? "" : whole ? ", whole page" : panels.length > 1 ? `, panel ${panel + 1} of ${panels.length}` : "";
   const position = shown.length > 1 ? `Pages ${first + 1}–${last + 1} of ${pages.length}` : `Page ${at.page + 1} of ${pages.length}${part}`;
   const sheets = (rtl ? [...shown].reverse() : shown).map((number) => ({ page: pages[number], number }));
-  const choices = { ...(!none && { panels: "Panels" }), full: "Full page", ...(broad && { two: "Two pages" }), scroll: "Scroll" } as Record<Opening, string>;
+  const choices = { ...(!none && { panels: "Panels" }), ...((!strips || none) && { full: "Full page" }), ...(!strips && broad && { two: "Two pages" }), scroll: "Scroll" } as Record<Opening, string>;
   const fixing = me.fix && comic.state === "done" && !ended ? shown.filter((n) => pages[n]?.width && pages[n]?.height) : [];
   return (
     <div class={menu ? "reader" : "reader hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}>

@@ -99,17 +99,37 @@ def test_other_comics_open_as_before(page, server, strips):
     controls(page)
     button(page, "Scroll").click()
     expect(page.locator(".roll")).to_be_visible()
-    read(page, server, "Strips")
+    assert views(page) == ["Panels", "Full page", "Two pages", "Scroll"]
+
+
+def views(page):
     controls(page)
+    return page.get_by_role("group", name="View").get_by_role("button").all_text_contents()
+
+
+def test_strips_have_only_the_views_that_differ(page, server, strips):
+    read(page, server, "Strips")
+    assert views(page) == ["Panels", "Scroll"]
+    button(page, "Panels").click()
+    expect(page.locator(".stage")).to_be_visible()
+    # Without panels, one strip at a time is still there
+    data = server.store.read_panels(strips)
+    for i in range(len(data["pages"])):
+        server.store.correct(strips, i, {"mode": "full", "panels": []})
+    page.reload()
+    listening(page)
+    assert views(page) == ["Full page", "Scroll"]
     button(page, "Full page").click()
-    expect(page.locator(".roll")).to_have_count(0)
+    expect(page.locator(".stage")).to_be_visible()
+    expect(button(page, "Full page")).to_have_attribute("aria-pressed", "true")
 
 
 def test_the_setting_for_strips(page, server, strips):
     page.goto(f"{server.url}/#/settings/reading")
     group = page.get_by_role("group", name="Open strips in")
     expect(group.get_by_role("button", name="Scroll")).to_have_attribute("aria-pressed", "true")
-    group.get_by_role("button", name="Full pages").click()
+    assert group.get_by_role("button").all_text_contents() == ["Panels", "Scroll"]
+    group.get_by_role("button", name="Panels").click()
     expect(page.get_by_role("group", name="Open comics in").get_by_role("button", name="Panels")).to_have_attribute("aria-pressed", "true")
     read(page, server, "Strips")
     expect(page.locator(".stage")).to_be_visible()
