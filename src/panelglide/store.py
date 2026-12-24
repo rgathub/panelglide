@@ -9,7 +9,7 @@ import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from . import details
+from . import details, keys
 from .access import rule
 from .accounts import ADMIN, STANDARD, hashed
 from .order import order
@@ -79,12 +79,18 @@ CREATE TABLE IF NOT EXISTS highlights (user_id TEXT, id TEXT, comic_id TEXT NOT 
   PRIMARY KEY (user_id, id));
 CREATE INDEX IF NOT EXISTS highlighted ON highlights (comic_id, user_id);
 CREATE TABLE IF NOT EXISTS ratings (user_id TEXT, comic_id TEXT, stars INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
+CREATE TABLE IF NOT EXISTS keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, opens TEXT NOT NULL UNIQUE, sync TEXT NOT NULL,
+  sync_plain TEXT NOT NULL, created REAL NOT NULL, expires REAL, used REAL);
+CREATE TABLE IF NOT EXISTS files (fingerprint TEXT PRIMARY KEY, sum TEXT, pages INTEGER);
+CREATE INDEX IF NOT EXISTS file_sums ON files (sum);
+CREATE TABLE IF NOT EXISTS synced (user_id TEXT, document TEXT, progress TEXT NOT NULL, percentage REAL NOT NULL, device TEXT NOT NULL,
+  device_id TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (user_id, document));
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE key LIKE 'asked:%' AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 25    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 26    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -93,6 +99,7 @@ VERSION = 25    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 19: names in one form. 20: downloads, the devices one is signed in on, and finishing near the end
                 # 21: EPUBs, and books. 22: contents that were made for books, and highlights
                 # 23: how far in the text of a book one is. 24: star ratings, and EPUBs that someone forgot. 25: pages that can be split
+                # 26: keys for other apps, and what KOReader synced
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -206,6 +213,7 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 """
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
+USED_SECONDS = 3600      # how exactly the last use of a sign-in, or a key, is known
 SPLITTING = {"on": False, "sure": 85}
 MOST_HIGHLIGHTS = 5000      # of one user in one book
 # How far in a book one is, from 0 to 1, by the length of its text, and the last paragraph that began on the screen
@@ -223,6 +231,15 @@ DELETE FROM epubs;
 """
 # How sure the finder is of each page that is shown whole but could be split: a JSON list. NULL until the panels are found again
 TO_VERSION_25 = "ALTER TABLE comics ADD COLUMN splits TEXT;"
+# `files`: what KOReader calls a file, and how many pages a comic has
+TO_VERSION_26 = """
+CREATE TABLE IF NOT EXISTS keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, opens TEXT NOT NULL UNIQUE, sync TEXT NOT NULL,
+  sync_plain TEXT NOT NULL, created REAL NOT NULL, expires REAL, used REAL);
+CREATE TABLE IF NOT EXISTS files (fingerprint TEXT PRIMARY KEY, sum TEXT, pages INTEGER);
+CREATE INDEX IF NOT EXISTS file_sums ON files (sum);
+CREATE TABLE IF NOT EXISTS synced (user_id TEXT, document TEXT, progress TEXT NOT NULL, percentage REAL NOT NULL, device TEXT NOT NULL,
+  device_id TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (user_id, document));
+"""
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
 FORGOTTEN = "EXISTS (SELECT 1 FROM forgotten f WHERE f.library=o.library AND f.path=o.path AND f.size=o.size AND f.mtime=o.mtime)"
 FEW = 500
@@ -271,7 +288,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -744,6 +761,7 @@ class Store:
     @classmethod
     def _set_password(cls, db, user_id, password, but=""):
         db.execute("UPDATE users SET password=?, must_change=? WHERE id=?", (hashed(password), password == STANDARD, user_id))
+        db.execute("DELETE FROM keys WHERE user_id=?", (user_id,))
         cls._end(db, user_id, but)
 
     def set_password(self, user_id, password, before=None, but=""):
@@ -823,11 +841,65 @@ class Store:
             db.execute(f"INSERT OR IGNORE INTO ended SELECT token, expires FROM sessions WHERE {which}", values)
             db.execute(f"DELETE FROM sessions WHERE {which}", values)
 
+    # --- KOReader ---
+
+    def keep_synced(self, user_id, document, progress, percentage, device, device_id, most):
+        """What KOReader sent last for a file. Of at most so many files."""
+        now = time.time()
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO synced VALUES (?,?,?,?,?,?,?)", (user_id, document, progress, percentage, device, device_id, now))
+            db.execute("DELETE FROM synced WHERE user_id=? AND rowid NOT IN (SELECT rowid FROM synced WHERE user_id=? ORDER BY at DESC, rowid DESC LIMIT ?)", (user_id, user_id, most))
+        return now
+
+    def synced(self, user_id, document):
+        with self.db() as db:
+            found = db.execute("SELECT document, progress, percentage, device, device_id, at FROM synced WHERE user_id=? AND document=?", (user_id, document)).fetchone()
+        return found and dict(found)
+
+    # --- keys for other apps ---
+
+    def know_file(self, fingerprint, sum=None, pages=None):
+        """Keep what KOReader calls this file, or how many pages it has."""
+        with self.db() as db:
+            db.execute("INSERT INTO files VALUES (?,?,?) ON CONFLICT(fingerprint) DO UPDATE SET sum=coalesce(excluded.sum,sum), pages=coalesce(excluded.pages,pages)",
+                       (fingerprint, sum, pages))
+
+    def add_key(self, user_id, name, days, password=None):
+        """The new key, which nobody can read again, and its id. None if there are too many, or `password`, as it was stored, was changed meanwhile."""
+        key, now, key_id = keys.made(), time.time(), uuid.uuid4().hex
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT count(*) FROM keys WHERE user_id=?", (user_id,)).fetchone()[0] >= keys.MOST:
+                return None
+            if not db.execute("INSERT INTO keys SELECT ?,id,?,?,?,?,?,?,NULL FROM users WHERE id=? AND password=coalesce(?,password)",
+                              (key_id, name, *keys.sums(key), now, days and now + days * 86400, user_id, password)).rowcount:
+                return None
+        return {"id": key_id, "key": key}
+
+    def keys(self, user_id):
+        with self.db() as db:
+            return [dict(r) for r in db.execute("SELECT id, name, created, expires, used FROM keys WHERE user_id=? ORDER BY created DESC", (user_id,))]
+
+    def end_key(self, user_id, key_id):
+        with self.db() as db:
+            db.execute("DELETE FROM keys WHERE user_id=? AND id=?", (user_id, key_id))
+
+    def key_user(self, sent, sync=False):
+        """The user whose key this is, or None. `sync` is for what KOReader sends."""
+        now = time.time()
+        which, values = ("(k.sync=? OR k.sync_plain=?)", [keys.syncs(sent)] * 2) if sync else ("k.opens=?", [keys.opens(sent)])
+        with self.db() as db:
+            found = db.execute(f"SELECT u.*, k.id AS key_id, k.used FROM keys k JOIN users u ON u.id=k.user_id WHERE {which} "
+                               "AND (k.expires IS NULL OR k.expires>?) AND u.disabled=0 AND u.must_change=0", (*values, now)).fetchone()
+            if found and not now - USED_SECONDS < (found["used"] or 0) <= now:
+                db.execute("UPDATE keys SET used=? WHERE id=?", (now, found["key_id"]))
+        return found
+
     def delete_user(self, key):
         with self.db() as db:
             self._end(db, key)
             db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
-            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "user_tags", "user_libraries"):
+            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "keys", "synced", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 

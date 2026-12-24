@@ -10,7 +10,7 @@ const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 export function dayName(seconds: number, now = new Date()) {
   const then = new Date(seconds * 1000), midnight = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   const days = (midnight(now) - midnight(then)) / DAY;
-  return days <= 0 ? "today" : days === 1 ? "yesterday" : `on ${DATE.format(then)}`;
+  return days === 0 ? "today" : days === 1 ? "yesterday" : `on ${DATE.format(then)}`;
 }
 
 export function duration(seconds: number) {

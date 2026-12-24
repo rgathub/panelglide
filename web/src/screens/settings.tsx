@@ -6,7 +6,7 @@ import { PasswordForm, Version } from "../frame";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { openStrips, type Opening, remember, settings, type Settings } from "../settings";
-import type { Comic, Device, Provider, Status } from "../types";
+import type { Comic, Device, Key, Provider, Status } from "../types";
 import { forgetAll, sendWaiting } from "../kept";
 import { KeptList } from "./offline";
 import { dayName } from "../time";
@@ -280,6 +280,81 @@ function Reading() {
   );
 }
 
+/** Something to put into another app, with a button to copy it. */
+function ToCopy({ label, button, value, fresh }: { label: string; button: string; value: string; fresh?: boolean }) {
+  const field = useRef<HTMLInputElement>(null), [said, setSaid] = useState("");
+  useEffect(() => { if (fresh) field.current?.focus(); }, []);
+  const copy = async () => {
+    field.current!.focus();
+    field.current!.select();
+    // Browsers have no clipboard on plain http
+    const done = navigator.clipboard ? await navigator.clipboard.writeText(value).then(() => true, () => false) : document.execCommand("copy");
+    setSaid(done ? "Copied" : "Select it, and copy it yourself");
+  };
+  return (
+    <div class="to-copy">
+      <label>{label}<input ref={field} class="field" readOnly value={value} spellcheck={false} onFocus={(e) => e.currentTarget.select()} /></label>
+      <button type="button" class="button" aria-label={button} onClick={copy}>Copy</button>
+      <small role="status">{said}</small>
+    </div>
+  );
+}
+
+function OtherApps() {
+  const { me } = useMe(), { data: keys, error, reload } = useLoad<Key[]>("me/keys");
+  const [making, setMaking] = useState(false), [made, setMade] = useState(""), [problem, setProblem] = useState("");
+  const form = useRef<HTMLFormElement>(null), first = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (making) first.current?.focus(); }, [making]);
+  const make = async (e: Event) => {
+    e.preventDefault();
+    const given = new FormData(form.current!);
+    try {
+      const { key } = await api<{ key: string }>("me/keys", { method: "POST", body: { name: given.get("name"), days: Number(given.get("days")) || null, password: given.get("password") } });
+      setProblem("");
+      setMaking(false);
+      setMade(key);
+      await reload();
+    } catch (x) {
+      setProblem((x as Error).message);
+    }
+  };
+  return (
+    <section class="other-apps">
+      <h2>Other apps</h2>
+      <p>Read your library in an e-reader or comic app that knows OPDS, such as KOReader, Panels or Chunky. Give it this address, your name, and a key from below as the password. It sees what you see, and cannot change the library.</p>
+      <ToCopy label="Catalog (OPDS)" button="Copy the catalog's address" value={`${location.origin}/opds`} />
+      <ToCopy label="KOReader progress sync" button="Copy the sync address" value={`${location.origin}/koreader`} />
+      <p><small>In KOReader, set this as the custom sync server, and log in with your name and a key. Then books and comics open where you stopped, here and there.</small></p>
+      {!me.download && <p><small>You may not download, so the catalog only has comics, to read page by page. Ask the admin if you want the files.</small></p>}
+      {error && <p class="problem" role="alert">{error}</p>}
+      <ul class="rows keys">{keys?.map((k) => (
+        <li key={k.id}>
+          <span>{k.name}<small>{k.used === null ? "Not used yet" : `Last used ${dayName(k.used)}`}.{k.expires !== null && (k.expires * 1000 < Date.now() ? " It has stopped working" : ` Stops ${dayName(k.expires)}`)}</small></span>
+          <div><Asking button="Remove" what={`Remove ${k.name}`} sure="Remove this key" onYes={async () => {
+            await api(`me/keys/${k.id}`, { method: "DELETE" });
+            await reload();
+          }}>Apps that use {k.name} can no longer sign in.</Asking></div>
+        </li>
+      ))}</ul>
+      {made ? <div class="new-key">
+        <ToCopy label="Your new key" button="Copy the key" value={made} fresh />
+        <p>Put it into the app now. It is not shown again, but you can always make another.</p>
+        <button type="button" class="button main" onClick={() => { setMade(""); focusTitle(); void reload(); }}>Done</button>
+      </div> : making ? <form ref={form} class="password" onSubmit={make}>
+        <input name="username" autocomplete="username" value={me.name} readOnly hidden />
+        <label>What is it for?<input ref={first} class="field" name="name" placeholder="Kobo" maxLength={100} autocomplete="off" required /></label>
+        <label>Stops working<select class="field" name="days">
+          <option value="">Never</option><option value="30">After 30 days</option><option value="90">After 90 days</option><option value="365">After a year</option>
+        </select></label>
+        <label>Your own password<input class="field" type="password" name="password" autocomplete="current-password" required /></label>
+        <p><small>Changing your password removes all keys.</small></p>
+        <button class="button main">Make the key</button> <button type="button" class="button" onClick={() => { setMaking(false); setProblem(""); }}>Cancel</button>
+        <p class="problem" role="alert">{problem}</p>
+      </form> : <button type="button" class="button" onClick={() => setMaking(true)}>New key</button>}
+    </section>
+  );
+}
+
 function Account() {
   const { me } = useMe();
   const [problem, setProblem] = useState(""), [changed, setChanged] = useState(false);
@@ -316,9 +391,10 @@ function Account() {
         <details onToggle={() => setChanged(false)}>
           <summary>Change password</summary>
           <PasswordForm name={me.name} onDone={() => { setChanged(true); void reload(); }} />
-          <p role="status">{changed && "Your password is changed. Other devices have to sign in again."}</p>
+          <p role="status">{changed && "Your password is changed. Other devices have to sign in again, and other apps need a new key."}</p>
         </details>
       </section>
+      <OtherApps key={String(changed)} />
       <section>
         <h2>Signed-in devices</h2>
         {error && <p class="problem" role="alert">{error}</p>}

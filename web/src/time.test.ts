@@ -17,4 +17,5 @@ test("the day something was used", () => {
   expect(dayName(at(2026, 11, 23, 0), now)).toBe("today");
   expect(dayName(at(2026, 11, 22, 23), now)).toBe("yesterday");
   expect(dayName(at(2026, 11, 5, 12), now)).toMatch(/^on .*2026/);
+  expect(dayName(at(2027, 2, 24, 12), now)).toMatch(/^on .*2027/);
 });

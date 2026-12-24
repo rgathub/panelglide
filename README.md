@@ -71,6 +71,17 @@ Download, on the page of a comic or a book, saves the original file, unchanged. 
 - Whoever holds the device can open the kept comics without a password while there is no connection. A comic that you hide from a user stays on their device until it is online again.
 - Safari on an iPhone or iPad can remove kept comics after about a week in which you did not open PanelGlide.
 
+## Other apps
+
+E-readers and comic apps that know OPDS, such as KOReader, can open your library. In Settings, Account, under Other apps, are the address and the button **New key**. Give the app the address (`http://your-server:8080/opds`), your name, and the key as the password.
+
+- The app sees what you see, and nothing it does changes the library or your settings. It has your libraries by series, title and author, what you are reading, what is new, your collections, and a search.
+- With the right to download, it gets the original files. Without it, it can read comics page by page, and there are no books.
+- **KOReader** also keeps your place: in a book or comic, open Progress sync, set `http://your-server:8080/koreader` as the custom sync server, and log in with your name and a key. You go on in PanelGlide where you stopped in KOReader, and the other way round, also with files that you copied there yourself, as long as they are the same files. Registering there does not work, as you already have a user.
+- A key is shown once, and works until you remove it, until the end you choose, or until your password changes.
+- Over plain `http`, others on the network can read the key, as with your password. Away from home, use `https` or a VPN.
+- For your own scripts, there is an [API](API.md).
+
 ## Fixing panels
 
 Open the page in the reader, show the controls and press Fix panels, at the top right. The panel finder must be done with the comic first.
@@ -271,7 +282,7 @@ The version is at the bottom of the menu at the left, on a phone under More, and
 
 For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
 
-What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v25.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
+What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v26.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
 
 ## Match
 

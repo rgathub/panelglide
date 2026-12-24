@@ -3,7 +3,6 @@ import contextlib
 import gzip
 import hashlib
 import json
-import os
 import re
 import secrets
 import threading
@@ -22,7 +21,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError, why
-from . import chapters, fetch, files
+from . import apps, chapters, fetch, files
 from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .details import CREATORS, FIELDS, with_authors
@@ -32,7 +31,7 @@ from .pages import PageCache, page_names, picture
 from .scan import ignored, reclassify, scan
 from .shelves import composed, entries, folded, following, home, series_key, series_name
 from .stats import in_year, stats
-from .store import Replaced
+from .store import USED_SECONDS, Replaced
 from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
@@ -41,7 +40,6 @@ RATED = 10          # of the year, the highest
 SHOWN = 200         # of the EPUBs that were left out
 SCAN_HOURS = 24
 SESSION_SECONDS = 90 * 24 * 3600
-USED_SECONDS = 3600      # how exactly the last use of a sign-in is known
 ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one name, for all names, and the seconds
 STATIC = Path(__file__).with_name("static")
 WHO = "PanelGlide-User"      # the user a request is meant for
@@ -398,6 +396,12 @@ class Forget(BaseModel):
     path: str | None        # without, all
 
 
+class NewKey(BaseModel):
+    name: Name
+    days: Literal[30, 90, 365] | None = None
+    password: str = Field(max_length=1000)
+
+
 class Often(BaseModel):
     hours: Literal[0, 1, 6, 12, 24, 168]
 
@@ -689,6 +693,23 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         if any(s["id"] == session_id and s["token"] == here for s in store.sessions(me["id"])):
             raise HTTPException(409, "This is the device you are using. Press Sign out instead")
         store.end_sessions(me["id"], here, session_id)
+
+    @app.get("/api/me/keys")
+    def own_keys(me=Depends(user)):
+        return store.keys(me["id"])
+
+    @app.post("/api/me/keys")
+    def add_key(body: NewKey, request: Request, response: Response, me=Depends(user)):
+        """Asks for the password, so that a browser left open does not give lasting access."""
+        check_password(request, me["name"], body.password, me["password"], "The password is not right")
+        if not (made := store.add_key(me["id"], body.name, body.days, me["password"])):
+            raise HTTPException(409, "You have too many keys. Remove one first")
+        response.headers["Cache-Control"] = "no-store"
+        return made
+
+    @app.delete("/api/me/keys/{key_id}", status_code=204)
+    def end_key(key_id: str, me=Depends(user)):
+        store.end_key(me["id"], key_id)
 
     def person(user_id: str):
         if user_id == ADMIN:
@@ -1243,12 +1264,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/comics/{comic_id}/place", status_code=204)
     def place(body: Place, comic=Depends(wanted), me=Depends(user)):
-        (store.undo_finish if body.undo else store.save_place)(me["id"], comic["id"], body.page, body.panel, body.age, body.share, body.upto)
-        if comic["kind"] == "book" and body.share is None and not comic["missing"]:       # the web app did not know the contents yet
-            with contextlib.suppress(ArchiveError, OSError, IndexError):
-                at = whereabouts(folders.path(comic), None, [(body.page, body.panel, body.panel)])["places"][0]
-                if at:
-                    store.learn_share(me["id"], comic["id"], body.page, body.panel, at["share"])
+        apps.keep_place(store, folders, me, comic, **body.model_dump())
 
     @app.put("/api/comics/{comic_id}/finished", status_code=204)
     def finished(body: Finished, comic=Depends(wanted), me=Depends(user)):
@@ -1257,9 +1273,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/comics/{comic_id}/file", dependencies=[Depends(downloader)])
     def download(comic=Depends(readable)):
         """The file itself, as it is in the library."""
-        # Where it really is, and that is what is sent. Never out of the library, through a link
-        path, root = os.path.realpath(folders.path(comic)), os.path.realpath(folders.root(comic["folder"]))
-        if not path.startswith(root + os.sep) or not os.path.isfile(path):
+        if not (path := folders.real(comic)):
             raise HTTPException(404, "The comic's file is missing from the library")
         return FileResponse(path, filename=Path(comic["path"]).name, media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
 
@@ -1395,6 +1409,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=fixers)
     def process(comic=Depends(readable)):
         store.ask(comic["id"])
+
+    apps.add(app, store, folders, cache)
 
     @app.get("/")
     def index():

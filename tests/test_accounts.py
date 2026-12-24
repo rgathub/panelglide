@@ -44,7 +44,8 @@ def test_fresh_install_opens_only_the_form_for_a_new_password(store, library):
             continue
         for method in route.methods - {"HEAD"}:
             url = route.path.replace("{number}", "0")
-            assert c.request(method, url, json={}).status_code == 403, (method, url)
+            refused = 401 if url.startswith("/api/v1/") else 403       # these take a key, which nobody can have yet
+            assert c.request(method, url, json={}).status_code == refused, (method, url)
     assert own(c, STANDARD) == 422 and own(c, "short") == 422
     assert own(c, NEW) == 204 and c.get("/api/comics").status_code == 200
     again = start(store, library)

@@ -47,6 +47,10 @@ In `src/panelglide`:
 | `web.py` | The HTTP API, and the files of the web app |
 | `access.py` | Which comics a user may see |
 | `accounts.py` | Passwords (scrypt) and the admin account |
+| `keys.py` | The keys that other apps use instead of a password |
+| `apps.py` | The addresses for other apps: the OPDS catalog, KOReader's sync and the API |
+| `catalog.py`, `opds.py` | The lists for other apps, and writing them as OPDS |
+| `koreader.py` | What KOReader calls a file, and its positions in books |
 | `updates.py` | Whether a newer release is on GitHub |
 | `devices.py` | The name of a signed-in device, from what its browser says |
 | `store.py` | The SQLite index, its upgrades, the queue, settings and the panel JSON files |
@@ -134,12 +138,16 @@ cannot be used leads to the CPU, with a warning in the app.
 
 `/data` holds everything the app writes: the database, panel files, corrections, uploaded covers
 and the page cache. The database has a version number. An upgrade first saves a copy beside it,
-such as `panelglide-before-v25.db`, and then changes it step by step.
+such as `panelglide-before-v26.db`, and then changes it step by step.
 
 ## Access and security
 
 - **Users** sign in with a password. The session is a random token in a cookie that scripts
   cannot read and that other sites cannot send.
+- **Other apps** sign in with a key, and only at the addresses in `apps.py`, where the cookie does
+  not work. A key can read what its user sees, and change only that user's place and what is finished.
+  The database has only hashes of it (SHA-256). KOReader sends an MD5 of what was typed, which it has built in,
+  so there is a second hash, of that, which opens nothing but the place sync.
 - **What a user sees** depends on their libraries, on the tags the admin gave comics, and on
   their age limit. `access.rule` turns that into one SQL condition, which every query for comics
   uses. Genres come from files, so they never decide access.
@@ -155,6 +163,16 @@ such as `panelglide-before-v25.db`, and then changes it step by step.
 - **The browser** gets a Content-Security-Policy that allows only the app's own files.
 - **Keys** for Match are settings of the container. They are never saved in the database,
   written to the log or sent to the browser.
+
+## Other apps
+
+Everything in [API.md](API.md) stays as it is described there. The addresses under `/api/` without `v1` are for the web app
+alone, and change with it.
+
+KOReader names a file by an MD5 of a few samples of it. These are kept in the table `files`: for one file when it is
+downloaded, and for all of them, in the background, once KOReader asks for one that is not known. A position in a book is a path of elements, such as
+`/body/DocFragment[3]/body/div/p[2]`. `koreader.py` finds the paragraph for it, and the other way round. What KOReader sent is
+kept as it is too, so that two of them agree to the letter.
 
 ## The web app
 
