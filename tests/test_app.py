@@ -301,7 +301,7 @@ def test_an_unsure_page_is_whole_but_keeps_the_boxes_found(client, store, librar
 
 
 def test_panels_are_found_again_only_while_the_finder_is_on(client, store, library):
-    """Otherwise a finished comic would lose its panels for as long as the finder is off."""
+    """Otherwise nothing would happen until the finder is on."""
     sign_in(client)
     comic = work(store, library)["id"]
     store.set_finding(False)
@@ -310,6 +310,24 @@ def test_panels_are_found_again_only_while_the_finder_is_on(client, store, libra
     store.set_finding(True)
     assert client.post(f"/api/comics/{comic}/process").status_code == 204
     assert store.comic(comic)["state"] == "queued"
+
+
+def test_the_panels_from_before_are_used_while_they_are_found_again(client, store, library):
+    """Also by a device that keeps the comic, which takes over what it gets here."""
+    sign_in(client)
+    comic = work(store, library)["id"]
+    url = f"/api/comics/{comic}"
+    before = client.get(url).json()["pages"]
+    assert before[0]["panels"]
+    client.post(f"{url}/process")
+    assert client.get(url).json()["pages"] == before
+    store.claim()
+    assert store.comic(comic)["state"] == "processing" and client.get(url).json()["pages"] == before
+    store.release(comic)            # the models cannot be loaded, for example
+    assert client.get(url).json()["pages"] == before
+    with store.db() as db:          # another file now, so they are not its panels
+        db.execute("UPDATE comics SET size=size+1 WHERE id=?", (comic,))
+    assert client.get(url).json()["pages"] == [{"name": p["name"]} for p in before]
 
 
 @pytest.mark.parametrize("detector", [Detector(), Unsure(Box(0, 0, 1, 1)), Unsure()])

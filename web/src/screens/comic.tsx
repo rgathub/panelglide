@@ -168,7 +168,7 @@ export function ComicPage({ id }: { id: string }) {
             {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
             {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
             {book ? (within?.entries ?? 0) > 1 && <Fact name="Chapters">{within!.entries}</Fact> : !!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
-            {(c.state === "queued" || c.state === "processing") && !c.missing && <Fact name="Panels">Not found yet. You can read full pages meanwhile.</Fact>}
+            {(c.state === "queued" || c.state === "processing") && !c.missing && <Fact name="Panels">{c.pages.some((p) => p.mode) ? "Being found again. The ones from before are used meanwhile." : "Not found yet. You can read full pages meanwhile."}</Fact>}
             {!book && <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
               : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>}
             {readable && book && me.edit && <BookContents book={c} onChange={() => void again()} />}

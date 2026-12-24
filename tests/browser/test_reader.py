@@ -615,8 +615,10 @@ def test_find_panels_again(page, server):
     page.problems.clear()        # the refusal, which the browser logs
     server.store.set_finding(True)
     again.click()
-    expect(page.get_by_text("Not found yet. You can read full pages meanwhile.")).to_be_visible()
+    expect(page.get_by_text("Being found again. The ones from before are used meanwhile.")).to_be_visible()
     expect(again).to_have_count(0)
+    page.get_by_role("link", name="Read", exact=True).click()
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
 
 
 def test_an_unsure_page_starts_from_the_boxes_found(page, server):

@@ -969,6 +969,17 @@ class Store:
             return {**page, "mode": fix["mode"], "panels": fix["panels"], "corrected": True}
         return [shown(p) for p in result["pages"]]
 
+    def ready_pages(self, comic_id):
+        """As `pages`, and None while there are none. Those found before serve until they are found again, if the file is the same."""
+        comic = self.comic(comic_id)
+        if comic["kind"] != "comic" or comic["state"] == "failed":
+            return None
+        if comic["state"] != "done":
+            file = (self.read_panels(comic_id) or {}).get("comic")
+            if not file or (file["size"], file["mtime"]) != (comic["size"], comic["mtime"]):
+                return None
+        return self.pages(comic_id)
+
     def _unsure(self, comic_id):
         return sum(p["mode"] == "full" and p["reason"] not in ("no panels", "single image") and not p.get("corrected")
                    for p in self.pages(comic_id))

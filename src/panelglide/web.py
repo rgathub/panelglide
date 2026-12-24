@@ -924,7 +924,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         spot = spot or entry["place"]
         page, panel = spot["page"], spot["panel"]
         found = {"page": page, "width": None, "height": None, "box": None}
-        pages = store.pages(entry["id"]) if entry["state"] == "done" and entry["kind"] == "comic" else None
+        pages = store.ready_pages(entry["id"])
         if pages and page < len(pages):
             saved = pages[page]
             found.update(width=saved["width"], height=saved["height"])
@@ -939,7 +939,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def open_comic(comic=Depends(readable), me=Depends(user)):
         """Opening a comic that is still waiting moves it to the front of the queue."""
         store.bump(comic["id"])
-        found = store.pages(comic["id"]) if comic["state"] == "done" and comic["kind"] == "comic" else None
+        found = store.ready_pages(comic["id"])
         if comic["kind"] == "book":
             found = [{"name": str(n + 1)} for n in range(comic["page_count"])]
         try:
@@ -1375,7 +1375,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=admins)
     def process(comic=Depends(readable)):
         if comic["state"] == "done" and not store.finding(comic["library"]):
-            raise HTTPException(409, "Switch the panel finder on for this library first, or this comic would have no panels meanwhile")
+            raise HTTPException(409, "Switch the panel finder on for this library first")
         store.retry(comic["id"])
         store.bump(comic["id"])
 

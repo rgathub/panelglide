@@ -4,6 +4,7 @@
 
 - Fix panels starts from the panels that were found when a page is shown whole because the finder was not sure of them, instead of an
   empty page. For a comic that is already done, press the new Find panels again on its page first. The admin sees it when pages are shown whole.
+  The panels from before are used until the new ones are ready.
 
 ## [1.3.0] - 2026-12-23
 
