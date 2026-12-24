@@ -365,7 +365,7 @@ class Store:
 
     def ask(self, comic_id):
         """Find the panels of this comic, or find them again, also when finding is off for its library."""
-        self._mark_file(comic_id)
+        self._mark_file(self.comic(comic_id))
         self.retry(comic_id)
         with self.db() as db:
             db.execute("INSERT OR REPLACE INTO settings SELECT 'asked:' || id, 'true' FROM comics WHERE id=? AND kind='comic'", (comic_id,))
@@ -398,11 +398,11 @@ class Store:
         mark = "fingerprint" if file and "fingerprint" in file else "mtime"     # versions before 1.4 saved no fingerprint
         return bool(file) and (file["size"], file[mark]) == (comic["size"], comic[mark])
 
-    def _mark_file(self, comic_id):
+    def _mark_file(self, comic):
         """The panels of a comic that is done are of its file. From here on that shows, whatever its date was when they were found."""
-        comic, saved = self.comic(comic_id), self.read_panels(comic_id)
+        saved = self.read_panels(comic["id"])
         if saved and comic["state"] == "done" and "fingerprint" not in saved["comic"]:
-            self.write_json(self.panels / f"{comic_id}.json",
+            self.write_json(self.panels / f"{comic['id']}.json",
                             {**saved, "comic": {**saved["comic"], **{k: comic[k] for k in ("size", "mtime", "fingerprint")}}})
 
     def found_before(self, comic):
@@ -1038,8 +1038,7 @@ class Store:
         with self.db() as db:
             old = db.execute("SELECT * FROM comics WHERE library=? AND kind='comic' AND state='done' AND missing=0 AND splits IS NULL", (library,)).fetchall()
         for one in old:
-            if not self._same_file(one):        # only its date is another. Not for all, as it writes the file
-                self._mark_file(one["id"])
+            self._mark_file(one)
         asked = []
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")

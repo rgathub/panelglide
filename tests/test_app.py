@@ -619,13 +619,17 @@ def test_comics_that_are_found_again_wait_behind_new_ones(client, store, library
     assert len(order) > 1 and order[-1] == old
 
 
-def test_older_panels_serve_until_found_again_though_the_date_changed(client, store, library):
+@pytest.mark.parametrize("earlier", [True, False])
+def test_older_panels_serve_until_found_again_though_the_date_changed(client, store, library, earlier):
     comic = work(store, library)["id"]
     saved = store.read_panels(comic)
     del saved["comic"]["fingerprint"]
     store.write_json(store.panels / f"{comic}.json", saved)
     with store.db() as db:
-        db.execute("UPDATE comics SET splits=NULL, mtime=mtime+5 WHERE id=?", (comic,))
-    assert store.find_again("main") == 1 and store.ready_pages(comic)
+        db.execute("UPDATE comics SET splits=NULL, mtime=mtime+? WHERE id=?", (5 if earlier else 0, comic))
+    assert store.find_again("main") == 1
+    with store.db() as db:
+        db.execute("UPDATE comics SET mtime=mtime+5 WHERE id=?", (comic,))
+    assert store.ready_pages(comic)
     store.set_finding(False)
     assert store.comic(comic)["state"] == "done"
