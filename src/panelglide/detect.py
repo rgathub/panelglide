@@ -17,6 +17,7 @@ class Detection:
     mode: str = "full"
     reason: str = ""
     sure: float = 0.0       # on a page shown whole: how sure the finder is of these boxes, if they could serve as its panels
+    seen: tuple = ()        # for each model, the boxes it found with their scores, also those it doubts
 
 
 def _split(content, x0, y0, x1, y1, gap, depth=0):
