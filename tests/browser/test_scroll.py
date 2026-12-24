@@ -126,6 +126,11 @@ def test_strips_have_only_the_views_that_differ(page, server, strips):
 
 def test_the_setting_for_strips(page, server, strips):
     page.goto(f"{server.url}/#/settings/reading")
+    pages = page.locator("section", has=page.get_by_role("heading", name="Pages", exact=True))
+    for name, about in (("Comics", "Two pages are side by side"), ("Strips", "mostly wide, low pages, as in a newspaper")):       # each says what it is for
+        one = pages.locator(".opening").filter(has=page.get_by_text(name, exact=True))
+        expect(one).to_contain_text(about)
+        expect(one.get_by_role("group")).to_have_count(1)
     group = page.get_by_role("group", name="Open strips in")
     expect(group.get_by_role("button", name="Scroll")).to_have_attribute("aria-pressed", "true")
     assert group.get_by_role("button").all_text_contents() == ["Panels", "Scroll"]

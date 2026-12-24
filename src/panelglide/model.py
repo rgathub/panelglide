@@ -124,7 +124,7 @@ class SecondOpinion:
             return b
         if a.mode == b.mode == "panels" and same_panels(a.boxes, b.boxes):
             return a
-        if a.mode == "panels":      # a start for whoever fixes the page, or its panels in a library that splits more pages
+        if a.mode == "panels":      # a start for whoever fixes the page, or its panels in a library that asks for no more
             return Detection(a.boxes, a.confidence, "full", "models unsure", a.sure, a.seen + b.seen)
         boxes = b.boxes or a.boxes
         return Detection(boxes, a.confidence, "full", "models unsure" if boxes else "no panels", seen=a.seen + b.seen if boxes else ())

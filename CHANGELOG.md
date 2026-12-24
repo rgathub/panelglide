@@ -4,7 +4,7 @@
 
 - Scroll, a new choice under View in the reader, has the pages of a comic below each other. Comics that are mostly wide strips, like those in
   a newspaper, open this way by themselves, except on an upright phone. They
-  have only Panels and Scroll to choose from, and Settings, Reading has a choice of its own for them, Open strips in.
+  have only Panels and Scroll to choose from, and Settings, Reading has a choice of its own for them, Strips.
 - In Scroll, a double tap on a panel opens the page panel to panel, starting there. A double tap in the middle of the screen goes back.
 - On an upright phone, Back and Next in the reader of comics are arrows, so that the controls still fit in two rows.
 - Fix panels has its own button at the top right of the reader, for the page you are on, instead of being in the ⋮ menu.
@@ -12,6 +12,9 @@
   right they already have. Whole libraries stay with the admin.
 - The panel finder splits more pages by itself: where neither of its two models is sure of the whole page, it joins the panels that each is
   sure of. Newspaper strips with a title across the top gain most. For comics that are already done, press Find panels again.
+- The Split more pages switch is gone. The slider, How sure the finder must be, now always decides which pages go panel to panel, in new comics
+  and in those already done. It starts at 85%, so a library where the switch was off can split some more pages now: set it to 90% for the fewest.
+- Rescan also finds the panels again of comics from before version 1.4, once, so that they follow the slider. It replaces the button for that.
 - Other apps can open your library: e-readers and comic apps that know OPDS, such as KOReader, can browse and search it, download files, and read
   comics page by page. Each uses a key, which you make in Settings, Account, Other apps, instead of your password.
 - KOReader can keep your place in PanelGlide, in books and in comics, so that you go on where you stopped, here and there.
