@@ -300,16 +300,84 @@ def test_an_unsure_page_is_whole_but_keeps_the_boxes_found(client, store, librar
     assert store.read_panels(comic)["pages"][0]["maybe"] == [left, right]
 
 
-def test_panels_are_found_again_only_while_the_finder_is_on(client, store, library):
-    """Otherwise nothing would happen until the finder is on."""
+def test_panels_of_one_comic_while_its_library_is_off(client, store, library):
+    sign_in(client)
+    scan(store, library.parent)
+    one, other = (rows(store)[t]["id"] for t in ("Good, Vol. 1", "Other Vol. 3"))
+    url = f"/api/comics/{one}"
+    assert not store.wanted() and store.claim() is None and client.get(url).json()["finding"] is False
+    assert client.post(f"{url}/process").status_code == 204
+    assert store.wanted() and client.get(url).json()["finding"] is True and client.get(f"/api/comics/{other}").json()["finding"] is False
+    comic = store.claim()
+    assert comic["id"] == one and store.claim() is None
+    worker.process(store, library.parent, comic, Detector())
+    assert store.comic(one)["state"] == "done" and not store.asked(one) and not store.wanted()
+    client.post(f"{url}/process")           # again, for a comic that is done
+    assert store.claim()["id"] == one
+
+
+def test_switching_the_finder_off_also_drops_the_comics_asked_for(client, store, library):
+    sign_in(client)
+    scan(store, library.parent)
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    client.post(f"/api/comics/{comic}/process")
+    worker.process(store, library.parent, store.claim(), Detector(lambda: store.set_finding(False, "main")))
+    assert store.comic(comic)["state"] == "queued" and not store.wanted()
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+def test_a_request_that_is_dropped_leaves_a_done_comic_done(client, store, library, claimed):
     sign_in(client)
     comic = work(store, library)["id"]
     store.set_finding(False)
-    answer = client.post(f"/api/comics/{comic}/process")
-    assert answer.status_code == 409 and "panel finder" in answer.json()["detail"] and store.comic(comic)["state"] == "done"
-    store.set_finding(True)
-    assert client.post(f"/api/comics/{comic}/process").status_code == 204
-    assert store.comic(comic)["state"] == "queued"
+    client.post(f"/api/comics/{comic}/process")
+    if claimed:
+        worker.process(store, library.parent, store.claim(), Detector(lambda: store.set_finding(False)))
+    else:
+        store.set_finding(False)
+    now = store.comic(comic)
+    assert now["state"] == "done" and now["pages_done"] == now["page_count"] > 0 and not store.wanted()
+
+
+def test_removing_a_library_drops_the_comics_asked_for(client, store, library):
+    sign_in(client)
+    scan(store, library.parent)
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    client.post(f"/api/comics/{comic}/process")
+    store.remove_library("main")
+    assert not store.asked(comic)
+
+
+def test_a_comic_asked_for_that_fails_is_not_tried_for_ever(client, store, library):
+    sign_in(client)
+    scan(store, library.parent)
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    client.post(f"/api/comics/{comic}/process")
+    store.claim()
+    store.fail(comic, "broken")
+    assert not store.asked(comic)
+
+
+def test_the_page_says_why_the_finder_did_not_start(client, store, library, monkeypatch):
+    class Stop(threading.Event):
+        def wait(self, timeout=None):
+            self.set()
+
+    sign_in(client)
+    scan(store, library.parent)
+    url = f"/api/comics/{rows(store)['Good, Vol. 1']['id']}"
+    client.post(f"{url}/process")
+    monkeypatch.setattr(worker, "Pair", Failing)
+    monkeypatch.setattr(worker.threading, "Event", Stop)
+    monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
+    worker.run(store, library.parent, None)
+    found = client.get(url).json()
+    assert (found["finding"], found["finder_problem"]) == (False, "no models")
+
+
+class Failing:
+    def __init__(self, *_):
+        raise RuntimeError("no models")
 
 
 def test_the_panels_from_before_are_used_while_they_are_found_again(client, store, library):

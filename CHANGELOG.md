@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Find panels, on the page of a comic, finds the panels of just that comic, also while the panel finder is off for its library. For the admin.
 - Fix panels starts from the panels that were found when a page is shown whole because the finder was not sure of them, instead of an
   empty page. For a comic that is already done, press the new Find panels again on its page first. The admin sees it when pages are shown whole.
   The panels from before are used until the new ones are ready.

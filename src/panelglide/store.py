@@ -82,6 +82,8 @@ CREATE TABLE IF NOT EXISTS ratings (user_id TEXT, comic_id TEXT, stars INTEGER N
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
+ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
+ANSWERED = "DELETE FROM settings WHERE key LIKE 'asked:%' AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
 VERSION = 24    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
@@ -315,6 +317,7 @@ class Store:
                               f"WHERE c.id=? AND {allowed}", (comic_id, *values)).fetchone()
 
     # --- queue ---
+    # A comic is worked on when finding is on for its library, or when the admin asked for this one: a setting `asked:<its id>`
 
     def recover(self):
         """Requeue what a stopped worker left half done; give up on a comic that keeps killing it."""
@@ -322,14 +325,15 @@ class Store:
             db.execute("UPDATE comics SET state='failed', error='The worker stopped unexpectedly on this comic' "
                        "WHERE state='processing' AND attempts>=?", (MAX_ATTEMPTS,))
             db.execute("UPDATE comics SET state='queued', pages_done=0 WHERE state='processing'")
+            db.execute(ANSWERED)
 
     def claim(self, away=()):
-        """The next comic to process, from the libraries where panels are looked for, but not from those in `away`."""
+        """The next comic to process: asked for, or from the libraries where panels are looked for, but not from those in `away`."""
         with self.db() as db:
             row = db.execute(
                 "UPDATE comics SET state='processing', attempts=attempts+1, pages_done=0, error='' WHERE id="
                 "(SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' "
-                f"AND l.removed=0 AND l.finding=1 AND l.id NOT IN ({','.join('?' * len(away))}) "
+                f"AND l.removed=0 AND (l.finding=1 OR {ASKED}) AND l.id NOT IN ({','.join('?' * len(away))}) "
                 "ORDER BY c.priority DESC, c.path LIMIT 1) RETURNING id", tuple(away)).fetchone()
         return row and self.comic(row["id"])
 
@@ -338,16 +342,59 @@ class Store:
         with self.db() as db:
             return db.execute("SELECT 1 FROM libraries WHERE removed=0 AND finding=1 AND (id=? OR ? IS NULL)", (library, library)).fetchone() is not None
 
+    def wanted(self):
+        """Whether there can be work: finding is on somewhere, or a comic was asked for."""
+        with self.db() as db:
+            # From the few settings, not from all the comics: this runs every second
+            asked = db.execute("SELECT 1 FROM settings s JOIN comics c ON c.id=substr(s.key, 7) JOIN libraries l ON l.id=c.library "
+                               "WHERE s.key>='asked:' AND s.key<'asked;' AND c.state='queued' AND c.missing=0 AND l.removed=0").fetchone()
+        return asked is not None or self.finding()
+
+    def asked(self, comic_id):
+        return self.get(f"asked:{comic_id}", False)
+
+    def ask(self, comic_id):
+        """Find the panels of this comic, or find them again, also when finding is off for its library."""
+        self.retry(comic_id)
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO settings SELECT 'asked:' || id, 'true' FROM comics WHERE id=? AND kind='comic'", (comic_id,))
+        self.bump(comic_id)
+
     def set_finding(self, on, library=None):
-        """Start or pause in this library, or in all."""
+        """Start or pause in this library, or in all. A pause also drops the comics that were asked for there."""
+        if not on:
+            self._drop_asked(library)
         with self.db() as db:
             db.execute("UPDATE libraries SET finding=? WHERE removed=0 AND (id=? OR ? IS NULL)", (bool(on), library, library))
+
+    def _drop_asked(self, library=None):
+        with self.db() as db:
+            dropped = db.execute("DELETE FROM settings WHERE key>='asked:' AND key<'asked;' AND (? IS NULL OR substr(key, 7) IN "
+                                 "(SELECT id FROM comics WHERE library=?)) RETURNING substr(key, 7) id", (library, library)).fetchall()
+        for one in dropped:
+            self._as_before(one["id"])
+
+    def _as_before(self, comic_id):
+        """A comic that waits to be found again, but will not be now, is done with the panels it has."""
+        comic = self.comic(comic_id)
+        if comic and self._same_file(comic):
+            with self.db() as db:
+                db.execute("UPDATE comics SET state='done', attempts=0, pages_done=page_count WHERE id=? AND state='queued' AND size=? AND mtime=?",
+                           (comic_id, comic["size"], comic["mtime"]))
+
+    def _same_file(self, comic):
+        """Whether the panels that are saved are of the file as it is now."""
+        file = (self.read_panels(comic["id"]) or {}).get("comic")
+        return bool(file) and (file["size"], file["mtime"]) == (comic["size"], comic["mtime"])
 
     def release(self, comic_id):
         """Put a comic back because of a pause or shutdown, which is not its fault."""
         with self.db() as db:
             db.execute("UPDATE comics SET state='queued', attempts=0, pages_done=0 WHERE id=? AND state='processing'",
                        (comic_id,))
+        comic = self.comic(comic_id)
+        if comic and not self.finding(comic["library"]) and not self.asked(comic_id):
+            self._as_before(comic_id)
 
     def page_done(self, comic_id, done, total):
         """False if the comic changed or vanished since it was claimed."""
@@ -363,11 +410,13 @@ class Store:
             db.execute("UPDATE comics SET state='done', attempts=0, page_count=?, pages_done=?, unsure_pages=?, "
                        "processed=? WHERE id=? AND state='processing' AND size=? AND mtime=?",
                        (len(pages), len(pages), unsure, time.time(), comic["id"], comic["size"], comic["mtime"]))
+            db.execute(ANSWERED)
 
     def fail(self, comic_id, error):
         with self.db() as db:
             db.execute("UPDATE comics SET state='failed', error=? WHERE id=? AND state='processing'",
                        (str(error)[:500], comic_id))
+            db.execute(ANSWERED)
 
     def retry(self, comic_id):
         with self.db() as db:
@@ -943,6 +992,7 @@ class Store:
             db.executemany("INSERT OR REPLACE INTO epub_kinds VALUES (?,?)", [(f, kind) for f in fingerprints])
 
     def remove_library(self, key):
+        self._drop_asked(key)
         with self.db() as db:
             db.execute("UPDATE libraries SET removed=1, finding=0 WHERE id=?", (key,))
 
@@ -974,10 +1024,8 @@ class Store:
         comic = self.comic(comic_id)
         if comic["kind"] != "comic" or comic["state"] == "failed":
             return None
-        if comic["state"] != "done":
-            file = (self.read_panels(comic_id) or {}).get("comic")
-            if not file or (file["size"], file["mtime"]) != (comic["size"], comic["mtime"]):
-                return None
+        if comic["state"] != "done" and not self._same_file(comic):
+            return None
         return self.pages(comic_id)
 
     def _unsure(self, comic_id):

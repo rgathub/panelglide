@@ -62,6 +62,12 @@ export function ComicPage({ id }: { id: string }) {
   const { data: c, error, reload } = useLoad<OpenComic>(`comics/${encodeURIComponent(id)}`);
   const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false), [busy, setBusy] = useState(false);
   const { me, library, pick } = useMe(), unread = useReturn(asking), remover = useReturn(deleting);
+  const coming = !!c && !c.missing && c.finding && (c.state === "queued" || c.state === "processing");
+  useEffect(() => {
+    if (!coming) return;
+    const timer = setInterval(() => { if (!document.hidden) void reload(); }, 5_000);
+    return () => clearInterval(timer);
+  }, [coming, id]);
   const { data: within, reload: again } = useLoad<Whereabouts>(c?.kind === "book" && !c.missing ? `comics/${encodeURIComponent(id)}/progress` : "");
   useScroll(!!c);
   // It says once that closing it near the end finished it
@@ -69,7 +75,7 @@ export function ComicPage({ id }: { id: string }) {
   useEffect(() => () => forgetEarly(id), [id]);
   // Its series and genres are those of its own library
   useEffect(() => { if (c && c.library !== library && me.libraries.some((l) => l.id === c.library)) pick(c.library); }, [c?.library, me]);
-  if (error) return <Notice title="This comic did not open"><p>{error}</p><a class="button" href="#/library">Library</a></Notice>;
+  if (error && !coming) return <Notice title="This comic did not open"><p>{error}</p><a class="button" href="#/library">Library</a></Notice>;
   if (!c) return null;
 
   const send = async (path: string, method: "PUT" | "POST", body?: unknown) => {
@@ -105,6 +111,7 @@ export function ComicPage({ id }: { id: string }) {
     replace("#/library");
   };
   const pages = c.page_count || c.pages.length;
+  const waits = !c.missing && (c.state === "queued" || c.state === "processing"), before = c.pages.some((p) => p.mode);
   const readable = !!c.pages.length, book = c.kind === "book";
   const published = [c.publisher, c.year].filter(Boolean).join(", ");
   return (
@@ -133,6 +140,7 @@ export function ComicPage({ id }: { id: string }) {
             {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
             {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
             {c.state === "failed" && me.admin && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
+            {waits && !c.finding && me.admin && <button class="button" onClick={() => send("process", "POST")}>Find panels</button>}
             {c.state === "done" && !book && !c.missing && !!c.unsure_pages && me.admin && <button class="button" onClick={() => send("process", "POST")}>Find panels again</button>}
             {!c.finished && <button class="button" disabled={busy} onClick={() => finish(true)}>Mark as finished</button>}
             {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>Mark as unread</button>}
@@ -168,7 +176,13 @@ export function ComicPage({ id }: { id: string }) {
             {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
             {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
             {book ? (within?.entries ?? 0) > 1 && <Fact name="Chapters">{within!.entries}</Fact> : !!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
-            {(c.state === "queued" || c.state === "processing") && !c.missing && <Fact name="Panels">{c.pages.some((p) => p.mode) ? "Being found again. The ones from before are used meanwhile." : "Not found yet. You can read full pages meanwhile."}</Fact>}
+            {waits && (
+              <Fact name="Panels">
+                {before ? (c.finding ? "Being found again." : "Not found again yet.") : !c.finding ? "Not found yet." : c.state === "queued" ? "Waiting to be found." : `Being found, ${c.pages_done} of ${pages} pages.`}
+                {before ? " The ones from before are used meanwhile." : " You can read full pages meanwhile."}
+                {!c.finding && c.finder_problem && <span class="problem"> The panel finder did not start: {c.finder_problem}</span>}
+              </Fact>
+            )}
             {!book && <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
               : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>}
             {readable && book && me.edit && <BookContents book={c} onChange={() => void again()} />}

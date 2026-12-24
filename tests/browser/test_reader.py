@@ -608,17 +608,34 @@ def test_find_panels_again(page, server):
     with server.store.db() as db:
         db.execute("UPDATE comics SET unsure_pages=1 WHERE id=?", (comic,))
     page.reload()
-    server.store.set_finding(False)
-    again.click()
-    expect(page.get_by_role("alert")).to_contain_text("panel finder")
-    assert server.store.comic(comic)["state"] == "done"
-    page.problems.clear()        # the refusal, which the browser logs
-    server.store.set_finding(True)
+    server.store.set_finding(False)         # one comic does not need it
     again.click()
     expect(page.get_by_text("Being found again. The ones from before are used meanwhile.")).to_be_visible()
     expect(again).to_have_count(0)
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
+
+
+def test_find_the_panels_of_one_comic(page, server):
+    server.store.set_finding(False)
+    comic = row(server, "Plain")["id"]
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET state='queued' WHERE id=?", (comic,))
+    (server.store.panels / f"{comic}.json").unlink()
+    page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
+    expect(page.get_by_text("Not found yet. You can read full pages meanwhile.")).to_be_visible()
+    page.get_by_role("button", name="Find panels", exact=True).click()
+    expect(page.get_by_text("Waiting to be found. You can read full pages meanwhile.")).to_be_visible()
+    expect(page.get_by_role("button", name="Find panels", exact=True)).to_have_count(0)
+    page.route(f"**/api/comics/{comic}", lambda route: route.fulfill(status=502))
+    with page.expect_response(lambda r: r.status == 502, timeout=9000):
+        pass
+    expect(page.get_by_role("heading", name="Plain")).to_be_visible()       # one refresh that fails changes nothing
+    page.unroute(f"**/api/comics/{comic}")
+    page.problems.clear()
+    worker.process(server.store, page_library(server), server.store.claim(), Detector())
+    expect(page.get_by_text("Waiting to be found.")).to_have_count(0, timeout=9000)      # without loading the page again
+    assert server.store.comic(comic)["state"] == "done"
 
 
 def test_an_unsure_page_starts_from_the_boxes_found(page, server):

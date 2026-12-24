@@ -109,8 +109,8 @@ so the text is not touched. Searching is done in the web app, on the same chapte
 
 ## Finding panels
 
-The worker takes one comic at a time from the queue, for the libraries where finding is on. For
-each page:
+The worker takes one comic at a time from the queue, for the libraries where finding is on. The admin
+can also ask for a single comic, on its page, whatever its library's switch says. For each page:
 
 1. `archive.py` reads and decodes the page, within limits on its size and pixels.
 2. A fast model looks for panels. If it is not sure, a second, slower model does. If neither is
