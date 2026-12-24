@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
+More say over the panel finder: for a single comic, for pages it is not sure of, and a better start when you fix panels by hand. Coming
+from 1.3, your data is kept, nobody has to sign in again, and a copy of the old database is saved in `/data` first, as
+`panelglide-before-v25.db`.
+
 - Find panels, on the page of a comic, finds the panels of just that comic, also while the panel finder is off for its library. For the admin.
 - Fix panels starts from the panels that were found when a page is shown whole because the finder was not sure of them, instead of an
   empty page. For a comic that is already done, press the new Find panels again on its page first.
@@ -10,7 +16,6 @@
 - Split more pages, for each library in Settings, Panel finder, also goes panel to panel on pages where the finder is not quite sure. It is off
   at first, and a slider sets how sure the finder must be, from 70 to 90%. Comics that are already done need their panels found again once,
   which a button there does for the whole library.
-- The database changes a little. A copy of the old one is saved in `/data` first, as `panelglide-before-v25.db`.
 
 ## [1.3.0] - 2026-12-23
 
