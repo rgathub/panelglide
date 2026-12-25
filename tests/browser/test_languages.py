@@ -25,7 +25,8 @@ def speak(page, server, code):
     """The app in this language, chosen on the Reading page."""
     page.goto(server.url + "/#/settings/reading")
     page.reload()
-    page.get_by_label(re.compile("Language of the app")).select_option(code)
+    with page.expect_event("load"):      # it loads again, and would stop a page that is opened meanwhile
+        page.get_by_label(re.compile("Language of the app")).select_option(code)
     expect(page.locator("html")).to_have_attribute("lang", code or "en")
 
 
