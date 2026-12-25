@@ -514,25 +514,21 @@ def test_a_link_to_a_library_on_a_phone(page, server):
     expect(page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text="Is it mounted?")).to_be_focused()
 
 
-def test_splitting_more_pages_of_a_library(page, server):
+def test_how_sure_the_finder_must_be(page, server):
     server.store.set_finding(True)
-    server.store.set_splitting("main", False, 85)
     page.goto(server.url + "/#/settings/panels")
     row = page.get_by_role("group", name="Comics", exact=True)
-    switch, slider = row.get_by_role("switch", name="Split more pages"), row.get_by_role("slider")
-    expect(switch).not_to_be_checked()
-    expect(slider).to_have_count(0)
-    switch.click()
+    slider = row.get_by_role("slider", name="How sure the finder must be in Comics")
     expect(slider).to_have_value("85")
+    expect(row.get_by_role("switch")).to_have_count(1)          # Find panels in new comics
     expect(row.get_by_text("85%", exact=True)).to_be_visible()
-    wait_until(lambda: server.store.splitting("main") == {"on": True, "sure": 85})
     slider.press("ArrowLeft")
     expect(row.get_by_text("80%", exact=True)).to_be_visible()
-    wait_until(lambda: server.store.splitting("main") == {"on": True, "sure": 80})
+    wait_until(lambda: server.store.sureness("main") == 80)
     slider.press("Home")
-    wait_until(lambda: server.store.splitting("main")["sure"] == 70)
+    wait_until(lambda: server.store.sureness("main") == 70)
     slider.press("End")
-    wait_until(lambda: server.store.splitting("main")["sure"] == 90)
+    wait_until(lambda: server.store.sureness("main") == 90)
     # Dragged away and back, which is no change: what is set elsewhere still shows
     box = slider.bounding_box()
     page.mouse.move(box["x"] + box["width"] - 6, box["y"] + box["height"] / 2)
@@ -542,24 +538,28 @@ def test_splitting_more_pages_of_a_library(page, server):
     page.mouse.move(box["x"] + box["width"] - 6, box["y"] + box["height"] / 2, steps=4)
     page.mouse.up()
     expect(row.get_by_text("90%", exact=True)).to_be_visible()
-    server.store.set_splitting("main", True, 75)
+    server.store.set_sureness("main", 75)
     expect(slider).to_have_value("75")
-    server.store.set_splitting("main", True, 90)
+    server.store.set_sureness("main", 90)
     expect(slider).to_have_value("90")
-    again = row.get_by_role("button", name="Find panels again in older comics")
-    again.click()
-    expect(row.get_by_role("status")).to_have_text("No comic needs it.")
+
+
+def test_a_rescan_brings_older_comics_in_line(page, server):
+    server.store.set_finding(True)
+    page.goto(server.url + "/#/settings/panels")
+    row = page.get_by_role("group", name="Comics", exact=True)
+    expect(row.get_by_role("slider")).to_be_visible()
+    expect(row.get_by_text("older comic")).to_have_count(0)
     with server.store.db() as db:         # as a comic from an older version
-        assert db.execute("UPDATE comics SET splits=NULL WHERE id=(SELECT id FROM comics WHERE state='done' AND missing=0 AND kind='comic' LIMIT 1)").rowcount == 1
-    again.click()
-    expect(row.get_by_role("status")).to_contain_text("1 comic waits to be done again. The panels from before are used until then.")
+        one = db.execute("UPDATE comics SET splits=NULL WHERE id=(SELECT id FROM comics WHERE state='done' AND missing=0 AND kind='comic' LIMIT 1) RETURNING id").fetchone()[0]
+    expect(row.get_by_text("1 older comic does not follow this yet. Rescan finds its panels again.")).to_be_visible()
     row.get_by_role("switch", name="Find panels in new comics").click()
-    expect(again).to_be_disabled()
-    page.reload()
-    expect(slider).to_have_value("90")
-    switch.click()
-    expect(slider).to_have_count(0)
-    wait_until(lambda: not server.store.splitting("main")["on"])
+    expect(row.get_by_text("1 older comic does not follow this yet. Switch on Find panels in new comics, then press Rescan to find its panels again.")).to_be_visible()
+    row.get_by_role("switch", name="Find panels in new comics").click()
+    expect(row.get_by_text("Rescan finds its panels again.")).to_be_visible()
+    row.get_by_role("button", name="Rescan Comics").click()
+    wait_until(lambda: server.store.comic(one)["state"] != "done")
+    expect(row.get_by_text("older comic")).to_have_count(0)
 
 
 def test_the_panel_finder_says_if_it_is_off(page, server):

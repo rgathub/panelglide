@@ -89,8 +89,8 @@ export type Year = {
 
 export type Status = {
   /** `running` while panels are looked for in it. */
-  /** `splitting`: whether pages that the finder is not sure of are split too, and how sure it must be then, in percent. */
-  libraries: { id: string; name: string; running: boolean; splitting: { on: boolean; sure: number }; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; error: string | null }[];
+  /** `sure`: how sure the finder must be of a page to split it, in percent. `older`: comics done before it saved how sure it is. */
+  libraries: { id: string; name: string; running: boolean; sure: number; older: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; error: string | null }[];
   /** The one comic that is worked on now, of all libraries. */
   current: (Pick<Comic, "id" | "title" | "page_count" | "pages_done"> & { library: string }) | null; pages_per_minute: number | null;
   worker: { device?: string; warning?: string } | null;

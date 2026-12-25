@@ -20,7 +20,7 @@ from panelglide.order import Box
 from panelglide.pages import PageCache
 from panelglide.scan import LibraryUnavailable, from_names, scan
 from panelglide.store import MAX_ATTEMPTS, Store
-from panelglide.web import create_app
+from panelglide.web import Scanner, create_app
 
 OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:title>Good, Vol. 1</dc:title><dc:creator>An Author</dc:creator><dc:subject>Manga</dc:subject>
@@ -305,7 +305,7 @@ class HalfSure(Unsure):
         return Detection(self.boxes, .55, "full", "models unsure", .8)
 
 
-def test_a_library_can_split_more_pages(client, store, library):
+def test_how_sure_the_finder_must_be_in_a_library(client, store, library):
     sign_in(client)
     comic = work(store, library, HalfSure(Box(0, 0, .5, 1), Box(.5, 0, .5, 1)))["id"]
     url, count = "/api/libraries/main/splitting", store.comic(comic)["page_count"]
@@ -315,34 +315,113 @@ def test_a_library_can_split_more_pages(client, store, library):
 
     def unsure():
         return client.get(f"/api/comics/{comic}").json()["unsure_pages"]
-    assert client.get("/api/status").json()["libraries"][0]["splitting"] == {"on": False, "sure": 85}
-    assert page()["mode"] == "full" and unsure() == count
-    for on, sure, mode in ((True, 85, "full"), (True, 80, "panels"), (True, 70, "panels"), (False, 70, "full"), (True, 80, "panels")):
-        assert client.put(url, json={"on": on, "sure": sure}).status_code == 204
-        assert (page()["mode"], unsure()) == (mode, 0 if mode == "panels" else count)
+
+    def asked():
+        return client.get("/api/status").json()["libraries"][0]["sure"]
+    assert asked() == 85 and page()["mode"] == "full" and unsure() == count
+    for sure, mode in ((80, "panels"), (90, "full"), (70, "panels")):
+        assert client.put(url, json={"sure": sure}).status_code == 204
+        assert (page()["mode"], unsure(), asked()) == (mode, 0 if mode == "panels" else count, sure)
         assert page()["panels"] == (page()["maybe"] if mode == "panels" else [])
-    assert client.get("/api/status").json()["libraries"][0]["splitting"] == {"on": True, "sure": 80}
     version = client.get(f"/api/comics/{comic}").json()["version"]
     assert client.put(f"/api/comics/{comic}/pages/0/panels", params={"version": version}, json={"mode": "full"}).status_code == 204     # what a person said stays
     assert page()["mode"] == "full" and page(1)["mode"] == "panels" and unsure() == 0
-    for wrong in ({"on": True, "sure": 69}, {"on": True, "sure": 91}, {"on": True}):
+    for wrong in ({"sure": 69}, {"sure": 91}, {}):
         assert client.put(url, json=wrong).status_code == 422
-    assert client.put("/api/libraries/none/splitting", json={"on": True, "sure": 80}).status_code == 404
+    assert client.put("/api/libraries/none/splitting", json={"sure": 80}).status_code == 404
 
 
-def test_comics_from_before_are_found_again_for_a_whole_library(client, store, library):
+def test_without_a_setting_85_percent_is_enough(client, store, library):
     sign_in(client)
-    comic = work(store, library)["id"]
-    url = "/api/libraries/main/panels"
-    assert client.post(url).json() == {"comics": 0} and store.comic(comic)["state"] == "done"
+
+    class Sure(Unsure):
+        def detect(self, rgb):
+            return Detection(self.boxes, .55, "full", "models unsure", .86)
+    comic = work(store, library, Sure(Box(0, 0, .5, 1), Box(.5, 0, .5, 1)))["id"]
+    found = client.get(f"/api/comics/{comic}").json()
+    assert found["pages"][0]["mode"] == "panels" and found["unsure_pages"] == 0
+    store.set("splitting:main", {"on": False, "sure": 90})       # as version 1.4 kept it
+    found = client.get(f"/api/comics/{comic}").json()
+    assert found["pages"][0]["mode"] == "full" and found["unsure_pages"] == len(found["pages"])
+
+
+@pytest.fixture
+def rescanning(store, library):
+    """Signed in, with scans that are done when the answer comes, and all comics done."""
+    scanner = Scanner(store, library.parent)
+    scanner.start = scanner.run
+    scanner.run()
+    c = TestClient(create_app(store, library.parent, "secret", scanner=scanner))
+    sign_in(c)
+    for _ in rows(store):
+        work(store, library)
+    return c
+
+
+def older(client):
+    return client.get("/api/status").json()["libraries"][0]["older"]
+
+
+def from_before(store):
+    """As version 1.3 left the comics."""
     with store.db() as db:
-        db.execute("UPDATE comics SET splits=NULL")         # as version 1.3 left it
-    answer = client.post(url)
-    assert (answer.status_code, answer.json()) == (200, {"comics": 1})
-    assert store.comic(comic)["state"] == "queued" and store.asked(comic)
-    assert client.get(f"/api/comics/{comic}").json()["pages"][0]["mode"] == "panels"      # those from before serve meanwhile
+        return db.execute("UPDATE comics SET splits=NULL").rowcount
+
+
+def rescan(client):
+    assert client.post("/api/libraries/main/scan").status_code == 202
+
+
+def states(store):
+    return {title: (r["state"], r["priority"]) for title, r in rows(store).items()}
+
+
+def test_a_rescan_finds_the_panels_of_older_comics_again(rescanning, store):
+    client = rescanning
+    done = states(store)
+    assert older(client) == 0 and {state for state, _ in done.values()} == {"done"}
+    rescan(client)
+    assert states(store) == done
+    count = from_before(store)
     store.set_finding(False)
-    assert store.comic(comic)["state"] == "done" and client.post(url).json() == {"comics": 1}
+    rescan(client)
+    assert older(client) == count == len(done) and states(store) == done           # none while the finder is off
+    store.set_finding(True)
+    client.post("/api/scan")
+    assert states(store) == done          # nor by the scans of every day
+    rescan(client)
+    assert older(client) == 0 and set(states(store).values()) == {("queued", -1)}
+    for comic in rows(store).values():
+        assert store.asked(comic["id"])
+        assert client.get(f"/api/comics/{comic['id']}").json()["pages"][0]["mode"] == "panels"      # those from before serve meanwhile
+    store.set_finding(False)
+    assert {state for state, _ in states(store).values()} == {"done"} and older(client) == count
+
+
+def test_an_older_comic_that_fails_is_not_tried_at_every_rescan(rescanning, store):
+    client = rescanning
+    count = from_before(store)
+    rescan(client)
+    for _ in range(count):
+        store.fail(store.claim()["id"], "2 of 2 pages could not be read")
+    assert {(r["state"], r["splits"], bool(r["error"])) for r in rows(store).values()} == {("done", None, True)}
+    assert older(client) == 0
+    rescan(client)
+    assert {state for state, _ in states(store).values()} == {"done"}
+    one = rows(store)["Other Vol. 3"]["id"]
+    client.post(f"/api/comics/{one}/process")           # on its page it can still be tried
+    assert store.comic(one)["state"] == "queued"
+
+
+def test_a_new_file_does_not_wait_behind_all_others(rescanning, store, library):
+    client = rescanning
+    from_before(store)
+    make_comic(library / "B" / "Other Vol. 3 (2)" / "other - B.cbz", pages=3, colour=77)
+    rescan(client)
+    assert states(store) == {"Good, Vol. 1": ("queued", -1), "Other Vol. 3": ("queued", 0)}
+    make_comic(library / "A" / "Good (1)" / "good.cbz", pages=3, colour=78)      # also while it waits to be found again
+    rescan(client)
+    assert states(store)["Good, Vol. 1"] == ("queued", 0)
 
 
 def test_panels_of_one_comic_while_its_library_is_off(client, store, library):
@@ -608,9 +687,9 @@ def test_the_count_of_whole_pages_is_right_while_a_comic_waits(client, store, li
     sign_in(client)
     comic = half_sure(store, library)
     count = store.comic(comic)["page_count"]
-    store.set_splitting("main", True, 70)
+    store.set_sureness("main", 70)
     client.post(f"/api/comics/{comic}/process")
-    store.set_splitting("main", False, 70)
+    store.set_sureness("main", 85)
     assert shown_whole(client, comic) == (count, count)
     store.set_finding(False)
     assert store.comic(comic)["state"] == "done" and shown_whole(client, comic) == (count, count)
@@ -620,7 +699,7 @@ def test_the_count_of_whole_pages_follows_a_comic_to_another_library(client, sto
     sign_in(client)
     comic = half_sure(store, library)
     count = store.comic(comic)["page_count"]
-    store.set_splitting("main", True, 70)
+    store.set_sureness("main", 70)
     assert shown_whole(client, comic) == (0, 0)
     with store.db() as db:
         db.execute("INSERT INTO libraries (id, name, folder) VALUES ('second', 'Second', 'Second')")

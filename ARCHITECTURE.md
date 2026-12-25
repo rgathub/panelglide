@@ -121,8 +121,8 @@ can also ask for a single comic, on its page, whatever its library's switch says
 2. A fast model looks for panels. If it is not sure, a second, slower model does. If neither is
    sure of the page, `combine.py` joins the panels that each is sure of. That page is used only if nothing
    either model saw is left unexplained and no panel lies inside another. Else the page is shown whole, and the boxes found are kept as `maybe`, for Fix panels to start from.
-   If they make a tidy page, `sure` says how sure the finder is of them. A library with Split more pages
-   on shows them as panels from the percentage set there, decided when a comic is opened (`Store.pages`).
+   If they make a tidy page, `sure` says how sure the finder is of them. They are shown as panels
+   from the percentage that is set for the library, decided when a comic is opened (`Store.pages`).
 3. `leftover.py` looks for artwork outside the panels. It adds a panel that was missed, or shows
    the page whole when that is not clear.
 4. `order.py` sorts the panels, from left to right or from right to left.
@@ -199,7 +199,7 @@ Each action is pinned to a commit.
 
 - **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds both images and checks that they start
   (`tools/check_image.sh`).
-- **`release.yml`** runs on a tag such as `v1.4.0`, which must match the version in
+- **`release.yml`** runs on a tag such as `v1.5.0`, which must match the version in
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
   the project's code, then publishes exactly the images that were checked and signs where they
   were built. The last job creates the GitHub release from the changelog.

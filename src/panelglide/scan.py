@@ -660,7 +660,7 @@ def scan(store, folders, library=MAIN):
             _set_kind(db, old["id"], entry, old)
             if old["fingerprint"] != mark:
                 counts["changed"] += 1
-                db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, cover_page=? "
+                db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, priority=max(priority, 0), cover_page=? "
                            "WHERE id=? AND kind='comic'", (entry["cover_page"], old["id"]))
     with store.db() as db:
         db.execute("DELETE FROM left_out WHERE library=?", (key,))

@@ -43,7 +43,7 @@ WHO = {
     "GET /api/uploads": UPLOADER, "POST /api/uploads": UPLOADER, "PUT /api/uploads/{upload_id}": UPLOADER,
     "PUT /api/uploads/{upload_id}/files/{name}": UPLOADER,
     "POST /api/uploads/{upload_id}/finish": UPLOADER, "DELETE /api/uploads/{upload_id}": UPLOADER,
-    "GET /api/status": ADMIN, "PUT /api/libraries/{library_id}/finding": ADMIN, "PUT /api/libraries/{library_id}/splitting": ADMIN, "POST /api/libraries/{library_id}/panels": ADMIN, "POST /api/libraries/{library_id}/scan": ADMIN, "POST /api/scan": ADMIN, "PUT /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": FIXER,
+    "GET /api/status": ADMIN, "PUT /api/libraries/{library_id}/finding": ADMIN, "PUT /api/libraries/{library_id}/splitting": ADMIN, "POST /api/libraries/{library_id}/scan": ADMIN, "POST /api/scan": ADMIN, "PUT /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": FIXER,
     "GET /api/users": ADMIN, "POST /api/users": ADMIN, "PUT /api/users/{user_id}": ADMIN, "DELETE /api/users/{user_id}": ADMIN,
     "GET /api/users/{user_id}/comics": ADMIN,
     "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,
@@ -78,7 +78,7 @@ BODY = {
     "PUT /api/comics/{comic_id}/direction": {"direction": "rtl"},
     "PUT /api/series/direction": {"library": "main", "key": "good", "direction": "rtl"},
     "PUT /api/comics/{comic_id}/pages/{number}/panels": {"mode": "full"}, "PUT /api/libraries/{library_id}/finding": {"running": False},
-    "PUT /api/libraries/{library_id}/splitting": {"on": True, "sure": 80},
+    "PUT /api/libraries/{library_id}/splitting": {"sure": 80},
     "PUT /api/comics/{comic_id}/kind": {"kind": "book"},
     "PUT /api/comics/{comic_id}/details": {"title": "X"}, "PUT /api/details": {"comics": ["x"], "publisher": "X"},
     "POST /api/uploads": {"library": "main", "name": "a.cbz", "size": 5},
@@ -194,7 +194,7 @@ def test_finding_the_panels_of_one_comic_with_the_right_to_fix(client, store, li
     assert store.claim()["id"] == seen and store.claim() is None        # just this one
     assert kid.get(f"/api/comics/{seen}").json()["finder_problem"] == "the admin can see why"      # not the folders of the server
     assert client.get(f"/api/comics/{seen}").json()["finder_problem"] == "No models in /data/models"
-    assert ask(kid, "POST /api/libraries/{library_id}/panels", seen).status_code == 403
+    assert ask(kid, "POST /api/libraries/{library_id}/scan", seen).status_code == 403
 
 
 def test_only_these_tags(client, store, kid):

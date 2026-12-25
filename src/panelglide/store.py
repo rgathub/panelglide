@@ -214,7 +214,7 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 USED_SECONDS = 3600      # how exactly the last use of a sign-in, or a key, is known
-SPLITTING = {"on": False, "sure": 85}
+SURENESS = 85        # percent
 MOST_HIGHLIGHTS = 5000      # of one user in one book
 # How far in a book one is, from 0 to 1, by the length of its text, and the last paragraph that began on the screen
 TO_VERSION_23 = """
@@ -247,9 +247,9 @@ FEW = 500
 NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND comic_id=? AND at>? AND at<=strftime('%s','now')+60)"
 
 
-def _split(sure, more):
-    """Whether a page that the finder is this `sure` of is split, with this setting of its library."""
-    return more["on"] and sure * 100 >= more["sure"]
+def _split(sure, asked):
+    """Whether a page that the finder is this `sure` of is split in a library that asks for so many percent."""
+    return sure * 100 >= asked
 
 
 # Not part of the store, which is copied to the worker process
@@ -537,10 +537,10 @@ class Store:
             hidden = {(r["library"], r["series"], r["comic_id"]): r["since"]
                       for r in db.execute("SELECT * FROM hidden WHERE user_id=?", (user["id"],))}
             first = dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? GROUP BY comic_id", (user["id"],)).fetchall())
-            splitting = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
+            asked = {r["key"].partition(":")[2]: json.loads(r["value"])["sure"] for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
         for r in rows:
-            if r["splits"] and (more := splitting.get(r["library"])):
-                r["unsure_pages"] -= sum(_split(sure, more) for sure in json.loads(r["splits"]))
+            if r["splits"]:
+                r["unsure_pages"] -= sum(_split(sure, asked.get(r["library"], SURENESS)) for sure in json.loads(r["splits"]))
             # Comics from before the upgrade have no author rows until the next scan
             r["authors"] = lists["authors"].get(r["id"]) or ([r["authors"]] if r["authors"] else [])
             r["genres"], r["tags"] = lists["genres"].get(r["id"], []), lists["tags"].get(r["id"], [])
@@ -1097,18 +1097,20 @@ class Store:
 
     # --- panel files ---
 
-    def splitting(self, library):
-        """Whether pages that the finder is not sure of are split in this library, and how sure it must be then, in percent."""
-        return {**SPLITTING, **(self.get(f"splitting:{library}") or {})}
+    def sureness(self, library):
+        """How sure the finder must be of a page in this library to split it, in percent."""
+        return (self.get(f"splitting:{library}") or {}).get("sure", SURENESS)
 
-    def set_splitting(self, library, on, sure):
+    def set_sureness(self, library, sure):
         """Takes effect at once: panels are chosen when a comic is opened, and pages counted when comics are listed."""
-        self.set(f"splitting:{library}", {"on": on, "sure": sure})
+        self.set(f"splitting:{library}", {"sure": sure})
 
     def find_again(self, library):
-        """Find the panels again of the comics that were done before the finder saved how sure it is, after all others. Returns how many."""
+        """Find the panels again of the comics that were done before the finder saved how sure it is, after all others, if it is on
+        in this library. Not of those where that failed before: their page says why, and can try again. Returns how many."""
         with self.db() as db:
-            old = db.execute("SELECT * FROM comics WHERE library=? AND kind='comic' AND state='done' AND missing=0 AND splits IS NULL", (library,)).fetchall()
+            old = db.execute("SELECT c.* FROM comics c JOIN libraries l ON l.id=c.library WHERE l.id=? AND l.finding=1 AND c.kind='comic' "
+                             "AND c.state='done' AND c.missing=0 AND c.splits IS NULL AND c.error=''", (library,)).fetchall()
         for one in old:
             self._mark_file(one)
         asked = []
@@ -1131,13 +1133,13 @@ class Store:
         result = self.read_panels(comic_id)
         if not result:
             return None
-        fixed, more = self._corrections(comic_id), self.splitting(self.comic(comic_id)["library"])
+        fixed, asked = self._corrections(comic_id), self.sureness(self.comic(comic_id)["library"])
 
         def shown(page):
             fix = fixed.get(page["name"])
             # A replaced file can hold another page under the same name
             if not fix or (fix["width"], fix["height"]) != (page["width"], page["height"]):
-                if page["mode"] == "full" and "sure" in page and _split(page["sure"], more):
+                if page["mode"] == "full" and "sure" in page and _split(page["sure"], asked):
                     return {**page, "mode": "panels", "panels": page["maybe"]}
                 return page
             return {**page, "mode": fix["mode"], "panels": fix["panels"], "corrected": True}
@@ -1153,7 +1155,7 @@ class Store:
         return self.pages(comic_id)
 
     def _unsure(self, comic_id):
-        """How many pages are shown whole in doubt, in a library that splits no more pages, and for those that could be split how sure the finder is."""
+        """How many pages are not split by themselves, in doubt, and for those that could be split how sure the finder is."""
         fixed, whole = self._corrections(comic_id), []
         for page in self.read_panels(comic_id)["pages"]:
             fix = fixed.get(page["name"])

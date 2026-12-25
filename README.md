@@ -32,7 +32,7 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 
 In the controls, View chooses between panels, full pages, two pages and scroll. Settings, Reading sets how comics open on this device.
 
-- **Scroll** has the pages below each other, for comic strips and long, narrow pages. Double-tap a page to see it panel to panel, and double-tap the middle of the screen to go back. Comics that are mostly wide strips open this way by themselves, except on an upright phone, which shows their panels. They have only these two views; Open strips in, in Settings, Reading, changes that. Scrolling past the last page finishes the comic.
+- **Scroll** has the pages below each other, for comic strips and long, narrow pages. Double-tap a page to see it panel to panel, and double-tap the middle of the screen to go back. Comics that are mostly wide strips open this way by themselves, except on an upright phone, which shows their panels. They have only these two views; Strips, in Settings, Reading, changes that. Scrolling past the last page finishes the comic.
 - **Two pages** are side by side, as in the printed comic, and right to left in manga. The cover and wide pictures stand alone. If the pairs are off by one, press ⋮, then "Shift pages by one"; this device remembers it for that comic. An upright phone or a narrow window shows one page. Until a comic's panels are found, the shapes of its pages are only known as they load, so a pair may rearrange once.
 - **Closing a comic near its end** counts it as finished: in the last tenth, with 5 pages or fewer left. The comic's page then says so, and "Keep my place" undoes it. Only leaving the reader does this, not locking the phone or switching apps, and not without a connection. Each user can switch it off under Settings, Reading.
 - **To see each page whole** after its last panel, switch that on in the same place. Both are kept for each user, on every device.
@@ -110,7 +110,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
 
-These are the newest release. A release such as `v1.4.0` also has `1.4.0`, `1.4` and, for NVIDIA, `1.4.0-cuda` and `1.4-cuda`.
+These are the newest release. A release such as `v1.5.0` also has `1.5.0`, `1.5` and, for NVIDIA, `1.5.0-cuda` and `1.5-cuda`.
 
 To build them yourself:
 
@@ -122,8 +122,8 @@ docker build -t panelglide .
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:1.4.0
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.4.0
+image=ghcr.io/rgathub/panelglide:1.5.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.5.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -152,13 +152,13 @@ Then open `http://<your server>:8080`:
 2. Add your libraries under Settings, Libraries. Each folder directly in the comics folder can be one, see [Libraries](#libraries).
 3. Switch on finding panels for each, in Settings, under Panel finder. It needs the two [panel models](#panel-models). While it is off, comics are read as full pages. For a single comic, press Find panels on its page instead. Once a comic is done, Find panels again on its page does it over, whether this is on or off. The panels you corrected by hand are kept.
 
-   Split more pages, under the same switch, also goes panel to panel on pages where the finder is not quite sure. It is off at first. How sure the finder must be is 85%, and can be set from 70 to 90%: lower splits more pages. It is the finder's own estimate, not the share of pages that come out right: in a test on 120 pages, about 4 in 5 of the extra pages were right, at every setting. Pages with art outside the panels always need at least 85%. Changes take effect at once, and switching it off shows those pages whole again. Comics that were done before version 1.4 first need Find panels again in older comics, once.
+   How sure the finder must be, under the same switch, decides which pages go panel to panel. It is 85% at first, and can be set from 70 to 90%: lower splits more pages, higher shows more pages whole. It is the finder's own estimate, not the share of pages that come out right: in a test on 120 of the pages it is less sure of, about 4 in 5 were right, at every setting. Pages with art outside the panels always need at least 85%. Changes take effect at once, for new comics and for those already done. Comics that were done before version 1.4 follow it after one Rescan, which finds their panels again while the finder is on.
 
 Good to know:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
-- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. On a server whose disks sleep, a scan can wake them.
+- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics from before version 1.4, once. On a server whose disks sleep, a scan can wake them.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid
@@ -339,7 +339,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.4.0`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.5.0`. The published images are exactly the ones that were checked.
 
 ## License
 

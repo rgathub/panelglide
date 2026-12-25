@@ -147,7 +147,6 @@ class Running(BaseModel):
 
 
 class Splitting(BaseModel):
-    on: bool
     sure: int = Field(ge=70, le=90)
 
 
@@ -445,6 +444,8 @@ class Scanner:
             try:
                 for what, n in scan(self.store, self.folders, one["id"]).items():
                     counts[what] = counts.get(what, 0) + n
+                if one["id"] in wanted:         # a Rescan of this library, not one of all. After it, so that new files are not behind these
+                    self.store.find_again(one["id"])
             except Exception as e:
                 errors[one["id"]] = str(e)
         error = "; ".join(f"{one['name']}: {errors[one['id']]}" if len(libraries) > 1 else errors[one["id"]]
@@ -871,14 +872,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         store.set_finding(body.running, key)
 
     @app.put("/api/libraries/{library_id}/splitting", status_code=204, dependencies=admins)
-    def split_more(body: Splitting, key=Depends(shelf)):
-        """Whether to split pages that the finder is not sure of in this library, and how sure it must be, in percent."""
-        store.set_splitting(key, body.on, body.sure)
-
-    @app.post("/api/libraries/{library_id}/panels", dependencies=admins)
-    def find_library_again(key=Depends(shelf)):
-        """Find the panels again of the comics in it that were done before the finder saved how sure it is."""
-        return {"comics": store.find_again(key)}
+    def set_sureness(body: Splitting, key=Depends(shelf)):
+        """How sure the finder must be of a page in this library to split it, in percent."""
+        store.set_sureness(key, body.sure)
 
     @app.get("/api/libraries/{library_id}/left-out", dependencies=admins)
     def left_out(q: str = Query("", max_length=500), key=Depends(shelf)):
@@ -930,10 +926,12 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                     missing[r[0]] = missing.get(r[0], 0) + r[3]
                 else:
                     counts.setdefault(r[0], {})[r[1]] = r[3]
+            older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.state='done' AND c.missing=0 AND c.splits IS NULL AND c.error='' AND {shown} "
+                                    "GROUP BY c.library", values).fetchall())
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
         scanned = store.get("scan") or {}
         going = scanned.get("libraries", []) if scanned.get("active") else []
-        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "splitting": store.splitting(one["id"]), "counts": counts.get(one["id"], {}),
+        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"]), "older": older.get(one["id"], 0), "counts": counts.get(one["id"], {}),
                                "missing": missing.get(one["id"], 0), "scanning": one["id"] in going or scanner.waits(one["id"]),
                                "error": (scanned.get("errors") or {}).get(one["id"])} for one in store.libraries()],
                 "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,

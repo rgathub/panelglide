@@ -81,38 +81,24 @@ export function SettingsPage({ section, value }: { section: string; value: strin
 
 type Finder = Status["libraries"][number];
 
-/** Whether a library splits pages that the finder is not sure of, and how sure it must be. Takes effect at once. */
-function Splitting({ library: l, act }: { library: Finder; act: (path: string, method?: "POST" | "PUT", body?: unknown) => Promise<unknown> }) {
-  const [mine, setMine] = useState<Finder["splitting"] | null>(null), [said, setSaid] = useState(""), [busy, setBusy] = useState(false);      // mine until the server has it
-  const now = mine ?? l.splitting;
-  const save = async (next: Finder["splitting"]) => {
-    setMine(next);
-    await act(`libraries/${l.id}/splitting`, "PUT", next);
-    setMine((last) => (last?.on === next.on && last.sure === next.sure ? null : last));
-  };
-  const again = async () => {
-    setBusy(true);
-    const found = (await act(`libraries/${l.id}/panels`)) as { comics: number } | undefined;
-    setBusy(false);
-    if (found) setSaid(!found.comics ? "No comic needs it." : `${found.comics.toLocaleString()} ${found.comics === 1 ? "comic waits" : "comics wait"} to be done again. The panels from before are used until then.`);
+/** How sure the finder must be of a page in a library to split it. Takes effect at once. */
+function Sureness({ library: l, act }: { library: Finder; act: (path: string, method?: "POST" | "PUT", body?: unknown) => Promise<unknown> }) {
+  const [mine, setMine] = useState<number | null>(null);      // until the server has it
+  const now = mine ?? l.sure, one = l.older === 1;
+  const save = async (sure: number) => {
+    setMine(sure);
+    await act(`libraries/${l.id}/splitting`, "PUT", { sure });
+    setMine((last) => (last === sure ? null : last));
   };
   return (
     <div class="splitting">
-      <label class="switch"><input type="checkbox" role="switch" aria-label={`Split more pages of ${l.name}`} checked={now.on} onChange={(e) => save({ ...now, on: e.currentTarget.checked })} />Split more pages</label>
-      <small>Also goes panel to panel on pages that are now shown whole because the finder is not quite sure. In a test, about 1 in 5 of these had a wrong or missing panel.</small>
-      {now.on && (
-        <>
-          <label class="sureness">How sure the finder must be
-            <span><input type="range" min={70} max={90} step={5} value={now.sure} aria-valuetext={`${now.sure}%`} aria-label={`How sure the finder must be in ${l.name}`}
-              onInput={(e) => { const sure = Number(e.currentTarget.value); setMine(sure === l.splitting.sure && l.splitting.on ? null : { on: true, sure }); }} onChange={(e) => save({ on: true, sure: Number(e.currentTarget.value) })} /><b aria-hidden="true">{now.sure}%</b></span>
-          </label>
-          <small>Lower splits more pages. This is the finder’s own estimate, not the share of pages that come out right.</small>
-          <div class="again">
-            <button type="button" class="button" aria-label={`Find panels again in older comics of ${l.name}`} disabled={!l.running || busy} onClick={again}>Find panels again in older comics</button>
-            <small role="status">{said || `Comics done before version 1.4 need this once.${l.running ? "" : " Switch on Find panels in new comics first."}`}</small>
-          </div>
-        </>
-      )}
+      <label class="sureness">How sure the finder must be
+        <span><input type="range" min={70} max={90} step={5} value={now} aria-valuetext={`${now}%`} aria-label={`How sure the finder must be in ${l.name}`}
+          onInput={(e) => { const sure = Number(e.currentTarget.value); setMine(sure === l.sure ? null : sure); }} onChange={(e) => save(Number(e.currentTarget.value))} /><b aria-hidden="true">{now}%</b></span>
+      </label>
+      <small>Lower goes panel to panel on more pages, higher shows more pages whole. This is the finder’s own estimate, not the share of pages that come out right.</small>
+      {!!l.older && <small>{l.older.toLocaleString()} older {one ? "comic does" : "comics do"} not follow this yet. {l.running ? `Rescan finds ${one ? "its" : "their"} panels again.`
+        : `Switch on Find panels in new comics, then press Rescan to find ${one ? "its" : "their"} panels again.`}</small>}
     </div>
   );
 }
@@ -176,7 +162,7 @@ function PanelFinder() {
                 <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />Find panels in new comics</label>
                 <button type="button" class="button" aria-label={`Rescan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Scanning" : "Rescan"}</button>
               </div>
-              {!books && <Splitting library={l} act={act} />}
+              {!books && <Sureness library={l} act={act} />}
               {!!failed.length && (
                 <div class="failed">
                   <h2>Failed comics</h2>
@@ -257,9 +243,16 @@ function Reading() {
       <section>
         <h2>Pages</h2>
         <p>How a comic opens on this device.</p>
-        <Choose label="Open comics in" value={settings.view} choices={OPENINGS} onChange={(view) => change({ view })} />
-        <Choose label="Open strips in" value={openStrips()} choices={{ panels: "Panels", scroll: "Scroll" }} onChange={(strips) => change({ strips })} />
-        <p><small>Two pages are shown side by side, as in the printed comic. An upright phone or a narrow window shows one. Scroll has the pages below each other. Strips are comics with mostly wide, low pages, as in a newspaper.</small></p>
+        <div class="opening">
+          <b>Comics</b>
+          <Choose label="Open comics in" value={settings.view} choices={OPENINGS} onChange={(view) => change({ view })} />
+          <small>Panels goes from panel to panel. Two pages are side by side, as in the printed comic; an upright phone or a narrow window shows one. Scroll has the pages below each other.</small>
+        </div>
+        <div class="opening">
+          <b>Strips</b>
+          <Choose label="Open strips in" value={openStrips()} choices={{ panels: "Panels", scroll: "Scroll" }} onChange={(strips) => change({ strips })} />
+          <small>Comics with mostly wide, low pages, as in a newspaper. They are recognized by themselves and open in this view instead.</small>
+        </div>
       </section>
       <section>
         <h2>For you, on every device</h2>
