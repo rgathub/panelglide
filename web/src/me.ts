@@ -4,7 +4,7 @@ import { useContext, useEffect } from "preact/hooks";
 import { useLoad } from "./api";
 import type { Comic, Me } from "./types";
 
-export type SessionValue = {
+type SessionValue = {
   me: Me; /** Its id, or nothing if they have none. */ library: string;
   pick: (library: string) => void; /** The library cannot be changed now. */ locked: boolean; lock: (on: boolean) => void; refresh: () => Promise<void>;
 };

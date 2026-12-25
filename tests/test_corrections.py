@@ -1,8 +1,6 @@
-import os
 
 from test_app import client, library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
 
-from panelglide.scan import scan
 
 LEFT, RIGHT = {"x": 0, "y": 0, "w": .5, "h": 1}, {"x": .5, "y": 0, "w": .5, "h": 1}
 

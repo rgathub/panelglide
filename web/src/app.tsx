@@ -18,7 +18,7 @@ import { actAs, api, onSignedOutElsewhere, onSignIn, unreachable } from "./api";
 import { Notice } from "./cards";
 import { t, type Texts } from "./i18n";
 import { FirstPassword, Frame, SignIn } from "./frame";
-import { connected, forgetAll, keeperOf, setAway } from "./kept";
+import { connected, forgetAll, keeperOf, setAway, isKeeping } from "./kept";
 import { current, Session, useMe } from "./me";
 import { Reader } from "./reader/reader";
 import { freshness } from "./fresh";
@@ -94,7 +94,7 @@ function arrived(me: Me, /** Its settings are the newest. */ counts: boolean) {
 }
 
 // After an update, an open app gets the new one
-const safe = () => !isGuarded() && !anyUnsaved() && !location.hash.startsWith("#/read/");
+const safe = () => !isKeeping() && !isGuarded() && !anyUnsaved() && !location.hash.startsWith("#/read/");
 const fresh = freshness({
   ask: () => fetch("/api/health", { cache: "no-store" }).then((r) => r.json()).then((h: { version?: string | null }) => h.version ?? null),
   reload: () => location.reload(),

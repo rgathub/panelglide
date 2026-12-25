@@ -12,7 +12,6 @@ import type { SavedFilter } from "../types";
 
 /** The one that was opened, until another list is made. It stays while the page does. */
 let opened = "";
-export const openedFilter = () => opened;
 export const closeFilter = () => { opened = ""; };
 export function openFilter(one: SavedFilter) {
   opened = one.id;

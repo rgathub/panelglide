@@ -55,7 +55,7 @@ export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "o
 /** `shared`: other comics are in this folder too, so only files with the name of this one are listed. Only the admin is told. `problem`: why nothing can be deleted. */
 export type BesideFiles = { folder: string; shared: boolean; files: BesideFile[]; problem: string | null };
 
-export type AuthorCredit = { by: string; license: string; license_link: string; link: string };
+type AuthorCredit = { by: string; license: string; license_link: string; link: string };
 /** `photo`: its version, or nothing. `edited`: the words of the source were changed. `lookup`: authors can be looked up. */
 export type AuthorInfo = { text: string; years: string; photo: string; source: string; link: string; credit: AuthorCredit | null; edited: boolean; lookup: boolean };
 /** `names`: one of the titles that is named there. */

@@ -1,6 +1,7 @@
 """Details to take along: a copy of a title with them inside, and all of a library as metadata.opf files. The library stays as it is."""
 import hashlib
 import io
+import tracemalloc
 import zipfile
 
 import pytest
@@ -205,3 +206,22 @@ def test_a_comicinfo_that_cannot_be_unpacked(tmp_path):
 def test_letters_that_xml_cannot_have():
     from panelglide.xmls import legal
     assert legal("a\x00b\x0b\ud800\udfff\ufffe\uffffc\t\n\r \ud7ff\ue000\ufffd\U0001f600") == "abc\t\n\r \ud7ff\ue000\ufffd\U0001f600"
+
+
+def test_a_comicinfo_that_lies_about_its_size(tmp_path):
+    from panelglide.carry import _inside
+    path = tmp_path / "bomb.cbz"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("1.png", b"1" * 50)
+        z.writestr("ComicInfo.xml", b"\0" * 100_000_000, compress_type=zipfile.ZIP_BZIP2)
+    data = bytearray(path.read_bytes())
+    for mark, size in ((b"PK\x03\x04", 22), (b"PK\x01\x02", 24)):
+        at = data.rfind(mark) + size
+        data[at:at + 4] = (100).to_bytes(4, "little")
+    path.write_bytes(data)
+    tracemalloc.start()
+    try:
+        _inside(path, MINE)
+        assert tracemalloc.get_traced_memory()[1] < 30_000_000
+    finally:
+        tracemalloc.stop()

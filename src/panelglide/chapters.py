@@ -231,7 +231,7 @@ class _Nav(HTMLParser):
         elif self.inside and tag == "ol":
             self.depth += 1
         elif self.inside and tag == "a" and attrs.get("href"):
-            self.link = [attrs["href"], ""]
+            self.link = [attrs["href"], []]
 
     def handle_endtag(self, tag):
         if tag == "nav":
@@ -239,12 +239,12 @@ class _Nav(HTMLParser):
         elif self.inside and tag == "ol":
             self.depth -= 1
         elif tag == "a" and self.link:
-            self.found.append((*self.link, max(0, self.depth)))
+            self.found.append((self.link[0], "".join(self.link[1]), max(0, self.depth)))
             self.link = None
 
     def handle_data(self, data):
         if self.link:
-            self.link[1] += data
+            self.link[1].append(data)
 
 
 def _nav(book):

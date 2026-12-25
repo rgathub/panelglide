@@ -1,6 +1,6 @@
 /** Which comics the edit window steps through: the last list seen, in its order, and where to go when it closes. */
 const KEY = "panelglide-opened";
-export type Opened = { ids: string[]; from: string };
+type Opened = { ids: string[]; from: string };
 type Kept = Opened & { /** The comic it was opened on. */ id: string };
 let list: string[] = [];
 let opened: Kept | null = null;

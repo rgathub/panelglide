@@ -1247,6 +1247,7 @@
   "This is not a reading list (.cbl)": "Ce n’est pas une liste de lecture (.cbl)",
   "This is not an ISBN. Check its digits": "Ce n’est pas un ISBN. Vérifiez ses chiffres",
   "This is the device you are using. Press Sign out instead": "C’est l’appareil que vous utilisez. Appuyez plutôt sur Se déconnecter",
+  "This is too much for one request": "C’est trop pour une seule requête",
   "This language cannot be added": "Cette langue ne peut pas être ajoutée",
   "This language file has too many or too long texts": "Ce fichier de langue contient trop de textes ou des textes trop longs",
   "This language file is too large": "Ce fichier de langue est trop gros",

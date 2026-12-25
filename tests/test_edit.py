@@ -4,7 +4,6 @@ import os
 import shutil
 
 import pytest
-from fastapi.testclient import TestClient
 from PIL import Image
 from test_access import NEW, give, kid  # noqa: F401 (fixture)
 from test_app import client, library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)

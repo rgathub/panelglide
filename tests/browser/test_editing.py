@@ -575,3 +575,47 @@ def test_a_correction_says_that_scans_keep_it(page, server):
     window(page).get_by_role("button", name="Use the found title").click()
     window(page).get_by_role("button", name="Save", exact=True).click()
     expect(window(page).get_by_text("Corrected. Found: West 1")).to_have_count(0)
+
+
+def test_the_grid_starts_from_what_is_saved_now(page, server):
+    """Not from the list as an earlier screen had it, or saving would write that back."""
+    page.goto(server.url + "/#/collections")
+    expect(page.get_by_role("heading", name="0 collections")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name="Select").click()
+    for title in ("East 1", "West 1"):
+        page.get_by_role("checkbox", name=title).check()
+    server.store.edit({"id": "admin", "all_libraries": 1, "tag_access": "all"}, [row(server, "West 1")["id"]], lambda i, now: {"publisher": "Set elsewhere"})
+    page.route("**/api/comics", lambda route: (page.wait_for_timeout(700), route.continue_()))
+    page.get_by_role("button", name="Edit details").click()
+    expect(box(page, "Publisher of West 1")).to_have_value("Set elsewhere")
+    expect(page.get_by_text("Nothing changes yet.")).to_be_visible()
+    box(page, "Title of East 1").fill("East One")
+    page.get_by_role("button", name=re.compile("^Save ")).click()
+    expect(page.get_by_role("button", name="Select")).to_be_visible()
+    assert details(server, "West 1")["publisher"] == "Set elsewhere" and details(server, "East One")
+
+
+def test_the_grid_of_very_many_titles_draws_some_at_a_time(page, server):
+    page.route("**/api/comics/many*/cover*", lambda route: route.fulfill(body=""))       # they have none
+    first = row(server, "West 1")["id"]
+    with server.store.db() as db:
+        names = [r[1] for r in db.execute("PRAGMA table_info(comics)")]
+        for n in range(250):
+            values = ", ".join({"id": f"'many{n:03}'", "path": f"'many/{n}.cbz'", "title": f"'Many {n:03}'", "fingerprint": f"'many{n}'"}.get(c, c) for c in names)
+            db.execute(f"INSERT INTO comics ({', '.join(names)}) SELECT {values} FROM comics WHERE id=?", (first,))
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name="Select").click()
+    page.get_by_role("button", name="Select all").click()
+    page.get_by_role("button", name="Edit details").click()
+    rows = page.locator(".batch tbody tr")
+    expect(rows).to_have_count(100)
+    expect(page.get_by_text("100 of 255")).to_be_visible()
+    page.get_by_role("button", name="More", exact=True).click()
+    expect(rows).to_have_count(200)
+    for_all(page, "Publisher", "Big House")
+    page.get_by_role("button", name="Save 255 comics").click()
+    expect(page.get_by_role("button", name="Select")).to_be_visible(timeout=20_000)
+    with server.store.db() as db:       # those that were not drawn too
+        assert db.execute("SELECT count(*) FROM comics WHERE publisher='Big House'").fetchone()[0] == 255

@@ -224,10 +224,11 @@ Set these as environment variables of the container:
 | `PANELGLIDE_MODELS` | `/data/models` | The folder of the panel models |
 | `PANELGLIDE_PORT` | `8080` | The port the app listens on. In Docker, change the published port instead: the image checks its health on 8080 |
 | `PANELGLIDE_HOST` | `0.0.0.0` | The address it listens on, such as `127.0.0.1` for this computer only when it runs without Docker |
+| `PANELGLIDE_PROXY` | `127.0.0.1` | The address of your reverse proxy, or several with commas, as the app sees it. Networks such as `172.18.0.0/16` work too. Name only proxies you trust: they say who is asking |
 | `PANELGLIDE_UPDATE_CHECK` | `on` | `off` stops asking GitHub for newer releases |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
-The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS.
+The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS. Behind a reverse proxy, set `PANELGLIDE_PROXY` to its address. Otherwise everyone seems to come from the same place, and someone who guesses passwords can keep all others from signing in.
 
 ## Languages
 

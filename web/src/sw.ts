@@ -61,7 +61,8 @@ async function picture(request: Request, url: URL, id: string, what: string) {
   const same = has.searchParams.get("v") === url.searchParams.get("v");
   if ((same && number(has) >= number(url)) || Date.now() < down) return kept;
   try {
-    return await ask(request);
+    const answer = await ask(request);
+    return answer.status === 410 ? kept : answer;       // the file is missing on the server
   } catch {
     down = Date.now() + REST;
     return kept;

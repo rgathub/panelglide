@@ -5,7 +5,7 @@ import pytest
 from epubs import book, epub, jpeg
 
 from panelglide.archive import ArchiveError
-from panelglide.chapters import chapter, contents, picture, sheet
+from panelglide.chapters import _Nav, chapter, contents, picture, sheet
 from panelglide.epub import text_of
 from panelglide.xmls import parsed
 
@@ -179,3 +179,13 @@ def test_a_place_on_what_is_left_out_stays(tmp_path):
     assert bare(html).replace("\n", "") == '<span id="b-ch1"></span><p>a</p>'
     html = cleaned(tmp_path, whole.replace("<p>a</p>", '<p><a href="https://example.org"><svg id="s"></svg>Go</a></p>'))
     assert html.count("<a") == 1 and 'id="b-s"' in html      # a link in a link would end the outer one
+
+
+def test_a_hostile_list_of_contents_does_not_hold_the_server_up():
+    nav = _Nav()
+    nav.feed("<nav><ol><li><a href='a.xhtml'>")
+    started = time.perf_counter()
+    for _ in range(40_000):     # as with a tag after each few letters
+        nav.handle_data("x" * 100)
+    nav.feed("</a></li></ol></nav>")
+    assert len(nav.found[0][1]) == 4_000_000 and time.perf_counter() - started < 2

@@ -62,6 +62,30 @@ ASSET = re.compile(r"[\w-][\w.-]*")
 PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "state", "missing", "error",
           "page_count", "pages_done", "unsure_pages")
 
+class Measured:
+    """Refuses a request that is too large while it comes in, before all of it is in memory."""
+    ANYONE, MOST = 64 * 1024, 32 * 1024 ** 2
+
+    def __init__(self, app, signed_in):
+        self.app, self.signed_in = app, signed_in
+
+    async def __call__(self, scope, receive, send):
+        size, known = 0, False
+
+        async def measured():
+            nonlocal size, known
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > self.ANYONE and not known:
+                await run_in_threadpool(self.signed_in, Request(scope))
+                known = True
+            if size > self.MOST:
+                raise HTTPException(413, "This is too much for one request")
+            return message
+
+        await self.app(scope, measured if scope["type"] == "http" else receive, send)
+
+
 class Ended(HTTPException):
     """This device was signed out from another one, so it must not keep comics either."""
 
@@ -716,6 +740,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 return found
         raise HTTPException(401, "Please sign in")
 
+    app.add_middleware(Measured, signed_in=signed_in)
+
     def user(found=Depends(signed_in)):
         if found["must_change"]:
             raise HTTPException(403, "Choose a new password first")
@@ -794,7 +820,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     def readable(comic=Depends(wanted)):
         if comic["missing"]:
-            raise HTTPException(404, "The comic's file is missing from the library")
+            raise HTTPException(410, "The comic's file is missing from the library")     # not 404: it can come back, so a copy on a device stays
         return comic
 
     private, admins, fixers, editors = [Depends(user)], [Depends(admin)], [Depends(fixer)], [Depends(editor)]
@@ -1786,8 +1812,12 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 for m in store.bookmarks(me["id"]) if m["comic_id"] in seen]
 
     @app.put("/api/comics/{comic_id}/highlights/{key}", status_code=204)
-    def highlight(body: Highlight, key: HighlightId, comic=Depends(text_of_book), me=Depends(user)):
-        """Keeps a highlight under the id the web app gave it, so that it can be sent again. One that is there changes its color and note."""
+    def highlight(body: Highlight, key: HighlightId, comic=Depends(wanted), me=Depends(user)):
+        """Keeps a highlight under the id the web app gave it, so that it can be sent again. One that is there changes its color and note.
+
+        Also while the file is missing, as it can have been made without a connection."""
+        if comic["kind"] != "book":
+            raise HTTPException(404, "This is not a book")
         if not store.highlight(me["id"], comic["id"], key, **body.model_dump()):
             raise HTTPException(422, "There are too many highlights in this book")
 

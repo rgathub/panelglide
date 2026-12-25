@@ -781,3 +781,32 @@ def test_the_tags_line_follows_the_picker(page, server):
     page.get_by_role("button", name="Create and add").click()
     expect(fact(page, "Tags")).to_have_text("Kid, Later, Comics")
     assert slow
+
+
+def test_the_form_of_a_user_starts_from_what_is_saved_now(page, server):
+    kid = make_kid(server, "West 1")
+    page.goto(server.url + "/#/settings/users")
+    expect(page.get_by_role("link", name="Kid", exact=True)).to_be_visible()
+    with server.store.db() as db:       # on another device
+        db.execute("UPDATE users SET disabled=1 WHERE id=?", (kid,))
+    page.route("**/api/users", lambda route: (page.wait_for_timeout(700), route.continue_()))
+    page.get_by_role("link", name="Kid", exact=True).click()
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible()
+    with server.store.db() as db:
+        assert db.execute("SELECT disabled FROM users WHERE id=?", (kid,)).fetchone()[0] == 1
+
+
+def test_the_keyboard_works_in_the_sign_in_over_an_open_menu(page, server):
+    page.goto(server.url + "/#/series/west")
+    more = page.get_by_role("button", name="More for West", exact=True)
+    expect(more).to_be_visible()
+    with server.store.db() as db:
+        db.execute("DELETE FROM sessions")
+    more.click()
+    form = page.get_by_role("dialog", name="Sign in")
+    expect(form).to_be_visible()
+    form.get_by_label("Name").focus()
+    page.keyboard.press("Tab")
+    expect(form.get_by_label("Password")).to_be_focused()
+    page.problems.clear()       # the browser logs the refusal

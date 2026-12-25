@@ -4,7 +4,6 @@ from datetime import date, timedelta
 from test_access import give, kid  # noqa: F401
 from test_app import client, library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
 
-from panelglide.scan import scan
 from panelglide.stats import runs
 
 TODAY = date(2026, 12, 19)

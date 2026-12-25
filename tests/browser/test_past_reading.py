@@ -1,5 +1,4 @@
 """The reading history: on the page of a title, and day by day."""
-import time
 from datetime import date, timedelta
 
 import pytest

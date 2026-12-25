@@ -10,7 +10,7 @@ import type { Light, Me, OpenComic } from "./types";
 
 export type Entry = { id: string; title: string; bytes: number; version: string; cover_version: string; book?: boolean };
 type Index = { me: Me | null; comics: Entry[] };
-export type Doing = { done: number; of: number; stop: () => void };
+type Doing = { done: number; of: number; stop: () => void };
 
 const NAME = "panelglide-kept", CACHE = "kept", AT_ONCE = 3, SOON = 5000;
 /** Browsers allow it on https and on the computer itself only. */
@@ -33,7 +33,9 @@ function write(next: Index) {
 
 const doing = new Map<string, Doing>(), problems = new Map<string, string>();
 export const isKept = (id: string) => index().comics.some((c) => c.id === id);
-export const keptComics = () => index().comics;
+/** Something is on its way to this device, and would be cut off. */
+export const isKeeping = () => doing.size > 0;
+const keptComics = () => index().comics;
 /** Who kept them, to open the app without a connection. */
 export const keeperOf = () => index().me;
 
@@ -63,7 +65,7 @@ async function drop(id: string, but = new Set<string>(), part = "") {
   }
 }
 const save = async (c: OpenComic) => (await cache()).put(at(c.id, "comic"), new Response(JSON.stringify(c)));
-export const readKept = async (id: string) => (await (await cache()).match(at(id, "comic")))?.json() as Promise<OpenComic | undefined>;
+const readKept = async (id: string) => (await (await cache()).match(at(id, "comic")))?.json() as Promise<OpenComic | undefined>;
 
 /** The pictures in the text of a chapter: where they are, and the name to keep each under. The same in sw.ts */
 const picturesIn = (html: string) => [...unshown(html).querySelectorAll("img[src]")].map((img) => {
@@ -83,7 +85,7 @@ export async function bookPart<T>(book: OpenComic, what: string): Promise<T> {
   try {
     return await api<T>(`${pathOf(book.id)}/${what}`, entry && { timeout: SOON });
   } catch (e) {
-    const has = unreachable(e) ? await saved() : undefined;
+    const has = unreachable(e) || isMissing(e) ? await saved() : undefined;
     if (has) return has;
     throw entry && unreachable(e) ? new Error(t("This part could not be read when the book was kept")) : e;
   }
@@ -91,8 +93,27 @@ export async function bookPart<T>(book: OpenComic, what: string): Promise<T> {
 /** The contents of a kept book are others now. */
 export const saveContents = async (id: string, contents: Contents) => { if (isKept(id)) await (await cache()).put(at(id, "contents"), new Response(JSON.stringify(contents))); };
 
+/** While something is kept, no tab may tidy it away. Several may keep it at once. */
+const LOCK = "panelglide-keep/";
+const whileKeeping = (id: string, work: () => Promise<void>): Promise<void> => (navigator.locks ? navigator.locks.request(LOCK + id, { mode: "shared" }, work) : work());
+
+/** Removes what a download left that was cut off, as by closing the tab. */
+async function tidy() {
+  if (!navigator.locks || !await caches.has(CACHE)) return;
+  const left = new Set<string>();
+  for (const r of await (await cache()).keys()) {
+    const [, , id, part] = new URL(r.url).pathname.split("/");
+    if (id && (part === "new" || !isKept(id))) left.add(id);
+  }
+  for (const id of left) await navigator.locks.request(LOCK + id, { ifAvailable: true }, async (free) => { if (free) await drop(id, undefined, isKept(id) ? "new/" : ""); });
+}
+
 /** Downloads a comic or a book. It counts as kept once all of it is here. */
 export async function keep(id: string, me: Me) {
+  if (!doing.has(id)) await whileKeeping(id, () => download(id, me));
+}
+
+async function download(id: string, me: Me) {
   if (doing.has(id)) return;
   const abort = new AbortController(), had = isKept(id), state: Doing = { done: 0, of: 0, stop: () => abort.abort() };
   doing.set(id, state);
@@ -177,6 +198,8 @@ export const setAway = (on: boolean) => { away = on; };
 /** There is no use in asking the server. */
 export const isAway = () => away || !navigator.onLine;
 
+/** It is still in the library, and its file can come back. */
+const isMissing = (e: unknown) => e instanceof Refused && e.status === 410;
 const NEVER = [400, 404, 422];
 const going = new Map<string, Promise<unknown>>();
 /** Done when no place of this kept comic is on its way to the server. */
@@ -269,7 +292,7 @@ export async function openComic(id: string) {
       if (c.version === index().comics.find((k) => k.id === id)?.version) void save(c).catch(() => {});
       return overlay(c, queue.jobs());
     } catch (e) {
-      if (!unreachable(e)) {
+      if (!unreachable(e) && !isMissing(e)) {
         if (e instanceof Refused && e.status === 404) await forget(id);
         throw e;
       }
@@ -288,7 +311,8 @@ export const openKept = async () => {
 
 /** The server answered as this user: send what waits, and bring what is kept up to date. */
 export async function connected(me: Me) {
-  const { me: owner, comics } = index();
+  if (POSSIBLE) await tidy().catch(() => {});
+  const { me: owner, comics } = index();       // only now, as something can be removed meanwhile
   if (!comics.length) return;
   if (owner?.id !== me.id) return forgetAll();
   write({ me, comics });

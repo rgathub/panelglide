@@ -1,6 +1,4 @@
 """Looking up a word of a book, in the browser."""
-import sys
-from pathlib import Path
 
 import pytest
 from epubs import epub

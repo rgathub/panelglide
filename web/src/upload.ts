@@ -6,7 +6,7 @@ import type { Sent } from "./gather";
 export const PIECE = 4 * 1024 * 1024;
 const WAITS = [2000, 4000, 8000, 16_000, 30_000];
 
-export type Answer = { name: string; /** Nothing if they may not see it. */ id: string | null; /** It was there before. */ known: boolean; /** Its folder in the library. */ place?: string | null };
+type Answer = { name: string; /** Nothing if they may not see it. */ id: string | null; /** It was there before. */ known: boolean; /** Its folder in the library. */ place?: string | null };
 /** A comic to send, with what is known about it and the files for its folder. */
 export type Entry = { file: File; details: Sent; beside: { name: "cover.jpg" | "metadata.opf"; file: File }[] };
 export type Item = {

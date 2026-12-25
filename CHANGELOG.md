@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+Fixes from a review of the whole app.
+
+- A file or folder whose name is in an old encoding no longer stops the scan of its library. It is skipped, and the log names it.
+- Editing several titles, and changing a user, starts from what is saved now. Before, it could write back what had been changed on another device.
+- Editing very many titles shows 100 rows at a time.
+- A request that is too large is refused while it comes in, and a crafted comic no longer fills the memory when it is downloaded with its details.
+- A comic kept on a device stays there, and can be read, while its file is missing on the server. Highlights made meanwhile arrive.
+- What a cut-off "Keep on this device" left behind is removed, and an update of the app waits for one that is going on.
+- The Tab key works in the sign-in form when a menu was open.
+- New setting `PANELGLIDE_PROXY`: the address of your reverse proxy. With it, someone who guesses passwords no longer keeps all others from signing in.
+- Smaller downloads: the Intel image leaves out a second copy of OpenVINO, and the web app the old format of its fonts.
+
 ## [1.9.1] - 2026-12-25
 
 The app speaks more languages. Your data is kept, and nobody has to sign in again. There is no 1.9.0 to install: one of its own tests stopped its

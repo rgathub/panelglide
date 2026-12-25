@@ -42,7 +42,7 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
     if (!c.pages.length) throw new Error(c.error ? heard(c.error) : t("This comic has no pages"));
     setComic(c);
     return c;
-  }).catch((e) => { if (e instanceof Refused && e.status === 404) setGone(true); throw e; });
+  }).catch((e) => { if (e instanceof Refused && [404, 410].includes(e.status)) setGone(true); throw e; });
   const start = () => { setProblem(""); load().catch((e) => setProblem(e.message)); };
   useEffect(start, [id]);
   // Panels appear once the comic is processed

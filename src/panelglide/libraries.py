@@ -11,6 +11,15 @@ class NameTooLong(ValueError):
     pass
 
 
+def is_text(name):
+    """A name in another encoding, such as from an old disk, could not be saved, shown or asked for."""
+    try:
+        name.encode()
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
 class Folders:
     def __init__(self, mount):
         self.mount = Path(mount)
@@ -69,7 +78,7 @@ class Folders:
     def available(self, used):
         """Names of the folders that could be added, without those in `used`."""
         try:
-            found = sorted(f.name for f in self.mount.iterdir() if f.is_dir() and not f.name.startswith(".") and self._inside(f))
+            found = sorted(f.name for f in self.mount.iterdir() if f.is_dir() and not f.name.startswith(".") and is_text(f.name) and self._inside(f))
         except OSError:
             return []
         return [f for f in found if f not in used]

@@ -49,5 +49,5 @@ export function shift(sizes: (Size | undefined)[], shifted: number[], page: numb
 }
 
 /** Closing a comic here finishes it: in its last tenth, with few pages left. */
-export const MOST_LEFT = 5;
+const MOST_LEFT = 5;
 export const nearEnd = (last: number, pages: number) => pages - 1 - last <= MOST_LEFT && (pages - 1 - last) * 10 < pages;

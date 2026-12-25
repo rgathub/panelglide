@@ -75,3 +75,10 @@ def test_upgrade_from_21(tmp_path):
     store = Store(tmp_path)  # noqa: F811
     assert store.highlight("admin", "a", ONE, **WHOLE) and store.made_contents("f") is None
     assert (tmp_path / "panelglide-before-v31.db").is_file()
+
+
+def test_one_made_without_a_connection_arrives_though_the_file_is_missing_now(client, novel, store):  # noqa: F811
+    with store.db() as db:
+        db.execute("UPDATE comics SET missing=1 WHERE id=?", (novel,))
+    assert put(client, novel) == 204
+    assert client.get(f"/api/comics/{novel}").status_code == 410       # and not as one that was deleted or hidden, which leaves the device

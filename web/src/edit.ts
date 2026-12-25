@@ -10,7 +10,7 @@ export type Draft = {
   roles: [string, string][];
   characters: Names; teams: Names; arcs: Names; language: string; isbn: string;
 };
-export const FIELDS: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description", "roles", "characters", "teams", "arcs", "language", "isbn"];
+const FIELDS: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description", "roles", "characters", "teams", "arcs", "language", "isbn"];
 /** Fields that hold names. */
 export const LISTS = ["authors", "genres", "characters", "teams", "arcs"] as const;
 export type ListField = (typeof LISTS)[number];
@@ -65,7 +65,7 @@ export function changes(before: Values, now: Values): Partial<Values> {
 }
 
 /** The comics to edit together. Kept for this tab, so that loading the page again does not lose them. */
-export type Chosen = { ids: string[]; /** Where they were chosen. */ from: string };
+type Chosen = { ids: string[]; /** Where they were chosen. */ from: string };
 const KEY = "panelglide-edit";
 let chosen: Chosen | null = null;
 export function choose(ids: string[], from = location.hash) {

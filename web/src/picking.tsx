@@ -7,7 +7,7 @@ import { openEdit } from "./opened";
 import { to } from "./route";
 import type { Comic } from "./types";
 
-export type CoversValue = {
+type CoversValue = {
   /** While selecting. */ picked: Set<string> | null;
   /** Ticks or unticks a holder's comics, and starts selecting. With `through`, ticks all from the last one to here. */
   toggle: (holder: HTMLElement, through: boolean) => void;
