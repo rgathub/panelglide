@@ -53,7 +53,7 @@ const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
 };
 /** From an address, if it is one. */
 const asked = (kind: string, value: string) =>
-  (["author", "genre", "publisher", "tag", "character", "team", "arc", "language"].includes(kind) || (kind === "show" && (SHOWS as readonly string[]).includes(value)) ? { kind, value } as Filter : null);
+  (["author", "genre", "publisher", "tag", "character", "team", "arc", "language"].includes(kind) || (kind === "show" && (SHOWS as readonly string[]).includes(value)) || (kind === "lacks" && value in LACKS) ? { kind, value } as Filter : null);
 
 /** `kind` and `value` come from the address: a search, or the comics of one author or genre. */
 export function Library({ kind, value }: { kind: string; value: string }) {

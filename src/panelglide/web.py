@@ -24,6 +24,7 @@ from .archive import ArchiveError, why
 from . import api, apps, chapters, fetch, files, words
 from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
+from .checkup import checkup, keep
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, with_authors
 from .devices import device
@@ -1444,6 +1445,15 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             return Response(fetch.picture(body.url), media_type="image/jpeg")
         except fetch.FetchError as e:
             raise HTTPException(422, str(e)) from e
+
+    @app.get("/api/checkup", dependencies=admins)
+    def look_over(request: Request, library: str | None = None):
+        """What in one library, or in all, needs a look."""
+        return listing(request, checkup(store, library and shelf(library)))
+
+    @app.put("/api/checkup/kept", status_code=204, dependencies=admins)
+    def keep_copies(body: Comics):
+        keep(store, body.comics)
 
     @app.get("/api/trash", dependencies=admins)
     def in_trash():

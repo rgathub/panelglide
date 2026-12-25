@@ -14,6 +14,7 @@ import { forgetAll, sendWaiting } from "../kept";
 import { KeptList } from "./offline";
 import { dayName } from "../time";
 import { LibrariesPage, OneUser, sentence, Tags, Users } from "./admin";
+import { CheckUpPage } from "./checkup";
 import { TrashPage } from "./trash";
 
 type Section = { id: string; name: string; admin?: boolean; page: (value: string) => JSX.Element };
@@ -25,6 +26,7 @@ const SECTIONS: Section[] = [
   { id: "match", name: "Match", admin: true, page: () => <MatchProviders /> },
   { id: "users", name: "Users", admin: true, page: (value) => (value ? <OneUser key={value} id={value} /> : <Users />) },
   { id: "tags", name: "Tags", admin: true, page: () => <Tags /> },
+  { id: "checkup", name: "Check-up", admin: true, page: () => <CheckUpPage /> },
   { id: "trash", name: "Trash", admin: true, page: () => <TrashPage /> },
 ];
 

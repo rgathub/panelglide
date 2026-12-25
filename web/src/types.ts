@@ -88,6 +88,12 @@ export type Libraries = {
 /** The EPUBs that are not in a library. There can be thousands, so `files` has only the first. */
 export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", number>>; found: number; files: { path: string; reason: "locked" | "broken" | "twin"; size: number }[] };
 
+/** One of several copies of a title. */
+export type Copy = Comic & { path: string; isbn: string; published: string; language: string };
+type Place = { id: string; title: string; library: string; path: string };
+/** `lacks`: how many titles are without each detail, by library. */
+export type CheckUp = { twice: Copy[][]; gone: Place[]; broken: { library: string; path: string; size: number }[]; failed: (Place & { error: string })[]; lacks: Record<string, Record<string, number>> };
+
 /** What would go to the trash. `problem`: why this one cannot. */
 export type ToTrash = { titles: { id: string | null; title: string; files: { name: string; size: number }[]; problem: string | null }[]; size: number; calibre: boolean };
 /** `left`: its days, or null for one that is not deleted by itself. */
