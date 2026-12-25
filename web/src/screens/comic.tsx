@@ -18,6 +18,7 @@ import { Rate } from "../stars";
 import { TitleHistory } from "./history";
 import { Keep } from "./offline";
 import { AgePicker, TagPicker } from "./tags";
+import { Doom } from "./trash";
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -119,14 +120,6 @@ export function ComicPage({ id }: { id: string }) {
     if (!finished) setAsking(false);      // not before, or the old buttons would show for a moment
     focusTitle();
   };
-  const remove = async () => {
-    try {
-      await api(`comics/${c.id}/file`, { method: "DELETE" });
-    } catch (e) {
-      return setProblem((e as Error).message);
-    }
-    replace("#/library");
-  };
   const pages = c.page_count || c.pages.length;
   const waits = !c.missing && (c.state === "queued" || c.state === "processing"), before = c.pages.some((p) => p.mode);
   const readable = !!c.pages.length, book = c.kind === "book";
@@ -169,15 +162,15 @@ export function ComicPage({ id }: { id: string }) {
             {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}
             {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
             {me.download && !c.missing && <a class="button" href={`/api/comics/${c.id}/file`} download>Download</a>}
-            {me.admin && c.uploaded && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
+            {me.admin && !c.missing && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
           </div>
         )}
         {deleting && (
-          <p class="asking">
-            <span>This deletes the file of {c.title} from the folder of {me.libraries.find((l) => l.id === c.library)?.name ?? "its library"}. It cannot be undone.</span>
-            <button class="button" onClick={remove}>Delete the file</button>
-            <button class="button" ref={focused} onClick={() => setDeleting(false)}>Keep it</button>
-          </p>
+          <div class="collect"><Doom comics={[c]} onClose={() => setDeleting(false)} onDone={(refused) => {
+            if (!refused.length) return replace("#/library");
+            setProblem(`${refused[0]!.problem}.`);
+            setDeleting(false);
+          }} /></div>
         )}
         <div class="pickers">
           <Collect comics={[c.id]} />

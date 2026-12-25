@@ -88,6 +88,11 @@ export type Libraries = {
 /** The EPUBs that are not in a library. There can be thousands, so `files` has only the first. */
 export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", number>>; found: number; files: { path: string; reason: "locked" | "broken" | "twin"; size: number }[] };
 
+/** What would go to the trash. `problem`: why this one cannot. */
+export type ToTrash = { titles: { id: string | null; title: string; files: { name: string; size: number }[]; problem: string | null }[]; size: number; calibre: boolean };
+/** `left`: its days, or null for one that is not deleted by itself. */
+export type InTrash = { titles: { key: string; title: string; library: string; size: number; deleted: number; files: string[]; left: number | null; problem: string | null }[]; size: number };
+
 export type Collection = { id: string; name: string; comics: string[] };
 export type Day = { day: string; seconds: number; pages: number };
 /** When one title was read, the last first. `marked`: a column of Calibre said that it was read, but not when. */

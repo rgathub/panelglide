@@ -14,6 +14,7 @@ import { StarPicker } from "../stars";
 import type { Comic } from "../types";
 import { Collect } from "./collections";
 import { AgePicker, TagPicker } from "./tags";
+import { DeleteThem } from "./trash";
 
 const begun = (c: Comic) => !!(c.place || c.finished);
 
@@ -186,6 +187,7 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           <StarPicker comics={chosen} onChange={reload} />
           <Collect comics={chosen.map((c) => c.id)} onChange={reload} />
           <Marks comics={chosen} reload={reload} />
+          {me.admin && <DeleteThem comics={chosen} onChange={reload} />}
           <button type="button" class="button" ref={done} onClick={() => select(false)}>Done</button>
         </div>
       )}
