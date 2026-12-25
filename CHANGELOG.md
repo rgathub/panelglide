@@ -12,6 +12,8 @@ Fixes from a review of the whole app.
 - What a cut-off "Keep on this device" left behind is removed, and an update of the app waits for one that is going on.
 - The Tab key works in the sign-in form when a menu was open.
 - New setting `PANELGLIDE_PROXY`: the address of your reverse proxy. With it, someone who guesses passwords no longer keeps all others from signing in.
+- The message about a copy-protected EPUB is translated.
+- 51 languages, such as Tibetan, have a name in the lists of languages. Chrome knows none for them, so only their code was there.
 - Smaller downloads: the Intel image leaves out a second copy of OpenVINO, and the web app the old format of its fonts.
 
 ## [1.9.1] - 2026-12-25

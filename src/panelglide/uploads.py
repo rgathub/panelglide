@@ -16,10 +16,10 @@ import uuid
 from .access import rule
 from .accounts import ADMIN
 from .archive import ArchiveError, decode, list_pages, read_page
-from .libraries import MARKER
-from .pages import picture
 from .details import SCANNED
 from .epub import LOCKED
+from .libraries import MARKER
+from .pages import picture
 from .scan import MAX_OPF, OPF, add, fingerprint, ignored, parsed, told, unknown, what
 
 PIECES = ".panelglide-incoming"

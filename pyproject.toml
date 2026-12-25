@@ -7,7 +7,7 @@ requires-python = ">=3.11"
 dependencies = ["fastapi", "numpy", "opencv-python-headless", "pillow", "uvicorn"]
 
 [project.optional-dependencies]
-dev = ["httpx", "onnxruntime", "playwright", "pytest"]
+dev = ["httpx", "onnxruntime", "playwright", "pytest", "ruff"]
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -20,7 +20,26 @@ where = ["src"]
 panelglide = ["static/*", "static/assets/*", "words.db"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "tools"]
 testpaths = ["tests"]
 markers = ["browser: needs the built web app and Chromium (playwright install chromium)"]
 addopts = "-m 'not browser'"
+
+[tool.ruff]
+line-length = 180
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["B", "E4", "E7", "E9", "F", "I", "RUF100"]
+ignore = [
+    "B008",     # Depends() as a default is how FastAPI works
+    "B905",     # zip() of lists that are not equally long is meant
+    "E731", "E741",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B023"]       # what waits for the page is called at once
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+known-first-party = ["panelglide"]

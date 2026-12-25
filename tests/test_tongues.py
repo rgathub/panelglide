@@ -2,9 +2,10 @@
 import json
 
 import pytest
-from test_access import kid  # noqa: F401
-from test_app import client, library, make_comic, sign_in, store  # noqa: F401 (fixtures)
+from helpers import sign_in
+
 from panelglide.tongues import Tongues
+
 
 def added(c):
     return c.get("/api/me").json()["languages"]

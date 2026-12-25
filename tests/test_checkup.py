@@ -2,19 +2,19 @@
 import shutil
 
 import pytest
-from fastapi.testclient import TestClient
-from test_access import titles
-from test_app import library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
-from test_uploads import person
+from helpers import make_comic, person, titles
 
 from panelglide.checkup import bare
-from panelglide.libraries import Folders
 from panelglide.scan import scan
-from panelglide.web import Scanner, create_app
 
 OPF = """<package xmlns='http://www.idpf.org/2007/opf' xmlns:dc='http://purl.org/dc/elements/1.1/'><metadata>
 <dc:title>{title}</dc:title><dc:creator>{author}</dc:creator>{more}</metadata></package>"""
 made = iter(range(10, 250))
+
+
+@pytest.fixture
+def client(checkup_client):
+    return checkup_client
 
 
 def add(library, folder, title, author="Ann Ott", number=None, file=None):
@@ -36,14 +36,6 @@ def look(client, **query):
 
 def twice(client, **query):
     return [sorted(c["path"].split("/")[0].removeprefix("at ") for c in group) for group in look(client, **query)["twice"]]
-
-
-@pytest.fixture
-def client(store, library):
-    folders = Folders(library.parent)
-    with TestClient(create_app(store, folders, "secret", scanner=Scanner(store, folders)), headers={"origin": "http://testserver"}) as c:
-        sign_in(c)
-        yield c
 
 
 @pytest.fixture

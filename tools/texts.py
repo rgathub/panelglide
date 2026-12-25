@@ -13,8 +13,9 @@ CALLED = {"check_password": 4, "received": 2, "warn": 0}      # these raise or k
 KEPT = {"problem", "_problem"}      # what is told later, without raising it
 
 
-def _texts(node, constants, words={}):
+def _texts(node, constants, words=None):
     """What this expression can come to, with {{name}} for the values in it."""
+    words = words or {}
     if isinstance(node, ast.Constant):
         return [node.value] if isinstance(node.value, str) else [f"{node.value:,}"] if isinstance(node.value, int) else []
     if isinstance(node, ast.Name):
@@ -44,11 +45,16 @@ def _texts(node, constants, words={}):
     return []
 
 
-def _words(tree):
+def _constants(tree):
+    return {target.id: node.value for node in tree.body if isinstance(node, ast.Assign) for target in node.targets
+            if isinstance(target, ast.Name) and isinstance(node.value, (ast.Constant, ast.JoinedStr))}
+
+
+def _words(tree, trees):
     """For everything in a function that is given a word as `what`, the words it is called with: whole sentences can be
     translated, and "The {what} cannot be empty" cannot."""
     called, found = {}, {}
-    for node in ast.walk(tree):
+    for node in (node for one in trees for node in ast.walk(one)):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             called.setdefault(node.func.id, []).append(node.args)
     for function in ast.walk(tree):
@@ -61,11 +67,12 @@ def _words(tree):
 
 def said(folder=ROOT / "src" / "panelglide"):
     found, shelves = set(), set()
-    for file in sorted(folder.glob("*.py")):
-        tree = ast.parse(file.read_text("utf-8"))
-        words = _words(tree)
-        constants = {target.id: node.value for node in tree.body if isinstance(node, ast.Assign) for target in node.targets
-                     if isinstance(target, ast.Name) and isinstance(node.value, (ast.Constant, ast.JoinedStr))}
+    trees = {file: ast.parse(file.read_text("utf-8")) for file in sorted(folder.rglob("*.py"))}
+    named = {file.stem: _constants(tree) for file, tree in trees.items()}
+    for file, tree in trees.items():
+        words = _words(tree, trees.values())
+        constants = {alias.asname or alias.name: named[node.module][alias.name] for node in tree.body if isinstance(node, ast.ImportFrom) and node.level
+                     for alias in node.names if alias.name in named.get(node.module, {})} | _constants(tree)
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign) and any((getattr(target, "id", None) or getattr(target, "attr", None)) in KEPT for target in node.targets):
                 found.update(_texts(node.value, constants))

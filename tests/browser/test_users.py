@@ -2,32 +2,12 @@
 import re
 
 import pytest
-from test_app import OPF, make_comic
-from test_reader import BESIDE, add_comic, browser, middle, page, read, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
+from helpers import OPF, make_comic
+from screen import BESIDE, NEW, cards, expect, fact, make_kid, read, row, sign_in, sign_out, wait_until
 
 from panelglide.scan import scan
 
-sync_api = pytest.importorskip("playwright.sync_api")
-expect = sync_api.expect
 pytestmark = pytest.mark.browser
-NEW = "a longer one"
-
-
-def make_kid(server, *titles, **more):
-    tag = server.store.save_tag("Kid")
-    server.store.tag(tag, [row(server, t)["id"] for t in titles], True)
-    return server.store.save_user(name="Kid", password=NEW, tags=[tag], **more)
-
-
-def sign_out(page, server):
-    page.goto(server.url + "/#/settings/account")
-    page.get_by_role("button", name="Sign out").click()
-    expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
-
-
-def cards(page):
-    expect(page.locator("main .card > small").first).to_be_visible()      # covers on Home have no titles
-    return page.locator("main .card > small:first-of-type").all_text_contents()
 
 
 def test_tag_a_series_and_make_a_child_profile(page, server):
@@ -705,11 +685,6 @@ def test_a_short_part_of_settings_does_not_scroll(page, server):
     page.goto(server.url + "/#/settings/account")
     expect(page.locator("main h1")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollHeight") == 860
-
-
-def fact(page, name):
-    """What a comic's page says beside this name."""
-    return page.locator("dl dt", has_text=name).locator("xpath=following-sibling::dd[1]")
 
 
 def test_genres_are_tags_too(page, server):

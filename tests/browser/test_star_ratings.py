@@ -1,10 +1,6 @@
 """Star ratings, and the look of books."""
 import pytest
-from test_book_reader import books, opened, seen  # noqa: F401
-from test_covers import button
-from test_offline import keep
-from test_reader import browser, expect, page, row, server, wait_until  # noqa: F401 (fixtures)
-from test_users import cards
+from screen import button, cards, expect, keep, opened, row, seen, wait_until
 
 pytestmark = pytest.mark.browser
 ADMIN = {"id": "admin"}
@@ -76,7 +72,7 @@ def test_sort_filter_and_rate_several(page, server):
     assert sorted(rated.locator("li").all_text_contents()[1:]) == ["Plain★ 3", "West 2★ 3"]
 
 
-def test_justified_text(page, books):  # noqa: F811
+def test_justified_text(page, books):
     opened(page, books)
     align = lambda what: page.locator(what).first.evaluate("(e) => getComputedStyle(e).textAlign")
     assert align(".text p") == "start"
@@ -90,7 +86,7 @@ def test_justified_text(page, books):  # noqa: F811
 
 
 @pytest.mark.parametrize("name, family", [("Literata", "Literata Variable"), ("Lora", "Lora Variable"), ("Atkinson Hyperlegible", "Atkinson Hyperlegible Next Variable"), ("OpenDyslexic", "OpenDyslexic")])
-def test_fonts_come_when_they_are_chosen(page, books, name, family):  # noqa: F811
+def test_fonts_come_when_they_are_chosen(page, books, name, family):
     asked = []
     page.on("request", lambda r: asked.append(r.url) if ".woff" in r.url and "barlow" not in r.url else None)
     opened(page, books, "/at/0/12")
@@ -108,7 +104,7 @@ def test_fonts_come_when_they_are_chosen(page, books, name, family):  # noqa: F8
     expect(page.locator(".book")).to_have_attribute("data-font", {"Atkinson Hyperlegible": "atkinson", "OpenDyslexic": "dyslexic"}.get(name, name.lower()))
 
 
-def test_other_fonts_do_not_move_the_text(page, books):  # noqa: F811
+def test_other_fonts_do_not_move_the_text(page, books):
     page.evaluate("() => localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.panelglide ?? '{}'), book: { flow: 'scroll' } }))")
     page.reload()
     opened(page, books)
@@ -123,7 +119,7 @@ def test_other_fonts_do_not_move_the_text(page, books):  # noqa: F811
     assert page.evaluate("() => document.querySelector('.sheet').scrollTop") == top
 
 
-def test_a_chosen_font_is_there_without_a_connection(page, books):  # noqa: F811
+def test_a_chosen_font_is_there_without_a_connection(page, books):
     saved = "async () => (await (await caches.open('app')).keys()).map((r) => new URL(r.url).pathname).filter((p) => /literata|lora|dyslexic|atkinson/.test(p))"
     keep(page, books, "A novel")
     page.reload()

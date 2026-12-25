@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from test_app import client, library, rows, sign_in, store  # noqa: F401 (fixtures)
+from helpers import rows, sign_in
 
 from panelglide import __version__
 from panelglide.accounts import STANDARD, hashed, matches
@@ -195,7 +195,7 @@ def meanwhile(monkeypatch, change):
             monkeypatch.undo()
             change()
         return right
-    monkeypatch.setattr("panelglide.web.matches", slow)
+    monkeypatch.setattr("panelglide.guard.matches", slow)
 
 
 def test_signing_in_while_the_password_is_changed(client, store, monkeypatch):
@@ -223,7 +223,7 @@ def test_a_password_changed_meanwhile_is_not_replaced(client, store, monkeypatch
     assert sign_in(c, "from a thief", "Kid") == 401 and sign_in(c, "from the admin", "Kid") == 200
 
 
-def test_a_large_request_needs_someone_signed_in(store, tmp_path):  # noqa: F811
+def test_a_large_request_needs_someone_signed_in(store, tmp_path):
     with TestClient(create_app(store, tmp_path, "secret"), headers={"origin": "http://testserver"}) as c:
         sent = 0
 

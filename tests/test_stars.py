@@ -6,10 +6,8 @@ from datetime import date
 
 import pytest
 from epubs import epub
-from test_access import give, kid  # noqa: F401
-from test_app import OPF, client, library, mount, rows, sign_in, store  # noqa: F401 (fixtures)
-from test_comicinfo import with_info
-from test_upgrade import TWENTYTHREE
+from helpers import OPF, give, mount, rows, sign_in, with_info
+from old_databases import TWENTYTHREE
 
 from panelglide.scan import comicinfo, scan
 from panelglide.store import Store
@@ -26,19 +24,19 @@ def of(c, title=GOOD):
     return found["stars"], found["stars_file"]
 
 
-def says(library, value):  # noqa: F811
+def says(library, value):
     text = OPF.replace("</metadata>", f'<meta name="calibre:rating" content="{value}"/></metadata>')
     (library / "A" / "Good (1)" / "metadata.opf").write_text(text, "utf-8")
 
 
 @pytest.fixture
-def good(client, store, library):  # noqa: F811
+def good(client, store, library):
     sign_in(client)
     scan(store, library.parent)
     return rows(store)[GOOD]["id"]
 
 
-def test_ones_own_stars(client, store, good):  # noqa: F811
+def test_ones_own_stars(client, store, good):
     other = rows(store)[OTHER]["id"]
     assert of(client) == (None, None)
     assert rate(client, 4, good, other, "gone") == 204 and of(client) == of(client, OTHER) == (4, None)
@@ -49,7 +47,7 @@ def test_ones_own_stars(client, store, good):  # noqa: F811
         assert rate(client, wrong, good) == 422
 
 
-def test_nobody_sees_those_of_others_or_rates_what_is_hidden(client, kid, store, good):  # noqa: F811
+def test_nobody_sees_those_of_others_or_rates_what_is_hidden(client, kid, store, good):
     assert rate(client, 5, good) == 204
     assert rate(kid, 1, good) == 204        # as for a comic that is not there
     with store.db() as db:
@@ -63,7 +61,7 @@ def test_nobody_sees_those_of_others_or_rates_what_is_hidden(client, kid, store,
 
 
 @pytest.mark.parametrize("text, stars", [("8", 4), ("7.0", 3.5), ("10", 5), ("1", .5), ("0", None), ("12", None), ("-2", None), ("nan", None), ("good", None), ("", None)])
-def test_stars_of_calibre(client, store, library, good, text, stars):  # noqa: F811
+def test_stars_of_calibre(client, store, library, good, text, stars):
     says(library, text)
     scan(store, library.parent)
     assert of(client) == (None, stars)
@@ -74,7 +72,7 @@ def test_stars_of_comicinfo(text, stars):
     assert comicinfo(f"<ComicInfo><CommunityRating>{text}</CommunityRating></ComicInfo>".encode()) == ({} if stars is None else {"stars": stars})
 
 
-def test_ones_own_calibre_comes_before_the_community(client, store, library, good):  # noqa: F811
+def test_ones_own_calibre_comes_before_the_community(client, store, library, good):
     path = library / "A" / "Good (1)" / "a.cbz"
     path = path if path.exists() else next((library / "A" / "Good (1)").glob("*.cbz"))
     with_info(path, "<ComicInfo><CommunityRating>2</CommunityRating></ComicInfo>", pages=4)
@@ -88,7 +86,7 @@ def test_ones_own_calibre_comes_before_the_community(client, store, library, goo
     assert of(client) == (1, 4.5)       # a scan leaves one's own alone
 
 
-def test_a_moved_file_keeps_its_stars(client, store, library, good):  # noqa: F811
+def test_a_moved_file_keeps_its_stars(client, store, library, good):
     rate(client, 3, good)
     folder = library / "A" / "Good (1)"
     folder.rename(library / "A" / "Good (9)")
@@ -96,7 +94,7 @@ def test_a_moved_file_keeps_its_stars(client, store, library, good):  # noqa: F8
     assert rows(store)[GOOD]["id"] == good and of(client) == (3, None)
 
 
-def test_the_highest_of_a_year(client, store, good):  # noqa: F811
+def test_the_highest_of_a_year(client, store, good):
     other, now = rows(store)[OTHER]["id"], date.today().year
     rate(client, 3, good)
     rate(client, 5, other)

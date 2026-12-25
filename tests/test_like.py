@@ -2,11 +2,14 @@
 import shutil
 
 import pytest
-from test_access import give, kid  # noqa: F401 (fixture)
-from test_app import library, make_comic, store  # noqa: F401 (fixtures)
-from test_checkup import client  # noqa: F401 (fixture)
+from helpers import give, make_comic
 
 from panelglide.scan import scan
+
+
+@pytest.fixture
+def client(checkup_client):
+    return checkup_client
 
 
 @pytest.fixture

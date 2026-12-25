@@ -4,9 +4,8 @@ import os
 import shutil
 
 import pytest
+from helpers import details, give, make_comic, put_details as put, rows, sign_in
 from PIL import Image
-from test_access import NEW, give, kid  # noqa: F401 (fixture)
-from test_app import client, library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
 
 from panelglide.scan import scan
 
@@ -39,16 +38,6 @@ def good(client, store, library):
 def found_as(values):
     return {"title": values["title"], "authors": [values["author"]], "series": values["series"], "series_index": values["number"],
             "publisher": values["publisher"], "year": values["year"], "genres": [values["genre"]], "description": values["description"], "roles": [], **MORE}
-
-
-def details(c, key):
-    return c.get(f"/api/comics/{key}/details").json()
-
-
-def put(c, key, status=204, **changes):
-    answer = c.put(f"/api/comics/{key}/details", json=changes)
-    assert answer.status_code == status, answer.text
-    return answer
 
 
 def several(c, ids, status=204, **changes):
@@ -213,7 +202,7 @@ def test_one_unknown_comic_among_several_saves_nothing(client, good, three):
 
 # --- rights ---
 
-def test_an_editor_changes_only_what_they_see(client, store, good, three, kid):  # noqa: F811
+def test_an_editor_changes_only_what_they_see(client, store, good, three, kid):
     give(client, kid, three[0])
     assert not kid.get("/api/me").json()["edit"]
     put(kid, three[0], 403, title="X")

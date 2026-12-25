@@ -2,7 +2,7 @@
 import time
 
 import pytest
-from test_reader import browser, expect, page, row, server  # noqa: F401 (fixtures)
+from screen import expect, row
 
 pytestmark = pytest.mark.browser
 

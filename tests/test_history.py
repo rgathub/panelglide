@@ -2,8 +2,7 @@
 import time
 from datetime import date, timedelta
 
-from test_access import give, kid  # noqa: F401
-from test_app import client, library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
+from helpers import give, rows, sign_in
 
 GOOD, OTHER = "Good, Vol. 1", "Other Vol. 3"
 

@@ -2,35 +2,16 @@
 import re
 
 import pytest
+from screen import BESIDE, NEW, SAVE, box, details, expect, make_kid, open_form, row, sign_in, sign_out, window
+
 from panelglide.details import change
-from test_reader import BESIDE, add_comic, browser, page, row, server, sign_in  # noqa: F401 (fixtures)
-from test_users import NEW, make_kid, sign_out
 
-sync_api = pytest.importorskip("playwright.sync_api")
-expect = sync_api.expect
 pytestmark = pytest.mark.browser
-SAVE = re.compile(r"^(Save and close|Save \d+ comics?)$")      # and leave
-
-
-def details(server, title):
-    return server.store.details(row(server, title)["id"])[0]
 
 
 def for_all(page, column, value):
     page.get_by_label(f"{column} for all").fill(value)
     page.get_by_role("button", name=f"Apply {column.lower()} to all").click()
-
-
-def box(page, name):
-    return page.locator(f'input[aria-label="{name}"]')
-
-
-def open_form(page, server, title):
-    key = row(server, title)["id"]
-    page.goto(f"{server.url}/#/comic/{key}")
-    page.get_by_role("link", name="Edit details").click()
-    expect(box(page, "Title")).to_be_visible()      # its details are there
-    return key
 
 
 def test_one_comic(page, server):
@@ -358,10 +339,6 @@ def test_the_comic_page_says_what_each_creator_did(page, server):
     expect(page.get_by_text("by Zoë Kravić")).to_have_count(0)
     with server.store.db() as db:
         db.execute("DELETE FROM comic_roles")
-
-
-def window(page):
-    return page.get_by_role("dialog", name="Edit details")
 
 
 def test_the_window_steps_through_the_library(page, server):

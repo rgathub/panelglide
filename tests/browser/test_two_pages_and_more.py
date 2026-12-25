@@ -6,10 +6,7 @@ import zipfile
 
 import pytest
 from PIL import Image
-from test_covers import button
-from test_offline import keep
-from test_reader import (BLUE, GREEN, RED, YELLOW, add_comic, browser, expect, fixer, further, listening, middle, page, read, row,  # noqa: F401 (fixtures)
-                         server, sign_in, wait_until, where)
+from screen import add_comic, button, expect, fixer, further, keep, listening, read, row, sign_in, wait_until
 
 from panelglide.scan import scan
 
@@ -244,7 +241,7 @@ def test_no_finishing_while_the_server_is_away(page, server, long):
     page.unroute("**/api/**")
     wait_until(lambda: row(server, "Long")["page"] == 18)
     assert not row(server, "Long")["finished"]
-    said = lambda: [p for p in page.problems if "ERR_FAILED" in p]       # noqa: E731
+    said = lambda: [p for p in page.problems if "ERR_FAILED" in p]
     for _ in range(250):        # one for each, and on a busy computer some come late
         if len(said()) >= len(refused):
             break

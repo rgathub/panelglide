@@ -4,8 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from test_app import library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
-from test_uploads import client, comic, folders  # noqa: F401 (fixtures)
+from helpers import comic, make_comic
 
 from panelglide.libraries import NOWHERE, Folders
 from panelglide.scan import comicinfo, told
@@ -14,6 +13,11 @@ from panelglide.web import create_app
 
 OUT = ["../secret", "..", ".", "../../etc/passwd", "/etc/passwd", "..\\secret", "C:\\secret", "C:secret", "\\\\host\\share", "a/../../secret",
        "%2e%2e%2fsecret", "..%2fsecret", "....//secret", "a\0b", ". .", "..\u202e", "\uff0e\uff0e/secret", "~", "-rf", "a\nb"]
+
+
+@pytest.fixture
+def client(uploads_client):
+    return uploads_client
 
 
 def everything(root):

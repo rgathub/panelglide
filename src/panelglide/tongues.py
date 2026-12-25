@@ -25,7 +25,7 @@ def texts_of(data):
     try:
         texts = json.loads(data)
     except (ValueError, RecursionError):
-        raise ValueError("This is not a language file: it cannot be read as JSON")
+        raise ValueError("This is not a language file: it cannot be read as JSON") from None
     if not isinstance(texts, dict) or not texts or not all(isinstance(text, str) for text in texts.values()):
         raise ValueError("This is not a language file: it must have texts and their translations, and nothing else")
     if len(texts) > MOST or any(len(key) > LONGEST_KEY or len(text) > LONGEST for key, text in texts.items()):

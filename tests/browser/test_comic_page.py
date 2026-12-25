@@ -2,8 +2,7 @@
 import re
 
 import pytest
-
-from test_reader import browser, expect, page, row, server, sign_in  # noqa: F401
+from screen import expect, row
 
 pytestmark = pytest.mark.browser
 STORY = "Following the loss of most of his colleagues in a violent ambush, Kenton has become Lord Mastrell. " * 6

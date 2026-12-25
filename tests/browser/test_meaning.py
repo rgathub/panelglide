@@ -1,12 +1,10 @@
 """Looking up a word of a book, in the browser."""
 
+import dictionary
 import pytest
-from epubs import epub
-from test_book_reader import ADMIN
-from test_book_tools import SELECT
-from test_chapters import NCX
-from test_reader import browser, expect, listening, page, server  # noqa: F401 (fixtures)
-from test_words import dictionary, release
+from epubs import NCX, epub
+from helpers import release
+from screen import ADMIN, SELECT, expect, listening
 
 from panelglide import words
 from panelglide.scan import scan

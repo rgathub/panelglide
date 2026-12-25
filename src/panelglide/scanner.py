@@ -1,0 +1,96 @@
+"""When the libraries are looked through."""
+import contextlib
+import threading
+import time
+
+from .libraries import Folders
+from .scan import scan
+from .uploads import Problem
+
+SCAN_HOURS = 24
+
+
+class Scanner:
+    def __init__(self, store, library):
+        self.store, self.folders, self.lock, self.wanted = store, Folders.of(library), threading.Lock(), set()
+        self.asking, self.changed, self.doing = threading.Lock(), threading.Event(), set()
+
+    def run(self, library=None):
+        """Scans this library, or every one. If a scan is going on already, it is done afterwards."""
+        with self.asking:
+            self.wanted.add(library)
+        self._go()
+
+    def _go(self):
+        while self.wanted and self.lock.acquire(blocking=False):
+            try:
+                with self.asking:
+                    wanted, self.wanted = self.wanted, set()
+                    self.doing = wanted
+                if wanted:
+                    self._scan(wanted)
+            finally:
+                self.doing = set()
+                self.lock.release()
+
+    @contextlib.contextmanager
+    def paused(self, wait=-1):
+        """No scan goes on meanwhile. Those that are asked for are done after it. `wait` is how many seconds one that goes on may take."""
+        if not self.lock.acquire(timeout=wait):
+            raise Problem(409, "The libraries are being looked through at the moment. Try again when that is done")
+        try:
+            yield
+        finally:
+            self.lock.release()
+            if self.wanted:
+                threading.Thread(target=self._go, daemon=True).start()
+
+    def waits(self, library):
+        """Whether a scan of this library was asked for and is not done yet."""
+        return bool((self.wanted | self.doing) & {library, None})
+
+    def _scan(self, wanted):
+        libraries = self.store.libraries()
+        chosen = [one for one in libraries if None in wanted or one["id"] in wanted]
+        # What was wrong in the others still is
+        errors = {key: error for key, error in ((self.store.get("scan") or {}).get("errors") or {}).items()
+                  if any(one["id"] == key for one in libraries if one not in chosen)}
+        self.store.set("scan", {"active": True, "libraries": [one["id"] for one in chosen], "errors": errors})
+        counts = {}
+        for one in chosen:
+            try:
+                for what, n in scan(self.store, self.folders, one["id"]).items():
+                    counts[what] = counts.get(what, 0) + n
+                if one["id"] in wanted:         # a Rescan of this library, not one of all. After it, so that new files are not behind these
+                    self.store.find_again(one["id"])
+            except Exception as e:
+                errors[one["id"]] = str(e)
+        error = "; ".join(f"{one['name']}: {errors[one['id']]}" if len(libraries) > 1 else errors[one["id"]]
+                          for one in libraries if one["id"] in errors) or None
+        self.store.set("scan", {"active": False, "finished": time.time(), "counts": counts, "error": error, "errors": errors})
+        print("scan:", error or counts, flush=True)
+
+    def start(self, library=None):
+        with self.asking:
+            self.wanted.add(library)        # at once, so that it shows
+        threading.Thread(target=self._go, daemon=True).start()
+
+    def every(self, hours):
+        """How often to scan every library. 0 is only when the app starts, or when asked."""
+        self.store.set("scan_hours", hours)
+        self.changed.set()
+
+    def left(self, begun):
+        """Seconds until the next one, after one that began then. None is never."""
+        hours = self.store.get("scan_hours", SCAN_HOURS)
+        return begun + hours * 3600 - time.monotonic() if hours else None
+
+    def repeat(self):
+        def loop():
+            while True:
+                begun = time.monotonic()
+                self.run()
+                while (left := self.left(begun)) is None or left > 0:
+                    self.changed.wait(left)
+                    self.changed.clear()
+        threading.Thread(target=loop, daemon=True).start()

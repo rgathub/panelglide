@@ -2,11 +2,7 @@
 import re
 
 import pytest
-from test_covers import button, cover, shelf
-from test_editing import box, open_form
-from test_marking import read
-from test_reader import browser, expect, finish_reading, listening, page, row, server, sign_in  # noqa: F401 (fixtures)
-from test_users import fact
+from screen import box, button, cover, expect, fact, finish_reading, listening, open_form, read_first as read, row, shelf, sign_in
 
 pytestmark = pytest.mark.browser
 
@@ -67,8 +63,8 @@ def select(page, server, *titles):
 def test_a_picker_opens_above_the_buttons_for_selected_comics(page, server, name):
     page.set_viewport_size({"width": 1440, "height": 860})
     bar = select(page, server, "Plain")
-    places = lambda: [round(b.bounding_box()["x"]) for b in bar.locator("> .button, > .collect > .button").all()]  # noqa: E731
-    tops = lambda: {round(b.bounding_box()["y"]) for b in bar.locator("> .button, > .collect > .button").all()}  # noqa: E731
+    places = lambda: [round(b.bounding_box()["x"]) for b in bar.locator("> .button, > .collect > .button").all()]
+    tops = lambda: {round(b.bounding_box()["y"]) for b in bar.locator("> .button, > .collect > .button").all()}
     before = places()
     assert len(tops()) == 1
     bar.get_by_role("button", name=name).click()

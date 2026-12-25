@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from test_reader import browser, expect, listening, page, read, row, server, sign_in, wait_until, where  # noqa: F401 (fixtures)
+from screen import expect, read, row, sign_in, wait_until
 
 pytestmark = pytest.mark.browser
 BACK = "getComputedStyle(document.body).getPropertyValue('--bg').trim()"

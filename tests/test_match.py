@@ -6,8 +6,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from test_app import library, make_comic, rows  # noqa: F401 (fixtures)
-from test_uploads import NEW, folders, person, sign_in, store  # noqa: F401
+from helpers import person, rows, sign_in
 
 from panelglide.fetch import FetchError
 from panelglide.match import CACHE_MOST, CACHE_SECONDS, MatchError, Providers

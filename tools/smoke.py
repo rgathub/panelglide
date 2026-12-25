@@ -36,7 +36,7 @@ libraries = {x["library"] for x in picked}
 for key in libraries:
     c.put(f"libraries/{key}/finding", json={"running": True}).raise_for_status()
 for x in picked:
-    def finished():
+    def finished(x=x):
         now = next(y for y in c.get("comics").json() if y["id"] == x["id"])
         return now if now["state"] in ("done", "failed") else None
     now, s = wait(x["title"], finished, 900), c.get("status").json()

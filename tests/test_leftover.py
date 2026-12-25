@@ -1,25 +1,11 @@
 import cv2
 import numpy as np
 import pytest
+from helpers import art, page
 
 from panelglide.detect import Detection
 from panelglide.leftover import complete, without_borders
 from panelglide.order import Box
-
-
-def art(im, x0, y0, x1, y1):
-    rng = np.random.default_rng(2)
-    noise = rng.integers(0, 255, ((y1 - y0) // 8 + 1, (x1 - x0) // 8 + 1), dtype=np.uint8)
-    noise = cv2.resize(noise, (x1 - x0, y1 - y0), interpolation=cv2.INTER_NEAREST)
-    im[y0:y1, x0:x1] = noise[..., None]
-
-
-def page(*rects):
-    im = np.full((1500, 1000, 3), 255, np.uint8)
-    for r in rects:
-        art(im, *r)
-    return im
-
 
 TOP, LEFT = (50, 50, 950, 500), (50, 550, 480, 1000)
 BOXES = [Box(.05, .0333, .9, .3), Box(.05, .3667, .43, .3)]

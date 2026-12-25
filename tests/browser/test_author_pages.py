@@ -2,14 +2,12 @@
 import io
 
 import pytest
+from helpers import Web, article, on_commons
 from PIL import Image
-from test_people import Web, article, on_commons
-from test_reader import browser, page, server, wait_until  # noqa: F401 (fixtures)
+from screen import expect, wait_until
 
 from panelglide.people import People
 
-sync_api = pytest.importorskip("playwright.sync_api")
-expect = sync_api.expect
 pytestmark = pytest.mark.browser
 NAME = "Zoë Kravić"
 WORDS = "Zoë Kravić is a writer. She lives in Zagreb."
@@ -27,20 +25,20 @@ def people(store):
         article(8, NAME + " (painter)", born=1901, index=2, text="A painter.")], [on_commons("A_1.jpg")]), picture=lambda url: photo(), wait=0, slowly=0, pause=0)
 
 
-def author(page, server):  # noqa: F811
+def author(page, server):
     page.goto(f"{server.url}/#/authors/Zo%C3%AB%20Kravi%C4%87")
     expect(page.get_by_role("heading", name=NAME, exact=False).first).to_be_visible()
 
 
-def turn_on(server):  # noqa: F811
+def turn_on(server):
     server.store.set("match_authors", True)
 
 
-def dialog(page):  # noqa: F811
+def dialog(page):
     return page.get_by_role("dialog", name="Edit author")
 
 
-def look_up(page, server):  # noqa: F811
+def look_up(page, server):
     turn_on(server)
     page.route("**/api/pictures", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=photo()))
     author(page, server)
@@ -49,7 +47,7 @@ def look_up(page, server):  # noqa: F811
     expect(dialog(page).get_by_role("listitem")).to_have_count(2)
 
 
-def test_choosing_someone_and_saving(page, server):  # noqa: F811
+def test_choosing_someone_and_saving(page, server):
     look_up(page, server)
     first = dialog(page).get_by_role("listitem").first
     expect(first).to_contain_text("1948–2015")
@@ -75,7 +73,7 @@ def test_choosing_someone_and_saving(page, server):  # noqa: F811
     assert page.problems == []
 
 
-def test_ones_own_words_stay_when_someone_is_chosen(page, server):  # noqa: F811
+def test_ones_own_words_stay_when_someone_is_chosen(page, server):
     look_up(page, server)
     dialog(page).get_by_label("About the author").fill("My own words.")
     dialog(page).get_by_role("button", name=f"Use {NAME}", exact=True).click()
@@ -91,7 +89,7 @@ def test_ones_own_words_stay_when_someone_is_chosen(page, server):  # noqa: F811
     expect(page.locator(".credits")).not_to_contain_text("From")
 
 
-def test_ones_own_photo_and_taking_it_away(page, server):  # noqa: F811
+def test_ones_own_photo_and_taking_it_away(page, server):
     author(page, server)
     page.get_by_role("button", name="Edit author").click()
     expect(dialog(page).get_by_text("Looking up authors is off")).to_be_visible()
@@ -107,7 +105,7 @@ def test_ones_own_photo_and_taking_it_away(page, server):  # noqa: F811
     assert page.problems == []
 
 
-def test_closing_with_changes_asks(page, server):  # noqa: F811
+def test_closing_with_changes_asks(page, server):
     author(page, server)
     page.get_by_role("button", name="Edit author").click()
     dialog(page).get_by_label("Years").fill("1900")
@@ -121,7 +119,7 @@ def test_closing_with_changes_asks(page, server):  # noqa: F811
     assert page.problems == []
 
 
-def test_all_authors_from_settings(page, server):  # noqa: F811
+def test_all_authors_from_settings(page, server):
     page.goto(server.url + "/#/settings/match")
     part = page.get_by_role("region", name="Authors")
     expect(part.get_by_role("button", name="Look up all authors")).to_have_count(0)
@@ -136,7 +134,7 @@ def test_all_authors_from_settings(page, server):  # noqa: F811
 
 
 @pytest.mark.parametrize("size", [(390, 760), (780, 390)])
-def test_it_fits_a_phone(page, server, size):  # noqa: F811
+def test_it_fits_a_phone(page, server, size):
     page.set_viewport_size({"width": size[0], "height": size[1]})
     look_up(page, server)
     dialog(page).get_by_role("button", name=f"Use {NAME}", exact=True).click()

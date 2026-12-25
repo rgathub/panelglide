@@ -44,11 +44,15 @@ In `src/panelglide`:
 
 | Module | Role |
 |---|---|
-| `web.py` | The HTTP API, and the files of the web app |
+| `web.py` | The app: its services and routes put together, and the files of the web app |
+| `routes/` | The HTTP API of the web app, one module per topic: `accounts`, `labels` (tags, genres, names, filters, collections), `libraries`, `titles`, `books`, `reading`, `details`, `matching` and `files` (uploads, downloads, trash) |
+| `guard.py` | Who is asking: signing in, sessions, and the checks that routes depend on |
+| `bodies.py`, `answers.py` | What requests may send, and the answers that several routes give |
+| `scanner.py` | When the libraries are looked through |
 | `access.py` | Which comics a user may see |
 | `accounts.py` | Passwords (scrypt) and the admin account |
 | `keys.py` | The keys that other apps use instead of a password |
-| `apps.py` | The addresses for other apps: the OPDS catalog and KOReader's sync |
+| `apps.py` | The addresses for other apps: the OPDS catalog, KOReader's sync and the REST API |
 | `api.py` | The API for scripts and other services, and its description as OpenAPI |
 | `catalog.py`, `opds.py` | The lists for other apps, and writing them as OPDS |
 | `koreader.py` | What KOReader calls a file, and its positions in books |
@@ -86,7 +90,7 @@ In `src/panelglide`:
 
 ## Scanning
 
-`Scanner`, in `web.py`, decides when to scan: every library when the app starts and then as often as the admin chose, once a day
+`Scanner`, in `scanner.py`, decides when to scan: every library when the app starts and then as often as the admin chose, once a day
 unless they did, every library too when one is added or removed or a change of genres is undone, and one library when the admin
 presses Rescan. Only one scan runs at a time. What is asked for meanwhile is done after it. The folders are not watched, as many mounts, such as network shares, do not
 report changes.
@@ -254,8 +258,10 @@ Each action is pinned to a commit.
 
 ## Testing
 
+- **Ruff** looks for unused code and common mistakes in all Python files.
 - **Server** (`tests/`): pytest, with comics made by the tests. Also what users without the
-  rights are refused.
+  rights are refused. What several files share is in `conftest.py` and `helpers.py`, and in
+  `browser/conftest.py` and `browser/screen.py`.
 - **Web app** (`*.test.ts` in `web/src`): Vitest, for the plain modules.
 - **Both together** (`tests/browser/`): Playwright with Chromium against a real server, at the
   sizes of a computer and a phone.

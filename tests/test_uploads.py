@@ -1,38 +1,26 @@
 """Comics and covers that come in through the browser."""
-import hashlib
 import io
 import os
 import sqlite3
 import threading
 import time
 import zipfile
-from functools import lru_cache
 from pathlib import Path
 
+import helpers
 import pytest
-from fastapi.testclient import TestClient
+from helpers import begin, colour, comic, made, person, read_only, rows, send, sign_in, sums
 from PIL import Image
-from test_app import library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
 
-from panelglide import scan as scanning
-from panelglide import uploads as module
+from panelglide import scan as scanning, uploads as module
 from panelglide.libraries import MARKER, Folders
 from panelglide.scan import LibraryUnavailable, scan
 from panelglide.uploads import KEEP_FREE, PIECES, Uploads, clean_name
-from panelglide.web import Scanner, create_app
-
-NEW = "a longer one"
 
 
-@lru_cache
-def comic(colour=77, pages=2):      # kept, because a ZIP file notes the time it was made. Not a colour of the library
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as z:
-        for i in range(pages):
-            page = io.BytesIO()
-            Image.new("RGB", (900, 1200), (colour, i, 99)).save(page, "PNG")
-            z.writestr(f"{i}.png", page.getvalue())
-    return out.getvalue()
+@pytest.fixture
+def client(uploads_client):
+    return uploads_client
 
 
 def image(colour=(200, 40, 40), size=(600, 900), kind="PNG", **more):
@@ -41,59 +29,9 @@ def image(colour=(200, 40, 40), size=(600, 900), kind="PNG", **more):
     return out.getvalue()
 
 
-def sums(root):
-    return {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file()}
-
-
-@pytest.fixture
-def folders(store, library, tmp_path):
-    """The mount has the folder of the comics and one for uploads, each a library."""
-    (tmp_path / "uploads").mkdir()
-    with store.db() as db:
-        db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', 'uploads')")
-    return Folders(tmp_path)
-
-
-def made(store, folders):
-    scanner = Scanner(store, folders)
-    scanner.start = scanner.run
-    app = create_app(store, folders, "secret", scanner=scanner)
-    scanner.run()
-    return TestClient(app)
-
-
-@pytest.fixture
-def client(store, folders, library):
-    before = sums(library)
-    c = made(store, folders)
-    sign_in(c)
-    yield c
-    assert sums(library) == before, "the comics folder changed"
-
-
-def person(client, **profile):
-    key = client.post("/api/users", json={"name": "Ann", "password": NEW, "upload": True, "tag_access": "all", **profile}).json()["id"]
-    c = TestClient(client.app)
-    assert sign_in(c, NEW, "Ann") == 200
-    c.id = key
-    return c
-
-
 def takes(c, library="uploads"):
     """Whether this user can upload to this library now."""
     return any(one["upload"] for one in c.get("/api/me").json()["libraries"] if one["id"] == library)
-
-
-def begin(c, name, size, library="uploads"):
-    return c.post("/api/uploads", json={"library": library, "name": name, "size": size})
-
-
-def send(c, name, data, step=1000, library="uploads"):
-    key = begin(c, name, len(data), library).json()["id"]
-    for at in range(0, len(data), step):
-        r = c.put(f"/api/uploads/{key}", params={"at": at}, content=data[at:at + step])
-        assert r.json() == {"received": min(len(data), at + step)}
-    return c.post(f"/api/uploads/{key}/finish")
 
 
 def titles(c, library="uploads"):
@@ -544,11 +482,6 @@ def test_a_hidden_comic_removed_by_hand_is_not_told(client, store, folders):
 
 # --- own covers ---
 
-def colour(c, key, **params):
-    r = c.get(f"/api/comics/{key}/cover", params=params)
-    return Image.open(io.BytesIO(r.content)).convert("RGB").getpixel((5, 5))
-
-
 def near(a, b):
     return all(abs(x - y) < 12 for x, y in zip(a, b))
 
@@ -685,11 +618,6 @@ def test_a_scan_that_was_faster(shelf, store, library, monkeypatch):
     monkeypatch.setattr(module, "add", scanned_first)
     key = send(shelf, "One.cbz", comic(), library="main").json()["id"]
     assert store.comic(key)["uploaded"] and drop(shelf, key) == 204
-
-
-def read_only(monkeypatch, *roots):
-    real = os.access
-    monkeypatch.setattr(os, "access", lambda p, mode: Path(p) not in roots and real(p, mode))
 
 
 def test_a_folder_that_can_only_be_read(client, folders, library, monkeypatch):
@@ -1124,24 +1052,22 @@ def test_a_title_that_is_also_a_series(client, folders):
 
 def teen(tmp_path):
     """A comic whose own file says Teen."""
-    from test_comicinfo import with_info
-    with_info(tmp_path / "m.cbz", "<ComicInfo><Title>Mature</Title><AgeRating>Teen</AgeRating></ComicInfo>")
+    helpers.with_info(tmp_path / "m.cbz", "<ComicInfo><Title>Mature</Title><AgeRating>Teen</AgeRating></ComicInfo>")
     return (tmp_path / "m.cbz").read_bytes()
 
 
 @pytest.mark.parametrize("deleted", [False, True])
 def test_the_admins_age_rating_counts_for_the_same_file_sent_again(client, tmp_path, deleted):
-    from test_access import titles
     data = teen(tmp_path)
     key = send(client, "m.cbz", data).json()["id"]
     kid = person(client, age_limit=13)
-    assert titles(kid) == ["Mature"]
+    assert helpers.titles(kid) == ["Mature"]
     assert client.put("/api/ages", json={"comics": [key], "age": 18}).status_code == 204
     if deleted:
         assert drop(client, key) == 204
     send(kid, "again.cbz", data)
-    assert titles(kid) == []
-    assert "Mature" in titles(client)
+    assert helpers.titles(kid) == []
+    assert "Mature" in helpers.titles(client)
 
 
 def test_never_into_a_folder_that_scans_skip(client, store, folders):

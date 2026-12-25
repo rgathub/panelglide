@@ -3,10 +3,9 @@ import shutil
 from pathlib import Path
 
 import pytest
-from epubs import book, comic, epub
-from test_app import make_comic, mount, rows  # noqa: F401
-from test_epub import protection
-from test_upgrade import TWENTYTHREE
+from epubs import book, comic, protection
+from helpers import make_comic, mount, rows
+from old_databases import TWENTYTHREE
 
 from panelglide.scan import LibraryUnavailable, scan
 from panelglide.store import Store

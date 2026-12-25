@@ -4,9 +4,7 @@ import zipfile
 
 import pytest
 from PIL import Image, ImageDraw
-from test_covers import button
-from test_offline import keep
-from test_reader import browser, expect, listening, page, read, row, server, sign_in, wait_until, where  # noqa: F401 (fixtures)
+from screen import button, expect, keep, listening, read, row, sign_in, wait_until, where
 
 from panelglide import worker
 from panelglide.detect import Detection

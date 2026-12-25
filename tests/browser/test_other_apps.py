@@ -3,10 +3,8 @@ import re
 
 import httpx
 import pytest
-from test_reader import browser, page, server, sign_in  # noqa: F401 (fixtures)
+from screen import expect, sign_in
 
-sync_api = pytest.importorskip("playwright.sync_api")
-expect = sync_api.expect
 pytestmark = pytest.mark.browser
 
 

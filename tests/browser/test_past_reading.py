@@ -2,9 +2,7 @@
 from datetime import date, timedelta
 
 import pytest
-
-from test_covers import button
-from test_reader import browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
+from screen import button, expect, row
 
 pytestmark = pytest.mark.browser
 

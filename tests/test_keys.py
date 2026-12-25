@@ -5,9 +5,8 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from test_access import NEW, kid  # noqa: F401 (fixture)
-from test_app import client, library, sign_in, store  # noqa: F401 (fixtures)
-from test_upgrade import NEWER
+from helpers import NEW, sign_in
+from old_databases import NEWER
 
 from panelglide.keys import MOST, tidy
 

@@ -3,8 +3,7 @@ import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
-from test_app import library, sign_in, store  # noqa: F401 (fixtures)
-from test_comicinfo import with_info
+from helpers import person, sign_in, with_info
 
 from panelglide.store import Store
 from panelglide.web import Scanner, create_app
@@ -119,7 +118,6 @@ def test_the_authors_page_goes_along(client, store):
 
 
 def test_only_the_admin(client, store):
-    from test_uploads import person
     kid = person(client)
     assert kid.get("/api/names/authors").status_code == 403
     assert change(kid, "authors", "Fiona Staples", "X") == 403 and undo(kid, "authors", "Fiona Staples") == 403

@@ -4,13 +4,12 @@ import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
-from test_app import library, make_comic, rows, sign_in, store  # noqa: F401 (fixtures)
-from test_comicinfo import with_info
+from helpers import make_comic, sign_in, with_info
+from old_databases import TWENTY
 
 from panelglide.scan import LibraryUnavailable, scan
 from panelglide.store import Store
 from panelglide.web import Scanner, create_app
-
 
 GOOD = "Good, Vol. 1"
 
@@ -219,7 +218,6 @@ def test_what_a_comic_lacks(client):
 def test_upgrade_from_16(tmp_path):
     Store(tmp_path)
     db = sqlite3.connect(tmp_path / "panelglide.db")
-    from test_upgrade import TWENTY
     for change in ("DROP TABLE genre_rules", *TWENTY, "PRAGMA user_version=16"):
         db.execute(change)
     db.commit()

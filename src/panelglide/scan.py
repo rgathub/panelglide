@@ -1,8 +1,8 @@
 """Keep the index in step with the library folder, which is only ever read."""
 import hashlib
 import json
-import os
 import math
+import os
 import re
 import time
 import uuid
@@ -12,11 +12,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from .access import rule
-from .archive import ArchiveError, read_comicinfo
-from .epub import is_one, look
 from .accounts import ADMIN
+from .archive import ArchiveError, read_comicinfo
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, no_author, write
+from .epub import is_one, look
 from .libraries import MAIN, MARKER, Folders, is_text
 from .lists import fill
 from .shelves import composed

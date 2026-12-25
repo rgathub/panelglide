@@ -2,7 +2,7 @@ import re
 import time
 
 import pytest
-from epubs import book, epub, jpeg
+from epubs import NCX, book, epub, jpeg
 
 from panelglide.archive import ArchiveError
 from panelglide.chapters import _Nav, chapter, contents, picture, sheet
@@ -74,6 +74,7 @@ def test_the_look_that_is_in_the_style_sheet(tmp_path):
 def test_other_encodings(tmp_path):
     path = book(tmp_path / "a.epub", 1)
     import zipfile
+
     from epubs import page
     with zipfile.ZipFile(path) as z:
         files = {n: z.read(n) for n in z.namelist()}
@@ -84,12 +85,6 @@ def test_other_encodings(tmp_path):
             for name, content in files.items():
                 z.writestr(name, content)
         assert "Café “x”" in chapter(path, 0, "")
-
-
-NCX = """<?xml version="1.0"?><!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd">
-<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint><navLabel><text>Part one</text></navLabel><content src="c0.xhtml"/>
-<navPoint><navLabel><text>A  chapter</text></navLabel><content src="c1.xhtml#x"/></navPoint></navPoint>
-<navPoint><navLabel><text>Gone</text></navLabel><content src="none.xhtml"/></navPoint></navMap></ncx>"""
 
 
 def test_the_contents(tmp_path):

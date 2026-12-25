@@ -127,7 +127,7 @@ def _member(z, info, most):
 
 def list_pages(path):
     if _is_zip(path):
-        from .epub import Epub, is_epub     # which needs this module
+        from .epub import Epub, is_epub  # which needs this module
         with _zip(path) as z:
             if is_epub(z):
                 return Epub(z).pictures()

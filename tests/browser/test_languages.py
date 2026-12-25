@@ -3,8 +3,8 @@ import json
 import re
 
 import pytest
+from screen import expect, row, sign_in
 
-from test_reader import ADMIN, add_comic, browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
 from panelglide.web import STATIC
 
 pytestmark = pytest.mark.browser
@@ -162,3 +162,15 @@ def test_every_screen_is_translated_and_has_room(page, server, size):
     if found := page.evaluate(LEFT, DATA):
         left["reader"] = found
     assert not left and not wide, json.dumps([left, wide], ensure_ascii=False, indent=1)
+
+
+def test_every_language_to_choose_has_a_name(page, server):
+    """Chrome has none for some of them, and would show only the code."""
+    page.goto(server.url + "/#/settings/languages")
+    choice = page.get_by_role("combobox", name="Language", exact=True)
+    expect(choice.get_by_role("option", name="Tibetan")).to_have_count(1)
+    assert choice.evaluate("box => [...box.options].filter(o => o.value === o.text).map(o => o.value)") == []
+
+    put(page, server, "bo", {"Home": "Khyim"})
+    page.reload()
+    expect(page.get_by_role("button", name="Remove Tibetan")).to_be_visible()

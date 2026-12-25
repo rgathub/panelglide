@@ -1,11 +1,7 @@
 """The Files tab of Edit details, in a real browser."""
 import pytest
-from test_editing import box, open_form, window
-from test_reader import browser, page, server, sign_in, wait_until  # noqa: F401 (fixtures)
-from test_users import NEW, make_kid, sign_out
+from screen import NEW, box, expect, make_kid, open_form, sign_in, sign_out, wait_until, window
 
-sync_api = pytest.importorskip("playwright.sync_api")
-expect = sync_api.expect
 pytestmark = pytest.mark.browser
 
 

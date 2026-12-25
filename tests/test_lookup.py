@@ -1,8 +1,7 @@
 """Looking up the details of many titles: suggestions, which a person accepts or refuses."""
 import pytest
 from fastapi.testclient import TestClient
-from test_app import library, sign_in, store  # noqa: F401 (fixtures)
-from test_comicinfo import with_info
+from helpers import person, sign_in, with_info
 
 from panelglide.lookup import Lookup, sure
 from panelglide.match import MatchError, TooMany, _result
@@ -162,7 +161,6 @@ def test_comics_ask_those_that_are_on_and_the_whole_result_counts(client, known)
 
 
 def test_each_editor_sees_only_their_titles(client, known):
-    from test_uploads import person
     known.answers = {"One Ann Lee": [result("1", "One")], "Three Ann Lee": [result("3", "Three")]}
     ask(client, "One", "Three")
     a, b = ids(client, "One", "Three")
@@ -176,7 +174,6 @@ def test_each_editor_sees_only_their_titles(client, known):
 
 
 def test_stop_is_for_the_titles_one_sees(client, known):
-    from test_uploads import person
     client.lookup.hold = True
     client.post("/api/lookup", json={"comics": ids(client, "One", "Three"), "fields": ["publisher"]})
     tag = client.post("/api/tags", json={"name": "Kid"}).json()["id"]

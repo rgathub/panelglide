@@ -1,202 +1,15 @@
 """The built web app in a real browser, against a real server and generated comics.
 
 Run with: pytest -m browser. Needs npm run build in web/, and playwright install chromium."""
-import hashlib
-import io
 import re
-import socket
-import sys
-import threading
 import time
-import zipfile
-from pathlib import Path
 
 import pytest
-import uvicorn
-from PIL import Image, ImageDraw
+from screen import ADMIN, BESIDE, BLUE, GREEN, RED, YELLOW, Detector, expect, finish_reading, fixer, further, listening, middle, read, row, sign_in, tap, wait_until, where
 
-sys.path.insert(0, str(Path(__file__).parents[1]))
 from panelglide import worker
-from panelglide.detect import Detection
-from panelglide.libraries import Folders
-from panelglide.order import Box
-from panelglide.scan import scan
-from panelglide.store import Store
-from panelglide.web import STATIC, create_app
 
 pytestmark = pytest.mark.browser
-sync_api = pytest.importorskip("playwright.sync_api")
-expect = sync_api.expect
-
-W, H = 900, 1200
-QUARTERS = [(0, 0), (.5, 0), (0, .5), (.5, .5)]
-COLOURS = [(200, 40, 40), (40, 160, 40), (40, 80, 200), (200, 180, 40)]   # top left, top right, bottom left, bottom right
-RED, GREEN, BLUE, YELLOW = COLOURS
-OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:title>{title}</dc:title><dc:creator>Zoë Kravić</dc:creator><dc:subject>{tag}</dc:subject><dc:publisher>Press</dc:publisher>
-<dc:description>&lt;p&gt;A &lt;img src=x onerror=alert(1)&gt; story.&lt;/p&gt;</dc:description>
-<meta name="calibre:series" content="{series}"/><meta name="calibre:series_index" content="{number}"/></metadata></package>"""
-ADMIN = {"id": "admin"}
-BESIDE = {"x": 20, "y": 110}      # on a cover, but not on its button to read
-
-
-def add_comic(root, title, pages=3, series=None, number=1, tag="Comics"):
-    folder = root / "Author" / title
-    folder.mkdir(parents=True)
-    with zipfile.ZipFile(folder / f"{title}.cbz", "w") as z:
-        for i in range(pages):
-            im = Image.new("RGB", (W, H), "white")
-            draw = ImageDraw.Draw(im)
-            for (x, y), colour in zip(QUARTERS, COLOURS):
-                draw.rectangle((x * W + 20, y * H + 20, (x + .5) * W - 20, (y + .5) * H - 20), fill=colour)
-            draw.rectangle((0, 0, 8, 8), fill=(i, len(title), 0))     # so that no two files are alike
-            out = io.BytesIO()
-            im.save(out, "PNG")
-            z.writestr(f"{i}.png", out.getvalue())
-    if series:
-        (folder / "metadata.opf").write_text(OPF.format(title=title, series=series, number=number, tag=tag), "utf-8")
-        Image.new("RGB", (400, 600), COLOURS[number % 4]).save(folder / "cover.jpg")
-
-
-class Detector:
-    device = "cpu"
-
-    def detect(self, rgb):
-        return Detection([Box(x, y, .5, .5) for x, y in QUARTERS], .9, "panels")
-
-
-def sums(root):
-    return {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()}
-
-
-@pytest.fixture
-def server(tmp_path, request):
-    if not (STATIC / "index.html").is_file():
-        pytest.skip("the web app is not built")
-    mount = tmp_path / "mount"      # each folder in it is a library
-    library = mount / "comics"
-    add_comic(library, "West 1", series="West", number=1)
-    add_comic(library, "West 2", series="West", number=2)
-    add_comic(library, "East 1", series="East", number=1, tag="Manga")
-    add_comic(library, "Plain")
-    add_comic(library, "Waiting")
-    more = mount       # `manga` can be added
-    add_comic(more / "manga", "Far 1", series="Far", number=1, tag="Manga")
-    uploads = mount / "uploads"
-    uploads.mkdir()
-    before = sums(library), sums(more / "manga")
-    store = Store(tmp_path / "data")
-    with store.db() as db:
-        db.execute("UPDATE libraries SET folder='comics', removed=0 WHERE id='main'")
-        db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', 'uploads')")
-    scan(store, library.parent)
-    store.set_finding(True)
-    with store.db() as db:
-        db.execute("UPDATE comics SET state='failed' WHERE title='Waiting'")
-    while comic := store.claim():
-        worker.process(store, library.parent, comic, Detector())
-    with store.db() as db:
-        db.execute("UPDATE comics SET state='queued' WHERE title='Waiting'")
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(mount), "secret", match=getattr(request.module, "MATCH", None), people=getattr(request.module, "people", lambda store: None)(store)), port=port, log_level="warning"))
-    thread = threading.Thread(target=running.run)
-    thread.start()
-    while not running.started:
-        assert thread.is_alive()
-        time.sleep(.02)
-    running.library, running.uploads, running.folders = library, uploads, Folders(mount)
-    running.store, running.url = store, f"http://127.0.0.1:{port}"
-    yield running
-    running.should_exit = True
-    thread.join(10)
-    assert (sums(library), sums(more / "manga")) == before, "the library changed"
-
-
-@pytest.fixture(scope="module")
-def browser():
-    with sync_api.sync_playwright() as p:
-        browser = p.chromium.launch()
-        yield browser
-        browser.close()
-
-
-@pytest.fixture
-def page(browser, server):
-    context = browser.new_context(viewport={"width": 1440, "height": 860}, reduced_motion="reduce")
-    page = context.new_page()
-    page.problems = []
-    page.on("console", lambda m: m.type == "error" and "401" not in m.text and page.problems.append(m.text))
-    page.on("pageerror", lambda e: page.problems.append(str(e)))
-    page.on("request", lambda r: r.url.startswith((server.url, "blob:")) or page.problems.append(r.url))
-    page.goto(server.url)
-    sign_in(page, "secret")
-    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
-    yield page
-    context.close()
-    assert not page.problems
-
-
-def sign_in(page, password="secret", name="admin"):
-    form = page.get_by_role("dialog", name="Sign in")
-    form.get_by_label("Name").fill(name)
-    form.get_by_label("Password").fill(password)
-    form.get_by_role("button", name="Sign in").click()
-
-
-def row(server, title):
-    with server.store.db() as db:
-        return db.execute("SELECT c.id, c.direction, p.* FROM comics c LEFT JOIN progress p ON p.comic_id=c.id "
-                          "WHERE title=?", (title,)).fetchone()
-
-
-def wait_until(check, seconds=5):
-    end = time.time() + seconds
-    while not check():
-        assert time.time() < end, "timed out"
-        time.sleep(.05)
-
-
-def read(page, server, title):
-    page.goto(f"{server.url}/#/read/{row(server, title)['id']}")
-    expect(page.get_by_label("Page", exact=True)).to_be_attached()
-    expect(page.locator(".message")).to_have_count(0)
-    listening(page)
-
-
-def listening(page):
-    """The reader takes the focus when it opens. A key that is pressed before that is lost."""
-    expect(page.locator(".reader")).to_be_focused()
-
-
-def middle(page):
-    """The colour in the middle of the screen: which panel is in view."""
-    size = page.viewport_size
-    shot = page.screenshot(clip={"x": size["width"] / 2 - 2, "y": size["height"] / 2 - 2, "width": 4, "height": 4})
-    found = Image.open(io.BytesIO(shot)).convert("RGB").getpixel((2, 2))
-    return min(COLOURS, key=lambda c: sum((a - b) ** 2 for a, b in zip(c, found)))
-
-
-def where(page):
-    return page.locator(".where").text_content()
-
-
-def further(page, name):
-    """A button in the ⋮ menu of the reader."""
-    more, found = page.get_by_role("button", name="More", exact=True), page.get_by_role("button", name=name, exact=True)
-    if more.get_attribute("aria-expanded") != "true":
-        more.click()
-    return found
-
-
-def fixer(page, name="Fix panels"):
-    """The button at the top right of the reader."""
-    return page.locator(".controls.upper").get_by_role("button", name=name, exact=True)
-
-
-def tap(page, across):
-    page.mouse.click(page.viewport_size["width"] * across, page.viewport_size["height"] / 2)
 
 
 def test_read_close_and_continue_at_the_same_panel(page, server):
@@ -847,11 +660,6 @@ def test_sign_out(page, server):
     page.get_by_role("link", name="Account", exact=True).click()
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
-
-
-def finish_reading(page):
-    for _ in range(12):
-        page.keyboard.press("ArrowRight")
 
 
 def test_unsaved_place_is_kept_and_never_undoes_newer_reading(page, server):

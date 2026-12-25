@@ -2,20 +2,11 @@
 import time
 
 import pytest
-from test_reader import browser, expect, listening, page, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
-from test_users import NEW, make_kid, sign_out
+from screen import NEW, expect, keep, listening, make_kid, row, sign_in, sign_out, wait_until
 
 from panelglide.pages import PageCache
 
 pytestmark = pytest.mark.browser
-
-
-def keep(page, server, title="West 1"):
-    comic = row(server, title)["id"]
-    page.goto(f"{server.url}/#/comic/{comic}")
-    page.get_by_role("button", name="Keep on this device").click()
-    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
-    return comic
 
 
 def names(page):

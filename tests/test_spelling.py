@@ -2,9 +2,8 @@
 import json
 import unicodedata
 
-from test_app import client, library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
-from test_comicinfo import with_info
-from test_edit import details, put
+from helpers import details, put_details as put, rows, sign_in, with_info
+from old_databases import TWENTY
 
 from panelglide.scan import scan
 from panelglide.shelves import composed
@@ -38,7 +37,6 @@ def test_they_are_one_series_author_and_genre(client, store, library):
 
 def older(store, *changes):
     """The database as version 18 kept it, with these changes, opened by this version."""
-    from test_upgrade import TWENTY
     with store.db() as db:
         for change, *values in (*((c,) for c in TWENTY), *changes):
             db.execute(change, values)

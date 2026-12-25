@@ -2,54 +2,12 @@
 import re
 
 import pytest
-from epubs import comic, epub, jpeg
-from test_chapters import NCX
-from test_reader import browser, expect, page, server, wait_until  # noqa: F401
+from epubs import comic, epub
+from screen import ADMIN, expect, novel, opened, place, quiet, seen, wait_until
 
 from panelglide.scan import scan
 
 pytestmark = pytest.mark.browser
-ADMIN = {"id": "admin"}
-
-
-def novel(path):
-    text = {
-        "c0.xhtml": "<h1>The start</h1>" + "".join(f"<p>First {n}: " + "some words to read here " * 12 + "</p>" for n in range(30)),
-        "c1.xhtml": "<h1 id='x'>The middle</h1><p>Look at the note<a href='c2.xhtml#n1'><sup>1</sup></a>.</p><p><img src='p.jpg' alt='A house'/></p>"
-                    + "".join(f"<p>Second {n}: " + "other words to read here " * 12 + "</p>" for n in range(20)),
-        "c2.xhtml": "<h1>Notes</h1>" + "".join(f"<p>Filler {n} " + "for the notes " * 20 + "</p>" for n in range(15)) + "<p id='n1'>This is the note.</p>"}
-    return epub(path, text, {"toc.ncx": NCX, "p.jpg": jpeg("green", (600, 400))}, metadata="<dc:title>A novel</dc:title><dc:creator>Some One</dc:creator>")
-
-
-@pytest.fixture
-def books(server):
-    novel(server.uploads / "novel.epub")
-    scan(server.store, server.folders, "uploads")
-    server.key = next(r["id"] for r in server.store.library(ADMIN) if r["title"] == "A novel")
-    return server
-
-
-def opened(page, books, address=""):
-    page.goto(f"{books.url}/#/read/{books.key}{address}")
-    expect(page.locator(".text h1")).to_be_visible()
-
-
-def seen(page):
-    """The paragraphs that begin on the screen."""
-    return page.evaluate("""() => { const s = document.querySelector('.sheet').getBoundingClientRect();
-      return [...document.querySelectorAll('.text [data-p]')].filter((e) => { const r = e.getClientRects()[0]; return r && r.left >= s.left - 2 && r.left < s.right && r.top >= s.top - 2 && r.top < s.bottom; }).map((e) => e.textContent.slice(0, 12)); }""")
-
-
-def place(books):
-    row = next(r for r in books.store.library(ADMIN) if r["id"] == books.key)
-    return None if row["page"] is None else (row["page"], row["panel"])
-
-
-def quiet(page, status):
-    """Once all covers were asked for: those of what is no comic, or has no file, cannot come."""
-    page.wait_for_load_state("networkidle")
-    page.goto("about:blank")
-    page.problems[:] = [p for p in page.problems if status not in p]
 
 
 def test_pages_turn_and_the_place_is_kept(page, books):

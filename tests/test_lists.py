@@ -1,8 +1,7 @@
 """Reading lists: shared collections, and .cbl files of other apps with what is not in the library as gaps."""
 import pytest
 from fastapi.testclient import TestClient
-from test_app import library, make_comic, sign_in, store  # noqa: F401 (fixtures)
-from test_uploads import person, send
+from helpers import make_comic, person, send, sign_in
 
 from panelglide import lists
 from panelglide.lists import read, written

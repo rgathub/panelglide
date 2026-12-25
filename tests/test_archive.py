@@ -2,9 +2,9 @@ import io
 import struct
 import tracemalloc
 import zipfile
-import zlib
 
 import pytest
+from helpers import stored_rar
 from PIL import Image
 
 from panelglide.archive import ArchiveError, decode, list_pages, read_comicinfo, read_page
@@ -31,20 +31,6 @@ def test_lists_pages_in_natural_order_by_signature(comic):
 
 def test_reads_awkward_names(comic):
     assert read_page(comic, "-p1 [x] é.png") == "-p1 [x] é.png".encode()
-
-
-def stored_rar(path, files):
-    """A minimal uncompressed RAR4 archive."""
-    def block(kind, flags, body, data=b""):
-        head = struct.pack("<BHH", kind, flags, 7 + len(body)) + body
-        return struct.pack("<H", zlib.crc32(head) & 0xFFFF) + head + data
-
-    out = b"Rar!\x1a\x07\x00" + block(0x73, 0, bytes(6))
-    for name, data in files.items():
-        raw = name.encode("ascii")
-        out += block(0x74, 0x8000, struct.pack("<IIBIIBBHI", len(data), len(data), 3, zlib.crc32(data), 0x5A000000,
-                                               20, 0x30, len(raw), 0o100644) + raw, data)
-    path.write_bytes(out + block(0x7B, 0x4000, b""))
 
 
 def test_reads_rar_by_signature(tmp_path):

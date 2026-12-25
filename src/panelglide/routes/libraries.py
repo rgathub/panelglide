@@ -1,0 +1,198 @@
+"""The libraries and their scans, how panel finding goes, and the check-up. For the admin."""
+import contextlib
+from collections import Counter
+
+from fastapi import Depends, HTTPException, Query, Request
+
+from ..access import rule
+from ..accounts import ADMIN
+from ..answers import listing, saved
+from ..archive import ArchiveError
+from ..bodies import Apart, Column, Comics, Forget, Kind, Named, NewLibrary, Often, Opened, Running, Splitting
+from ..checkup import checkup, keep, keep_apart
+from ..libraries import NameTooLong
+from ..scan import ignored, reclassify
+from ..scanner import SCAN_HOURS
+from ..shelves import folded
+
+SHOWN = 200         # of the EPUBs that were left out
+PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "state", "missing", "error",
+          "page_count", "pages_done", "unsure_pages")
+
+
+def add(app, parts):
+    store, folders, scanner, uploads, finder, admin = parts.store, parts.folders, parts.scanner, parts.uploads, parts.finder, parts.admin
+    wanted, admins = parts.wanted, parts.admins
+
+    @app.post("/api/comics/clear", dependencies=admins)
+    def clear_missing(body: Comics):
+        """Take those of these comics off the lists whose files are gone. Never a file."""
+        def gone(comic):
+            if not folders.there(comic["folder"]):
+                raise HTTPException(409, "The folder of this library is empty or not there now, so nothing was cleared")
+            path, root = folders.path(comic), folders.root(comic["folder"])
+            # Scans follow no links, so what is behind one stays missing
+            linked = any(p.is_symlink() for p in path.parents if p != root and p.is_relative_to(root))
+            return not path.exists() or linked or ignored(root, path.parent)
+        return {"cleared": store.clear(set(body.comics), gone)}
+
+    def shelf(library_id: str):
+        if not any(one["id"] == library_id for one in store.libraries()):
+            raise HTTPException(404, "No such library")
+        return library_id
+
+    @app.get("/api/libraries", dependencies=admins)
+    def libraries():
+        added, left, columns = store.libraries(), store.count_left_out(), store.columns()
+        scanned = store.get("scan") or {}
+        errors, going = scanned.get("errors") or {}, scanned.get("libraries", []) if scanned.get("active") else []
+        return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
+                               "upload": not uploads.problem(one),
+                               "books": one["books"], "left_out": left.get(one["id"], 0),
+                               "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
+                               "chapters": finder.state(one["id"]), "columns": columns.get(one["id"], []),
+                               "scanning": one["id"] in going or scanner.waits(one["id"]), "error": errors.get(one["id"])} for one in added],
+                "available": folders.available([one["folder"] for one in added]),
+                "writable": folders.writable(), "scan_hours": store.get("scan_hours", SCAN_HOURS)}
+
+    def column(library, name, ticked=False):
+        if not any(c["name"] == name and (c["yes"] is not None or not ticked) for c in store.columns().get(library, [])):
+            raise HTTPException(404, "There is no such column in this library")
+
+    @app.put("/api/libraries/{library_id}/columns", status_code=204, dependencies=admins)
+    def open_column(body: Opened, key=Depends(shelf)):
+        column(key, body.name)
+        store.open_column(key, body.name, body.open)
+
+    @app.post("/api/libraries/{library_id}/read", dependencies=admins)
+    def finish_marked(body: Column, key=Depends(shelf)):
+        """The titles that are ticked in this column of Calibre become finished for the admin, once."""
+        column(key, body.name, ticked=True)
+        return {"marked": store.finish_marked(ADMIN, key, body.name)}
+
+    @app.post("/api/libraries", dependencies=admins)
+    def add_library(body: NewLibrary):
+        made = None
+        if body.new:
+            if not folders.writable():
+                raise HTTPException(409, "The app may only read the comics folder, so it cannot make a folder in it")
+            if not body.name.strip() or any(one["name"].casefold() == body.name.strip().casefold() for one in store.libraries()):
+                raise HTTPException(409, "There is already a library with that name")
+            try:
+                made = folders.make(body.folder)
+            except NameTooLong:
+                raise HTTPException(409, "That folder name is too long") from None
+            except ValueError:
+                raise HTTPException(409, "A folder cannot have that name: no / \\ or :, and not starting with a dot") from None
+            except FileExistsError:
+                raise HTTPException(409, "There is already something with that name in the comics folder") from None
+            except OSError as e:
+                raise HTTPException(409, f"The folder could not be made: {e.strerror or e}") from e
+        try:
+            if body.folder not in folders.available([one["folder"] for one in store.libraries()]):
+                raise HTTPException(409, "That folder cannot be added")
+            key = saved(store.name_library(body.name, folder=body.folder), "library")
+        except BaseException:
+            if made:        # not left behind, so that it can be tried again
+                (made / ".panelglide").unlink(missing_ok=True)
+                with contextlib.suppress(OSError):
+                    made.rmdir()
+            raise
+        scanner.start()
+        return {"id": key}
+
+    @app.put("/api/libraries/{library_id}", status_code=204, dependencies=admins)
+    def rename_library(body: Named, key=Depends(shelf)):
+        saved(store.name_library(body.name, key), "library")
+
+    @app.put("/api/libraries/{library_id}/finding", status_code=204, dependencies=admins)
+    def find_panels(body: Running, key=Depends(shelf)):
+        """Start or pause looking for panels in this library."""
+        store.set_finding(body.running, key)
+
+    @app.put("/api/libraries/{library_id}/splitting", status_code=204, dependencies=admins)
+    def set_sureness(body: Splitting, key=Depends(shelf)):
+        """How sure the finder must be of a page in this library to split it, in percent."""
+        store.set_sureness(key, body.sure)
+
+    @app.get("/api/libraries/{library_id}/left-out", dependencies=admins)
+    def left_out(q: str = Query("", max_length=500), key=Depends(shelf)):
+        """The EPUBs that are not in this library, and why. There can be thousands, so only the first ones with these words."""
+        words, every = folded(q).split(), store.left_out(key)
+        found = [r for r in every if all(w in folded(r["path"]) for w in words)]
+        return {"counts": dict(Counter(r["reason"] for r in every)), "found": len(found), "files": [{k: r[k] for k in ("path", "reason", "size")} for r in found[:SHOWN]]}
+
+    @app.put("/api/libraries/{library_id}/left-out", status_code=204, dependencies=admins)
+    def forget_left_out(body: Forget, key=Depends(shelf)):
+        store.forget_left_out(key, body.path)
+
+    @app.put("/api/comics/{comic_id}/kind", status_code=204, dependencies=admins)
+    def set_kind(body: Kind, comic=Depends(wanted)):
+        if not comic["path"].lower().endswith(".epub"):
+            raise HTTPException(409, "Only an EPUB can be a comic or a book")
+        try:
+            reclassify(store, folders, comic, body.kind)
+        except (ArchiveError, OSError) as e:
+            raise HTTPException(409, f"Cannot read this file: {e}") from e
+
+    @app.post("/api/libraries/{library_id}/scan", status_code=202, dependencies=admins)
+    def scan_library(key=Depends(shelf)):
+        scanner.start(key)
+
+    @app.post("/api/libraries/{library_id}/contents", status_code=202, dependencies=admins)
+    def find_chapters(key=Depends(shelf)):
+        """Looks for the chapters of all its books without a good contents table, in the background."""
+        finder.start(key)
+
+    @app.delete("/api/libraries/{library_id}/contents", status_code=204, dependencies=admins)
+    def stop_finding_chapters(key=Depends(shelf)):
+        finder.stop(key)
+
+    @app.delete("/api/libraries/{library_id}", status_code=204, dependencies=admins)
+    def remove_library(key=Depends(shelf)):
+        finder.stop(key)
+        store.remove_library(key)
+        scanner.start()     # files moved out of it can now come over
+
+    @app.get("/api/status")
+    def status(me=Depends(admin)):
+        shown, values = rule(me)
+        with store.db() as db:
+            counts, missing = {}, {}
+            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND (c.missing OR c.kind='comic') AND {shown} "
+                                "GROUP BY c.library, c.state, c.missing", values):
+                if r[2]:
+                    missing[r[0]] = missing.get(r[0], 0) + r[3]
+                else:
+                    counts.setdefault(r[0], {})[r[1]] = r[3]
+            older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.state='done' AND c.missing=0 AND c.splits IS NULL AND c.error='' AND {shown} "
+                                    "GROUP BY c.library", values).fetchall())
+            current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
+        scanned = store.get("scan") or {}
+        going = scanned.get("libraries", []) if scanned.get("active") else []
+        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"]), "older": older.get(one["id"], 0), "counts": counts.get(one["id"], {}),
+                               "missing": missing.get(one["id"], 0), "scanning": one["id"] in going or scanner.waits(one["id"]),
+                               "error": (scanned.get("errors") or {}).get(one["id"])} for one in store.libraries()],
+                "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,
+                "pages_per_minute": store.get("speed"), "worker": store.get("worker")}
+
+    @app.post("/api/scan", status_code=202, dependencies=admins)
+    def start_scan():
+        scanner.start()
+
+    @app.put("/api/scan", status_code=204, dependencies=admins)
+    def scan_every(body: Often):
+        scanner.every(body.hours)
+
+    @app.get("/api/checkup", dependencies=admins)
+    def look_over(request: Request, library: str | None = None):
+        """What in one library, or in all, needs a look."""
+        return listing(request, checkup(store, library and shelf(library)))
+
+    @app.put("/api/checkup/kept", status_code=204, dependencies=admins)
+    def keep_copies(body: Comics):
+        keep(store, body.comics)
+
+    @app.put("/api/checkup/apart", status_code=204, dependencies=admins)
+    def names_apart(body: Apart):
+        keep_apart(store, body.kind, body.library, body.names)

@@ -1,18 +1,12 @@
 import zipfile
 
 import pytest
-from epubs import book, comic, epub, jpeg
+from epubs import book, comic, epub, jpeg, protection
 
 from panelglide.archive import ArchiveError, list_pages, read_page
 from panelglide.epub import look
 
 FONT = "http://www.idpf.org/2008/embedding"
-
-
-def protection(algorithm, name="OEBPS/c0.xhtml"):
-    return {"META-INF/encryption.xml": '<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">'
-            f'<enc:EncryptedData><enc:EncryptionMethod Algorithm="{algorithm}"/><enc:CipherData><enc:CipherReference URI="{name}"/></enc:CipherData>'
-            '</enc:EncryptedData></encryption>'}
 
 
 def test_the_pages_of_a_comic_follow_the_book_not_the_names(tmp_path):
