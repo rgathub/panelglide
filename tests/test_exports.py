@@ -89,6 +89,6 @@ def test_what_a_child_gets_in_the_list(client, kid, novel):  # noqa: F811
     assert row["Title"] == "one" and "Tags" not in row and "File" not in row
 
 
-@pytest.mark.parametrize("text, safe", [("=A1", "'=A1"), ("+1", "'+1"), ("-1", "'-1"), ("@x", "'@x"), ("\tx", "'\tx"), (" =1", "' =1"), ("＝1", "'＝1"), ("a=b", "a=b"), ("", ""), (5, 5), (None, "")])
+@pytest.mark.parametrize("text, safe", [("=A1", "'=A1"), ("+1", "'+1"), ("-1", "'-1"), ("@x", "'@x"), ("\tx", "'\tx"), (" =1", "' =1"), ("＝1", "'＝1"), ("a=b", "a=b"), ("x;=1+1", "x;'=1+1"), ("x; @y", "x;' @y"), ("x\n=1", "x\n'=1"), ("Ann; Bo", "Ann; Bo"), ("", ""), (5, 5), (None, "")])
 def test_nothing_a_spreadsheet_would_run(text, safe):
     assert plain(text) == safe

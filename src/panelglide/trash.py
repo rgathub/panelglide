@@ -17,7 +17,7 @@ from pathlib import Path, PurePath, PurePosixPath
 from .files import ORDER, _found
 from .libraries import MARKER
 from .scan import fingerprint
-from .uploads import Problem
+from .uploads import BESIDE, Problem
 
 TRASH = ".panelglide-trash"
 NOTE, FILES = "about.json", "files"
@@ -105,7 +105,7 @@ class Trash:
             problem = None if there[r["library"]] else AWAY_NOW
             if not problem and not self._whole(r):
                 problem = NOT_ALL
-            left = None if r["deleted"] > now + 60 or problem == NOT_ALL else max(0, math.ceil((r["deleted"] + KEPT - now) / DAY))
+            left = None if r["deleted"] > now + 60 or problem == NOT_ALL and not self._halfway(r) else max(0, math.ceil((r["deleted"] + KEPT - now) / DAY))
             titles.append({**{k: r[k] for k in ("key", "title", "library", "size", "deleted")}, "files": [PurePosixPath(f["path"]).name for f in r["files"]],
                            "left": left, "problem": problem})
         return {"titles": titles, "size": sum(t["size"] for t in titles)}
@@ -113,6 +113,11 @@ class Trash:
     def _whole(self, row):
         folder = self._where(row)[1] / FILES
         return all(_size(folder / PurePosixPath(f["path"]).name) == f["size"] for f in row["files"])
+
+    def _halfway(self, row):
+        """Whether it was being deleted for good, so that some of its files are gone already."""
+        note = self._read(self._where(row)[1])
+        return bool(note) and note["state"] == "deleting"
 
     # --- moving there ---
 
@@ -161,9 +166,12 @@ class Trash:
         with self.store.db() as db:
             twins = any(PurePosixPath(r[0]).parent == beside and PurePosixPath(r[0]).stem == path.stem for r in db.execute(
                 "SELECT path FROM comics WHERE library=? AND missing=0 AND id IS NOT ? AND path<>?", (comic["library"], comic["id"], comic["path"])))
+            # What lies beside the folders of other titles can be about all of them, but for the two that the app reads for the title itself
+            below = any(beside in PurePosixPath(r[0]).parent.parents for r in db.execute("SELECT path FROM comics WHERE library=? AND missing=0", (comic["library"],)))
         # A book of another name can be a title of its own, which the app does not list
         shared = shared or any(f["kind"] == "book" and PurePath(name).stem != path.stem for name, f in found.items())
-        files = [f for name, f in found.items() if name == path.name or not twins and f["kind"] != "unknown" and (not shared or PurePath(name).stem == path.stem)]
+        files = [f for name, f in found.items() if name == path.name or not twins and f["kind"] != "unknown" and (
+            PurePath(name).stem == path.stem or not shared and (not below or name.lower() in BESIDE))]
         files.sort(key=lambda f: (f["name"] != path.name, ORDER.index(f["kind"]), f["name"].casefold()))
         planned = [{"path": (beside / f["name"]).as_posix(), "size": f["size"]} for f in files]
         if not all(_fits(f["path"]) for f in planned):
@@ -187,12 +195,18 @@ class Trash:
     def move(self, comics, me, left_out=()):
         """Returns those that are in the trash now, and those that are not, with the reason. One that fails does not stop the others."""
         found, refused = self._asked(comics, left_out, me)
-        moved = []
+        moved, plans = [], []
         try:
             with self._alone():
+                # All before the first one goes: the last of a folder would seem to be alone in it, and take what `look` did not tell of
                 for comic in found:
                     try:
-                        moved.append({"key": self._move(comic), "title": comic["title"]})
+                        plans.append((comic, self._plan(comic)))
+                    except Problem as e:
+                        refused.append({"id": comic["id"], "title": comic["title"], "problem": str(e)})
+                for comic, files in plans:
+                    try:
+                        moved.append({"key": self._move(comic, files), "title": comic["title"]})
                     except Problem as e:
                         refused.append({"id": comic["id"], "title": comic["title"], "problem": str(e)})
         except Problem as e:
@@ -201,14 +215,25 @@ class Trash:
 
     @contextmanager
     def _alone(self, wait=None):
-        """No scan or upload works on the libraries meanwhile. `wait` is in seconds, or -1 for as long as it takes."""
+        """No scan or upload works on the libraries meanwhile. `wait` is in seconds, how long a scan may take."""
         with self.lock, self.scanner.paused(PATIENCE if wait is None else wait), self.finishing:
             yield
 
-    def _move(self, comic):
-        files, root, key = self._plan(comic), self.folders.root(comic["folder"]), uuid.uuid4().hex
+    def _patiently(self, does):
+        """Does this when no scan goes on. Until then it holds nothing, or everyone who deletes or puts back would wait along."""
+        while True:
+            try:
+                with self._alone(0):
+                    return does()
+            except Problem:
+                time.sleep(PATIENCE)
+
+    def _move(self, comic, files):
+        root, key = self.folders.root(comic["folder"]), uuid.uuid4().hex
+        # Never earlier than what the app has seen, or a clock that is behind would have it deleted at once
+        deleted = max(self.now(), self.store.get(f"trash_seen:{comic['library']}") or 0)
         folder = root / TRASH / key
-        note = {"version": 1, "state": "moving", "comic": comic["id"], "title": comic["title"], "deleted": self.now(), "uploaded": int(comic.get("uploaded") or 0),
+        note = {"version": 1, "state": "moving", "comic": comic["id"], "title": comic["title"], "deleted": deleted, "uploaded": int(comic.get("uploaded") or 0),
                 "files": files}
         try:
             (root / MARKER).touch()     # so that a library with nothing left is not taken for one that is not mounted
@@ -263,8 +288,9 @@ class Trash:
             with open(folder / NOTE, encoding="utf-8") as f:
                 note = json.load(f)
             files = note["files"]
+            json.dumps(note, ensure_ascii=False).encode()       # else the database could not hold it
             good = note["version"] == 1 and note["state"] in ("moving", "in", "back", "deleting") and isinstance(note["title"], str) \
-                and (note["comic"] is None or isinstance(note["comic"], str)) and type(note["deleted"]) in (int, float) and math.isfinite(note["deleted"]) \
+                and (note["comic"] is None or isinstance(note["comic"], str)) and type(note["deleted"]) in (int, float) and 0 <= note["deleted"] < 1e11 \
                 and note["uploaded"] in (0, 1) and files and all(_fits(f["path"]) and type(f["size"]) is int for f in files) \
                 and len({PurePosixPath(f["path"]).parent for f in files}) == 1
             return note if good else None
@@ -278,7 +304,7 @@ class Trash:
             place, kept = root / f["path"], folder / FILES / PurePosixPath(f["path"]).name
             here, there = _size(place), _size(kept)
             try:
-                if f["size"] and here == 0 and there == f["size"]:      # the name was taken, and then the file did not come
+                if here == 0 and there == f["size"]:      # the name was taken, and then the file did not come
                     place.unlink()
                     here = None
                 if note["state"] == "moving" and there is not None and not os.path.lexists(place):
@@ -313,24 +339,25 @@ class Trash:
 
     # --- out of it ---
 
-    def _each(self, keys, act, wait=None):
+    def _each(self, keys, act):
+        """With `_alone` around it."""
         done, refused = 0, []
-        with self._alone(wait):
-            for key in dict.fromkeys(keys):
-                row = self._row(key)
-                try:
-                    if not row:
-                        raise Problem(404, "This title is not in the trash any more")
-                    if not self.folders.there(row["folder"]):
-                        raise Problem(409, AWAY_NOW)
-                    act(row)
-                    done += 1
-                except Problem as e:
-                    refused.append({"key": key, "title": row["title"] if row else "", "problem": str(e)})
+        for key in dict.fromkeys(keys):
+            row = self._row(key)
+            try:
+                if not row:
+                    raise Problem(404, "This title is not in the trash any more")
+                if not self.folders.there(row["folder"]):
+                    raise Problem(409, AWAY_NOW)
+                act(row)
+                done += 1
+            except Problem as e:
+                refused.append({"key": key, "title": row["title"] if row else "", "problem": str(e)})
         return done, refused
 
     def back(self, keys):
-        done, refused = self._each(keys, self._back)
+        with self._alone():
+            done, refused = self._each(keys, self._back)
         return {"back": done, "refused": refused}
 
     def _back(self, row):
@@ -370,8 +397,9 @@ class Trash:
             db.execute("UPDATE comics SET missing=0, path=?, uploaded=? WHERE id=?", (path, row["uploaded"], row["comic_id"]))
             return True
 
-    def empty(self, keys, wait=None):
-        done, refused = self._each(keys, self._empty, wait)
+    def empty(self, keys):
+        with self._alone():
+            done, refused = self._each(keys, self._empty)
         return {"deleted": done, "refused": refused}
 
     def _empty(self, row):
@@ -401,13 +429,7 @@ class Trash:
     def tidy(self, now=None):
         """Undoes what was left halfway, takes in what only the notes know, and deletes what is over 30 days old."""
         now = self.now() if now is None else now
-        with self._alone(-1):
-            for one in self.store.libraries():
-                try:
-                    if self.folders.there(one["folder"]):
-                        self._mend(one)
-                except (OSError, sqlite3.Error) as e:
-                    print(f"cannot look at the trash of {one['name']}: {e}", flush=True)
+        self._patiently(self._mend_all)
         over = [r["key"] for r in self._rows() if self._over(r, now)]
         for one in self.store.libraries():
             if self.folders.there(one["folder"]):
@@ -415,12 +437,21 @@ class Trash:
         waits = {one["id"] for one in self.store.libraries() if now < self.store.get(f"trash_wait:{one['id']}", 0) or not self.folders.there(one["folder"])}
         over = [key for key in over if (row := self._row(key)) and row["library"] not in waits]
         if over:
-            print("trash:", self.empty(over, -1), flush=True)
+            done, refused = self._patiently(lambda: self._each(over, lambda row: self._over(row, now) and self._empty(row)))
+            print(f"trash: {done} deleted for good, not {refused}", flush=True)
+
+    def _mend_all(self):
+        for one in self.store.libraries():
+            try:
+                if self.folders.there(one["folder"]):
+                    self._mend(one)
+            except (OSError, sqlite3.Error) as e:
+                print(f"cannot look at the trash of {one['name']}: {e}", flush=True)
 
     def _over(self, row, now):
-        """A date that lies ahead, or a note that cannot be read, never leads to deleting."""
+        """A date that lies ahead, a note that cannot be read, or files that are not as they were never lead to deleting."""
         note = self._read(self._where(row)[1])
-        return bool(note) and note["files"] == row["files"] and now >= row["deleted"] + KEPT
+        return bool(note) and note["files"] == row["files"] and now >= row["deleted"] + KEPT and (note["state"] == "deleting" or self._whole(row))
 
     def _watch(self, library, now):
         """After a time in which nobody could see its trash, a library gets one more day before anything in it is deleted."""
@@ -437,20 +468,26 @@ class Trash:
         with self.store.db() as db:
             known = {r[0] for r in db.execute("SELECT key FROM trash WHERE library=?", (one["id"],))}
         for folder in [f for f in trash.iterdir() if KEY.fullmatch(f.name) and f.is_dir() and _within(f / FILES, root)]:
-            note = self._read(folder)
-            if not note:
-                continue
-            if folder.name in known:
-                if note["state"] == "back":
-                    self._undo(root, folder, note)
-                elif note["state"] == "moving":
-                    self._say(folder, note, "in")
-            elif note["state"] == "moving":
+            try:
+                self._mend_one(one, root, folder, folder.name in known)
+            except (OSError, sqlite3.Error, ValueError, ArithmeticError) as e:      # the others are fine
+                print(f"cannot look at {folder}: {e}", flush=True)
+
+    def _mend_one(self, one, root, folder, known):
+        note = self._read(folder)
+        if not note:
+            return
+        if known:
+            if note["state"] == "back":
                 self._undo(root, folder, note)
-            elif note["state"] == "back" and not any(p.is_file() for p in (folder / FILES).iterdir()):
-                self._drop(root, folder)        # it was put back, only the note was left
-            elif all(_size(folder / FILES / PurePosixPath(f["path"]).name) == f["size"] for f in note["files"]):
-                self._note_down(folder.name, one["id"], note)
+            elif note["state"] == "moving":
+                self._say(folder, note, "in")
+        elif note["state"] == "moving":
+            self._undo(root, folder, note)
+        elif note["state"] == "back" and not any(p.is_file() for p in (folder / FILES).iterdir()):
+            self._drop(root, folder)        # it was put back, only the note was left
+        elif all(_size(folder / FILES / PurePosixPath(f["path"]).name) == f["size"] for f in note["files"]):
+            self._note_down(folder.name, one["id"], note)
 
     def repeat(self):
         def loop():

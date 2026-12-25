@@ -3,6 +3,7 @@ import errno
 import json
 import os
 import shutil
+import threading
 import time
 
 import pytest
@@ -502,3 +503,104 @@ def test_a_title_being_looked_at_for_panels(store, library, bin, key):
     assert store.comic(key)["state"] == "queued" and not store.comic(key)["missing"]
 
 
+
+
+# --- found in review ---
+
+def test_what_is_not_whole_any_more_stays_until_the_admin_decides(store, library, bin, key):
+    bin.tidy()
+    one = bin.move([key], store.user("admin"))[0][0]["key"]
+    (library / TRASH / one / "files/cover.jpg").unlink()
+    daily(bin, time.time(), 40)
+    assert bin.all()["titles"][0]["left"] is None and (library / TRASH / one / "files/Title - Someone.cbz").exists()
+    assert bin.empty([one])["deleted"] == 1
+
+
+def test_deleting_that_stopped_halfway_is_finished(store, library, bin, key):
+    bin.tidy()
+    one = bin.move([key], store.user("admin"))[0][0]["key"]
+    folder = library / TRASH / one
+    (folder / "files/cover.jpg").unlink()
+    (folder / "about.json").write_text(json.dumps({**json.loads((folder / "about.json").read_text("utf-8")), "state": "deleting"}), "utf-8")
+    assert bin.all()["titles"][0]["left"] == 30
+    daily(bin, time.time(), 31)
+    assert not bin.all()["titles"] and not folder.exists()
+
+
+def test_the_daily_look_waits_for_a_scan_without_holding_up_others(store, library, bin, key, monkeypatch):
+    monkeypatch.setattr(module, "PATIENCE", .05)
+    with bin.scanner.lock:
+        daily_one = threading.Thread(target=bin.tidy, daemon=True)
+        daily_one.start()
+        time.sleep(.2)
+        assert not bin.lock.locked()
+        asked = threading.Thread(target=bin.move, args=([key], store.user("admin")), daemon=True)
+        asked.start()
+        asked.join(3)
+        assert not asked.is_alive() and daily_one.is_alive()
+    daily_one.join(5)
+    assert not daily_one.is_alive()
+
+
+def test_several_of_one_folder_take_only_what_was_listed(app, store, key, at, library):
+    make_comic(at / "Second.cbz", pages=2, colour=9)
+    scanned(store, library)
+    keys = [key, next(r["id"] for r in rows(store).values() if r["path"].endswith("Second.cbz"))]
+    told = app.post("/api/trash/look", json={"comics": keys}).json()
+    assert len(move(app, *keys)["moved"]) == 2
+    assert sorted(sorted(t["files"]) for t in left(app)) == sorted(sorted(f["name"] for f in t["files"]) for t in told["titles"])
+    assert {p.name for p in at.iterdir()} == {"cover.jpg", "metadata.opf"}
+
+
+def test_a_title_beside_folders_of_others(app, store, library):
+    make_comic(library / "Auth/Loose.cbz", colour=11)
+    make_comic(library / "Auth/Other/Other one.cbz", colour=12)
+    for name in ("author.jpg", "bio.txt", "Loose.jpg", "cover.jpg"):       # the cover is that of the title
+        (library / "Auth" / name).write_bytes(b"mine")
+    scanned(store, library)
+    move(app, rows(store)["Loose"]["id"])
+    assert {p.name for p in (library / "Auth").iterdir()} == {"Other", "author.jpg", "bio.txt"}
+
+
+@pytest.mark.parametrize("bad", [{"deleted": 10 ** 400}, {"deleted": 10 ** 30}, {"deleted": -5}, {"title": "\udcff"}, {"comic": "\udcff"}])
+def test_a_strange_note_does_not_stop_the_app(store, library, bin, key, bad):
+    folder = library / TRASH / ("a" * 32)
+    (folder / "files").mkdir(parents=True)
+    (folder / "files/x.txt").write_bytes(b"x")
+    (folder / "about.json").write_text(json.dumps({"version": 1, "state": "in", "comic": None, "title": "x", "deleted": 5, "uploaded": 0,
+                                                   "files": [{"path": "x.txt", "size": 1}], **bad}), "utf-8")
+    bin.tidy()
+    assert not bin.all()["titles"] and (folder / "files/x.txt").exists()
+
+
+def test_a_clock_that_was_behind(store, library, bin, key):
+    now = time.time()
+    bin.tidy(now)
+    bin.now = lambda: 0       # when it was deleted
+    bin.move([key], store.user("admin"))
+    bin.now = time.time
+    daily(bin, now + 3600, 28)
+    assert bin.all()["titles"]
+    daily(bin, now + 29 * DAY, 2)
+    assert not bin.all()["titles"]
+
+
+def test_an_empty_file_that_was_being_put_back(store, library, bin, key, at, monkeypatch):
+    (at / "notes.txt").write_bytes(b"")
+    before = there(library)
+    one = bin.move([key], store.user("admin"))[0][0]["key"]
+
+    class Stopped(BaseException):
+        pass
+    real = os.replace
+
+    def replace(source, target, **more):
+        if str(target).endswith("notes.txt"):       # its name is taken by now
+            raise Stopped
+        return real(source, target, **more)
+    with monkeypatch.context() as m:
+        m.setattr(os, "replace", replace)
+        with pytest.raises(Stopped):
+            bin.back([one])
+    bin.tidy()
+    assert bin.back([one])["back"] == 1 and there(library) == before

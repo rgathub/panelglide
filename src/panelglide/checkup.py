@@ -63,7 +63,7 @@ def checkup(store, library=None):
         marks = {kept.get(r["id"]) for r in group}
         if len(marks) == 1 and None not in marks:
             continue
-        twice.append([{**entry, **{k: r[k] for k in ("path", "isbn", "published", "language")}} for r, entry in zip(group, entries(group))])
+        twice.append([{**entry, **{k: r[k] for k in ("path", "isbn", "published", "language", "series_index")}} for r, entry in zip(group, entries(group))])
     lacks = {}
     for entry in entries(here):
         lacks.setdefault(entry["library"], Counter()).update(name for name in entry["lacks"] if name in LACKS)

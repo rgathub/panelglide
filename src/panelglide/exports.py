@@ -1,6 +1,7 @@
 """What people take with them: their highlights and notes as a text file, and a list of titles for a spreadsheet."""
 import csv
 import io
+import re
 import time
 
 from .accounts import ADMIN
@@ -64,7 +65,10 @@ def plain(value):
     """What a cell can hold without a spreadsheet running it."""
     if value is None:
         return ""
-    return f"'{value}" if isinstance(value, str) and (value.lstrip(" \u00a0") or " ")[0] in RUNS else value
+    if not isinstance(value, str):
+        return value
+    # Also after what may end a cell: in many countries a spreadsheet splits at the semicolon
+    return re.sub(rf"(^|[;\t\r\n])([ \u00a0]*)(?=[{re.escape(RUNS)}])", r"\1'\2", value)
 
 
 def _progress(entry):

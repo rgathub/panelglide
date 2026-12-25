@@ -180,3 +180,11 @@ def test_only_the_admin(client, rescan):
     rescan()
     ann = person(client)
     assert ann.get("/api/checkup").status_code == 403 and titles(ann)
+
+
+def test_copies_of_two_volumes_say_which(client, library, rescan):
+    for number in (1, 2):
+        for folder in ("a", "b"):
+            add(library, f"at {folder}{number}", "Saga", number=number)
+    rescan()
+    assert sorted([c["series_index"] for c in group] for group in look(client)["twice"]) == [[1, 1], [2, 2]]

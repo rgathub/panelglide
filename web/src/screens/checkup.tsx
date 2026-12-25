@@ -34,7 +34,7 @@ const trash = async (ids: string[], files: { library: string; path: string }[] =
 
 function OneCopy({ copy: c, ticked, last, onTick }: { copy: Copy; ticked: boolean; /** The only one that would stay. */ last: boolean; onTick: (on: boolean) => void }) {
   const { me } = useMe();
-  const facts: [string, string | undefined][] = [["Library", me.libraries.length > 1 ? me.libraries.find((l) => l.id === c.library)?.name : ""], ["Size", size(c.size)], [c.kind === "book" ? "Chapters" : "Pages", c.page_count ? String(c.page_count) : ""],
+  const facts: [string, string | undefined][] = [["Library", me.libraries.length > 1 ? me.libraries.find((l) => l.id === c.library)?.name : ""], ["Volume", c.series_index === null ? "" : `#${c.series_index}`], ["Size", size(c.size)], [c.kind === "book" ? "Chapters" : "Pages", c.page_count ? String(c.page_count) : ""],
     ["Publisher", c.publisher], ["Published", c.published || String(c.year ?? "")], ["ISBN", c.isbn], ["Language", c.language && named(c.language)],
     ["Read", c.finished ? "Finished" : c.place ? `${Math.round(progress(c) * 100)}%` : "Not started"], ["File", c.path]];
   return (
@@ -49,13 +49,16 @@ function OneCopy({ copy: c, ticked, last, onTick }: { copy: Copy; ticked: boolea
   );
 }
 
+/** The volume, when all of the copies are the same one. */
+const numbered = (group: Copy[]) => (group[0]!.series_index !== null && group.every((c) => c.series_index === group[0]!.series_index) ? ` #${group[0]!.series_index}` : "");
+
 function Twice({ group, act, busy }: { group: Copy[]; act: Act; busy: boolean }) {
   const [open, setOpen] = useState(false), [ticks, setTicks] = useState<Set<string>>(new Set());
   const { title, authors } = group[0]!, gone = group.filter((c) => ticks.has(c.id)).map((c) => c.id);
   return (
     <li>
-      <span><b>{title}</b><small>{[authors.join(", "), many(group.length, "copy", "copies")].filter(Boolean).join(", ")}</small></span>
-      <div><button type="button" class="button" aria-expanded={open} aria-label={`Compare the copies of ${title}`} onClick={() => setOpen(!open)}>Compare</button></div>
+      <span><b>{title}{numbered(group)}</b><small>{[authors.join(", "), many(group.length, "copy", "copies")].filter(Boolean).join(", ")}</small></span>
+      <div><button type="button" class="button" aria-expanded={open} aria-label={`Compare the copies of ${title}${numbered(group)}`} onClick={() => setOpen(!open)}>Compare</button></div>
       {open && (
         <div class="compared">
           <ul class="copies" aria-label={`Copies of ${title}`}>
