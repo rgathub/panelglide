@@ -77,7 +77,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
 }
 
 /** A small window with buttons. */
-export function MenuWindow({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+export function MenuWindow({ title, label = `More for ${title}`, onClose, children }: { title: string; label?: string; onClose: () => void; children: ComponentChildren }) {
   const box = useRef<HTMLElement>(null), close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {       // before a key can be pressed
@@ -92,7 +92,7 @@ export function MenuWindow({ title, onClose, children }: { title: string; onClos
   }, []);
   return (
     <div class="shade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={`More for ${title}`}>
+      <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={label}>
         <header><h2>{title}</h2><button type="button" class="button icon" aria-label="Close" onClick={onClose}>×</button></header>
         {children}
       </section>

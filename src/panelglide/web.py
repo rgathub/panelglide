@@ -9,6 +9,7 @@ import threading
 import time
 from collections import Counter
 from datetime import date
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -16,13 +17,13 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, HTTPException, Path as PathParameter, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints, model_validator
 
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError, why
-from . import api, apps, chapters, fetch, files, words
+from . import api, apps, carry, chapters, fetch, files, words
 from .contents import Finder, look, whereabouts
 from .lookup import FIELDS as LOOKED_FOR, TAKEN, Lookup
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
@@ -30,6 +31,7 @@ from .checkup import checkup, keep, keep_apart
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, with_authors
 from .devices import device
+from .epub import opened
 from .exports import catalog, notes
 from .libraries import Folders, NameTooLong
 from .like import like
@@ -1683,10 +1685,24 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         store.set_finished(me["id"], comic["id"], body.finished, body.age)
 
     @app.get("/api/comics/{comic_id}/file", dependencies=[Depends(downloader)])
-    def download(comic=Depends(readable)):
-        """The file itself, as it is in the library."""
+    def download(details: bool = False, look: bool = False, comic=Depends(readable), me=Depends(user)):
+        """The file itself, as it is in the library, or with `details` a copy that has the details in it. With `look` only whether that works."""
         if not (path := folders.real(comic)):
             raise HTTPException(404, "The comic's file is missing from the library")
+        if details:
+            try:
+                if comic["kind"] == "book":
+                    with opened(path):
+                        pass
+                else:
+                    page_names(path, comic)
+            except (ArchiveError, OSError) as e:
+                raise HTTPException(422, f"Cannot read this file: {why(e, path)}") from e
+            if look:
+                return Response(status_code=204)
+            cover = store.own_cover(comic)
+            name, size, pieces = carry.copy(Path(path), now_of(store.library(me, only=[comic["id"]])[0]), cover if cover and cover.is_file() else None, me["id"] == ADMIN)
+            return streamed(pieces, name, "application/octet-stream", size)
         return FileResponse(path, filename=Path(comic["path"]).name, media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
 
     @app.put("/api/comics/{comic_id}/hidden", status_code=204)
@@ -1708,6 +1724,24 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def attached(text, name, kind):
         return Response(text, media_type=f"{kind}; charset=utf-8", headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(re.sub(UNSAFE, '-', name), safe='')}",
                                                                             "Cache-Control": "private, no-store"})
+
+    def now_of(row):
+        """The details of a title to take along, with those that are only shown."""
+        return {**store.details(row["id"])[0], **{k: row[k] for k in ("published", "own", "stars")}}
+
+    def streamed(pieces, name, kind, size=None):
+        return StreamingResponse(pieces, media_type=kind, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}", "Cache-Control": "private, no-store",
+                                                                   **({"Content-Length": str(size)} if size is not None else {})})
+
+    @app.post("/api/details/export", dependencies=admins)
+    def export_details(body: Comics, me=Depends(user)):
+        """A metadata.opf for each of these titles, in the folders of the library, as a ZIP."""
+        rows = {r["id"]: r for r in store.library(me)}
+        wanted = [rows[key] for key in dict.fromkeys(body.comics) if key in rows]
+        names = {one["id"]: re.sub(UNSAFE, "-", one["name"]) for one in store.libraries()}
+        several = len({r["library"] for r in wanted}) > 1
+        titles = [(f"{names[r['library']]}/{r['path']}" if several else r["path"], folders.path(store.comic(r["id"])), partial(now_of, r), store.own_cover(r)) for r in wanted]
+        return streamed(carry.library(titles), "Details.zip", "application/zip")
 
     @app.get("/api/notes")
     def all_notes(library: str | None = None, me=Depends(user)):

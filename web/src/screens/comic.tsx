@@ -107,6 +107,16 @@ export function ComicPage({ id }: { id: string }) {
     await reload();
     if (path === "hidden") focusTitle();      // the button can be gone
   };
+  const carry = async () => {
+    const file = `comics/${c.id}/file?details=true`;
+    try {
+      await api(`${file}&look=true`);       // first, as a download could not say what is wrong
+      setProblem("");
+      Object.assign(document.createElement("a"), { href: `/api/${file}`, download: "" }).click();
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
   const finish = async (finished: boolean, place?: Spot) => {
     setBusy(true);
     try {
@@ -164,6 +174,7 @@ export function ComicPage({ id }: { id: string }) {
             {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}
             {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
             {me.download && !c.missing && <a class="button" href={`/api/comics/${c.id}/file`} download>Download</a>}
+            {me.download && !c.missing && <button class="button" title="A copy with the title, series and other details as they are here" onClick={carry}>Download with details</button>}
           </div>
         )}
         <div class="pickers">

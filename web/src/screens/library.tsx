@@ -12,7 +12,7 @@ import { to, useScroll } from "../route";
 import { Holder, SelectButton } from "../picking";
 import { COVER_SIZES, remember, settings, sizeCovers } from "../settings";
 import type { Comic, SavedFilter, Tag } from "../types";
-import { Covering } from "./covering";
+import { Covering, MenuWindow } from "./covering";
 import { Naming } from "./naming";
 import { closeFilter, openFilter, OpenSaved, Saving, Years } from "./saving";
 
@@ -125,16 +125,21 @@ function Listed({ kind, value }: { kind: string; value: string }) {
   const heading = `${kind === "search" ? `${shown.length.toLocaleString()} for “${value}”`
     : filters.length ? `${shown.length.toLocaleString()} of ${called(data)}` : called(data)}${series ? `, ${many(series, "series", "series")}` : ""}`;
   listed(inOrder.map((c) => c.id));      // for the edit window
-  const exportList = async () => {
+  const [asking, setAsking] = useState(false), [exporting, setExporting] = useState(false);
+  const save = async (path: string, ending: string) => {
+    setExporting(true);
     try {
-      const file = URL.createObjectURL(await api<Blob>("list", { method: "POST", body: { comics: inOrder.map((c) => c.id) }, bytes: true }));
-      Object.assign(document.createElement("a"), { href: file, download: `${(me.libraries.find((l) => l.id === library)?.name ?? "Library").replace(/[\\/:*?"<>|]/g, "-")}.csv` }).click();
+      const file = URL.createObjectURL(await api<Blob>(path, { method: "POST", body: { comics: inOrder.map((c) => c.id) }, bytes: true }));
+      Object.assign(document.createElement("a"), { href: file, download: `${(me.libraries.find((l) => l.id === library)?.name ?? "Library").replace(/[\\/:*?"<>|]/g, "-")}${ending}` }).click();
       setTimeout(() => URL.revokeObjectURL(file), 60_000);
       setFault("");
     } catch (e) {
       setFault((e as Error).message);
     }
+    setExporting(false);
+    setAsking(false);
   };
+  const exportList = () => save("list", ".csv");
   return (
     <Covering comics={inOrder} reload={reload}>
       <div class="bar of-library">
@@ -190,7 +195,15 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         </select>
         {sort === "random" ? <button type="button" class="button" onClick={() => change({ seed: Date.now() % 2 ** 31 })}>Shuffle</button> : <button type="button" class="button icon" aria-label={descending ? "Sorted high to low" : "Sorted low to high"}
           title="Reverse the order" onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>}
-        <button type="button" class="button icon to-file" aria-label="Export list" title="Save this list for a spreadsheet" onClick={exportList}>⤓</button>
+        <button type="button" class="button icon to-file" aria-label={me.admin ? "Export" : "Export list"} title={me.admin ? "Export" : "Save this list for a spreadsheet"} onClick={me.admin ? () => setAsking(true) : exportList}>⤓</button>
+        {asking && (
+          <MenuWindow title="Export" label="Export" onClose={() => setAsking(false)}>
+            <p>{many(inOrder.length, "title")}, as they are shown now.</p>
+            <button type="button" class="button" disabled={exporting} onClick={exportList}>A list for a spreadsheet</button>
+            <button type="button" class="button" disabled={exporting} onClick={() => save("details/export", " details.zip")}>Details for other apps</button>
+            <p>The details come as a metadata.opf for each title, in the folders of the library, with the covers you chose. Calibre and others read them.{exporting && " Making the file…"}</p>
+          </MenuWindow>
+        )}
         <span class="sizes" role="group" aria-label="Cover size">
           {([["Smaller covers", "−", -1], ["Larger covers", "+", 1]] as const).map(([name, sign, by]) => (
             <button key={sign} type="button" class="button icon" aria-label={name} title={name} disabled={!COVER_SIZES[covers + by]}
