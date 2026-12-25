@@ -16,10 +16,12 @@ import { type BookLook, FONTS, settings, TEXT_SIZES } from "../settings";
 import { onArrived, share as shareSettings } from "../travel";
 import { lettersOf, paragraphOf, rangeOf } from "../text";
 import type { Light, OpenComic, Spot } from "../types";
+import { oneWord } from "../words";
 import { Comforts, Dimmer, Keys, StartOver, Turn, useDim } from "./comforts";
 import { End } from "./end";
 import { useKeeper } from "./keeping";
 import { CAN_LIGHT, Colors, draw, LightBox, type Lit, litAt, LONGEST } from "./lights";
+import { Meaning } from "./meaning";
 import { SearchPanel, useSearch } from "./search";
 
 const GAP = 48;       // between two pages, never seen
@@ -49,6 +51,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
   const [from, setFrom] = useState<Spot | null>(null);        // where a link in the text was followed, or a find
   const [lights, setLights] = useState(comic.highlights), [picked, setPicked] = useState<Picked | null>(null), [chosen, setChosen] = useState("");
   const [found, setFound] = useState<{ chapter: number; start: number; end: number } | null>(null), [, redraw] = useState(0);
+  const [asked, setAsked] = useState("");      // the word whose meaning is open
   const [silent, setSilent] = useState(unsaving), [dim, setDim] = useDim(), [keys, setKeys] = useState(false);
   const [asking, setAsking] = useState(() => settings.ask && !anew && !marked && !unsaved(comic.id) && stale(comic));
   const [sliding, setSliding] = useState<number | null>(null);
@@ -144,6 +147,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
     setEnded(false);
     setOpen("");
     setChosen("");
+    setAsked("");
     setPicked(null);
     setWritingAt("");
     setAt({ chapter, goal, how });
@@ -221,6 +225,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
     if (!root.current?.querySelector(".controls :focus-visible")) setMenu(false);
     setOpen("");
     setChosen("");
+    setAsked("");
     setFound(null);
     if (ended) return forward ? undefined : setEnded(false);
     if (drawn?.chapter !== at.chapter) return;       // still on its way
@@ -290,7 +295,6 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
   }, [drawn, at.chapter, lights, found]);
   useEffect(() => () => { draw(null, [], null); }, []);
   useEffect(() => {
-    if (!CAN_LIGHT) return;
     const selected = () => {
       const selection = getSelection(), el = text.current, { chapter } = latest.current.at;
       const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
@@ -324,7 +328,16 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
     root.current?.focus();
     void saveLight(id, same ? { ...same, color } : { ...picked, id, color, note: "", created: Date.now() / 1000 });
   };
-  const box = lights.find((h) => h.id === chosen);
+  const box = asked ? undefined : lights.find((h) => h.id === chosen);
+  const single = picked ? oneWord(picked.text) : "";
+  const explain = () => {
+    beside(getSelection()?.getRangeAt(0));
+    getSelection()?.removeAllRanges();
+    setPicked(null);
+    setChosen("");
+    setAsked(single);
+  };
+  const explained = () => { setAsked(""); root.current?.focus(); };
 
   // --- the controls ---
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), toControls = useRef(false);
@@ -355,7 +368,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
   const change = (next: Partial<BookLook>) => { const all = { ...settings.book, ...next }; shareSettings({ book: all }); setLook(all); };
 
   const toSearch = () => { used(); setMenu(true); opener.current = root.current; setOpen("search"); };
-  const back = () => { if (!chosen) return close(); setChosen(""); root.current?.focus(); };
+  const back = () => { if (asked) return explained(); if (!chosen) return close(); setChosen(""); root.current?.focus(); };
 
   /** Closes what is over the text. */
   const over = asking ? () => setAsking(false) : keys ? () => setKeys(false) : null, covered = useRef(!!over);
@@ -377,7 +390,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
       if ((e.key === "Home" || e.key === "End") && !target.matches("input, select")) { e.preventDefault(); return far(e.key === "Home" ? 0 : end); }
       if (e.key === "/") { e.preventDefault(); return toSearch(); }
       if (e.key === "b" && !e.repeat) { e.preventDefault(); return bookmark(); }
-      if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !target.closest(".controls, .book-panel") && settings.book.flow === "scroll") {
+      if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !target.closest(".controls, .book-panel, .note") && settings.book.flow === "scroll") {
         e.preventDefault();
         return void (sheet.current!.scrollTop += e.key === "ArrowDown" ? 60 : -60);
       }
@@ -403,6 +416,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
     if (hadPick.current) return void (hadPick.current = false);     // that only let go of the selected text
     if (swiped.current || !getSelection()?.isCollapsed) return void (swiped.current = false);
     if (open) return setOpen("");
+    if (asked) return explained();
     const light = litAt(lit.current, e.clientX, e.clientY);
     if (light) beside(lit.current.find((l) => l.id === light)?.range);
     if (light || chosen) return setChosen(light ?? "");
@@ -457,15 +471,17 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
       )}
       <Dimmer dim={dim} />
       {ended && <End comic={comic} onRate={onRate} onNext={() => carry(silent)} onBack={() => move(false)} onClose={close} />}
-      {from && !ended && !picked && !box && <button class="button to-return" onClick={() => { setFrom(null); setFound(null); go(from.page, { panel: from.panel }, before.current || reached.current ? "read" : "quiet"); }}>Back to where you were</button>}
+      {from && !ended && !picked && !box && !asked && <button class="button to-return" onClick={() => { setFrom(null); setFound(null); go(from.page, { panel: from.panel }, before.current || reached.current ? "read" : "quiet"); }}>Back to where you were</button>}
       {mine && !ended && <span class="ribbon" aria-hidden="true" />}
-      {picked && !ended && (
+      {picked && !ended && (CAN_LIGHT || single) && (
         <div class="pick" role="group" aria-label="Selected text" onPointerDown={(e) => e.preventDefault()}>
-          {picked.text.length > LONGEST ? <span>That is too much text for one highlight</span> : <><span aria-hidden="true">Highlight</span><Colors onPick={highlight} /></>}
+          {!CAN_LIGHT ? null : picked.text.length > LONGEST ? <span>That is too much text for one highlight</span> : <><span aria-hidden="true">Highlight</span><Colors onPick={highlight} /></>}
+          {single && <button class="button" onClick={explain}>Meaning</button>}
         </div>
       )}
+      {asked && !ended && <Meaning key={asked} word={asked} language={comic.language} high={high.current} onClose={explained} />}
       {box && !ended && <LightBox key={box.id} high={high.current} light={box} onChange={(next) => { root.current?.focus(); void saveLight(box.id, next); }} onClose={() => { setChosen(""); root.current?.focus(); }} />}
-      {mine && !ended && menu && !box && (
+      {mine && !ended && menu && !box && !asked && (
         <div class="note" onFocusIn={used} onPointerDown={used}>
           {writing ? <NoteForm note={mine.note} onSave={(n) => { setWritingAt(""); void setMark(mine, n); root.current?.focus(); }} onCancel={() => { setWritingAt(""); root.current?.focus(); }} />
             : <><p>{mine.note || "Bookmarked"}</p><button class="button" onClick={() => setWritingAt(here)}>{mine.note ? "Change note" : "Add note"}</button></>}

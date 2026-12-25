@@ -477,6 +477,10 @@ kbd { padding: 1px 8px; font: inherit; font-size: 14px; background: var(--field)
 .lit-note { flex-wrap: wrap; background: var(--frame); border: 1px solid var(--ledge); box-shadow: 0 8px 24px #000a; } .lit-note.low { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); } .hushed .lit-note.low { bottom: calc(18px + env(safe-area-inset-bottom)); }
 @media (max-width: 640px) { .book:not(.hushed) :is(.to-return, .pick), .book:not(.hushed) .lit-note.low { bottom: calc(126px + env(safe-area-inset-bottom)); } }
  .lit-note p { flex: 1 1 100%; }
+.note.meaning { flex-wrap: wrap; width: 460px; max-height: 60%; overflow: hidden; outline: 0; } .meaning .entries { flex: 1 1 100%; min-height: 0; max-height: min(40dvh, 380px); overflow-y: auto; }
+.meaning h2 { font-size: 19px; } .meaning h2 small { font-weight: 400; } .meaning ol { margin: 4px 0 12px; padding-inline-start: 1.4em; } .meaning li { margin: 4px 0; } .meaning :is(q, li small) { display: block; } .meaning q { font-style: italic; color: var(--soft); }
+.meaning .credit { display: block; }
+@media (max-width: 640px) { .pick > [aria-hidden] { display: none; } }
 .marked .lit { display: block; min-width: 0; padding-inline-start: 12px; border-inline-start: 4px solid var(--lit); overflow-wrap: anywhere; } .lit q { display: block; quotes: none; }
 .look .one { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .look .one > :last-child { display: flex; width: 230px; } .look .choose button { flex: 1; } .look select { min-width: 0; } .look .sizes .button { flex: 1; }
 .book .where { min-width: 9em; }

@@ -67,6 +67,7 @@ library = call("POST", "libraries", {"name": "Uploads", "folder": "uploads"})["i
 key = call("POST", "uploads", {"library": library, "name": "Check.cbz", "size": len(comic.getvalue())})["id"]
 call("PUT", f"uploads/{key}?at=0", comic.getvalue(), "application/octet-stream")
 assert call("POST", f"uploads/{key}/finish")["id"] == call("GET", "comics")[0]["id"], "the upload did not become a comic"
+assert call("GET", "words?word=mice")["found"][0]["word"] == "mouse", "the dictionary is missing"
 # The panel models have their own licenses and must not be in a published image
 found = [p for folder in ("/app", "/data", "/home", "/opt") for p in Path(folder).rglob("*.onnx")]
 assert not found, f"models in the image: {found}"

@@ -31,6 +31,7 @@ You need Python 3.11 or later, Node.js 24 or later and, for RAR files, 7-Zip.
 ```sh
 pip install -e ".[dev]"
 cd web && npm ci && npm run build && cd ..
+python tools/dictionary.py          # optional: the dictionary for books, a download of 9.4 MB
 ```
 
 [ARCHITECTURE.md](ARCHITECTURE.md) shows how the parts fit together.

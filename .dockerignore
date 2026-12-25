@@ -2,8 +2,10 @@
 !src/**
 !web/**
 !requirements/*.txt
+!tools/dictionary.py
 !LICENSE
 !THIRD_PARTY_NOTICES.md
 **/__pycache__
 **/node_modules
 src/panelglide/static
+src/panelglide/words.db

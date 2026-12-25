@@ -24,10 +24,17 @@ RUN uv venv --python 3.13 /venv
 COPY requirements/image-$GPU.txt /tmp/requirements.txt
 RUN uv pip install --require-hashes -r /tmp/requirements.txt
 
+# The dictionary for books. Another release: change it in tools/dictionary.py too
+FROM base AS words
+ADD --checksum=sha256:126d271824ccfb57a991bbdfdf4d73b2662bda54b461a010b1aed83eb2a04597 https://github.com/globalwordnet/english-wordnet/releases/download/2026-edition/english-wordnet-2026-json.zip /tmp/words.zip
+COPY tools/dictionary.py /tmp/
+RUN python /tmp/dictionary.py /tmp/words.zip /tmp/words.db
+
 FROM base
 WORKDIR /app
 COPY src/ LICENSE THIRD_PARTY_NOTICES.md /app/
 COPY --from=web /static /app/panelglide/static
+COPY --from=words /tmp/words.db /app/panelglide/words.db
 ENV PYTHONPATH=/app PANELGLIDE_LIBRARY=/comics PANELGLIDE_DATA=/data
 RUN (userdel -r ubuntu 2>/dev/null || true) && useradd -u 1000 -m panelglide && mkdir /data /comics && chown panelglide /data
 USER panelglide

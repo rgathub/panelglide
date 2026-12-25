@@ -52,6 +52,7 @@ WHO = {
     "GET /api/genres": ADMIN, "PUT /api/genres": ADMIN, "POST /api/genres/undo": ADMIN, "POST /api/comics/clear": ADMIN,
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
+    "GET /api/words": EVERYONE,
     "GET /api/history": EVERYONE, "GET /api/comics/{comic_id}/history": EVERYONE,
     "PUT /api/me/settings": EVERYONE, "POST /api/me/looks": EVERYONE, "PUT /api/me/looks/{look_id}": EVERYONE, "DELETE /api/me/looks/{look_id}": EVERYONE,
     "PUT /api/comics/{comic_id}/view": EVERYONE,
@@ -117,7 +118,7 @@ def titles(c, library=None):
 def ask(c, name, comic, collection="none", kept="x", look="x"):
     method, path = name.split()
     url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, key_id="x", filter_id=kept, library="main", document="0" * 32)
-    return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good"}, json=BODY.get(name))
+    return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good", "word": "good"}, json=BODY.get(name))
 
 
 def test_the_list_of_addresses_is_complete(client):

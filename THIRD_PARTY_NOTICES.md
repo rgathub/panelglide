@@ -171,6 +171,45 @@ Except for uv's, the full license texts are in the image: for Python packages in
 | 7-Zip's RAR support (`7zip-rar`) | LGPL-2.1-or-later with the unRAR restriction: its code may not be used to make a program that creates RAR archives |
 | Ubuntu 26.04 and its other packages | Their own, see `/usr/share/doc/*/copyright` |
 
+### The dictionary for books
+
+[Open English WordNet 2026](https://github.com/globalwordnet/english-wordnet), which is derived from Princeton WordNet, under the
+[Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/) and the WordNet License below.
+It was changed: `tools/dictionary.py` turns its words, forms, definitions, first examples and synonyms into a small database, and leaves out the rest.
+
+```
+This software and database is being provided to you, the LICENSEE, by
+the Open English Wordnet team under the Creative Commons Attribution 4.0
+International License (CC-BY 4.0).
+
+Open English Wordnet 2026 Copyright 2026 by the Open English Wordnet team.
+
+Permission to use, copy, modify and distribute this software and
+database and its documentation for any purpose and without fee or
+royalty is hereby granted, provided that you agree to comply with
+the following copyright notice and statements, including the disclaimer,
+and that the same appear on ALL copies of the software, database and
+documentation, including modifications that you make for internal
+use or for distribution.
+
+WordNet 3.1 Copyright 2011 by Princeton University.  All rights reserved.
+
+THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON
+UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PRINCETON
+UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANT-
+ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE
+OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT
+INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR
+OTHER RIGHTS.
+
+The name of Princeton University or Princeton may not be used in
+advertising or publicity pertaining to distribution of the software
+and/or database.  Title to copyright in this software, database and
+any associated documentation shall at all times remain with
+Princeton University and LICENSEE agrees to preserve same.
+```
+
 ## Only in the Intel and CPU image
 
 | Part | License |

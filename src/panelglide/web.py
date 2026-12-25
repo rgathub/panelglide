@@ -21,7 +21,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError, why
-from . import api, apps, chapters, fetch, files
+from . import api, apps, chapters, fetch, files, words
 from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .codes import isbn, language
@@ -1540,6 +1540,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def statistics(library: str | None = None, me=Depends(user)):
         with store.db() as db:
             return stats(db, me, library, date.today(), series_key)
+
+    @app.get("/api/words", dependencies=[Depends(user)])
+    def meanings(word: str = Query(max_length=words.LONGEST)):
+        """What a word of a book means, in English. `found` is null when this copy has no dictionary."""
+        return {"found": words.look(word)}
 
     @app.get("/api/history")
     def reading_history(before: Annotated[str | None, Query(pattern=r"^\d{4}-\d\d-\d\d$")] = None, me=Depends(user)):
