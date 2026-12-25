@@ -1,25 +1,26 @@
 /** Looking up the details of many titles: the button that asks for it, and the page with what was found. Nothing is saved until someone accepts it. */
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Asking, enter, focusTitle, Unready, useReturn } from "../cards";
 import { named } from "../languages";
-import { many } from "../library";
+import { heard } from "../heard";
 import { MATCHED } from "../match";
 import { useComics, useMe } from "../me";
+import { Say } from "../say";
 import { to } from "../route";
 import type { Field, LookedUp, Suggestion } from "../types";
 import { usePicture } from "./match";
 
 type Wanted = Field | "cover";
-const NAMES: Partial<Record<Wanted, string>> = { title: "Title", authors: "Authors", series: "Series", series_index: "Number", publisher: "Publisher", year: "Year", genres: "Genres",
-  description: "Description", characters: "Characters", teams: "Teams", arcs: "Story arcs", language: "Language", isbn: "ISBN", cover: "Cover" };
+const NAMES: Partial<Record<Wanted, string>> = { title: t("Title"), authors: t("Authors"), series: t("Series"), series_index: t("Number"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"),
+  description: t("Description"), characters: t("Characters"), teams: t("Teams"), arcs: t("Story arcs"), language: t("Language"), isbn: t("ISBN"), cover: t("Cover") };
 const ASKED: Wanted[] = ["authors", "publisher", "year", "genres", "description", "language", "isbn", "cover"], FIRST: Wanted[] = ["authors", "publisher", "year", "genres", "description"];
 const empty = (v: unknown) => v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length);
 const said = (f: Wanted, v: unknown) => (f === "language" && v ? named(String(v)) : Array.isArray(v) ? v.join(", ") : empty(v) ? "" : String(v));
 
 /** Asks which details to look for. For these titles, or for a whole library. */
-export function LookUpThem({ comics, library, name = "Look up" }: { comics?: string[]; library?: string; name?: string }) {
+export function LookUpThem({ comics, library, name = t("Look up") }: { comics?: string[]; library?: string; name?: string }) {
   const [open, setOpen] = useState(false), [fields, setFields] = useState<Wanted[]>(FIRST), [again, setAgain] = useState(false), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
   const opener = useReturn(open), some = !!library || !!comics?.length, shown = open && some;
   const go = async () => {
@@ -43,7 +44,7 @@ export function LookUpThem({ comics, library, name = "Look up" }: { comics?: str
           <label class="whole"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.currentTarget.checked)} />{t("Also those that were looked up before")}</label>
           {problem && <p class="problem" role="alert">{problem}</p>}
           <p class="actions whole">
-            <button type="button" class="button main" disabled={busy || !fields.length} onClick={go}>{library ? t("Look up all titles") : `Look up ${many(comics!.length, "title")}`}</button>
+            <button type="button" class="button main" disabled={busy || !fields.length} onClick={go}>{library ? t("Look up all titles") : t("Look up {{count}} titles", { count: comics!.length })}</button>
             <button type="button" class="button" onClick={() => setOpen(false)}>{t("Cancel")}</button>
           </p>
         </fieldset>
@@ -64,13 +65,13 @@ function One({ one: s, busy, act }: { one: Suggestion; busy: boolean; act: (does
   const [ticks, setTicks] = useState<Wanted[]>(first(result));
   return (
     <li>
-      <span><b><a href={to("comic", s.id)}>{s.title}</a></b><small>{[now.authors.join(", "), s.sure ? "Sure" : "Unsure"].filter(Boolean).join(", ")}</small></span>
+      <span><b><a href={to("comic", s.id)}>{s.title}</a></b><small>{[now.authors.join(", "), s.sure ? t("Sure") : t("Unsure")].filter(Boolean).join(", ")}</small></span>
       <div>
-        <button type="button" class="button" aria-label={`Accept for ${s.title}`} disabled={busy || !ticks.length} onClick={() => act(async () => {
+        <button type="button" class="button" aria-label={t("Accept for {{title}}", { title: s.title })} disabled={busy || !ticks.length} onClick={() => act(async () => {
           const { no_cover } = await api<{ no_cover: string[] }>("lookup/accept", { method: "POST", body: { titles: [{ id: s.id, result: at, fields: ticks }] } });
-          if (no_cover.length) return `The cover of ${s.title} did not come. The rest is saved.`;
+          if (no_cover.length) return t("The cover of {{title}} did not come. The rest is saved.", { title: s.title });
         })}>{t("Accept")}</button>
-        <button type="button" class="button" aria-label={`Refuse for ${s.title}`} disabled={busy} onClick={() => act(() => api("lookup/refuse", { method: "POST", body: { comics: [s.id] } }))}>{t("Refuse")}</button>
+        <button type="button" class="button" aria-label={t("Refuse for {{title}}", { title: s.title })} disabled={busy} onClick={() => act(() => api("lookup/refuse", { method: "POST", body: { comics: [s.id] } }))}>{t("Refuse")}</button>
       </div>
       <div class="found">
         {s.results.length > 1 ? (
@@ -78,14 +79,14 @@ function One({ one: s, busy, act }: { one: Suggestion; busy: boolean; act: (does
               {s.results.map((r, i) => <option key={i} value={i}>{[r.title || r.series, r.authors[0], r.publisher, r.year].filter(Boolean).join(", ")}</option>)}
             </select>
           </label>
-        ) : <p>Found: {[result.title || result.series, result.authors.join(", ")].filter(Boolean).join(", ")}</p>}
+        ) : <p>{t("Found: {{found}}", { found: [result.title || result.series, result.authors.join(", ")].filter(Boolean).join(", ") })}</p>}
         <table class="compare">
           <thead><tr><th scope="col">{t("Take")}</th><th scope="col">{t("Now")}</th><th scope="col">{t("Found")}</th></tr></thead>
           <tbody>
             {fields.map((f) => (
               <tr key={f}>
                 <td><label><input type="checkbox" checked={ticks.includes(f)} onChange={(e) => { const on = e.currentTarget.checked; setTicks((tag) => (on ? [...tag, f] : tag.filter((x) => x !== f))); }} />{NAMES[f]}</label></td>
-                <td>{f === "cover" ? <small>{now.cover ? "has one" : "none"}</small> : said(f, now[f]) || <small>{t("nothing")}</small>}</td>
+                <td>{f === "cover" ? <small>{now.cover ? t("has one") : t("none")}</small> : said(f, now[f]) || <small>{t("nothing")}</small>}</td>
                 <td>{f === "cover" ? <FoundCover url={result.cover!} /> : said(f, result[f])}</td>
               </tr>
             ))}
@@ -123,25 +124,26 @@ export function LookupPage() {
   return (
     <div class="settings lookup">
       <h1>{t("Look-up")}</h1>
-      <p>Details found for titles that lack some. Accept or refuse each; nothing is saved before. To look up more, use Select in the library{me.admin && <>, or <a href="#/settings/checkup">{t("Check-up")}</a></>}.</p>
+      <p>{me.admin ? <Say text="Details found for titles that lack some. Accept or refuse each; nothing is saved before. To look up more, use Select in the library, or <a>Check-up</a>." a={(inside: string) => <a href="#/settings/checkup">{inside}</a>} />
+        : t("Details found for titles that lack some. Accept or refuse each; nothing is saved before. To look up more, use Select in the library.")}</p>
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
       {!!d.waiting && (
         <div class="waiting-ones">
-          <p role="status">{many(d.waiting, "title")} still to look up.{d.problem && ` ${d.problem}.`.replace(/\.\.$/, ".")}{d.until && ` It goes on by itself at ${new Date(d.until * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`}</p>
+          <p role="status">{t("{{count}} titles still to look up.", { count: d.waiting })}{d.problem && ` ${heard(d.problem)}.`.replace(/\.\.$/, ".")}{d.until && ` ${t("It goes on by itself at {{time}}.", { time: new Date(d.until * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) })}`}</p>
           <button type="button" class="button" onClick={() => act(() => api("lookup", { method: "DELETE" }))}>{t("Stop")}</button>
         </div>
       )}
-      {!!d.none && <p>Nothing was found for {many(d.none, "title")}.</p>}
-      {!!d.failed && <p>{many(d.failed, "title")} could not be looked up. Look them up again to try once more.</p>}
+      {!!d.none && <p>{t("Nothing was found for {{count}} titles.", { count: d.none })}</p>}
+      {!!d.failed && <p>{t("{{count}} titles could not be looked up. Look them up again to try once more.", { count: d.failed })}</p>}
       {!known && !d.waiting && <p>{t("There is nothing to accept.")}</p>}
       {!!d.sure && (
-        <Asking button={t("Accept all sure ones")} sure={`Accept ${many(d.sure, "title")}`} onYes={() => act(async () => {
+        <Asking button={t("Accept all sure ones")} sure={t("Accept {{count}} titles", { count: d.sure })} onYes={() => act(async () => {
           const { no_cover } = await api<{ no_cover: string[] }>("lookup/accept", { method: "POST", body: { sure: true } });
-          if (no_cover.length) return `${many(no_cover.length, "cover")} did not come. The rest is saved.`;
+          if (no_cover.length) return t("{{count}} covers did not come. The rest is saved.", { count: no_cover.length });
         })}>{t("The details that are missing are taken from the first result. Each can be undone in Edit details.")}</Asking>
       )}
       <ul class="rows suggestions" aria-label={t("Suggestions")}>{titles.map((s) => <One key={s.id} one={s} busy={busy} act={act} />)}</ul>
-      {known > titles.length && <p>{(known - titles.length).toLocaleString()} more come once these are done.</p>}
+      {known > titles.length && <p>{t("{{count}} more come once these are done.", { count: known - titles.length })}</p>}
     </div>
   );
 }

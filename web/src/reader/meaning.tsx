@@ -27,7 +27,7 @@ export function Meaning({ word, language, high, onClose }: { word: string; langu
             <h2>{e.word} <small>{e.kind}</small></h2>
             <ol>
               {e.meanings.slice(0, all ? undefined : FIRST).map((m) => (
-                <li key={m.text}>{m.text}{m.example && <q>{m.example}</q>}{!!m.same.length && <small>Also: {m.same.join(", ")}</small>}</li>
+                <li key={m.text}>{m.text}{m.example && <q>{m.example}</q>}{!!m.same.length && <small>{t("Also: {{words}}", { words: m.same.join(", ") })}</small>}</li>
               ))}
             </ol>
           </section>

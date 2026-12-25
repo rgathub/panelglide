@@ -25,7 +25,7 @@ function Sheet({ comic, page, number, row, width, cut, onSize, onCut }: { cut: B
   return (
     <div class="sheet-of" data-page={number} style={{ top: `${row.top}px`, height: `${row.height}px`, width: `${width}px` }}>
       {picture.state === "failed" ? (
-        <div class="lost" role="alert"><p>Page {number + 1} did not load</p>
+        <div class="lost" role="alert"><p>{t("Page {{number}} did not load", { number: String(number + 1) })}</p>
           <button class="button" onClick={(e) => { e.stopPropagation(); picture.load(); }}>{t("Try again")}</button></div>
       ) : <Picture of={picture} />}
     </div>

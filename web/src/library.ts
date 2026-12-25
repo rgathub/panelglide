@@ -1,5 +1,5 @@
 /** Sorting, filtering, grouping and searching the comic list. */
-import { t, tongue } from "./i18n";
+import { t, locale } from "./i18n";
 import type { Comic } from "./types";
 
 export const SORTS = { title: t("Title"), author: t("Author"), surname: t("Author, last name"), added: t("Date added"), year: t("Year"), rating: t("Rating"), progress: t("Progress"), updated: t("Last read"), started: t("Date started"),
@@ -50,7 +50,7 @@ export function yearsOf(from: string, to: string): string {
 }
 export type Group = { key: string; name: string; comics: Comic[] };
 
-const collator = new Intl.Collator(tongue(), { numeric: true, sensitivity: "base" });
+const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: "base" });
 export const compare = (a: string, b: string) => collator.compare(a, b);
 /** Without the signs it begins with, which do not decide its place. */
 const unsigned = (name: string) => name.replace(/^[^\p{L}\p{N}]+(?=[\p{L}\p{N}])/u, "");

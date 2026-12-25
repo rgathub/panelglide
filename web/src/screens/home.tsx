@@ -41,15 +41,15 @@ export function Home() {
     const item = (text: string, series: boolean) => <button type="button" class="button" onClick={() => { close(); change({ comic: c, series }, true); }}>{text}</button>;
     return (
       <>
-        {on(c, "Continue reading") && item("Hide from Continue reading", false)}
-        {on(c, "Continue series", "New in series") && item("Hide this series from Home", true)}
+        {on(c, "Continue reading") && item(t("Hide from Continue reading"), false)}
+        {on(c, "Continue series", "New in series") && item(t("Hide this series from Home"), true)}
       </>
     );
   };
   const note = (gone || problem) && (
     <div class="selecting hid" role="group" aria-label={t("Hidden from Home")}>
       {problem ? <p class="problem" role="alert">{problem}</p>
-        : <p role="status">{gone!.series ? gone!.comic.series : gone!.comic.title} is hidden until you read it again.</p>}
+        : <p role="status">{t("{{name}} is hidden until you read it again.", { name: gone!.series ? gone!.comic.series : gone!.comic.title })}</p>}
       {gone && <button type="button" class="button" ref={undo} onClick={() => change(gone, false)}>{t("Undo")}</button>}
       <button type="button" class="button" onClick={() => { setGone(null); setProblem(""); focusTitle(); }}>{t("Close")}</button>
     </div>

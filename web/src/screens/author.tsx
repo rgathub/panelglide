@@ -3,8 +3,10 @@ import { t } from "../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { keepFocus } from "../focus";
+import { heard } from "../heard";
 import { useMe } from "../me";
 import { dropGuard, useGuard } from "../route";
+import { Say } from "../say";
 import type { AuthorFound, AuthorInfo } from "../types";
 import { usePicture } from "./match";
 
@@ -31,13 +33,39 @@ export function About({ name, count }: { name: string; count: string }) {
         {!!data?.text && <p class="words">{data.text}</p>}
         {(!!data?.source && !!data.text || credit) && (
           <p class="credits">
-            {!!data?.source && !!data.text && <span>From <a href={data.link} target="_blank" rel="noreferrer">{data.source}</a>{data.source === "Wikipedia" && <>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">{t("CC BY-SA")}</a></>}{data.edited && ", changed"}</span>}
-            {credit && <span><a href={credit.link} target="_blank" rel="noreferrer">Photo{credit.by && ` by ${credit.by}`}</a>, {credit.license_link ? <a href={credit.license_link} target="_blank" rel="noreferrer">{credit.license}</a> : credit.license}</span>}
+            {!!data?.source && !!data.text && <Source data={data} />}
+            {credit && <Credit credit={credit} />}
           </p>
         )}
       </div>
       {editing && data && <AuthorWindow name={name} now={data} onClose={close} onSaved={async () => { await reload(); close(); }} />}
     </header>
+  );
+}
+
+const out = (href: string) => (inside: string) => <a href={href} target="_blank" rel="noreferrer">{inside}</a>;
+
+/** Where the text is from. */
+function Source({ data }: { data: AuthorInfo }) {
+  const a = out(data.link), l = out("https://creativecommons.org/licenses/by-sa/4.0/"), values = { source: data.source };
+  return (
+    <span>
+      {data.source === "Wikipedia"
+        ? (data.edited ? <Say text="From <a>{{source}}</a>, <l>CC BY-SA</l>, changed" values={values} a={a} l={l} /> : <Say text="From <a>{{source}}</a>, <l>CC BY-SA</l>" values={values} a={a} l={l} />)
+        : (data.edited ? <Say text="From <a>{{source}}</a>, changed" values={values} a={a} /> : <Say text="From <a>{{source}}</a>" values={values} a={a} />)}
+    </span>
+  );
+}
+
+/** Who the photo is by, and under which license. */
+function Credit({ credit }: { credit: NonNullable<AuthorInfo["credit"]> }) {
+  const a = out(credit.link), l = credit.license_link ? out(credit.license_link) : undefined, values = { name: credit.by ?? "", license: credit.license };
+  return (
+    <span>
+      {credit.by
+        ? (l ? <Say text="<a>Photo by {{name}}</a>, <l>{{license}}</l>" values={values} a={a} l={l} /> : <Say text="<a>Photo by {{name}}</a>, {{license}}" values={values} a={a} />)
+        : (l ? <Say text="<a>Photo</a>, <l>{{license}}</l>" values={values} a={a} l={l} /> : <Say text="<a>Photo</a>, {{license}}" values={values} a={a} />)}
+    </span>
   );
 }
 
@@ -127,7 +155,7 @@ function AuthorWindow({ name, now, onClose, onSaved }: { name: string; now: Auth
               {results && !results.length && <p role="status">{t("Nobody with this name was found in Wikipedia or Open Library.")}</p>}
               {!!results?.length && <ul class="results people">{results.map((r) => <Person key={r.provider + r.id} who={r} chosen={r === found} onUse={() => use(r)} />)}</ul>}
             </div>
-          ) : <p>Looking up authors is off. {me.admin ? <a href="#/settings/match">{t("Turn it on in Settings")}</a> : "The admin can turn it on in Settings."}</p>}
+          ) : <p>{t("Looking up authors is off.")} {me.admin ? <a href="#/settings/match">{t("Turn it on in Settings")}</a> : t("The admin can turn it on in Settings.")}</p>}
           <div class="writing">
             <div class="photo">
               {shown ? <img src={shown} alt={t("The photo")} /> : <span class="no-cover">{t("No photo")}</span>}
@@ -175,15 +203,15 @@ function Person({ who, chosen, onUse }: { who: AuthorFound; chosen: boolean; onU
   const { src } = usePicture(who.photo?.url ?? null);
   return (
     <li>
-      <button type="button" aria-label={`Use ${who.name}`} aria-pressed={chosen} onClick={onUse}>
+      <button type="button" aria-label={t("Use {{name}}", { name: who.name })} aria-pressed={chosen} onClick={onUse}>
         {src ? <img src={src} alt="" /> : <span class="no-cover" aria-hidden="true" />}
         <span>
           <strong>{who.name}</strong>
           <small>{[who.description, who.years].filter(Boolean).join(", ")}</small>
-          {who.names && <small class="sign">Their {who.provider === "wikipedia" ? "article" : "list of works"} names {who.names}</small>}
+          {who.names && <small class="sign">{who.provider === "wikipedia" ? t("Their article names {{names}}", { names: who.names }) : t("Their list of works names {{names}}", { names: who.names })}</small>}
         </span>
       </button>
-      <a href={who.link} target="_blank" rel="noreferrer" aria-label={`${who.name} in ${who.provider === "wikipedia" ? "Wikipedia" : "Open Library"}`}>{who.provider === "wikipedia" ? t("Wikipedia") : t("Open Library")}</a>
+      <a href={who.link} target="_blank" rel="noreferrer" aria-label={who.provider === "wikipedia" ? t("{{name}} in Wikipedia", { name: who.name }) : t("{{name}} in Open Library", { name: who.name })}>{who.provider === "wikipedia" ? t("Wikipedia") : t("Open Library")}</a>
     </li>
   );
 }
@@ -218,12 +246,14 @@ export function LookUpAuthors() {
         <>
           <p>{s.running ? <button type="button" class="button" onClick={() => act("DELETE")}>{t("Stop")}</button>
             : <button type="button" class="button" disabled={!s.of} onClick={() => act("POST")}>{!left && s.of ? t("Look up those not found again") : s.looked ? t("Look up the others") : t("Look up all authors")}</button>}</p>
-          <p role="status">{s.looked.toLocaleString()} of {s.of.toLocaleString()} looked up{!!s.looked && `: ${s.found.toLocaleString()} found, ${s.unsure.toLocaleString()} to check, ${s.none.toLocaleString()} not found${s.own ? `, ${s.own.toLocaleString()} saved by hand` : ""}`}.</p>
+          <p role="status">{!s.looked ? t("{{looked}} of {{of}} looked up.", { looked: s.looked, of: s.of })
+            : s.own ? t("{{looked}} of {{of}} looked up: {{found}} found, {{unsure}} to check, {{none}} not found, {{own}} saved by hand.", { looked: s.looked, of: s.of, found: s.found, unsure: s.unsure, none: s.none, own: s.own })
+              : t("{{looked}} of {{of}} looked up: {{found}} found, {{unsure}} to check, {{none}} not found.", { looked: s.looked, of: s.of, found: s.found, unsure: s.unsure, none: s.none })}</p>
           {!s.looked && <p><small>{t("This covers the authors of all libraries. It goes slowly, as Wikipedia allows about ten requests a minute: thousands of authors take a day or more. You can stop it and go on later.")}</small></p>}
-          {s.running && s.problem && <p><small>{s.problem}. Waiting before the next try.</small></p>}
+          {s.running && s.problem && <p><small>{t("{{problem}}. Waiting before the next try.", { problem: heard(s.problem) })}</small></p>}
           {!!s.check.length && (
             <details open={!s.running}>
-              <summary>{s.unsure.toLocaleString()} to check</summary>
+              <summary>{t("{{count}} to check", { count: s.unsure })}</summary>
               <p><small>{t("Several people have the name, or the article names none of your titles. Open one and choose Edit, Look up.")}</small></p>
               <ul class="names">{s.check.map((name) => <li key={name}><a href={`#/authors/${encodeURIComponent(name)}`}>{name}</a></li>)}</ul>
             </details>

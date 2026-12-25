@@ -1,21 +1,20 @@
 /** What this user read and when: of one title on its page, and of all day by day. */
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 import { useEffect, useState } from "preact/hooks";
 import { coverUrl, useLoad } from "../api";
 import { Notice, Unready } from "../cards";
-import { many } from "../library";
 import { to, useScroll } from "../route";
 import { duration } from "../time";
 import type { Comic, OpenComic, Past, TitlePast } from "../types";
 
-const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }), LONG = new Intl.DateTimeFormat(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+const DAY = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" }), LONG = new Intl.DateTimeFormat(locale(), { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 /** Noon, so that it is that day whatever the clocks did. */
 const at = (day: string) => new Date(`${day}T12:00:00`);
-const told = (seconds: number, pages: number) => `${duration(seconds)}${pages ? `, ${many(pages, "page")}` : ""}`;
+const told = (seconds: number, pages: number) => `${duration(seconds)}${pages ? `, ${t("{{count}} pages", { count: pages })}` : ""}`;
 
 function heading(day: string, now = new Date()) {
   const back = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime() - at(day).getTime()) / 86_400_000);
-  return back === 0 ? "Today" : back === 1 ? "Yesterday" : LONG.format(at(day));
+  return back === 0 ? t("Today") : back === 1 ? t("Yesterday") : LONG.format(at(day));
 }
 
 export function TitleHistory({ comic: c }: { comic: OpenComic }) {
@@ -28,8 +27,8 @@ export function TitleHistory({ comic: c }: { comic: OpenComic }) {
       <h2>{t("Reading history")}</h2>
       <dl>
         {started && <><dt>{t("Started")}</dt><dd>{DAY.format(at(started))}</dd></>}
-        {(marked || !!finishes.length) && <><dt>{t("Finished")}</dt><dd>{[...finishes.map((at) => DAY.format(at * 1000)), ...(marked ? ["on an unknown day, says Calibre"] : [])].join("; ")}</dd></>}
-        {!!days.length && <><dt>{t("Time")}</dt><dd>{duration(sum("seconds"))} on {many(days.length, "day")}{!!sum("pages") && `, ${many(sum("pages"), "page")}`}</dd></>}
+        {(marked || !!finishes.length) && <><dt>{t("Finished")}</dt><dd>{[...finishes.map((at) => DAY.format(at * 1000)), ...(marked ? [t("on an unknown day, says Calibre")] : [])].join("; ")}</dd></>}
+        {!!days.length && <><dt>{t("Time")}</dt><dd>{t("{{time}} on {{count}} days", { time: duration(sum("seconds")), count: days.length })}{!!sum("pages") && `, ${t("{{count}} pages", { count: sum("pages") })}`}</dd></>}
       </dl>
       {days.length > 1 && (
         <details>

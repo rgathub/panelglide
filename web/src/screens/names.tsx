@@ -3,13 +3,12 @@ import { t } from "../i18n";
 import { useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { focused, Unready, useReturn } from "../cards";
-import { many } from "../library";
 import { useComics, useMe } from "../me";
 import { useMore } from "../more";
 import type { Names, NameKind, Spelled } from "../types";
 
-const KINDS: Record<NameKind, { title: string; find: string }> = { authors: { title: "Authors", find: "Find an author" },
-  series: { title: "Series", find: "Find a series" }, publishers: { title: "Publishers", find: "Find a publisher" } };
+const KINDS: Record<NameKind, { title: string; find: string }> = { authors: { title: t("Authors"), find: t("Find an author") },
+  series: { title: t("Series"), find: t("Find a series") }, publishers: { title: t("Publishers"), find: t("Find a publisher") } };
 const plain = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 /** The server compares names like this. */
 const same = (a: string, b: string) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
@@ -32,12 +31,12 @@ function NameRow({ one, kind, all, where, onSaved }: { one: Named; kind: NameKin
   };
   return (
     <li>
-      <span><b>{name}</b><small>{[many(one.comics, "title"), where].filter(Boolean).join(", ")}</small></span>
+      <span><b>{name}</b><small>{[t("{{count}} titles", { count: one.comics }), where].filter(Boolean).join(", ")}</small></span>
       <div>
-        {!open ? <button type="button" class="button" ref={opener} aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>{t("Rename")}</button> : into ? (
+        {!open ? <button type="button" class="button" ref={opener} aria-label={t("Rename {{name}}", { name })} onClick={() => setOpen(true)}>{t("Rename")}</button> : into ? (
           <div class="asking">
-            <span>{into.name} is there already, with {many(into.comics, "title")}. The two become one.</span>
-            <button type="button" class="button" onClick={() => save(into.name)}>Merge into {into.name}</button>
+            <span>{t("{{name}} is there already, with {{titles}}. The two become one.", { name: into.name, titles: t("{{count}} titles", { count: into.comics }) })}</span>
+            <button type="button" class="button" onClick={() => save(into.name)}>{t("Merge into {{name}}", { name: into.name })}</button>
             <button type="button" class="button" ref={focused} onClick={() => setInto(null)}>{t("Cancel")}</button>
           </div>
         ) : (
@@ -49,7 +48,7 @@ function NameRow({ one, kind, all, where, onSaved }: { one: Named; kind: NameKin
             if (there) setInto(there);
             else void save(next);
           }}>
-            <input ref={(el) => { if (el && !field.current) el.focus(); field.current = el; }} class="field" aria-label={`New name for ${name}`} defaultValue={name} maxLength={500} required />
+            <input ref={(el) => { if (el && !field.current) el.focus(); field.current = el; }} class="field" aria-label={t("New name for {{name}}", { name })} defaultValue={name} maxLength={500} required />
             <button class="button">{t("Save")}</button>
             <button type="button" class="button" onClick={close}>{t("Cancel")}</button>
             {problem && <p class="problem" role="alert">{problem}</p>}
@@ -88,11 +87,11 @@ export function NamesPage() {
               <ul class="rows" aria-labelledby="changed-names">
                 {data.changed.map(({ name, now, library }) => (
                   <li key={library + name}>
-                    <span>{name}<small>{[`Shown as ${now}`, where(library)].filter(Boolean).join(", ")}</small></span>
-                    <div><button type="button" class="button" aria-label={`Undo ${name}`} onClick={async () => {
+                    <span>{name}<small>{[t("Shown as {{name}}", { name: now }), where(library)].filter(Boolean).join(", ")}</small></span>
+                    <div><button type="button" class="button" aria-label={t("Undo {{name}}", { name })} onClick={async () => {
                       try {
                         await api(`names/${kind}/undo`, { method: "POST", body: { name, library } });
-                        setSaid(`${name} comes back as the files are scanned.`);
+                        setSaid(t("{{name}} comes back as the files are scanned.", { name }));
                       } catch (e) {
                         setSaid((e as Error).message);
                       }
@@ -121,7 +120,7 @@ export function NamesPage() {
 /** In Check-up: one name in several spellings, to choose the right one. */
 export function SpelledRow({ one: { kind, library, names }, busy, act }: { one: Spelled; busy: boolean; act: (does: () => Promise<unknown>) => Promise<void> }) {
   const [right, setRight] = useState(names[0]!.name), { reload } = useComics();
-  const what = { authors: "Author", series: "Series", publishers: "Publisher" }[kind];
+  const what = { authors: t("Author"), series: t("Series"), publishers: t("Publisher") }[kind];
   const use = async () => {
     for (const { name } of names) if (name !== right) await api(`names/${kind}`, { method: "PUT", body: { name, now: right, library } });
     await reload();
@@ -131,11 +130,11 @@ export function SpelledRow({ one: { kind, library, names }, busy, act }: { one: 
       <fieldset class="spellings">
         <legend>{what}</legend>
         {names.map(({ name, comics }) => (
-          <label key={name}><input type="radio" name={`${kind} ${library} ${names[0]!.name}`} checked={right === name} onChange={() => setRight(name)} /><span>{name}<small>{many(comics, "title")}</small></span></label>
+          <label key={name}><input type="radio" name={`${kind} ${library} ${names[0]!.name}`} checked={right === name} onChange={() => setRight(name)} /><span>{name}<small>{t("{{count}} titles", { count: comics })}</small></span></label>
         ))}
       </fieldset>
       <div>
-        <button type="button" class="button" disabled={busy} onClick={() => act(use)}>Use {right}</button>
+        <button type="button" class="button" disabled={busy} onClick={() => act(use)}>{t("Use {{name}}", { name: right })}</button>
         <button type="button" class="button" disabled={busy} onClick={() => act(() => api("checkup/apart", { method: "PUT", body: { kind, library, names: names.map((n) => n.name) } }))}>{t("Keep them apart")}</button>
       </div>
     </li>

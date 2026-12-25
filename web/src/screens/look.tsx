@@ -29,7 +29,7 @@ function Preview({ id }: { id: string }) {
   );
 }
 
-const COLORS = { background: "Background", text: "Text", accent: "Buttons and links", shelf: "Shelf" } as const;
+const COLORS = { background: t("Background"), text: t("Text"), accent: t("Buttons and links"), shelf: t("Shelf") } as const;
 
 function Making({ start, id, onDone }: { start: Own; /** Changes this one. */ id?: string; onDone: (id?: string) => Promise<void> }) {
   const [look, setLook] = useState(start), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), first = useRef<HTMLInputElement>(null);
@@ -58,7 +58,7 @@ function Making({ start, id, onDone }: { start: Own; /** Changes this one. */ id
       </div>
       <p><small>{t("The app shows the colors as you choose. The others are worked out from these four.")}</small></p>
       <div role="status">{!!hard.length && (
-        <p class="hard">{hard.length === 2 ? "Text, buttons and links are" : hard[0] === "text" ? "Text is" : "Buttons and links are"} hard to read with these colors.{" "}
+        <p class="hard">{hard.length === 2 ? t("Text, buttons and links are hard to read with these colors.") : hard[0] === "text" ? t("Text is hard to read with these colors.") : t("Buttons and links are hard to read with these colors.")}{" "}
           <button type="button" class="button" onClick={() => setLook(mended(look))}>{t("Use the nearest that can be read")}</button></p>
       )}</div>
       <div class="actions">
@@ -103,7 +103,7 @@ export function Looks() {
   );
   return (
     <>
-      {settings.follow ? <div class="look-pair">{pick("While this device is light", "day")}{pick("While this device is dark", "night")}</div> : (
+      {settings.follow ? <div class="look-pair">{pick(t("While this device is light"), "day")}{pick(t("While this device is dark"), "night")}</div> : (
         <div class="looks" role="group" aria-label={t("Look")}>
           {Object.entries(all).map(([id, name]) => <button key={id} type="button" aria-pressed={id === now} onClick={() => change({ shelves: id })}><Preview id={id} />{name}</button>)}
         </div>
@@ -112,9 +112,9 @@ export function Looks() {
       <div class="actions">
         <button type="button" class="button" ref={opener} onClick={() => setMaking({ start: { ...colorsOf(now === "wood" ? "slate" : now), name: "" } })}>{t("Make your own")}</button>
         <button type="button" class="button" aria-expanded={adding} onClick={() => { setAdding(!adding); setProblem(""); }}>{t("Add from text")}</button>
-        {mine && <button type="button" class="button" onClick={() => setMaking({ start: mine, id: now })}>Change {mine.name}</button>}
-        {mine && <button type="button" class="button" onClick={copy}>Copy {mine.name} as text</button>}
-        {mine && <Asking button={`Delete ${mine.name}`} sure={t("Delete the look")} onYes={async () => { await api(`me/looks/${now}`, { method: "DELETE" }); await refresh(); change({}); }}>{t("The app then shows Slate.")}</Asking>}
+        {mine && <button type="button" class="button" onClick={() => setMaking({ start: mine, id: now })}>{t("Change {{name}}", { name: mine.name })}</button>}
+        {mine && <button type="button" class="button" onClick={copy}>{t("Copy {{name}} as text", { name: mine.name })}</button>}
+        {mine && <Asking button={t("Delete {{name}}", { name: mine.name })} sure={t("Delete the look")} onYes={async () => { await api(`me/looks/${now}`, { method: "DELETE" }); await refresh(); change({}); }}>{t("The app then shows Slate.")}</Asking>}
       </div>
       {adding && (
         <form class="look-adding" onSubmit={(e) => { e.preventDefault(); add(); }}>

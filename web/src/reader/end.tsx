@@ -34,10 +34,10 @@ export function End({ comic, onRate, onNext, onBack, onClose }: { /** Before the
   useEffect(() => button.current?.focus(), [following]);
   return (
     <div class="message" role="dialog" aria-label={t("Finished")}>
-      <p>You finished {comic.title}</p>
+      <p>{t("You finished {{title}}", { title: comic.title })}</p>
       {!isAway() && <Rate comic={comic} onChange={onRate} />}
       {following && <Cover comic={following} />}
-      {following && <h2>{list ? `Next in ${list}` : t("Next")}: {following.title}</h2>}
+      {following && <h2>{list ? t("Next in {{list}}: {{title}}", { list, title: following.title }) : t("Next: {{title}}", { title: following.title })}</h2>}
       <div class="actions">
         {/* Replaces this comic in the history, so that Close still leaves the reader */}
         {following && (

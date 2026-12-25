@@ -4,7 +4,7 @@ import { listed } from "../opened";
 import { api } from "../api";
 import { Card, Direction, Fan, Notice, Unready } from "../cards";
 import { choose } from "../edit";
-import { arrange, groupSeries, many, SERIES_SHOWS, SERIES_SORTS, type SeriesShow, type SeriesSort } from "../library";
+import { arrange, groupSeries, SERIES_SHOWS, SERIES_SORTS, type SeriesShow, type SeriesSort } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
@@ -13,6 +13,8 @@ import type { Comic } from "../types";
 import { Dots } from "../picking";
 import { Covering, Marks, MenuWindow } from "./covering";
 import { AgePicker, TagPicker } from "./tags";
+
+const SHOWN: Record<(typeof SERIES_SHOWS)[number], string> = { "not started": t("Not started"), "in progress": t("In progress"), finished: t("Finished") };
 
 /** Until the page is closed. */
 let view: { sort: SeriesSort; descending: boolean; show: SeriesShow } = { sort: "name", descending: false, show: "" };
@@ -31,10 +33,10 @@ export function Series() {
   return (
     <>
       <div class="bar">
-        <h1>{show ? `${shown.length.toLocaleString()} of ${many(groups.length, "series", "series")}` : many(groups.length, "series", "series")}</h1>
+        <h1>{show ? t("{{shown}} of {{all}}", { shown: shown.length, all: t("{{count}} series", { count: groups.length }) }) : t("{{count}} series", { count: groups.length })}</h1>
         <select aria-label={t("Show")} value={show} onChange={(e) => change({ show: e.currentTarget.value as SeriesShow })}>
           <option value="">{t("All series")}</option>
-          {SERIES_SHOWS.map((s) => <option key={s} value={s}>{s[0]!.toUpperCase() + s.slice(1)}</option>)}
+          {SERIES_SHOWS.map((s) => <option key={s} value={s}>{SHOWN[s]}</option>)}
         </select>
         <select aria-label={t("Sort by")} value={sort} onChange={(e) => {
           const by = e.currentTarget.value as SeriesSort;
@@ -86,20 +88,21 @@ export function OneSeries({ series }: { series: string }) {
   return (
     <Covering comics={volumes} reload={reload}>
       <div class="bar of-series">
-        <h1>{first.series}, {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}</h1>
+        <h1>{t("{{name}}, {{count}} volumes", { name: first.series, count: volumes.length })}</h1>
         {next && (
           <a class="button main" href={to("read", next.id)}>
-            {next.place ? t("Continue") : t("Read")} {next.series_index === null ? next.title : `#${next.series_index}`}
+            {next.place ? t("Continue {{volume}}", { volume: next.series_index === null ? next.title : `#${next.series_index}` })
+              : t("Read {{volume}}", { volume: next.series_index === null ? next.title : `#${next.series_index}` })}
           </a>
         )}
         {me.edit && <button type="button" class="button" onClick={() => choose(volumes.map((c) => c.id))}>{t("Edit details")}</button>}
-        <button type="button" class="button icon" ref={opener} aria-label={`More for ${first.series}`} title={t("More")} aria-haspopup="dialog" onClick={() => { setProblem(""); setMore(true); }}><Dots /></button>
+        <button type="button" class="button icon" ref={opener} aria-label={t("More for {{name}}", { name: first.series })} title={t("More")} aria-haspopup="dialog" onClick={() => { setProblem(""); setMore(true); }}><Dots /></button>
       </div>
       {problem && !more && <p class="problem" role="alert">{problem}</p>}
       {more && (
         <MenuWindow title={first.series} onClose={close}>
           {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
-          {first.opens && <button type="button" class="button" onClick={asUsual}>Always opens in {OPENINGS[first.opens]}. Open as usual again</button>}
+          {first.opens && <button type="button" class="button" onClick={asUsual}>{t("Always opens in {{opening}}. Open as usual again", { opening: OPENINGS[first.opens] })}</button>}
           {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>{t("Show on Home")}</button>}
           <Marks comics={here} reload={reload} all={close} />
           {me.admin && <TagPicker comics={volumes} onChange={reload} />}

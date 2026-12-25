@@ -60,7 +60,7 @@ WHO = {
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
     "GET /api/words": EVERYONE,
-    "GET /api/tongues": EVERYONE, "GET /api/tongues/{code}": EVERYONE, "PUT /api/tongues/{code}": ADMIN, "DELETE /api/tongues/{code}": ADMIN,
+    "GET /api/tongues/{code}": EVERYONE, "PUT /api/tongues/{code}": ADMIN, "DELETE /api/tongues/{code}": ADMIN,
     "GET /api/comics/{comic_id}/like": EVERYONE,
     "POST /api/details/export": ADMIN,     "GET /api/comics/{comic_id}/notes": EVERYONE, "GET /api/notes": EVERYONE, "POST /api/list": EVERYONE,
     "GET /api/checkup": ADMIN, "PUT /api/checkup/kept": ADMIN,

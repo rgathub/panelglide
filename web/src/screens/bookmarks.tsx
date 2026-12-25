@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, coverUrl, pageUrl, useLoad } from "../api";
 import { type Named, percent, type Whereabouts } from "../book";
 import { Notice, Unready } from "../cards";
-import { many } from "../library";
 import { mark, setLight } from "../kept";
 import { useMe, within } from "../me";
 import { to, useScroll } from "../route";
@@ -41,7 +40,9 @@ export function NoteForm({ note, onSave, onCancel }: { note: string; onSave: (no
 /** One bookmark. `named` shows whose it is. */
 function Row({ comic, m, stop, at, named, onChange }: { comic: Comic; m: Mark; stop: Stop; /** In a book. */ at?: Named; named?: boolean; onChange: () => Promise<unknown> }) {
   const [writing, setWriting] = useState(false), [problem, setProblem] = useState(""), button = useRef<HTMLButtonElement>(null);
-  const page = comic.kind !== "book" ? `page ${m.page + 1}` : at ? [at.title, percent(at.share)].filter(Boolean).join(", ") : `part ${m.page + 1}`, name = named ? `${comic.title}, ${page}` : page;
+  const number = String(m.page + 1), spot = comic.kind === "book" && at ? [at.title, percent(at.share)].filter(Boolean).join(", ") : "";
+  const page = comic.kind !== "book" ? t("page {{number}}", { number }) : at ? spot : t("part {{number}}", { number }), name = named ? `${comic.title}, ${page}` : page;
+  const headed = comic.kind !== "book" ? t("Page {{number}}", { number }) : at ? spot.charAt(0).toUpperCase() + spot.slice(1) : t("Part {{number}}", { number });
   const set = async (note: string | null) => {
     try {
       await mark(comic.id, m.page, m.panel, note);
@@ -55,14 +56,14 @@ function Row({ comic, m, stop, at, named, onChange }: { comic: Comic; m: Mark; s
   };
   return (
     <li>
-      <a class="marked" href={to("read", comic.id, "at", String(m.page), String(m.panel))} aria-label={`Open ${name}`}>
+      <a class="marked" href={to("read", comic.id, "at", String(m.page), String(m.panel))} aria-label={t("Open {{name}}", { name })}>
         <Piece comic={comic} stop={stop} />
-        <span>{named && <b>{comic.title}</b>}<small>{page[0]!.toUpperCase() + page.slice(1)}</small>{m.note && <span class="note-text">{m.note}</span>}</span>
+        <span>{named && <b>{comic.title}</b>}<small>{headed}</small>{m.note && <span class="note-text">{m.note}</span>}</span>
       </a>
       {writing ? <NoteForm note={m.note} onSave={set} onCancel={() => { setWriting(false); setTimeout(() => button.current?.focus()); }} /> : (
         <div>
-          <button class="button" ref={button} aria-label={`${m.note ? "Change" : "Add"} the note of ${name}`} onClick={() => setWriting(true)}>{m.note ? t("Change note") : t("Add note")}</button>
-          <button class="button" aria-label={`Remove the bookmark of ${name}`} onClick={() => set(null)}>{t("Remove")}</button>
+          <button class="button" ref={button} aria-label={m.note ? t("Change the note of {{name}}", { name }) : t("Add the note of {{name}}", { name })} onClick={() => setWriting(true)}>{m.note ? t("Change note") : t("Add note")}</button>
+          <button class="button" aria-label={t("Remove the bookmark of {{name}}", { name })} onClick={() => set(null)}>{t("Remove")}</button>
         </div>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
@@ -90,13 +91,13 @@ function LightRow({ book, light: h, named, onChange }: { book: Comic; light: Lig
   };
   return (
     <li>
-      <a class="marked" href={to("read", book.id, "at", String(h.chapter), String(h.panel))} aria-label={`Open ${name}${named ? ` in ${book.title}` : ""}`}>
+      <a class="marked" href={to("read", book.id, "at", String(h.chapter), String(h.panel))} aria-label={named ? t("Open {{name}} in {{title}}", { name, title: book.title }) : t("Open {{name}}", { name })}>
         <span class={`lit ${h.color}`}>{named && <b>{book.title}</b>}<q>{text}</q>{h.note && <span class="note-text">{h.note}</span>}</span>
       </a>
       {writing ? <NoteForm note={h.note} onSave={(note) => set({ ...h, note })} onCancel={() => { setWriting(false); setTimeout(() => button.current?.focus()); }} /> : (
         <div>
-          <button class="button" ref={button} aria-label={`${h.note ? "Change" : "Add"} the note of ${name}`} onClick={() => setWriting(true)}>{h.note ? t("Change note") : t("Add note")}</button>
-          <button class="button" aria-label={`Remove the highlight ${name}`} onClick={() => set(null)}>{t("Remove")}</button>
+          <button class="button" ref={button} aria-label={h.note ? t("Change the note of {{name}}", { name }) : t("Add the note of {{name}}", { name })} onClick={() => setWriting(true)}>{h.note ? t("Change note") : t("Add note")}</button>
+          <button class="button" aria-label={t("Remove the highlight {{name}}", { name })} onClick={() => set(null)}>{t("Remove")}</button>
         </div>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
@@ -148,11 +149,11 @@ export function Bookmarks() {
   if (!data.length && !lights.data.length) return <><div class="bar"><h1>{t("Bookmarks")}</h1></div><Notice title={t("No bookmarks yet")}><p>{t("While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again. Select text in a book to highlight it.")}</p></Notice></>;
   return (
     <>
-      <div class="bar"><h1>{many(data.length, "bookmark")}</h1>{(!!lights.data.length || data.some((m) => m.note)) && <Export path={within("notes", library)} />}</div>
+      <div class="bar"><h1>{t("{{count}} bookmarks", { count: data.length })}</h1>{(!!lights.data.length || data.some((m) => m.note)) && <Export path={within("notes", library)} />}</div>
       {!!data.length && <section class="marks all"><ul class="rows">{data.map((m) => <Row key={`${m.comic.id}/${m.page}/${m.panel}`} named comic={m.comic} m={m} at={names[m.comic.id]?.[`${m.page}/${m.panel}`]} stop={m.stop} onChange={reload} />)}</ul></section>}
       {!!lights.data.length && (
         <section class="marks all" aria-label={t("Highlights")}>
-          <h2>{many(lights.data.length, "highlight")}</h2>
+          <h2>{t("{{count}} highlights", { count: lights.data.length })}</h2>
           <ul class="rows">{lights.data.map((h) => <LightRow key={h.id} named book={h.comic} light={h} onChange={lights.reload} />)}</ul>
         </section>
       )}

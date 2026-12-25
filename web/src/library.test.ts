@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arrange, arrangeAuthors, called, countGenres, filterComics, groupSeries, groupsOf, letterOf, many, progress, readOf, search, sortComics, suggest, withFilter } from "./library";
+import { arrange, arrangeAuthors, called, countGenres, filterComics, groupSeries, groupsOf, letterOf, progress, readOf, search, sortComics, suggest, withFilter } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
@@ -191,8 +191,6 @@ test("signs before a name do not decide its place", () => {
 
 test("large numbers are easy to read", () => {
   expect(called([comic("a")], 21255)).toBe(`${(21255).toLocaleString()} comics`);
-  expect(many(1, "comic")).toBe("1 comic");
-  expect(many(2000, "series", "series")).toBe(`${(2000).toLocaleString()} series`);
 });
 
 test("the letter a name is found under", () => {

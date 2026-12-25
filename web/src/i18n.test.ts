@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { best, blank, check, speak, t, tongue } from "./i18n";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { best, blank, check, draft, locale, sorted, speak, t, tongue } from "./i18n";
 
 describe("choosing a language", () => {
   const has = ["en", "de", "fr", "pt-BR", "hi"];
@@ -54,4 +54,25 @@ describe("a file of a language", () => {
 
 it("notices a link that was lost in a translation", () => {
   expect(check("de", { "Open <a>Settings</a>": "Einstellungen" }, { "Open <a>Settings</a>": "Open <a>Settings</a>" }).wrong).toEqual(["Open <a>Settings</a>"]);
+});
+
+describe("a language that someone adds", () => {
+  const english = { Home: "Home", "Delete {{name}}": "Delete {{name}}", "{{count}} titles_one": "{{count}} title", "{{count}} titles_other": "{{count}} titles" };
+  it("begins with a file of every text, with what is translated already", () => expect(draft("nl", { Home: "Thuis", Old: "Oud" }, english)).toEqual(
+    { Home: "Thuis", "Delete {{name}}": "", "{{count}} titles_one": "", "{{count}} titles_other": "" }));
+  it("has only the texts that can be shown", () => expect(sorted("nl", { Home: "Thuis", "Delete {{name}}": "Weg {{naam}}", Old: "Oud", "{{count}} titles_other": " " }, english)).toEqual(
+    { good: { Home: "Thuis" }, missing: ["Delete {{name}}", "{{count}} titles_one", "{{count}} titles_other"], unknown: ["Old"], wrong: ["Delete {{name}}"] }));
+});
+
+describe("dates and numbers", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it("follow the region of the browser, when it is of the same language", () => {
+    vi.stubGlobal("navigator", { languages: ["fr-CH", "en-GB"] });
+    speak("en", {});
+    expect(locale()).toBe("en-GB");
+    speak("fr", { "{{count}} titles_other": "{{count}} titres" });
+    expect(locale()).toBe("fr-CH");
+    speak("de", {});
+    expect(locale()).toBe("de");
+  });
 });

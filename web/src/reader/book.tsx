@@ -167,7 +167,10 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
     const el = text.current!;
     if (el.dataset.chapter !== String(drawn.chapter)) {
       el.innerHTML = drawn.html;       // which the server made of an allowlist
-      if (!el.textContent?.trim() && !el.querySelector("img")) el.innerHTML = '<p data-p="0">This part of the book has nothing that can be shown here.</p>';
+      if (!el.textContent?.trim() && !el.querySelector("img")) {
+        el.innerHTML = '<p data-p="0"></p>';
+        el.firstElementChild!.textContent = t("This part of the book has nothing that can be shown here.");
+      }
       el.dataset.chapter = String(drawn.chapter);
       rtl.current = isRtl((el.textContent ?? "").slice(0, 5000));
       el.dir = sheet.current!.dir = rtl.current ? "rtl" : "ltr";
@@ -274,7 +277,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
     } catch (e) {
       setMarks(before);
       setWritingAt("");
-      setProblem(`The bookmark was not saved: ${(e as Error).message}`);
+      setProblem(t("The bookmark was not saved: {{why}}", { why: (e as Error).message }));
       setMenu(true);
     }
   };
@@ -315,7 +318,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
     } catch (e) {
       setLights(before);
       setChosen("");
-      setProblem(`The highlight was not saved: ${(e as Error).message}`);
+      setProblem(t("The highlight was not saved: {{why}}", { why: (e as Error).message }));
       setMenu(true);
     }
   };
@@ -446,7 +449,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
 
   const loaded = drawn?.chapter === at.chapter, share = overall(sizes, at.chapter, shown.part), percent = `${Math.round((sliding ?? share) * 100)}%`;
   const title = about && about.contents[entryAt(about.contents, at.chapter, loaded ? reachedIt : undefined)]?.title;
-  const position = [title, paged && loaded && `page ${shown.screen + 1} of ${shown.screens} in this chapter`, percent].filter(Boolean).join(", ");
+  const position = [title, paged && loaded && t("page {{page}} of {{total}} in this chapter", { page: String(shown.screen + 1), total: String(shown.screens) }), percent].filter(Boolean).join(", ");
   return (
     <div class={menu ? "reader book" : "reader book hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}
       data-paper={look.paper} data-flow={look.flow} data-font={look.font} data-align={look.align} data-lines={look.lines} data-margins={look.margins}>
@@ -502,13 +505,13 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
         onPick={(f) => { setFound(f); jump(f.chapter, { char: f.start }); root.current?.focus(); }} />}
       {open === "look" && <LookPanel look={look} onChange={change} />}
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={(e) => { if (e.detail) root.current?.focus(); }}>
-        <button class="button turn" onClick={() => { move(false); setMenu(true); }} disabled={!at.chapter && !shown.screen && (paged || !sheet.current?.scrollTop)}><Turn name="Back" left={!rtl.current} /></button>
-        <button class="button turn" onClick={() => { move(true); setMenu(true); }}><Turn name="Next" left={rtl.current} /></button>
+        <button class="button turn" onClick={() => { move(false); setMenu(true); }} disabled={!at.chapter && !shown.screen && (paged || !sheet.current?.scrollTop)}><Turn name={t("Back")} left={!rtl.current} /></button>
+        <button class="button turn" onClick={() => { move(true); setMenu(true); }}><Turn name={t("Next")} left={rtl.current} /></button>
         <span class="slide"><input type="range" min={0} max={1000} value={Math.round((sliding ?? share) * 1000)} aria-label={t("Place in the book")} aria-valuetext={percent}
           onInput={(e) => setSliding(Number(e.currentTarget.value) / 1000)}
           onChange={(e) => { const { chapter, part } = whereIs(sizes, Number(e.currentTarget.value) / 1000); setSliding(null); setFrom(null); go(chapter, { part }, "looked"); }}
           onPointerUp={() => root.current?.focus()} /></span>
-        <span class="where">{paged ? `${shown.screen + 1} of ${shown.screens}, ` : ""}{percent}</span>
+        <span class="where">{paged ? t("{{page}} of {{total}}, {{percent}}", { page: String(shown.screen + 1), total: String(shown.screens), percent }) : percent}</span>
         <button class="button" aria-expanded={open === "contents"} onClick={panel("contents")}>{t("Contents")}</button>
         <button class="button to-search" aria-expanded={open === "search"} aria-label={t("Search in the book")} title={t("Search in the book")} onClick={panel("search")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
@@ -564,13 +567,13 @@ function LookPanel({ look, onChange }: { look: BookLook; onChange: (next: Partia
         <button class="button" aria-label={t("Smaller text")} disabled={!look.size} onClick={() => onChange({ size: look.size - 1 })}>A−</button>
         <button class="button" aria-label={t("Larger text")} disabled={look.size === TEXT_SIZES.length - 1} onClick={() => onChange({ size: look.size + 1 })}>A+</button>
       </span></div>
-      <div class="one"><span aria-hidden="true">{t("Layout")}</span><Choose label={t("Layout")} value={look.flow} choices={{ pages: "Pages", scroll: "Scroll" }} onChange={(flow) => onChange({ flow })} /></div>
-      <div class="one"><span aria-hidden="true">{t("Paper")}</span><Choose label={t("Paper")} value={look.paper} choices={{ light: "Light", sepia: "Sepia", dark: "Dark" }} onChange={(paper) => onChange({ paper })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Layout")}</span><Choose label={t("Layout")} value={look.flow} choices={{ pages: t("Pages"), scroll: t("Scroll") }} onChange={(flow) => onChange({ flow })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Paper")}</span><Choose label={t("Paper")} value={look.paper} choices={{ light: t("Light"), sepia: t("Sepia"), dark: t("Dark") }} onChange={(paper) => onChange({ paper })} /></div>
       <div class="one"><span aria-hidden="true">{t("Font")}</span><select aria-label={t("Font")} value={look.font} onChange={(e) => onChange({ font: e.currentTarget.value as BookLook["font"] })}>
         {Object.entries(FONTS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></div>
-      <div class="one"><span aria-hidden="true">{t("Alignment")}</span><Choose label={t("Alignment")} value={look.align} choices={{ start: "Normal", justify: "Justified" }} onChange={(align) => onChange({ align })} /></div>
-      <div class="one"><span aria-hidden="true">{t("Line spacing")}</span><Choose label={t("Line spacing")} value={look.lines} choices={{ tight: "Tight", normal: "Normal", loose: "Loose" }} onChange={(lines) => onChange({ lines })} /></div>
-      <div class="one"><span aria-hidden="true">{t("Margins")}</span><Choose label={t("Margins")} value={look.margins} choices={{ narrow: "Narrow", normal: "Normal", wide: "Wide" }} onChange={(margins) => onChange({ margins })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Alignment")}</span><Choose label={t("Alignment")} value={look.align} choices={{ start: t("Normal"), justify: t("Justified") }} onChange={(align) => onChange({ align })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Line spacing")}</span><Choose label={t("Line spacing")} value={look.lines} choices={{ tight: t("Tight"), normal: t("Normal"), loose: t("Loose") }} onChange={(lines) => onChange({ lines })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Margins")}</span><Choose label={t("Margins")} value={look.margins} choices={{ narrow: t("Narrow"), normal: t("Normal"), wide: t("Wide") }} onChange={(margins) => onChange({ margins })} /></div>
     </div>
   );
 }

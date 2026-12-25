@@ -1,15 +1,16 @@
 /** Deleting titles: the question before it, Undo after it, and the trash in Settings. Only for the admin. */
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, reloadAll, useLoad } from "../api";
 import { Asking, enter, focusTitle, useReturn } from "../cards";
-import { called, many } from "../library";
+import { heard } from "../heard";
+import { called } from "../library";
 import { useMe } from "../me";
 import { useMore } from "../more";
 import { size } from "../time";
 import type { Comic, InTrash, ToTrash } from "../types";
 
-const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const DAY = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
 /** As many as the server takes at once. */
 export const MOST = 100;
 
@@ -43,7 +44,7 @@ export function JustTrashed() {
     try {
       const { refused } = await api<{ refused: Refusal[] }>("trash/back", { method: "POST", body: { keys: now.map((tag) => tag.key) } });
       await reloadAll();
-      if (refused.length) setProblem(refused.map((r) => `${r.title}: ${r.problem}.`).join(" "));
+      if (refused.length) setProblem(refused.map((r) => `${r.title}: ${heard(r.problem)}.`).join(" "));
       else { told([]); focusTitle(); }
     } catch (e) {
       setProblem((e as Error).message);
@@ -52,7 +53,7 @@ export function JustTrashed() {
   };
   return (
     <div class="trashed" role="status">
-      <span>{problem || (now.length === 1 ? `${now[0]!.title} is in the trash.` : `${now.length} titles are in the trash.`)}</span>
+      <span>{problem || (now.length === 1 ? t("{{title}} is in the trash.", { title: now[0]!.title }) : t("{{count}} titles are in the trash.", { count: now.length }))}</span>
       {!problem && <button type="button" class="button" disabled={busy} onClick={undo}>{t("Undo")}</button>}
       <button type="button" class="button icon" aria-label={t("Close")} onClick={() => told([])}>×</button>
     </div>
@@ -82,13 +83,14 @@ export function Doom({ comics, onClose, onDone }: { comics: Comic[]; onClose: ()
   };
   const stay = found?.titles.filter((tag) => tag.problem) ?? [], files = found?.titles.flatMap((tag) => tag.files) ?? [];
   return (
-    <fieldset ref={enter} class="doom" tabIndex={-1} aria-label={`Delete ${one ? comics[0]!.title : called(comics)}`}>
+    <fieldset ref={enter} class="doom" tabIndex={-1} aria-label={t("Delete {{name}}", { name: one ? comics[0]!.title : called(comics) })}>
       {!found ? !problem && <p>{t("Looking at the files…")}</p> : (
         <>
-          {!!files.length && <p>This moves {many(files.length, "file")}, {size(found.size)}, to the trash. You can put {one ? "it" : "them"} back from Settings, Trash, for 30 days. After that the files are deleted for good.</p>}
+          {!!files.length && <p>{one ? t("This moves {{count}} files, {{size}}, to the trash. You can put it back from Settings, Trash, for 30 days. After that the files are deleted for good.", { count: files.length, size: size(found.size) })
+            : t("This moves {{count}} files, {{size}}, to the trash. You can put them back from Settings, Trash, for 30 days. After that the files are deleted for good.", { count: files.length, size: size(found.size) })}</p>}
           {one && <ul>{files.map((f) => <li key={f.name}>{f.name} <small>{size(f.size)}</small></li>)}</ul>}
-          {!!files.length && found.calibre && <p><small>This library is also Calibre’s. Calibre will still list {one ? "the title" : "the titles"}, without the files.</small></p>}
-          {!!stay.length && <ul class="problem">{stay.map((tag, i) => <li key={i}>{one ? "" : `${tag.title}: `}{tag.problem}.</li>)}</ul>}
+          {!!files.length && found.calibre && <p><small>{one ? t("This library is also Calibre’s. Calibre will still list the title, without the files.") : t("This library is also Calibre’s. Calibre will still list the titles, without the files.")}</small></p>}
+          {!!stay.length && <ul class="problem">{stay.map((tag, i) => <li key={i}>{one ? "" : `${tag.title}: `}{heard(tag.problem!)}.</li>)}</ul>}
         </>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
@@ -108,14 +110,14 @@ export function DeleteThem({ comics, onChange }: { comics: Comic[]; onChange: ()
     <div class="collect">
       <button type="button" class="button" ref={opener} aria-expanded={shown} disabled={!comics.length} onClick={() => { setRefused([]); setOpen(!shown); }}>{t("Delete")}</button>
       {shown && (comics.length > MOST
-        ? <fieldset aria-label={t("Delete")}><p>Up to {MOST} titles can be deleted at once. Select fewer.</p></fieldset>
+        ? <fieldset aria-label={t("Delete")}><p>{t("Up to {{count}} titles can be deleted at once. Select fewer.", { count: MOST })}</p></fieldset>
         : <Doom comics={comics} onClose={() => setOpen(false)} onDone={async (r) => { setRefused(r); setOpen(false); await onChange(); }} />)}
-      {!shown && !!refused.length && <ul class="problem stayed" role="alert">{refused.map((r, i) => <li key={i}>{r.title}: {r.problem}.</li>)}</ul>}
+      {!shown && !!refused.length && <ul class="problem stayed" role="alert">{refused.map((r, i) => <li key={i}>{r.title}: {heard(r.problem)}.</li>)}</ul>}
     </div>
   );
 }
 
-const left = (days: number | null) => (days === null ? "Stays until you decide" : days === 0 ? "Goes today" : `${many(days, "day")} left`);
+const left = (days: number | null) => (days === null ? t("Stays until you decide") : days === 0 ? t("Goes today") : t("{{count}} days left", { count: days }));
 
 export function TrashPage() {
   const { data, error, reload } = useLoad<InTrash>("trash"), { me } = useMe();
@@ -126,7 +128,7 @@ export function TrashPage() {
     setProblem("");
     try {
       const { refused } = await api<{ refused: Refusal[] }>("trash/back", { method: "POST", body: { keys: [key] } });
-      if (refused.length) setProblem(`${refused[0]!.title}: ${refused[0]!.problem}.`);
+      if (refused.length) setProblem(`${refused[0]!.title}: ${heard(refused[0]!.problem)}.`);
     } catch (e) {
       setProblem((e as Error).message);
     }
@@ -143,7 +145,7 @@ export function TrashPage() {
       if (moved.some((tag) => keys.includes(tag.key))) told([]);
       await reload();
     }
-    setProblem(refused.map((r) => `${r.title}: ${r.problem}.`).join(" "));
+    setProblem(refused.map((r) => `${r.title}: ${heard(r.problem)}.`).join(" "));
   };
   return (
     <section class="settings">
@@ -154,20 +156,20 @@ export function TrashPage() {
       {!!titles.length && (
         <>
           <div class="empty-trash">
-            <span>{many(titles.length, "title")}, {size(data!.size)}</span>
-            <Asking button={t("Empty the trash")} sure={`Delete ${many(titles.length, "title")} for good`} onYes={() => empty(titles.map((tag) => tag.key))}>{t("This deletes the files of everything in the trash. It cannot be undone.")}</Asking>
+            <span>{t("{{count}} titles", { count: titles.length })}, {size(data!.size)}</span>
+            <Asking button={t("Empty the trash")} sure={t("Delete {{count}} titles for good", { count: titles.length })} onYes={() => empty(titles.map((tag) => tag.key))}>{t("This deletes the files of everything in the trash. It cannot be undone.")}</Asking>
           </div>
           <ul class="rows" aria-label={t("In the trash")}>
             {some.map((tag) => (
               <li key={tag.key}>
                 <span><b>{tag.title}</b>
-                  <small>{[me.libraries.length > 1 && me.libraries.find((l) => l.id === tag.library)?.name, `deleted ${DAY.format(tag.deleted * 1000)}`, size(tag.size), left(tag.left)].filter(Boolean).join(", ")}</small>
-                  {tag.problem && <small class="problem">{tag.problem}.</small>}
+                  <small>{[me.libraries.length > 1 && me.libraries.find((l) => l.id === tag.library)?.name, t("deleted {{date}}", { date: DAY.format(tag.deleted * 1000) }), size(tag.size), left(tag.left)].filter(Boolean).join(", ")}</small>
+                  {tag.problem && <small class="problem">{heard(tag.problem)}.</small>}
                 </span>
                 <div>
-                  <button type="button" class="button" disabled={busy || !!tag.problem} aria-label={`Put ${tag.title} back`} onClick={() => back(tag.key)}>{t("Put back")}</button>
-                  <Asking button={t("Delete for good")} what={`Delete ${tag.title} for good`} sure={t("Delete for good")} onYes={() => empty([tag.key])}>
-                    This deletes {many(tag.files.length, "file")} of {tag.title}. It cannot be undone.
+                  <button type="button" class="button" disabled={busy || !!tag.problem} aria-label={t("Put {{title}} back", { title: tag.title })} onClick={() => back(tag.key)}>{t("Put back")}</button>
+                  <Asking button={t("Delete for good")} what={t("Delete {{title}} for good", { title: tag.title })} sure={t("Delete for good")} onYes={() => empty([tag.key])}>
+                    {t("This deletes {{count}} files of {{title}}. It cannot be undone.", { count: tag.files.length, title: tag.title })}
                   </Asking>
                 </div>
               </li>

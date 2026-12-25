@@ -1,5 +1,5 @@
 /** The Match tab: search a provider, pick a result, tick what to take. Nothing is saved until Save. */
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { type Draft, isList } from "../edit";
@@ -10,8 +10,8 @@ import { useMe } from "../me";
 import type { Field, Provider, Result } from "../types";
 
 const NAMES: Partial<Record<Field, string>> = {
-  title: "Title", authors: "Authors", series: "Series", series_index: "Number", publisher: "Publisher", year: "Year", genres: "Genres", description: "Description",
-  characters: "Characters", teams: "Teams", arcs: "Story arcs", language: "Language", isbn: "ISBN",
+  title: t("Title"), authors: t("Authors"), series: t("Series"), series_index: t("Number"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"), description: t("Description"),
+  characters: t("Characters"), teams: t("Teams"), arcs: t("Story arcs"), language: t("Language"), isbn: t("ISBN"),
 };
 const shown = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === null || v === undefined ? "" : String(v));
 
@@ -60,14 +60,15 @@ export function MatchTab({ id, book, draft, cover, onTicked, onApply }: Props) {
     if (waiting.length) {
       return (
         <div class="detail matching">
-          {waiting.map((p) => <p key={p.id}>{p.name} needs {p.needs.join(" and ")} in the container’s settings.</p>)}
+          {waiting.map((p) => <p key={p.id}>{t("{{name}} needs {{settings}} in the container’s settings.", { name: p.name, settings: new Intl.ListFormat(locale()).format(p.needs) })}</p>)}
         </div>
       );
     }
     return (
       <div class="detail matching">
         <p>{book ? t("Books are looked up in Google Books, which is not turned on.") : t("No provider is turned on, so there is nothing to search.")}</p>
-        {me.admin ? <p><a class="button" href="#/settings/match">Turn {book ? "it" : "one"} on in Settings</a></p> : <p>The admin can turn {book ? "it" : "one"} on in Settings.</p>}
+        {me.admin ? <p><a class="button" href="#/settings/match">{book ? t("Turn it on in Settings") : t("Turn one on in Settings")}</a></p>
+          : <p>{book ? t("The admin can turn it on in Settings.") : t("The admin can turn one on in Settings.")}</p>}
       </div>
     );
   }
@@ -112,14 +113,14 @@ export function MatchTab({ id, book, draft, cover, onTicked, onApply }: Props) {
           onKeyDown={(e) => { if (e.key === "Enter") void search(e); }} />
         <button type="button" class="button" disabled={busy || !query.trim()} onClick={search}>{busy ? t("Searching…") : t("Search")}</button>
       </div>
-      {usable.length === 1 && <p><small>In {usable[0]!.name}</small></p>}
+      {usable.length === 1 && <p><small>{t("In {{name}}", { name: usable[0]!.name })}</small></p>}
       {problem && <p class="problem" role="alert">{problem}</p>}
       {picked ? <Picked result={picked} draft={draft} cover={cover} onTicked={onTicked} onBack={() => setPicked(null)} onApply={(...taken) => { setPicked(null); onApply(...taken); }} />
         : results && (results.length ? (
           <ul class="results">
             {results.map((r) => (
               <li key={r.id}>
-                <button type="button" onClick={() => pick(r)} aria-label={`Pick ${r.title}${r.year ? `, ${r.year}` : ""}`}>
+                <button type="button" onClick={() => pick(r)} aria-label={r.year ? t("Pick {{title}}, {{year}}", { title: r.title, year: String(r.year) }) : t("Pick {{title}}", { title: r.title })}>
                   <Cover url={r.cover} alt="" />
                   <span><strong>{r.title || r.series}</strong><small>{[r.series && r.series_index !== null ? `${r.series} #${r.series_index}` : r.series, r.year, r.publisher].filter(Boolean).join(", ")}</small></span>
                 </button>

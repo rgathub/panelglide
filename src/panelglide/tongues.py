@@ -1,4 +1,5 @@
 """Languages of the app that the admin added: one file of texts for each, in `languages` in the data folder. They are only ever shown as text."""
+import hashlib
 import json
 import re
 
@@ -39,7 +40,15 @@ class Tongues:
         return self.folder / f"{code}.json" if code else None
 
     def all(self):
-        return sorted(f.stem for f in self.folder.glob("*.json") if code_of(f.stem) == f.stem) if self.folder.is_dir() else []
+        """The codes, each with something that changes when its texts do."""
+        found = {}
+        for file in sorted(self.folder.glob("*.json")) if self.folder.is_dir() else ():
+            if code_of(file.stem) == file.stem:
+                try:
+                    found[file.stem] = hashlib.md5(file.read_bytes(), usedforsecurity=False).hexdigest()[:12]
+                except OSError:      # deleted meanwhile
+                    pass
+        return found
 
     def read(self, code):
         """None if there is no such language."""

@@ -8,8 +8,10 @@ export const ownFilter = (name: string, value: One): Filter => ({ kind: "own", v
 /** "Read: yes" */
 export const ownName = (value: string) => {
   const own = ownOf(value);
-  return own ? `${own[0]}: ${said(own[1])}` : t("Unknown");
+  return own ? `${own[0]}: ${shown(own[1])}` : t("Unknown");
 };
+/** For the screen. `said` is also what a value is found by. */
+const shown = (value: unknown) => (value === true ? t("yes") : value === false ? t("no") : said(value));
 export const said = (value: unknown) => (value === true ? "yes" : value === false ? "no" : String(value));
 
 const order = (a: One, b: One) => (typeof a === "number" && typeof b === "number" ? a - b : typeof a === "boolean" ? Number(b) - Number(a) : compare(String(a), String(b)));

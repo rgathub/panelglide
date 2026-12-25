@@ -5,7 +5,8 @@ import { useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Asking, Cover, focusTitle } from "../cards";
 import { named } from "../languages";
-import { many, progress } from "../library";
+import { progress } from "../library";
+import { heard } from "../heard";
 import { useMe } from "../me";
 import { useMore } from "../more";
 import { to } from "../route";
@@ -17,8 +18,10 @@ import { toTrash } from "./trash";
 
 /** Does something, and says why it did not work. */
 type Act = (does: () => Promise<unknown>) => Promise<void>;
-const WITHOUT: Record<string, string> = { author: "without an author", publisher: "without a publisher", year: "without a year", genre: "without a genre",
-  description: "without a description", cover: "without a cover file" };
+const WITHOUT: Record<string, (count: number) => string> = {
+  author: (count) => t("{{count}} without an author", { count }), publisher: (count) => t("{{count}} without a publisher", { count }),
+  year: (count) => t("{{count}} without a year", { count }), genre: (count) => t("{{count}} without a genre", { count }),
+  description: (count) => t("{{count}} without a description", { count }), cover: (count) => t("{{count}} without a cover file", { count }) };
 
 function Part({ name, count, note, children }: { name: string; count: number; note: string; children: ComponentChildren }) {
   return (
@@ -32,17 +35,17 @@ function Part({ name, count, note, children }: { name: string; count: number; no
 
 const trash = async (ids: string[], files: { library: string; path: string }[] = []) => {
   const refused = await toTrash(ids, files);
-  if (refused.length) throw new Error(refused.map((r) => `${r.title}: ${r.problem}.`).join(" "));
+  if (refused.length) throw new Error(refused.map((r) => `${r.title}: ${heard(r.problem)}.`).join(" "));
 };
 
 function OneCopy({ copy: c, ticked, last, onTick }: { copy: Copy; ticked: boolean; /** The only one that would stay. */ last: boolean; onTick: (on: boolean) => void }) {
   const { me } = useMe();
-  const facts: [string, string | undefined][] = [["Library", me.libraries.length > 1 ? me.libraries.find((l) => l.id === c.library)?.name : ""], ["Volume", c.series_index === null ? "" : `#${c.series_index}`], ["Size", size(c.size)], [c.kind === "book" ? "Chapters" : "Pages", c.page_count ? String(c.page_count) : ""],
-    ["Publisher", c.publisher], ["Published", c.published || String(c.year ?? "")], ["ISBN", c.isbn], ["Language", c.language && named(c.language)],
-    ["Read", c.finished ? "Finished" : c.place ? `${Math.round(progress(c) * 100)}%` : "Not started"], ["File", c.path]];
+  const facts: [string, string | undefined][] = [[t("Library"), me.libraries.length > 1 ? me.libraries.find((l) => l.id === c.library)?.name : ""], [t("Volume"), c.series_index === null ? "" : `#${c.series_index}`], [t("Size"), size(c.size)], [c.kind === "book" ? t("Chapters") : t("Pages"), c.page_count ? String(c.page_count) : ""],
+    [t("Publisher"), c.publisher], [t("Published"), c.published || String(c.year ?? "")], [t("ISBN"), c.isbn], [t("Language"), c.language && named(c.language)],
+    [t("Read"), c.finished ? t("Finished") : c.place ? `${Math.round(progress(c) * 100)}%` : t("Not started")], [t("File"), c.path]];
   return (
     <li class={ticked ? "ticked" : undefined}>
-      <a href={to("comic", c.id)} aria-label={`Open ${c.title}`}><Cover comic={c} width={200} /></a>
+      <a href={to("comic", c.id)} aria-label={t("Open {{title}}", { title: c.title })}><Cover comic={c} width={200} /></a>
       <div>
         <b>{c.title}</b>
         <dl>{facts.filter(([, value]) => value).map(([name, value]) => <><dt>{name}</dt><dd>{value}</dd></>)}</dl>
@@ -60,15 +63,15 @@ function Twice({ group, act, busy }: { group: Copy[]; act: Act; busy: boolean })
   const { title, authors } = group[0]!, gone = group.filter((c) => ticks.has(c.id)).map((c) => c.id);
   return (
     <li>
-      <span><b>{title}{numbered(group)}</b><small>{[authors.join(", "), many(group.length, "copy", "copies")].filter(Boolean).join(", ")}</small></span>
-      <div><button type="button" class="button" aria-expanded={open} aria-label={`Compare the copies of ${title}${numbered(group)}`} onClick={() => setOpen(!open)}>{t("Compare")}</button></div>
+      <span><b>{title}{numbered(group)}</b><small>{[authors.join(", "), t("{{count}} copies", { count: group.length })].filter(Boolean).join(", ")}</small></span>
+      <div><button type="button" class="button" aria-expanded={open} aria-label={t("Compare the copies of {{title}}", { title: `${title}${numbered(group)}` })} onClick={() => setOpen(!open)}>{t("Compare")}</button></div>
       {open && (
         <div class="compared">
-          <ul class="copies" aria-label={`Copies of ${title}`}>
+          <ul class="copies" aria-label={t("Copies of {{title}}", { title })}>
             {group.map((c) => <OneCopy key={c.id} copy={c} ticked={ticks.has(c.id)} last={!ticks.has(c.id) && gone.length === group.length - 1}
               onTick={(on) => { const next = new Set(gone); if (on) next.add(c.id); else next.delete(c.id); setTicks(next); }} />)}
           </ul>
-          <button type="button" class="button" disabled={busy || !gone.length} onClick={() => act(() => trash(gone))}>{gone.length ? `Move ${gone.length} to the trash` : t("Move to the trash")}</button>
+          <button type="button" class="button" disabled={busy || !gone.length} onClick={() => act(() => trash(gone))}>{gone.length ? t("Move {{count}} to the trash", { count: gone.length }) : t("Move to the trash")}</button>
           <button type="button" class="button" disabled={busy} onClick={() => act(() => api("checkup/kept", { method: "PUT", body: { comics: group.map((c) => c.id) } }))}>{t("Keep all")}</button>
           <small>{t("Keep all takes this title off the list, until there is another copy of it.")}</small>
         </div>
@@ -81,16 +84,16 @@ function Gone({ gone, act, busy }: { gone: CheckUp["gone"]; act: Act; busy: bool
   const { some, end } = useMore(gone, "gone");
   const clear = async (ids: string[]) => {
     const { cleared } = await api<{ cleared: number }>("comics/clear", { method: "POST", body: { comics: ids } });
-    if (cleared < ids.length) throw new Error(`${ids.length - cleared} are not cleared, as their files are back. To show them, press Rescan in Settings, Libraries.`);
+    if (cleared < ids.length) throw new Error(t("{{count}} are not cleared, as their files are back. To show them, press Rescan in Settings, Libraries.", { count: ids.length - cleared }));
   };
   return (
     <>
       {gone.length > 1 && (
-        <Asking button={`Clear all ${gone.length.toLocaleString()}`} sure={t("Clear them")} onYes={() => act(() => clear(gone.map((c) => c.id)))}>{t("These titles leave the library. What was read stays, and comes back with the same file.")}</Asking>
+        <Asking button={t("Clear all {{count}}", { count: gone.length })} sure={t("Clear them")} onYes={() => act(() => clear(gone.map((c) => c.id)))}>{t("These titles leave the library. What was read stays, and comes back with the same file.")}</Asking>
       )}
       <ul class="rows">
         {some.map((c) => <li key={c.id}><span><b>{c.title}</b><small>{c.path}</small></span>
-          <div><button type="button" class="button" disabled={busy} aria-label={`Clear ${c.title}`} onClick={() => act(() => clear([c.id]))}>{t("Clear")}</button></div></li>)}
+          <div><button type="button" class="button" disabled={busy} aria-label={t("Clear {{title}}", { title: c.title })} onClick={() => act(() => clear([c.id]))}>{t("Clear")}</button></div></li>)}
       </ul>
       {end}
     </>
@@ -129,32 +132,32 @@ export function CheckUpPage() {
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
       {d && !d.twice.length && !d.gone.length && !d.broken.length && !d.failed.length && !d.spelled.length && !lacks.length && <p>{t("Nothing needs a look.")}</p>}
       {!!d?.twice.length && (
-        <Part name="More than once" count={d.twice.length} note={t("The same title and authors, or the very same file. Compare the copies, and choose which to keep.")}>
+        <Part name={t("More than once")} count={d.twice.length} note={t("The same title and authors, or the very same file. Compare the copies, and choose which to keep.")}>
           <ul class="rows">{twice.some.map((group) => <Twice key={JSON.stringify([group[0]!.kind, group[0]!.title, group[0]!.authors, group[0]!.series_index])} group={group} act={act} busy={busy} />)}</ul>
           {twice.end}
         </Part>
       )}
       {!!d?.gone.length && (
-        <Part name="File is gone" count={d.gone.length} note={t("These titles are in the library, but their files are not in the folder any more.")}>
+        <Part name={t("File is gone")} count={d.gone.length} note={t("These titles are in the library, but their files are not in the folder any more.")}>
           <Gone key={library} gone={d.gone} act={act} busy={busy} />
         </Part>
       )}
       {!!(d?.broken.length || d?.failed.length) && (
-        <Part name="Cannot be read" count={d.broken.length + d.failed.length} note={t("These files are damaged, or are not what their name says.")}>
+        <Part name={t("Cannot be read")} count={d.broken.length + d.failed.length} note={t("These files are damaged, or are not what their name says.")}>
           <ul class="rows">
-            {failed.some.map((c) => <li key={c.id}><span><b><a href={to("comic", c.id)}>{c.title}</a></b><small>{c.error}</small></span>
+            {failed.some.map((c) => <li key={c.id}><span><b><a href={to("comic", c.id)}>{c.title}</a></b><small>{c.error && heard(c.error)}</small></span>
               <div>
-                <button type="button" class="button" disabled={busy} aria-label={`Try ${c.title} again`} onClick={() => act(() => api(`comics/${c.id}/process`, { method: "POST" }))}>{t("Try again")}</button>
-                <button type="button" class="button" disabled={busy} aria-label={`Move ${c.title} to the trash`} onClick={() => act(() => trash([c.id]))}>{t("Move to the trash")}</button>
+                <button type="button" class="button" disabled={busy} aria-label={t("Try {{title}} again", { title: c.title })} onClick={() => act(() => api(`comics/${c.id}/process`, { method: "POST" }))}>{t("Try again")}</button>
+                <button type="button" class="button" disabled={busy} aria-label={t("Move {{title}} to the trash", { title: c.title })} onClick={() => act(() => trash([c.id]))}>{t("Move to the trash")}</button>
               </div></li>)}
             {broken.some.map((f) => <li key={f.library + f.path}><span><b>{f.path}</b><small>{size(f.size)}</small></span>
-              <div><button type="button" class="button" disabled={busy} aria-label={`Move ${f.path} to the trash`} onClick={() => act(() => trash([], [{ library: f.library, path: f.path }]))}>{t("Move to the trash")}</button></div></li>)}
+              <div><button type="button" class="button" disabled={busy} aria-label={t("Move {{title}} to the trash", { title: f.path })} onClick={() => act(() => trash([], [{ library: f.library, path: f.path }]))}>{t("Move to the trash")}</button></div></li>)}
           </ul>
           {failed.end}{broken.end}
         </Part>
       )}
       {!!d?.spelled.length && (
-        <Part name="Spelled in different ways" count={d.spelled.length} note={t("These names differ only in capitals, accents, spaces or punctuation. The one you choose counts in all titles, and can be undone in Settings, Names.")}>
+        <Part name={t("Spelled in different ways")} count={d.spelled.length} note={t("These names differ only in capitals, accents, spaces or punctuation. The one you choose counts in all titles, and can be undone in Settings, Names.")}>
           <ul class="rows">{spelled.some.map((one) => <SpelledRow key={JSON.stringify(one)} one={one} busy={busy} act={act} />)}</ul>
           {spelled.end}
         </Part>
@@ -166,8 +169,8 @@ export function CheckUpPage() {
           {lacks.map((l) => (
             <div key={l.id}>
               {me.libraries.length > 1 && <h3>{l.name}</h3>}
-              <ul class="lacking">{l.names.map((name) => <li key={name}><a href={to("library", "lacks", name)} onClick={() => pick(l.id)}>{d!.lacks[l.id]![name]!.toLocaleString()} {WITHOUT[name]}</a></li>)}</ul>
-              <LookUpThem library={l.id} name={me.libraries.length > 1 ? `Look up what is missing in ${l.name}` : "Look up what is missing"} />
+              <ul class="lacking">{l.names.map((name) => <li key={name}><a href={to("library", "lacks", name)} onClick={() => pick(l.id)}>{WITHOUT[name]!(d!.lacks[l.id]![name]!)}</a></li>)}</ul>
+              <LookUpThem library={l.id} name={me.libraries.length > 1 ? t("Look up what is missing in {{name}}", { name: l.name }) : t("Look up what is missing")} />
             </div>
           ))}
         </div>

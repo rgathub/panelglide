@@ -6,7 +6,7 @@ import { firstTab, neighbours, openedFor } from "../opened";
 import { dropGuard, goTo, replace, to } from "../route";
 import { EditComic, type Tab } from "./edit";
 
-const TABS: [Tab, string][] = [["details", "Details"], ["cover", "Cover"], ["match", "Match"], ["files", "Files"]];
+const TABS: [Tab, string][] = [["details", t("Details")], ["cover", t("Cover")], ["match", t("Match")], ["files", t("Files")]];
 
 export function EditWindow({ id }: { id: string }) {
   const opened = openedFor(id), { previous, next } = neighbours(opened, id);

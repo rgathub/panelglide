@@ -1,4 +1,6 @@
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
+import { heard } from "../heard";
+import { Say } from "../say";
 import type { ComponentChildren } from "preact";
 import { openEdit } from "../opened";
 import { useEffect, useState } from "preact/hooks";
@@ -23,12 +25,12 @@ import { Keep } from "./offline";
 import { AgePicker, TagPicker } from "./tags";
 import { Doom } from "./trash";
 
-const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const DAY = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
 
 /** "5 March 1994" or "March 1994", as it is written here. */
 const dayOf = (text: string) => {
   const [year, month, day] = text.split("-").map(Number) as [number, number, number?];
-  return new Intl.DateTimeFormat(undefined, { year: "numeric", month: "long", ...(day && { day: "numeric" }) }).format(new Date(year, month - 1, day ?? 1));
+  return new Intl.DateTimeFormat(locale(), { year: "numeric", month: "long", ...(day && { day: "numeric" }) }).format(new Date(year, month - 1, day ?? 1));
 };
 /** Its pages elsewhere. */
 function Elsewhere({ comic: c }: { comic: OpenComic }) {
@@ -37,7 +39,7 @@ function Elsewhere({ comic: c }: { comic: OpenComic }) {
     const web = c.web ? new URL(c.web) : null;
     if (web && /^https?:$/.test(web.protocol)) links.push([web.hostname.replace(/^www\./, ""), web.href]);
   } catch { /* no address after all */ }
-  return links.length ? <Fact name="Links">{links.map(([name, href], i) => [i > 0 && ", ", <a key={href} href={href} target="_blank" rel="noopener noreferrer">{name}</a>])}</Fact> : null;
+  return links.length ? <Fact name={t("Links")}>{links.map(([name, href], i) => [i > 0 && ", ", <a key={href} href={href} target="_blank" rel="noopener noreferrer">{name}</a>])}</Fact> : null;
 }
 
 const Links = ({ kind, names }: { kind: string; names: string[] }) => (
@@ -56,8 +58,8 @@ function Tags({ ids, genres }: { ids: string[]; genres: string[] }) {
   return <>{links.map(({ key, name, href }, i) => [i > 0 && ", ", <a key={key} href={href}>{name}</a>])}</>;
 }
 
-const ROLES: [string, string][] = [["Writer", "Writer"], ["Penciller", "Pencils"], ["Inker", "Inks"], ["Colorist", "Colors"],
-  ["Letterer", "Letters"], ["CoverArtist", "Cover"], ["Editor", "Editor"]];
+const ROLES: [string, string][] = [["Writer", t("Writer")], ["Penciller", t("Pencils")], ["Inker", t("Inks")], ["Colorist", t("Colors")],
+  ["Letterer", t("Letters")], ["CoverArtist", t("Cover")], ["Editor", t("Editor")]];
 
 /** Who made it: by what each did when the file says, the others as plain authors. */
 function Credits({ authors, roles }: { authors: string[]; roles: Record<string, string[]> }) {
@@ -71,7 +73,7 @@ function Credits({ authors, roles }: { authors: string[]; roles: Record<string, 
           {done.map(([label, names]) => [<dt key={label}>{label}</dt>, <dd key={`${label}:`}><Links kind="author" names={names} /></dd>])}
         </dl>
       )}
-      {!!plain.length && <p>by <Links kind="author" names={plain} /></p>}
+      {!!plain.length && <p><Say text="by <who></who>" who={() => <Links kind="author" names={plain} />} /></p>}
     </>
   );
 }
@@ -144,17 +146,17 @@ export function ComicPage({ id }: { id: string }) {
       <Cover key={c.cover_version} comic={{ ...c, page_count: pages }} width={800} />
       <div>
         <h1>{c.title}</h1>
-        {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` #${c.series_index}${c.count ? ` of ${c.count}` : ""}`}</p>}
+        {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` ${c.count ? t("#{{number}} of {{total}}", { number: String(c.series_index), total: String(c.count) }) : `#${c.series_index}`}`}</p>}
         <Credits authors={c.authors} roles={c.kind === "book" ? {} : c.roles} />
-        {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
+        {c.state === "failed" && <p class="problem">{t("This comic could not be processed: {{why}}", { why: heard(c.error ?? "") })}</p>}
         {c.state === "done" && !book && me.fix && (c.error || (pressed && !c.finding && c.finder_problem)) && (
           <p class="problem">
-            {c.error ? `The panels could not be found again: ${c.error.replace(/\.$/, "")}.` : `The panel finder did not start: ${c.finder_problem!.replace(/\.$/, "")}.`} The ones from before are kept.
+            {c.error ? t("The panels could not be found again: {{why}}.", { why: heard(c.error).replace(/\.$/, "") }) : t("The panel finder did not start: {{why}}.", { why: heard(c.finder_problem!).replace(/\.$/, "") })} {t("The ones from before are kept.")}
           </p>
         )}
         {early && !asking && (
           <p class="asking early">
-            <span role="status">Marked as finished, {book ? "near its end" : early.left ? `${early.left} ${early.left === 1 ? "page" : "pages"} left` : "on its last page"}.</span>
+            <span role="status">{book ? t("Marked as finished, near its end.") : early.left ? t("Marked as finished, {{count}} pages left.", { count: early.left }) : t("Marked as finished, on its last page.")}</span>
             <button class="button" disabled={busy} onClick={() => finish(false, early.spot)}>{t("Keep my place")}</button>
           </p>
         )}
@@ -195,41 +197,44 @@ export function ComicPage({ id }: { id: string }) {
         {deleting && (
           <div class="collect"><Doom comics={[c]} onClose={() => setDeleting(false)} onDone={(refused) => {
             if (!refused.length) return replace("#/library");
-            setProblem(`${refused[0]!.problem}.`);
+            setProblem(`${heard(refused[0]!.problem)}.`);
             setDeleting(false);
           }} /></div>
         )}
         {problem && <p class="problem" role="alert">{problem}</p>}
         <div class="told">
           <dl>
-            <Fact name="Progress">
-              {c.finished ? `Finished ${DAY.format(c.finished * 1000)}`
-                : c.place ? book ? <InBook place={c} at={within?.now} of={within?.entries} /> : `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : t("Not started")}
+            <Fact name={t("Progress")}>
+              {c.finished ? t("Finished {{date}}", { date: DAY.format(c.finished * 1000) })
+                : c.place ? book ? <InBook place={c} at={within?.now} of={within?.entries} /> : t("{{percent}}%, page {{page}} of {{total}}", { percent: String(Math.round(progress({ ...c, page_count: pages }) * 100)), page: String(c.place.page + 1), total: String(pages) }) : t("Not started")}
             </Fact>
-            <Fact name="Rating"><Rate comic={c} onChange={reload} /></Fact>
-            {published && <Fact name="Published">{published}</Fact>}
+            <Fact name={t("Rating")}><Rate comic={c} onChange={reload} /></Fact>
+            {published && <Fact name={t("Published")}>{published}</Fact>}
             {/* Without tags of the admin's own, Tags has the same */}
-            {!!(c.genres.length && c.tags.length) && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
-            {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
-            {!!c.characters?.length && <Fact name="Characters"><Links kind="character" names={c.characters} /></Fact>}
-            {!!c.teams?.length && <Fact name="Teams"><Links kind="team" names={c.teams} /></Fact>}
-            {!!c.arcs?.length && <Fact name="Story arcs">{c.arcs.map((arc, i) => [i > 0 && ", ", <a key={arc} href={to("library", "arc", arc)}>{arc}</a>, c.arc_numbers?.[arc] && `, part ${c.arc_numbers[arc]}`])}</Fact>}
-            {c.language && <Fact name="Language"><a href={to("library", "language", c.language)}>{named(c.language)}</a></Fact>}
-            {c.isbn && <Fact name="ISBN">{c.isbn}</Fact>}
+            {!!(c.genres.length && c.tags.length) && <Fact name={t("Genres")}><Links kind="genre" names={c.genres} /></Fact>}
+            {!!(c.tags.length || c.genres.length) && <Fact name={t("Tags")}><Tags ids={c.tags} genres={c.genres} /></Fact>}
+            {!!c.characters?.length && <Fact name={t("Characters")}><Links kind="character" names={c.characters} /></Fact>}
+            {!!c.teams?.length && <Fact name={t("Teams")}><Links kind="team" names={c.teams} /></Fact>}
+            {!!c.arcs?.length && <Fact name={t("Story arcs")}>{c.arcs.map((arc, i) => {
+              const link = () => <a key={arc} href={to("library", "arc", arc)}>{arc}</a>, number = c.arc_numbers?.[arc];
+              return [i > 0 && ", ", number ? <Say key={arc} text="<arc></arc>, part {{number}}" values={{ number: String(number) }} arc={link} /> : link()];
+            })}</Fact>}
+            {c.language && <Fact name={t("Language")}><a href={to("library", "language", c.language)}>{named(c.language)}</a></Fact>}
+            {c.isbn && <Fact name={t("ISBN")}>{c.isbn}</Fact>}
             <Elsewhere comic={c} />
-            {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
-            {book ? (within?.entries ?? 0) > 1 && <Fact name="Chapters">{within!.entries}</Fact> : !!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
+            {c.age !== null && <Fact name={t("Age rating")}>{ageName(c.age)}</Fact>}
+            {book ? (within?.entries ?? 0) > 1 && <Fact name={t("Chapters")}>{within!.entries}</Fact> : !!pages && <Fact name={t("Pages")}>{c.unsure_pages ? t("{{pages}}, {{count}} shown whole", { pages: String(pages), count: c.unsure_pages }) : pages}</Fact>}
             {waits && (
-              <Fact name="Panels">
-                {before ? (c.finding ? t("Being found again.") : t("Not found again yet.")) : !c.finding ? t("Not found yet.") : c.state === "queued" ? t("Waiting to be found.") : `Being found, ${c.pages_done} of ${pages} pages.`}
-                {before ? " The ones from before are used meanwhile." : " You can read full pages meanwhile."}
-                {!c.finding && c.finder_problem && <span class="problem"> The panel finder did not start: {c.finder_problem.replace(/\.$/, "")}.</span>}
+              <Fact name={t("Panels")}>
+                {before ? (c.finding ? t("Being found again.") : t("Not found again yet.")) : !c.finding ? t("Not found yet.") : c.state === "queued" ? t("Waiting to be found.") : t("Being found, {{done}} of {{count}} pages.", { done: String(c.pages_done), count: String(pages) })}
+                {" "}{before ? t("The ones from before are used meanwhile.") : t("You can read full pages meanwhile.")}
+                {!c.finding && c.finder_problem && <span class="problem"> {t("The panel finder did not start: {{why}}.", { why: heard(c.finder_problem).replace(/\.$/, "") })}</span>}
               </Fact>
             )}
-            {!book && <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
+            {!book && <Fact name={t("Reads")}>{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
               : c.direction === "rtl" ? t("Right to left") : t("Left to right")}</Fact>}
             {readable && book && me.edit && <BookContents book={c} onChange={() => void again()} />}
-            {readable && <Fact name="Offline"><Keep comic={c} /></Fact>}
+            {readable && <Fact name={t("Offline")}><Keep comic={c} /></Fact>}
           </dl>
           {c.description && <p class="about">{c.description}</p>}
         </div>
@@ -245,5 +250,6 @@ export function ComicPage({ id }: { id: string }) {
 
 /** "12%, The storm (3 of 24)". The names are those of the contents. */
 function InBook({ place, at, of = 0 }: { place: Comic; at?: Named | null; of?: number }) {
-  return <>{percent(place.place?.share ?? at?.share ?? progress(place))}{!!at?.title && of > 1 && `, ${at.title} (${at.entry + 1} of ${of})`}</>;
+  const share = percent(place.place?.share ?? at?.share ?? progress(place));
+  return <>{at?.title && of > 1 ? t("{{percent}}, {{title}} ({{number}} of {{total}})", { percent: share, title: at.title, number: String(at.entry + 1), total: String(of) }) : share}</>;
 }

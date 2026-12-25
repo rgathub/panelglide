@@ -16,6 +16,7 @@ export function parts(text: string, values: Values = {}): Part[] {
 }
 
 /** `<Say text="Open <a>Settings</a>" a={(inside) => <a href="…">{inside}</a>} />` */
-export function Say({ text, values, ...marks }: { text: string; values?: Values } & { [mark: string]: unknown }) {
-  return <>{parts(text, values as Values).map((p) => (typeof p === "string" ? p : (marks[p.mark] as ((inside: string) => ComponentChildren) | undefined)?.(p.text) ?? p.text))}</>;
+type Mark = (inside: string) => ComponentChildren;
+export function Say({ text, values, ...marks }: { text: string; values?: Values } & { [mark in Lowercase<string>]?: Mark | string | Values }) {
+  return <>{parts(text, values as Values).map((p) => (typeof p === "string" ? p : (marks as Record<string, Mark | undefined>)[p.mark]?.(p.text) ?? p.text))}</>;
 }

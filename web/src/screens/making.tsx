@@ -76,9 +76,9 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
     setBusy(false);
   };
   const release = (e: PointerEvent) => { if (drag.current?.id === e.pointerId) drag.current = null; };
-  const word = (field: keyof Words, label: string, most: number) => (
+  const word = (field: keyof Words, label: string, onCover: string, most: number) => (
     <label class="word"><span>{label}</span>
-      <input class="field" type="text" aria-label={`${label} on the cover`} value={{ title, number, author }[field]} maxLength={most} autocomplete="off" onInput={(e) => { setTyped({ ...typed, [field]: e.currentTarget.value }); onTouched(); }} />
+      <input class="field" type="text" aria-label={onCover} value={{ title, number, author }[field]} maxLength={most} autocomplete="off" onInput={(e) => { setTyped({ ...typed, [field]: e.currentTarget.value }); onTouched(); }} />
     </label>
   );
   if (error) return <div class="detail making" role="group" aria-label={t("Make a cover")} hidden={!open}><p class="problem" role="alert">{error}</p><div class="actions"><button type="button" class="button" onClick={reload}>{t("Try again")}</button><button type="button" class="button" onClick={onClose}>{t("Not now")}</button></div></div>;
@@ -116,11 +116,11 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
             {STYLES.filter(([style]) => !plain || style === "title").map(([style, name]) => <label key={style}><input type="radio" name={`style-${id}`} checked={design.style === style} onChange={() => change({ style })} />{name}</label>)}
           </fieldset>
           {!!comic?.pages.length && design.style !== "title" && (
-            <fieldset class="picking"><legend>Picture from page {page + 1}</legend>
+            <fieldset class="picking"><legend>{t("Picture from page {{page}}", { page: String(page + 1) })}</legend>
               {!!panels.length && <small>{t("Choose a panel, or use the whole page.")}</small>}
               <div class="panels">
-                <img src={address(page, 800)} alt={`Page ${page + 1}`} />
-                {panels.map((b, i) => <button type="button" key={i} aria-label={`Panel ${i + 1}`} aria-pressed={panel === i} onClick={() => choose({ panel: i })}
+                <img src={address(page, 800)} alt={t("Page {{page}}", { page: String(page + 1) })} />
+                {panels.map((b, i) => <button type="button" key={i} aria-label={t("Panel {{number}}", { number: i + 1 })} aria-pressed={panel === i} onClick={() => choose({ panel: i })}
                   style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }} />)}
               </div>
               <div class="actions">
@@ -130,10 +130,10 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
             </fieldset>
           )}
           {design.style !== "picture" && <>
-            {word("title", "Title", 500)}
-            <div class="two">{word("number", "Number", 20)}{word("author", "Author", 500)}</div>
+            {word("title", t("Title"), t("Title on the cover"), 500)}
+            <div class="two">{word("number", t("Number"), t("Number on the cover"), 20)}{word("author", t("Author"), t("Author on the cover"), 500)}</div>
             <fieldset class="colours"><legend>{t("Colour")}</legend>
-              {colours.map((hex, i) => <label key={hex} style={{ background: hex }}><input type="radio" name={`colour-${id}`} aria-label={`Colour ${i + 1}`} checked={colour === i} onChange={() => { setColour(i); onTouched(); }} /></label>)}
+              {colours.map((hex, i) => <label key={hex} style={{ background: hex }}><input type="radio" name={`colour-${id}`} aria-label={t("Colour {{number}}", { number: i + 1 })} checked={colour === i} onChange={() => { setColour(i); onTouched(); }} /></label>)}
             </fieldset>
           </>}
         </div>
@@ -143,7 +143,7 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
           {comic!.pages.map((_, i) => (
             <label key={i} class={i === page ? "page on" : "page"}>
               <input type="radio" name={`art-${id}`} checked={i === page} onChange={() => choose({ page: i, panel: null })} />
-              <img src={address(i, 400)} alt="" loading="lazy" /><span>Page {i + 1}</span>
+              <img src={address(i, 400)} alt="" loading="lazy" /><span>{t("Page {{page}}", { page: String(i + 1) })}</span>
             </label>
           ))}
         </div>

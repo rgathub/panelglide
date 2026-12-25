@@ -4,13 +4,15 @@ import { useId, useRef, useState } from "preact/hooks";
 import { all, COMMAS, type ListField, type Names, ROLES, toggled } from "./edit";
 
 type Props = {
-  field: ListField; /** "an author" */ one: string; names: Names; options: string[]; onNames: (names: Names) => void;
+  field: ListField; names: Names; options: string[]; onNames: (names: Names) => void;
   roles?: [string, string][]; onRoles?: (roles: [string, string][]) => void;
 };
 
 const fold = (s: string) => s.toLowerCase();
+const ADD: Record<ListField, string> = { authors: t("Add an author"), genres: t("Add a genre"), characters: t("Add a character"), teams: t("Add a team"), arcs: t("Add a story arc") };
+const SUGGESTED: Record<ListField, string> = { authors: t("Suggested authors"), genres: t("Suggested genres"), characters: t("Suggested characters"), teams: t("Suggested teams"), arcs: t("Suggested arcs") };
 
-export function Chips({ field, one, names, options, onNames, roles, onRoles }: Props) {
+export function Chips({ field, names, options, onNames, roles, onRoles }: Props) {
   const id = useId(), box = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState(-1), [open, setOpen] = useState<string | null>(null);
   const typed = fold(names.text.trim());
@@ -63,7 +65,7 @@ export function Chips({ field, one, names, options, onNames, roles, onRoles }: P
         </ul>
       )}
       <div class="adding">
-        <input ref={box} class="field" aria-label={`Add ${one}`} placeholder={`Add ${one}`} value={names.text} autocomplete="off"
+        <input ref={box} class="field" aria-label={ADD[field]} placeholder={ADD[field]} value={names.text} autocomplete="off"
           maxLength={COMMAS[field] ? 20_000 : 200 /* many can be pasted */}
           role="combobox" aria-expanded={!!shown.length} aria-controls={id} aria-autocomplete="list"
           aria-activedescendant={active >= 0 && shown[active] ? `${id}-${active}` : undefined}
@@ -71,7 +73,7 @@ export function Chips({ field, one, names, options, onNames, roles, onRoles }: P
           onKeyDown={keys} />
         <button type="button" class="button" disabled={!names.text.trim()} onClick={() => add()}>{t("Add")}</button>
         {!!shown.length && (
-          <ul class="suggested" role="listbox" id={id} aria-label={`Suggested ${field}`}>
+          <ul class="suggested" role="listbox" id={id} aria-label={SUGGESTED[field]}>
             {shown.map((o, i) => (
               <li key={o} id={`${id}-${i}`} role="option" aria-selected={i === active}
                 onMouseDown={(e) => { e.preventDefault(); add(o); box.current?.focus(); }}>{o}</li>

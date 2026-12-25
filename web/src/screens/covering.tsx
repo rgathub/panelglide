@@ -32,7 +32,7 @@ async function mark(comics: Comic[], finished: boolean) {
       why = (e as Error).message;
     }
   }
-  return failed.length ? `${called(failed)} could not be marked: ${why}` : "";
+  return failed.length ? t("{{what}} could not be marked: {{why}}", { what: called(failed), why }) : "";
 }
 
 type Marking = { comics: Comic[]; reload: () => Promise<void>; onDone?: () => void; /** A whole series: asks before finishing too, and calls this afterwards. */ all?: () => void };
@@ -59,7 +59,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
       )}
       {asking === "finished" && !!open.length && (
         <p class="asking">
-          <span>{called(open)} will count as finished today in Stats.</span>
+          <span>{t("{{what}} will count as finished today in Stats.", { what: called(open) })}</span>
           <button type="button" class="button" onClick={() => go(open, true)}>{t("Mark as finished")}</button>
           <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>{t("Cancel")}</button>
         </p>
@@ -67,7 +67,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
       {(!one || !!started.length) && asking !== "unread" && <button type="button" class="button" ref={unread} disabled={busy || !started.length} onClick={() => setAsking("unread")}>{all ? t("Mark all as unread") : t("Mark as unread")}</button>}
       {asking === "unread" && !!started.length && (
         <p class="asking">
-          <span>This forgets your place{one ? "" : ` in ${called(started)}`}.</span>
+          <span>{one ? t("This forgets your place.") : t("This forgets your place in {{what}}.", { what: called(started) })}</span>
           <button type="button" class="button" onClick={() => go(started, false)}>{t("Mark as unread")}</button>
           <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>{t("Keep it")}</button>
         </p>
@@ -78,7 +78,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
 }
 
 /** A small window with buttons. */
-export function MenuWindow({ title, label = `More for ${title}`, onClose, children }: { title: string; label?: string; onClose: () => void; children: ComponentChildren }) {
+export function MenuWindow({ title, label = t("More for {{title}}", { title }), onClose, children }: { title: string; label?: string; onClose: () => void; children: ComponentChildren }) {
   const box = useRef<HTMLElement>(null), close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {       // before a key can be pressed
@@ -180,9 +180,9 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           // One picker at a time
           if ((e.target as Element).closest("[aria-expanded=false]")) openPicker()?.click();
         }}>
-          <p role="status">{chosen.length.toLocaleString()} selected</p>
+          <p role="status">{t("{{count}} selected", { count: chosen.length })}</p>
           <button type="button" class="button" disabled={!unique.length} onClick={() => setPicked(new Set(chosen.length < unique.length ? unique.map((c) => c.id) : []))}>
-            {chosen.length < unique.length ? `Select all ${unique.length.toLocaleString()}` : t("Select none")}</button>
+            {chosen.length < unique.length ? t("Select all {{count}}", { count: unique.length }) : t("Select none")}</button>
           {me.edit && <button type="button" class="button" disabled={!chosen.length} onClick={() => choose(chosen.map((c) => c.id))}>{t("Edit details")}</button>}
           {me.edit && <LookUpThem comics={chosen.map((c) => c.id)} />}
           {me.admin && <TagPicker comics={chosen} onChange={reload} />}

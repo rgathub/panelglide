@@ -11,18 +11,18 @@ import type { OpenComic } from "../types";
 /** Keeps one comic on this device, or removes it from there. */
 export function Keep({ comic }: { comic: OpenComic }) {
   const { me } = useMe(), { comics, doing, problems } = useKept();
-  if (!POSSIBLE) return <small>To keep {comic.kind === "book" ? "books" : "comics"} on this device, open PanelGlide at an address that starts with https.</small>;
+  if (!POSSIBLE) return <small>{comic.kind === "book" ? t("To keep books on this device, open PanelGlide at an address that starts with https.") : t("To keep comics on this device, open PanelGlide at an address that starts with https.")}</small>;
   const now = doing.get(comic.id), kept = comics.find((c) => c.id === comic.id), problem = problems.get(comic.id);
   return (
     <span class="keep">
       {now ? (
         <>
-          <span>{now.of ? `${now.done} of ${now.of} ${comic.kind === "book" ? "files" : "pictures"}` : t("Starting")}</span>
+          <span>{!now.of ? t("Starting") : comic.kind === "book" ? t("{{done}} of {{count}} files", { done: now.done, count: now.of }) : t("{{done}} of {{count}} pictures", { done: now.done, count: now.of })}</span>
           <progress max={now.of || 1} value={now.done} aria-label={t("Keeping on this device")} />
           <button class="button" onClick={now.stop}>{t("Cancel")}</button>
         </>
       ) : kept ? (
-        <><span>Kept, {size(kept.bytes)}</span><button class="button" onClick={() => forget(comic.id)}>{t("Remove from this device")}</button></>
+        <><span>{t("Kept, {{size}}", { size: size(kept.bytes) })}</span><button class="button" onClick={() => forget(comic.id)}>{t("Remove from this device")}</button></>
       ) : <button class="button" onClick={() => keep(comic.id, me)}>{t("Keep on this device")}</button>}
       {problem && !now && <span class="problem" role="alert">{problem}</span>}
     </span>
@@ -32,7 +32,7 @@ export function Keep({ comic }: { comic: OpenComic }) {
 /** "2 comics, 1 book" */
 function counted(kept: { book?: boolean }[]) {
   const books = kept.filter((c) => c.book).length, comics = kept.length - books;
-  return [comics && `${comics} ${comics === 1 ? "comic" : "comics"}`, books && `${books} ${books === 1 ? "book" : "books"}`].filter(Boolean).join(", ");
+  return [comics && t("{{count}} comics", { count: comics }), books && t("{{count}} books", { count: books })].filter(Boolean).join(", ");
 }
 
 /** What is kept, for Settings. */
@@ -43,12 +43,12 @@ export function KeptList() {
       <h2>{t("On this device")}</h2>
       {!POSSIBLE ? <p>{t("To keep comics and books here and read them without a connection, open PanelGlide at an address that starts with https.")}</p>
         : !comics.length ? <p>{t("Nothing is kept yet. Choose “Keep on this device” on the page of a comic or a book to read it without a connection.")}</p>
-        : <p>{counted(comics)}, {size(comics.reduce((n, c) => n + c.bytes, 0))}. You can read them without a connection. Signing out removes them.</p>}
+        : <p>{t("{{kept}}, {{size}}. You can read them without a connection. Signing out removes them.", { kept: counted(comics), size: size(comics.reduce((n, c) => n + c.bytes, 0)) })}</p>}
       {!!comics.length && (
         <ul class="rows">{comics.map((c) => (
           <li key={c.id}>
             <span><a href={to("comic", c.id)}>{c.title}</a><small>{size(c.bytes)}</small></span>
-            <button class="button" aria-label={`Remove ${c.title} from this device`} onClick={() => forget(c.id)}>{t("Remove")}</button>
+            <button class="button" aria-label={t("Remove {{title}} from this device", { title: c.title })} onClick={() => forget(c.id)}>{t("Remove")}</button>
           </li>
         ))}</ul>
       )}
@@ -68,7 +68,7 @@ export function Away({ onRetry }: { onRetry: () => Promise<unknown> }) {
       </Notice>
       <div class="grid">
         {comics?.map((c) => (
-          <a key={c.id} class="card" href={to("read", c.id)} aria-label={`Read ${c.title}${c.finished ? ", finished" : c.place ? `, ${Math.round(progress(c) * 100)}% read` : ""}`}>
+          <a key={c.id} class="card" href={to("read", c.id)} aria-label={c.finished ? t("Read {{title}}, finished", { title: c.title }) : c.place ? t("Read {{title}}, {{percent}}% read", { title: c.title, percent: Math.round(progress(c) * 100) }) : t("Read {{title}}", { title: c.title })}>
             <Cover comic={{ ...c, page_count: c.page_count || c.pages.length }} /><small>{c.title}</small>
           </a>
         ))}

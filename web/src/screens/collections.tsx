@@ -2,7 +2,6 @@ import { t } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Card, enter, Fan, focused, NameForm, Notice, Unready, useOnly, useReturn } from "../cards";
-import { many } from "../library";
 import { replace, to, useScroll } from "../route";
 import { listed } from "../opened";
 import { calledIn, withGaps } from "../lists";
@@ -33,7 +32,7 @@ export function Collections() {
   return (
     <>
       <div class="bar">
-        <h1>{many(data.length, "collection")}</h1>
+        <h1>{t("{{count}} collections", { count: data.length })}</h1>
         <NameForm label={t("New collection")} button={t("Create")} onName={async (name) => {
           const { id } = await create(name);
           await reload();       // or its own screen would not know it yet
@@ -47,7 +46,7 @@ export function Collections() {
       <div class="grid wide">
         {data.map((c) => {
           const found = c.comics.flatMap((id) => known.get(id) ?? []);
-          return <Fan key={c.id} name={c.name} href={to("collections", c.id)} comics={found} note={c.owner !== null ? `Shared by ${c.owner}` : c.shared ? t("Shared") : found.length ? undefined : t("Empty")} />;
+          return <Fan key={c.id} name={c.name} href={to("collections", c.id)} comics={found} note={c.owner !== null ? t("Shared by {{name}}", { name: c.owner }) : c.shared ? t("Shared") : found.length ? undefined : t("Empty")} />;
         })}
       </div>
     </>
@@ -96,8 +95,8 @@ export function OneCollection({ id }: { id: string }) {
   return (
     <Covering comics={arranging ? [] : ids.map((c) => known.get(c)!)} reload={async () => { await Promise.all([reload(), again()]); setOrder(null); }}>
       <div class="bar">
-        <h1>{one.name}, {ids.length} {ids.length === 1 ? "comic" : "comics"}</h1>
-        {!mine && <span>Shared by {one.owner}</span>}
+        <h1>{one.name}, {t("{{count}} comics", { count: ids.length })}</h1>
+        {!mine && <span>{t("Shared by {{name}}", { name: one.owner! })}</span>}
         {next && <a class="button main" href={to("read", next.id)} title={next.title}>{next.place || waiting.some((c) => c.finished) ? t("Continue") : t("Start reading")}</a>}
         {mine && <>
           <button class="button" aria-pressed={arranging} onClick={() => { toggle("arrange")(); if (arranging) void saves.current.then(reload).then(() => setOrder(null)); }} disabled={!ids.length}>{t("Arrange")}</button>
@@ -134,7 +133,7 @@ export function OneCollection({ id }: { id: string }) {
           if (typeof key !== "string") return (
             <div key={`gap ${key.id}`} class="gap" role="group" aria-label={calledIn(key)}>
               <b>{calledIn(key)}</b><small>{t("Not in the library")}</small>
-              <button type="button" class="button" aria-label={`Remove ${calledIn(key)}`} onClick={async () => { await send(`/gaps/${key.id}`, "DELETE"); await reload(); }}>{t("Remove")}</button>
+              <button type="button" class="button" aria-label={t("Remove {{title}}", { title: calledIn(key) })} onClick={async () => { await send(`/gaps/${key.id}`, "DELETE"); await reload(); }}>{t("Remove")}</button>
             </div>
           );
           const comic = known.get(key)!, i = ids.indexOf(key);
@@ -149,7 +148,7 @@ export function OneCollection({ id }: { id: string }) {
               <div class="arrange" role="group" aria-label={comic.title}>
                 <button class="button" disabled={!i} onClick={() => put(key, i - 1)}>{t("Earlier")}</button>
                 <button class="button" disabled={i === ids.length - 1} onClick={() => put(key, i + 1)}>{t("Later")}</button>
-                <button class="button" aria-label={`Remove ${comic.title}`} onClick={() => remove(key)}>{t("Remove")}</button>
+                <button class="button" aria-label={t("Remove {{title}}", { title: comic.title })} onClick={() => remove(key)}>{t("Remove")}</button>
               </div>
             </div>
           );
@@ -179,7 +178,7 @@ export function Collect({ comics, onChange }: { comics: string[]; onChange?: () 
   };
   return (
     <div class="collect">
-      <button type="button" class="button" aria-expanded={open} disabled={!comics.length} onClick={() => setOpen(!open)}>Collections{!!within.length && ` (${within.length})`}</button>
+      <button type="button" class="button" aria-expanded={open} disabled={!comics.length} onClick={() => setOpen(!open)}>{t("Collections")}{!!within.length && ` (${within.length})`}</button>
       {open && !!comics.length && (
         <fieldset ref={enter} aria-label={t("Collections")}>
           {data.map((c) => {

@@ -58,7 +58,7 @@ export function Picture({ of, sync, style }: { of: ReturnType<typeof usePicture>
   const cut = of.sheet?.cut;
   return (
     <span class="cut" style={style}>
-      <img src={of.source} alt={`Page ${of.sheet!.number + 1}`} draggable={false} decoding={sync ? "sync" : undefined} onError={of.failed} onLoad={(e) => of.loaded(e.currentTarget)}
+      <img src={of.source} alt={t("Page {{number}}", { number: String(of.sheet!.number + 1) })} draggable={false} decoding={sync ? "sync" : undefined} onError={of.failed} onLoad={(e) => of.loaded(e.currentTarget)}
         style={cut === undefined ? { visibility: "hidden" } : cut ? { position: "absolute", left: `${(-100 * cut.x) / cut.w}%`, top: `${(-100 * cut.y) / cut.h}%`, width: `${100 / cut.w}%`, height: `${100 / cut.h}%` } : undefined} />
     </span>
   );
@@ -209,10 +209,10 @@ export function Stage({ comic, sheets, box, full, bars, onSize, onCut, onTap, on
           }} />
         </div>
       </div>
-      {!failed && loading && <p class="message quiet" role="status">Loading page {loading.sheet!.number + 1}</p>}
+      {!failed && loading && <p class="message quiet" role="status">{t("Loading page {{number}}", { number: String(loading.sheet!.number + 1) })}</p>}
       {failed && (
         <div class="message" role="alert">
-          <p>Page {failed.sheet!.number + 1} did not load</p>
+          <p>{t("Page {{number}} did not load", { number: String(failed.sheet!.number + 1) })}</p>
           <div class="actions">
             <button class="button main" onClick={failed.load}>{t("Try again")}</button>
             <button class="button" onClick={onSkip}>{t("Skip")}</button>

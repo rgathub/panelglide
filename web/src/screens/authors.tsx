@@ -2,7 +2,7 @@ import { t } from "../i18n";
 import { useMemo, useState } from "preact/hooks";
 import { useLoad } from "../api";
 import { Card, Fan, Notice, Unready } from "../cards";
-import { arrangeAuthors, AUTHOR_SORTS, type AuthorSort, called, compare, groupSeries, letterOf, many, sortComics, sortName } from "../library";
+import { arrangeAuthors, AUTHOR_SORTS, type AuthorSort, called, compare, groupSeries, letterOf, sortComics, sortName } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
@@ -26,7 +26,7 @@ export function Authors() {
     }
     return [...found];
   }, [data]);
-  const letters = useMemo(() => [...new Set(authors.map(([name, comics]) => letterOf(sort === "surname" ? sortName(comics.find((c) => c.sorts?.[name]), name) : name)))].sort((a, b) => Number(a === "Others") - Number(b === "Others") || compare(a, b)), [authors, sort]);
+  const letters = useMemo(() => [...new Set(authors.map(([name, comics]) => letterOf(sort === "surname" ? sortName(comics.find((c) => c.sorts?.[name]), name) : name)))].sort((a, b) => Number(a === t("Others")) - Number(b === t("Others")) || compare(a, b)), [authors, sort]);
   const only = letters.includes(letter) ? letter : "";       // another library may have none
   const shown = useMemo(() => arrangeAuthors(authors, sort, descending, only), [authors, sort, descending, only]);
   const { some: near, end } = useMore(shown, `${library} ${sort} ${descending} ${only}`);
@@ -36,7 +36,7 @@ export function Authors() {
   return (
     <>
       <div class="bar">
-        <h1>{only ? `${shown.length.toLocaleString()} of ${many(authors.length, "author")}` : many(authors.length, "author")}</h1>
+        <h1>{only ? t("{{shown}} of {{count}} authors", { shown: shown.length, count: authors.length }) : t("{{count}} authors", { count: authors.length })}</h1>
         {letters.length > 1 && (
           <select aria-label={t("Letter")} value={only} onChange={(e) => change({ letter: e.currentTarget.value })}>
             <option value="">{t("All letters")}</option>

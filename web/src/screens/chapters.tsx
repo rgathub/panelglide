@@ -36,7 +36,7 @@ export function BookContents({ book, onChange }: { book: Comic; onChange: () => 
   return (
     <>
       <dt>{t("Contents")}</dt>
-      <dd class="keep"><span>{data.made ? `${data.contents.length} chapters, found by PanelGlide` : t("None in the book, or a very short one")}</span><FindChapters book={book.id} about={data} onChange={() => { void reload(); onChange(); }} /></dd>
+      <dd class="keep"><span>{data.made ? t("{{count}} chapters, found by PanelGlide", { count: data.contents.length }) : t("None in the book, or a very short one")}</span><FindChapters book={book.id} about={data} onChange={() => { void reload(); onChange(); }} /></dd>
     </>
   );
 }

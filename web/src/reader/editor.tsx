@@ -135,24 +135,24 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
   // Smaller boxes lie on top, so a panel inside another can be reached
   const layer = (b: Box) => 100 - Math.round(b.w * b.h * 100);
   const selected = chosen !== null && !tapped ? shown[chosen] : undefined;
-  const hint = tapped ? `Tap the panels in reading order: number ${tapped.length + 1} of ${boxes.length}`
-    : unsure && !past.length ? "Shown whole: the finder is not sure of these panels. Correct them, then press Save."
-    : !boxes.length ? "Shown whole. Drag on the page to draw a panel." : "Drag on the page to draw. Drag a panel to move it, or its handles to resize it.";
+  const hint = tapped ? t("Tap the panels in reading order: number {{number}} of {{total}}", { number: String(tapped.length + 1), total: String(boxes.length) })
+    : unsure && !past.length ? t("Shown whole: the finder is not sure of these panels. Correct them, then press Save.")
+    : !boxes.length ? t("Shown whole. Drag on the page to draw a panel.") : t("Drag on the page to draw. Drag a panel to move it, or its handles to resize it.");
   return (
-    <div class="editor" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Fix panels, page ${number + 1}`} onKeyDown={key}>
+    <div class="editor" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("Fix panels, page {{number}}", { number: String(number + 1) })} onKeyDown={key}>
       <div class="tools">
         <button class="button" disabled={busy} onClick={cancel}>{t("Cancel")}</button>
         <p role="status">{hint}</p>
-        {asking && <span class="asking">Lose your changes? <button class="button" disabled={busy} onClick={() => onDone(false)}>{t("Lose them")}</button> <button class="button" onClick={() => setAsking(false)}>{t("Keep editing")}</button></span>}
+        {asking && <span class="asking">{t("Lose your changes?")} <button class="button" disabled={busy} onClick={() => onDone(false)}>{t("Lose them")}</button> <button class="button" onClick={() => setAsking(false)}>{t("Keep editing")}</button></span>}
         {problem && <span class="problem" role="alert">{problem}</span>}
         <button class="button main" disabled={busy || !!tapped} onClick={save}>{t("Save")}</button>
       </div>
       <div class="table" ref={table} onPointerDown={down} onPointerMove={moved} onPointerUp={up} onPointerCancel={up}>
         <div class="sheet" ref={sheet} style={{ left: `${fit.x}px`, top: `${fit.y}px`, width: `${fit.w}px`, height: `${fit.h}px` }}>
-          {fit.w > 0 && <img src={pageUrl(comic, number, imageWidth(fit.w, devicePixelRatio))} alt={`Page ${number + 1}`} draggable={false} />}
+          {fit.w > 0 && <img src={pageUrl(comic, number, imageWidth(fit.w, devicePixelRatio))} alt={t("Page {{number}}", { number: String(number + 1) })} draggable={false} />}
           {shown.map((b, i) => (
             <button key={i} type="button" data-box={i} class={`box${i === chosen && !tapped ? " chosen" : ""}${tapped && !tapped.includes(i) ? " waiting" : ""}`}
-              aria-label={`Panel ${i + 1}`} aria-pressed={i === chosen} style={{ ...px(b), zIndex: layer(b) }}
+              aria-label={t("Panel {{number}}", { number: String(i + 1) })} aria-pressed={i === chosen} style={{ ...px(b), zIndex: layer(b) }}
               onFocus={() => { if (!tapped) setChosen(i); }} onClick={(e) => { if (!e.detail) tap(i); }}><b>{label(i)}</b></button>
           ))}
           {drawn && <span class="box chosen" style={px(drawn)} />}

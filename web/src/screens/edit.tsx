@@ -43,7 +43,7 @@ function Text({ label, value, onValue, options, number, needed, disabled }: Text
 }
 
 /** Asks before changes are lost, wherever the way out was. */
-export function Leaving({ changed, label = "Leave without saving?", text = "Your changes are not saved.", stay = "Keep editing", go = "Leave without saving" }:
+export function Leaving({ changed, label = t("Leave without saving?"), text = t("Your changes are not saved."), stay = t("Keep editing"), go = t("Leave without saving") }:
   { changed: boolean; label?: string; text?: string; stay?: string; go?: string }) {
   const [asking, setAsking] = useState(false), keep = useRef<HTMLButtonElement>(null), before = useRef<Element | null>(null);
   useGuard(changed, () => { before.current = document.activeElement; setAsking(true); });
@@ -71,11 +71,16 @@ const problemOf = (e: unknown): Problem => ({ text: (e as Error).message, field:
 const Said = ({ problem }: { problem: Problem }) => (problem ? <p class="problem" role="alert">{problem.text}</p> : null);
 
 const NAMES: Record<Field, string> = {
-  title: "Title", authors: "Authors", series: "Series", series_index: "Number in the series", publisher: "Publisher", year: "Year", genres: "Genres", description: "Description", roles: "Roles",
-  characters: "Characters", teams: "Teams", arcs: "Story arcs", language: "Language", isbn: "ISBN",
+  title: t("Title"), authors: t("Authors"), series: t("Series"), series_index: t("Number in the series"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"), description: t("Description"), roles: t("Roles"),
+  characters: t("Characters"), teams: t("Teams"), arcs: t("Story arcs"), language: t("Language"), isbn: t("ISBN"),
+};
+const USE_FOUND: Record<Field, string> = {
+  title: t("Use the found title"), authors: t("Use the found authors"), series: t("Use the found series"), series_index: t("Use the found number in the series"), publisher: t("Use the found publisher"),
+  year: t("Use the found year"), genres: t("Use the found genres"), description: t("Use the found description"), roles: t("Use the found roles"), characters: t("Use the found characters"),
+  teams: t("Use the found teams"), arcs: t("Use the found story arcs"), language: t("Use the found language"), isbn: t("Use the found isbn"),
 };
 const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
-const MANGA = "Adding Manga does not turn the reading direction. That has its own button on the comic’s page.";
+const MANGA = t("Adding Manga does not turn the reading direction. That has its own button on the comic’s page.");
 
 export type Tab = "details" | "cover" | "match" | "files";
 /** `changed` is set as the form is drawn, so a key pressed right after typing already knows. */
@@ -87,10 +92,11 @@ export function EditComic({ id, ...shown }: { id: string } & Shown) {
   const { me } = useMe();
   useEffect(() => {
     // Not from the last visit: the form must start from what is saved now
-    if (me.edit) api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => { setDetails(d); shown.onTitle(d.values.title); }, (e: Error) => setError(e.message));
+    if (me.edit) api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => { setDetails(d); shown.onTitle(d.values.title); },
+      (e: Error) => setError(e instanceof Refused && e.status === 404 ? t("This comic is not available any more.") : e.message));
   }, [id, loaded]);
   if (!me.edit) return <p class="problem">{t("Only the admin can give you the right to edit details.")}</p>;
-  if (error) return <p class="problem" role="alert">{/^No such|not available|missing/i.test(error) ? t("This comic is not available any more.") : error}</p>;
+  if (error) return <p class="problem" role="alert">{error}</p>;
   // What is in use stays as it was, and so does what was typed
   const again = () => api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => setDetails((old) => old && { ...old, found: d.found }), () => {});
   return details && <OneForm key={loaded} id={id} details={details} saved={loaded > 0} onDeleted={again} onSaved={() => { setDetails(null); setLoaded((n) => n + 1); }} {...shown} />;
@@ -126,11 +132,11 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
     e.preventDefault();
     if (making) {
       onTab("cover");
-      return setProblem({ text: "Your new cover is not used yet. Choose “Use this cover” or “Not now” first" });
+      return setProblem({ text: t("Your new cover is not used yet. Choose “Use this cover” or “Not now” first") });
     }
     if (matching) {
       onTab("match");
-      return setProblem({ text: "What you ticked is not in the details yet. Choose “Apply” or “Back to the results” first" });
+      return setProblem({ text: t("What you ticked is not in the details yet. Choose “Apply” or “Back to the results” first") });
     }
     closing.current = (e as SubmitEvent).submitter?.dataset.close === "yes";
     setSaving(true);
@@ -155,8 +161,8 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
         {children}
         {both.some((f) => corrected.includes(f)) && (
           <p class="was">
-            <small title={t("Scans keep your correction")}>Corrected. Found: {(Array.isArray(found) ? found.join(", ") : field === "language" && found ? named(String(found)) : String(found ?? "")) || "nothing"}</small>
-            <button type="button" class="button" aria-label={`Use the found ${NAMES[field].toLowerCase()}`} onClick={() => useFound(both)}>{t("Use what was found")}</button>
+            <small title={t("Scans keep your correction")}>{t("Corrected. Found: {{found}}", { found: (Array.isArray(found) ? found.join(", ") : field === "language" && found ? named(String(found)) : String(found ?? "")) || t("nothing") })}</small>
+            <button type="button" class="button" aria-label={USE_FOUND[field]} onClick={() => useFound(both)}>{t("Use what was found")}</button>
           </p>
         )}
         {problem?.field === field && <Said problem={problem} />}
@@ -167,15 +173,15 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
     row(field, <Text label={NAMES[field]} value={draft[field]} onValue={(v) => set(field, v)} {...more} />);
   // A found number that was not touched must not stop the rest from being saved
   const limits = (field: "year" | "series_index", range: { min: number; max: number; step?: number }) => (draft[field] === String(before[field] ?? "") ? {} : range);
-  const names = (field: ListField, one: string) => (field === "authors"
-    ? <Chips field={field} one={one} names={draft.authors} options={options.authors} onNames={(n) => set("authors", n)} {...(details.kind === "book" ? {} : { roles: draft.roles, onRoles: (r) => set("roles", r) })} />
-    : <Chips field={field} one={one} names={draft[field]} options={options[field]} onNames={(n) => set(field, n)} />);
+  const names = (field: ListField) => (field === "authors"
+    ? <Chips field={field} names={draft.authors} options={options.authors} onNames={(n) => set("authors", n)} {...(details.kind === "book" ? {} : { roles: draft.roles, onRoles: (r) => set("roles", r) })} />
+    : <Chips field={field} names={draft[field]} options={options[field]} onNames={(n) => set(field, n)} />);
   const [people] = useState(() => details.kind !== "book" || !!(before.characters.length || before.teams.length || before.arcs.length));        // few books have them
   return (
     <form class="profile editing" onSubmit={submit}>
       <div hidden={tab !== "details"}>
         {text("title", { needed: true })}
-        {row("authors", names("authors", "an author"))}
+        {row("authors", names("authors"))}
         <div class="beside">
           {text("series", { options: options.series })}
           {text("series_index", { number: limits("series_index", NUMBER), disabled: !draft.series.trim() })}
@@ -184,10 +190,10 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
           {text("publisher", { options: options.publisher })}
           {text("year", { number: limits("year", YEAR) })}
         </div>
-        {row("genres", <>{names("genres", "a genre")}<p><small>{MANGA}</small></p></>)}
-        {people && row("characters", names("characters", "a character"))}
-        {people && row("teams", names("teams", "a team"))}
-        {people && row("arcs", names("arcs", "a story arc"))}
+        {row("genres", <>{names("genres")}<p><small>{MANGA}</small></p></>)}
+        {people && row("characters", names("characters"))}
+        {people && row("teams", names("teams"))}
+        {people && row("arcs", names("arcs"))}
         <div class="beside">
           {row("language", (
             <select class="field" aria-label={t("Language")} value={draft.language} onChange={(e) => set("language", e.currentTarget.value)}>
@@ -248,10 +254,10 @@ function KindPicker({ id, kind, changed, onChange }: { id: string; kind: Comic["
     <div class="detail" role="group" aria-label={t("Kind")}>
       <h2>{t("Kind")}</h2>
       <p>{kind === "book" ? t("A book, which opens as text.") : t("A comic, whose panels are found.")}</p>
-      {!asking ? <button type="button" class="button" disabled={changed} title={changed ? t("Save your changes first") : undefined} onClick={() => setAsking(true)}>This is a {other}</button> : (
+      {!asking ? <button type="button" class="button" disabled={changed} title={changed ? t("Save your changes first") : undefined} onClick={() => setAsking(true)}>{other === "book" ? t("This is a book") : t("This is a comic")}</button> : (
         <p class="asking">
-          <span>{other === "book" ? "It then opens as text." : "Its pictures are then its pages, and its panels are found."} Everyone’s place and bookmarks in it start anew.</span>
-          <button type="button" class="button" disabled={busy} onClick={change}>Make it a {other}</button>
+          <span>{other === "book" ? t("It then opens as text.") : t("Its pictures are then its pages, and its panels are found.")}{" "}{t("Everyone’s place and bookmarks in it start anew.")}</span>
+          <button type="button" class="button" disabled={busy} onClick={change}>{other === "book" ? t("Make it a book") : t("Make it a comic")}</button>
           <button type="button" class="button" onClick={() => setAsking(false)}>{t("Keep it")}</button>
         </p>
       )}
@@ -313,7 +319,7 @@ function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) 
       <div class="now">{shown && <img key={shown} src={shown} alt={cover === first ? t("The cover now") : t("The new cover")} onError={(e) => { e.currentTarget.hidden = true; }} />}</div>
       <div>
       <h2>{t("Cover")}</h2>
-      <p>{cover === null ? t("The one that was found.") : cover === "own" ? t("Your own picture.") : cover instanceof File ? cover.name === "picture.jpg" ? t("A picture from a link.") : cover.name === "made.jpg" ? t("A cover you made.") : `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
+      <p>{cover === null ? t("The one that was found.") : cover === "own" ? t("Your own picture.") : cover instanceof File ? cover.name === "picture.jpg" ? t("A picture from a link.") : cover.name === "made.jpg" ? t("A cover you made.") : t("Your picture {{name}}.", { name: cover.name }) : t("Page {{page}}.", { page: String(cover + 1) })}</p>
       <div class="actions">
         {details.pages > 0 && <button type="button" class="button" aria-expanded={open} onClick={() => setOpen(!open)}>{t("Choose a page")}</button>}
         <input ref={input} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label={t("Cover picture")} onChange={(e) => {
@@ -337,9 +343,9 @@ function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) 
         onUse={(file) => { touched.current = false; make(false); onCover(file); }} onClose={() => make(false)} />}
       {open && (
         <div class="pages">
-          {details.own_cover && choice("own", "Your picture", own)}
-          {choice(null, "Found", found)}
-          {Array.from({ length: details.pages }, (_, i) => choice(i, `Page ${i + 1}`, page(i)))}
+          {details.own_cover && choice("own", t("Your picture"), own)}
+          {choice(null, t("Found"), found)}
+          {Array.from({ length: details.pages }, (_, i) => choice(i, t("Page {{page}}", { page: String(i + 1) }), page(i)))}
         </div>
       )}
     </div>

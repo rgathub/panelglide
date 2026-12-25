@@ -87,12 +87,12 @@ export function Saving({ all, view, linked, onChange }: { all: SavedFilter[]; vi
 export function Years({ onPick, onClose }: { onPick: (years: string) => void; onClose: () => void }) {
   const [from, setFrom] = useState(""), [to, setTo] = useState(""), value = yearsOf(from, to);
   const field = (label: string, now: string, set: (text: string) => void, first = false) => (
-    <input ref={(el) => { if (first && el && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" inputMode="numeric" maxLength={4} autocomplete="off" aria-label={`${label} year`} placeholder={`${label} year`} value={now} onInput={(e) => set(e.currentTarget.value)} />
+    <input ref={(el) => { if (first && el && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" inputMode="numeric" maxLength={4} autocomplete="off" aria-label={label} placeholder={label} value={now} onInput={(e) => set(e.currentTarget.value)} />
   );
   return (
     <form class="naming years" aria-label={t("Filter by years")} onSubmit={(e) => { e.preventDefault(); if (value) { onPick(value); focusTitle(); } }}
       onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); focusTitle(); } }}>
-      {field("From", from, setFrom, true)}{field("To", to, setTo)}
+      {field(t("From year"), from, setFrom, true)}{field(t("To year"), to, setTo)}
       <button class="button main" disabled={!value}>{t("Show")}</button>
       <button type="button" class="button" onClick={() => { onClose(); focusTitle(); }}>{t("Cancel")}</button>
     </form>

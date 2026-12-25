@@ -8,11 +8,11 @@ const pathOf = (code: string) => `./tongues/${code}.json`;
 export const built = ["en", ...Object.keys(BUILT).map((path) => path.slice("./tongues/".length, -".json".length))];
 
 const KEPT = "panelglide-language";
-type Kept = { code: string; /** What the admin added to it. */ texts: Texts };
+type Kept = { code: string; /** What the admin added to it. */ texts: Texts; /** Of those texts. */ version: string };
 function kept(): Kept | null {
   try {
-    const { code, texts } = JSON.parse(localStorage.getItem(KEPT) ?? "null") ?? {};
-    return typeof code === "string" && texts && typeof texts === "object" ? { code, texts } : null;
+    const { code, texts, version } = JSON.parse(localStorage.getItem(KEPT) ?? "null") ?? {};
+    return typeof code === "string" && texts && typeof texts === "object" ? { code, texts, version: String(version ?? "") } : null;
   } catch {
     return null;
   }
@@ -24,10 +24,13 @@ function keep(what: Kept) {
 }
 
 async function put(code: string, texts: Texts) {
-  speak(code, { ...(await BUILT[pathOf(code)]?.())?.default, ...texts });
+  speak(code, { ...await builtTexts(code), ...texts });
   document.documentElement.lang = code;
 }
 const asked = () => navigator.languages ?? [navigator.language];
+
+/** The texts of a language that come with the app. */
+export const builtTexts = async (code: string): Promise<Texts> => (await BUILT[pathOf(code)]?.())?.default ?? {};
 
 /** For the start: the language this device had last, or what the browser asks for. */
 export async function again() {
@@ -36,15 +39,21 @@ export async function again() {
 }
 
 let turn = 0;
-/** Takes the language of the account, or that of the browser for "". `added` are the codes the server has, and `load` gets one of them. */
-export async function use(wanted: string, added: string[], load: (code: string) => Promise<Texts>) {
-  const mine = ++turn, has = [...new Set([...built, ...added])], code = wanted ? (has.includes(wanted) ? wanted : "en") : best(asked(), has);
+/** Takes the language of the account, or that of the browser for "". `added` are the languages the server has with their versions, and `load` gets one.
+ * Returns whether the app has to load again to show it. */
+export async function use(wanted: string, added: Record<string, string>, load: (code: string) => Promise<Texts>): Promise<boolean> {
+  const mine = ++turn, has = [...new Set([...built, ...Object.keys(added)])], code = wanted ? (has.includes(wanted) ? wanted : "en") : best(asked(), has);
+  const last = kept(), version = added[code] ?? "";
+  if (tongue() === code && (last?.code === code ? last.version === version : !version)) return false;
   try {
-    const texts = added.includes(code) ? await load(code) : {};
-    if (mine !== turn) return;
-    keep({ code, texts });
+    const texts = version ? await load(code) : {};
+    if (mine !== turn) return false;
+    keep({ code, texts, version });
     await put(code, texts);
-  } catch { /* it stays as it is until the texts can be had */ }
+  } catch {
+    return false;      // it stays as it is until the texts can be had
+  }
+  // Without the choice kept here, it would load again forever
+  const now = kept();
+  return now?.code === code && now.version === version;
 }
-/** Whether a reload would start in this language. Without that it would go on forever. */
-export const stays = () => kept()?.code === tongue();

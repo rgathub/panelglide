@@ -21,7 +21,7 @@ export function TagPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ta
   const used = data.filter((item) => having(item.id)).length;
   return (
     <div class="collect">
-      <button class="button" aria-expanded={open} disabled={!comics.length} onClick={() => setOpen(!open)}>Tags{!!used && ` (${used})`}</button>
+      <button class="button" aria-expanded={open} disabled={!comics.length} onClick={() => setOpen(!open)}>{used ? t("Tags ({{number}})", { number: used }) : t("Tags")}</button>
       {open && !!comics.length && (
         <fieldset ref={enter} aria-label={t("Tags")}>
           {data.map((item) => {
@@ -52,7 +52,7 @@ export function TagPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ta
 export function AgePicker({ comics, onChange }: { comics: Pick<Comic, "id" | "age" | "age_file" | "rated">[]; onChange: () => Promise<void> }) {
   const [open, setOpen] = useOnly(), [problem, setProblem] = useState("");
   const first = comics[0], same = !!first && comics.every((c) => c.age === first.age);
-  const files = first && comics.every((c) => c.age_file === first.age_file) ? ` (${ageName(first.age_file)})` : "";
+  const files = first && comics.every((c) => c.age_file === first.age_file) ? t("As the file says ({{age}})", { age: ageName(first.age_file) }) : t("As the file says");
   const put = async (age: number | null) => {
     try {
       await api("ages", { method: "PUT", body: { comics: comics.map((c) => c.id), age } });
@@ -69,11 +69,11 @@ export function AgePicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ag
   return (
     <div class="collect">
       <button type="button" class="button" aria-expanded={open} disabled={!first} onClick={() => setOpen(!open)}>
-        Age rating{same && first.age !== null && `: ${ageName(first.age)}`}</button>
+        {same && first.age !== null ? t("Age rating: {{age}}", { age: ageName(first.age) }) : t("Age rating")}</button>
       {open && !!first && (
         <fieldset ref={enter} class="ages" aria-label={t("Age rating")}>
           {AGES.map(([age, name]) => choice(age, name, comics.every((c) => c.rated && c.age === age)))}
-          {choice(null, `As the file says${files}`, comics.every((c) => !c.rated))}
+          {choice(null, files, comics.every((c) => !c.rated))}
           {problem && <p class="problem" role="alert">{problem}</p>}
         </fieldset>
       )}

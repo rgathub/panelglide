@@ -31,10 +31,15 @@ export function draw(root: HTMLElement | null, lights: Light[], found: { start: 
 export const litAt = (lit: Lit[], x: number, y: number) =>
   lit.findLast(({ range }) => [...range.getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top - 2 && y <= r.bottom + 2))?.id;
 
+/** What each is called, and what picking it does. */
+const NAMES: Record<Color, [name: string, pick: string]> = {
+  yellow: [t("Yellow"), t("Highlight in yellow")], green: [t("Green"), t("Highlight in green")], blue: [t("Blue"), t("Highlight in blue")], pink: [t("Pink"), t("Highlight in pink")],
+};
+
 export function Colors({ now, onPick }: { now?: Color; onPick: (color: Color) => void }) {
   return (
     <span class="colors" role="group" aria-label={t("Color")}>
-      {COLORS.map((c) => <button key={c} class={`color ${c}`} aria-label={`${now ? "" : "Highlight in "}${now ? c[0]!.toUpperCase() + c.slice(1) : c}`} aria-pressed={now ? now === c : undefined} onClick={() => onPick(c)} />)}
+      {COLORS.map((c) => <button key={c} class={`color ${c}`} aria-label={NAMES[c][now ? 0 : 1]} aria-pressed={now ? now === c : undefined} onClick={() => onPick(c)} />)}
     </span>
   );
 }

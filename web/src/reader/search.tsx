@@ -50,7 +50,7 @@ export function useSearch(load: (chapter: number) => Promise<string>, count: num
         const { text, folded, starts } = await open(chapter);
         for (const m of matches(text, folded, words, MOST - finds.length)) {
           const entry = starts.filter((s) => s.at <= m.start).at(-1)?.entry ?? about?.contents.filter((e) => e.chapter < chapter).at(-1);
-          finds.push({ ...m, chapter, title: entry?.title ?? `Part ${chapter + 1}` });
+          finds.push({ ...m, chapter, title: entry?.title ?? t("Part {{number}}", { number: String(chapter + 1) }) });
         }
       } catch { failed++; }
       if (run.current !== mine) return;
@@ -70,8 +70,8 @@ export function SearchPanel({ search, count, onSearch, onPick, onClose }: { sear
   const field = useRef<HTMLInputElement>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { words, finds, done, busy, failed } = search;
   useEffect(() => { field.current?.focus(); field.current?.select(); return () => clearTimeout(timer.current); }, []);
-  const said = busy ? `Searching, ${done} of ${count} chapters` : !words ? "" : !finds.length ? "Nothing found"
-    : finds.length >= MOST ? `The first ${MOST} places` : `${finds.length} ${finds.length === 1 ? "place" : "places"}`;
+  const said = busy ? t("Searching, {{done}} of {{count}} chapters", { done: String(done), count: String(count) }) : !words ? "" : !finds.length ? t("Nothing found")
+    : finds.length >= MOST ? t("The first {{count}} places", { count: MOST }) : t("{{count}} places", { count: finds.length });
   return (
     <div class="book-panel searching" role="dialog" aria-label={t("Search in the book")}>
       <div class="head"><h2>{t("Search")}</h2><button class="button" onClick={onClose}>{t("Close search")}</button></div>
@@ -79,7 +79,7 @@ export function SearchPanel({ search, count, onSearch, onPick, onClose }: { sear
         <input ref={field} type="search" class="field" aria-label={t("Words to find")} placeholder={t("Words to find")} maxLength={200} defaultValue={words} autocomplete="off"
           onInput={(e) => { const next = e.currentTarget.value; clearTimeout(timer.current); if (next.trim().length !== 1) timer.current = setTimeout(() => onSearch(next), WAIT); }} />
       </form>
-      <p class="quiet" role="status">{said}{!busy && failed > 0 && `. ${failed} ${failed === 1 ? "chapter" : "chapters"} could not be read`}</p>
+      <p class="quiet" role="status">{said}{!busy && failed > 0 && `. ${t("{{count}} chapters could not be read", { count: failed })}`}</p>
       {!!finds.length && (
         <ul>{finds.map((f) => (
           <li key={`${f.chapter}/${f.start}`}><button onClick={() => onPick(f)}><small>{f.title}</small><span>{f.before}<mark>{f.text}</mark>{f.after}</span></button></li>

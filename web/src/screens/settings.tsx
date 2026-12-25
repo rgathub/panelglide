@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Asking, Choose, focusTitle } from "../cards";
 import { PasswordForm, Version } from "../frame";
+import { heard } from "../heard";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
+import { Say } from "../say";
 import { OPENINGS, openStrips, settings, type Settings } from "../settings";
 import { setApart, share } from "../travel";
 import { LookUpAuthors } from "./author";
@@ -18,21 +20,23 @@ import { LibrariesPage, OneUser, sentence, Tags, Users } from "./admin";
 import { CheckUpPage } from "./checkup";
 import { LookupPage } from "./lookup";
 import { NamesPage } from "./names";
+import { Language, LanguagesPage } from "./tongue";
 import { TrashPage } from "./trash";
 
 type Section = { id: string; name: string; admin?: boolean; /** Also for those who may edit details. */ edit?: boolean; page: (value: string) => JSX.Element };
 const SECTIONS: Section[] = [
-  { id: "reading", name: "Reading", page: () => <Reading /> },
-  { id: "account", name: "Account", page: () => <Account /> },
-  { id: "libraries", name: "Libraries", admin: true, page: (value) => <LibrariesPage asked={value} /> },
-  { id: "panels", name: "Panel finder", admin: true, page: () => <PanelFinder /> },
-  { id: "match", name: "Match", admin: true, page: () => <MatchProviders /> },
-  { id: "lookup", name: "Look-up", edit: true, page: () => <LookupPage /> },
-  { id: "users", name: "Users", admin: true, page: (value) => (value ? <OneUser key={value} id={value} /> : <Users />) },
-  { id: "tags", name: "Tags", admin: true, page: () => <Tags /> },
-  { id: "names", name: "Names", admin: true, page: () => <NamesPage /> },
-  { id: "checkup", name: "Check-up", admin: true, page: () => <CheckUpPage /> },
-  { id: "trash", name: "Trash", admin: true, page: () => <TrashPage /> },
+  { id: "reading", name: t("Reading"), page: () => <Reading /> },
+  { id: "account", name: t("Account"), page: () => <Account /> },
+  { id: "libraries", name: t("Libraries"), admin: true, page: (value) => <LibrariesPage asked={value} /> },
+  { id: "panels", name: t("Panel finder"), admin: true, page: () => <PanelFinder /> },
+  { id: "match", name: t("Match"), admin: true, page: () => <MatchProviders /> },
+  { id: "lookup", name: t("Look-up"), edit: true, page: () => <LookupPage /> },
+  { id: "users", name: t("Users"), admin: true, page: (value) => (value ? <OneUser key={value} id={value} /> : <Users />) },
+  { id: "tags", name: t("Tags"), admin: true, page: () => <Tags /> },
+  { id: "languages", name: t("Languages"), admin: true, page: () => <LanguagesPage /> },
+  { id: "names", name: t("Names"), admin: true, page: () => <NamesPage /> },
+  { id: "checkup", name: t("Check-up"), admin: true, page: () => <CheckUpPage /> },
+  { id: "trash", name: t("Trash"), admin: true, page: () => <TrashPage /> },
 ];
 
 const PHONE = matchMedia("(max-width: 720px)");       // as in style.css
@@ -94,7 +98,7 @@ type Finder = Status["libraries"][number];
 /** How sure the finder must be of a page in a library to split it. Takes effect at once. */
 function Sureness({ library: l, act }: { library: Finder; act: (path: string, method?: "POST" | "PUT", body?: unknown) => Promise<unknown> }) {
   const [mine, setMine] = useState<number | null>(null);      // until the server has it
-  const now = mine ?? l.sure, one = l.older === 1;
+  const now = mine ?? l.sure;
   const save = async (sure: number) => {
     setMine(sure);
     await act(`libraries/${l.id}/splitting`, "PUT", { sure });
@@ -102,12 +106,12 @@ function Sureness({ library: l, act }: { library: Finder; act: (path: string, me
   };
   return (
     <div class="splitting">
-      <label class="sureness">{t("How sure the finder must be")}<span><input type="range" min={70} max={90} step={5} value={now} aria-valuetext={`${now}%`} aria-label={`How sure the finder must be in ${l.name}`}
+      <label class="sureness">{t("How sure the finder must be")}<span><input type="range" min={70} max={90} step={5} value={now} aria-valuetext={`${now}%`} aria-label={t("How sure the finder must be in {{name}}", { name: l.name })}
           onInput={(e) => { const sure = Number(e.currentTarget.value); setMine(sure === l.sure ? null : sure); }} onChange={(e) => save(Number(e.currentTarget.value))} /><b aria-hidden="true">{now}%</b></span>
       </label>
       <small>{t("Lower goes panel to panel on more pages, higher shows more pages whole. This is the finder’s own estimate, not the share of pages that come out right.")}</small>
-      {!!l.older && <small>{l.older.toLocaleString()} older {one ? "comic does" : "comics do"} not follow this yet. {l.running ? `Rescan finds ${one ? "its" : "their"} panels again.`
-        : `Switch on Find panels in new comics, then press Rescan to find ${one ? "its" : "their"} panels again.`}</small>}
+      {!!l.older && <small>{t("{{count}} older comics do not follow this yet.", { count: l.older })} {l.running ? t("Rescan finds their panels again.", { count: l.older })
+        : t("Switch on Find panels in new comics, then press Rescan to find their panels again.", { count: l.older })}</small>}
     </div>
   );
 }
@@ -141,35 +145,35 @@ function PanelFinder() {
     await act(`libraries/${id}/finding`, "PUT", { running: on });
     setTurning(({ [id]: now, ...rest }) => (now === on || now === undefined ? rest : { ...rest, [id]: now }));
   };
-  const facts = s && [s.worker?.device && `Runs on ${s.worker.device}`,
-    s.current && s.pages_per_minute && `${Math.round(s.pages_per_minute)} pages a minute`].filter(Boolean).join(", ");
+  const facts = s && [s.worker?.device && t("Runs on {{device}}", { device: s.worker.device }),
+    s.current && s.pages_per_minute && t("{{count}} pages a minute", { count: Math.round(s.pages_per_minute) })].filter(Boolean).join(", ");
   return (
     <div class="settings">
       <h1>{t("Panel finder")}</h1>
       <section>
       {facts && <p>{facts}</p>}
-      {s?.worker?.warning && <p class="problem">{s.worker.warning}</p>}
+      {s?.worker?.warning && <p class="problem">{heard(s.worker.warning)}</p>}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
-      {s && !s.libraries.length && <p>There is no library yet. <a href="#/settings/libraries">{t("Add one")}</a>, then switch on finding panels in it here.</p>}
+      {s && !s.libraries.length && <p><Say text="There is no library yet. <a>Add one</a>, then switch on finding panels in it here." a={(inside: string) => <a href="#/settings/libraries">{inside}</a>} /></p>}
       <ul class="rows finder">
         {s?.libraries.map((l) => {
           const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, left = total - done - (l.counts.failed ?? 0), current = s.current?.library === l.id ? s.current : null;
           const books = !total && !l.missing && comics.some((c) => c.library === l.id && c.kind === "book");
-          const doing = current ? `${current.title}: page ${current.pages_done} of ${current.page_count || "?"}`
-            : !l.running ? `Off, ${!left ? "so new comics get no panels" : left === 1 ? "1 comic without panels" : `${left.toLocaleString()} comics without panels`}`
-            : !left ? (total ? "Nothing left to do" : "") : s.current ? "Waiting for another library" : "Getting ready";
+          const doing = current ? t("{{title}}: page {{page}} of {{pages}}.", { title: current.title, page: current.pages_done, pages: current.page_count || "?" })
+            : !l.running ? (!left ? t("Off, so new comics get no panels.") : t("Off, {{count}} comics without panels.", { count: left }))
+            : !left ? (total ? t("Nothing left to do.") : "") : s.current ? t("Waiting for another library.") : t("Getting ready.");
           const failed = comics.filter((c) => c.library === l.id && c.state === "failed" && !c.missing);
           return (
             <li key={l.id} role="group" aria-label={l.name}>
               <span>
                 {l.name}
-                <small aria-live="polite">{[total ? `${done.toLocaleString()} of ${total.toLocaleString()} comics done.` : l.missing ? "No comics here now." : books ? "Only books, which need no panels." : "No comics yet.", doing && !books && `${doing}.`].filter(Boolean).join(" ")}{!!l.missing && <> <a href="#/library/show/missing" onClick={() => pick(l.id)}>{l.missing.toLocaleString()} {l.missing === 1 ? "file" : "files"} missing</a>.</>}</small>
-                {!!total && <progress max={total} value={done} aria-label={`Comics done in ${l.name}`} />}
-                {l.error && <small><span class="problem">{sentence(l.error)}</span> <a href={to("settings", "libraries", l.id)}>See {l.name} in Libraries</a></small>}
+                <small aria-live="polite">{[total ? t("{{done}} of {{count}} comics done.", { done, count: total }) : l.missing ? t("No comics here now.") : books ? t("Only books, which need no panels.") : t("No comics yet."), !books && doing].filter(Boolean).join(" ")}{!!l.missing && <> <Say text="<a>{{count}} files missing</a>." values={{ count: l.missing }} a={(inside: string) => <a href="#/library/show/missing" onClick={() => pick(l.id)}>{inside}</a>} /></>}</small>
+                {!!total && <progress max={total} value={done} aria-label={t("Comics done in {{name}}", { name: l.name })} />}
+                {l.error && <small><span class="problem">{sentence(heard(l.error))}</span> <a href={to("settings", "libraries", l.id)}>{t("See {{name}} in Libraries", { name: l.name })}</a></small>}
               </span>
               <div>
-                <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />{t("Find panels in new comics")}</label>
-                <button type="button" class="button" aria-label={`Rescan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? t("Scanning") : t("Rescan")}</button>
+                <label class="switch"><input type="checkbox" role="switch" aria-label={t("Find panels in new comics of {{name}}", { name: l.name })} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />{t("Find panels in new comics")}</label>
+                <button type="button" class="button" aria-label={t("Rescan {{name}}", { name: l.name })} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? t("Scanning") : t("Rescan")}</button>
               </div>
               {!books && <Sureness library={l} act={act} />}
               {!!failed.length && (
@@ -177,8 +181,8 @@ function PanelFinder() {
                   <h2>{t("Failed comics")}</h2>
                   <ul class="rows">{failed.map((c) => (
                     <li key={c.id}>
-                      <span><a href={to("comic", c.id)}>{c.title}</a><small>{c.error}</small></span>
-                      <button type="button" class="button" aria-label={`Try ${c.title} again`} onClick={() => act(`comics/${c.id}/process`)}>{t("Try again")}</button>
+                      <span><a href={to("comic", c.id)}>{c.title}</a><small>{c.error && heard(c.error)}</small></span>
+                      <button type="button" class="button" aria-label={t("Try {{title}} again", { title: c.title })} onClick={() => act(`comics/${c.id}/process`)}>{t("Try again")}</button>
                     </li>
                   ))}</ul>
                 </div>
@@ -213,8 +217,8 @@ function MatchProviders() {
       <ul class="rows">
         {(data ?? []).map((p) => (
           <li key={p.id}>
-            <span>{p.name}<small>{p.ready ? t("Ready") : `Needs ${p.needs.join(" and ")}`}</small></span>
-            <label class="switch"><input type="checkbox" aria-label={`Use ${p.name}`} checked={p.ready && p.on} disabled={!p.ready} onChange={(e) => turn(p, e.currentTarget.checked)} />{p.ready && p.on ? t("On") : t("Off")}</label>
+            <span>{p.name}<small>{p.ready ? t("Ready") : p.needs.length === 2 ? t("Needs {{first}} and {{second}}", { first: p.needs[0]!, second: p.needs[1]! }) : t("Needs {{name}}", { name: p.needs.join(", ") })}</small></span>
+            <label class="switch"><input type="checkbox" aria-label={t("Use {{name}}", { name: p.name })} checked={p.ready && p.on} disabled={!p.ready} onChange={(e) => turn(p, e.currentTarget.checked)} />{p.ready && p.on ? t("On") : t("Off")}</label>
           </li>
         ))}
       </ul>
@@ -246,6 +250,7 @@ function Reading() {
   return (
     <div class="settings">
       <h1>{t("Reading")}</h1>
+      <Language />
       <section>
         <h2>{t("Pages")}</h2>
         <p>{t("How a comic opens.")}</p>
@@ -256,7 +261,7 @@ function Reading() {
         </div>
         <div class="opening">
           <b>{t("Strips")}</b>
-          <Choose label={t("Open strips in")} value={openStrips()} choices={{ panels: "Panels", scroll: "Scroll" }} onChange={(strips) => change({ strips })} />
+          <Choose label={t("Open strips in")} value={openStrips()} choices={{ panels: t("Panels"), scroll: t("Scroll") }} onChange={(strips) => change({ strips })} />
           <small>{t("Comics with mostly wide, low pages, as in a newspaper. They are recognized by themselves and open in this view instead.")}</small>
         </div>
       </section>
@@ -339,11 +344,11 @@ function OtherApps() {
       {error && <p class="problem" role="alert">{error}</p>}
       <ul class="rows keys">{keys?.map((k) => (
         <li key={k.id}>
-          <span>{k.name}<small>{k.used === null ? t("Not used yet") : `Last used ${dayName(k.used)}`}.{k.expires !== null && (k.expires * 1000 < Date.now() ? " It has stopped working" : ` Stops ${dayName(k.expires)}`)}</small></span>
-          <div><Asking button={t("Remove")} what={`Remove ${k.name}`} sure={t("Remove this key")} onYes={async () => {
+          <span>{k.name}<small>{k.used === null ? t("Not used yet.") : t("Last used {{day}}.", { day: dayName(k.used) })}{k.expires !== null && ` ${k.expires * 1000 < Date.now() ? t("It has stopped working") : t("Stops {{day}}", { day: dayName(k.expires) })}`}</small></span>
+          <div><Asking button={t("Remove")} what={t("Remove {{name}}", { name: k.name })} sure={t("Remove this key")} onYes={async () => {
             await api(`me/keys/${k.id}`, { method: "DELETE" });
             await reload();
-          }}>Apps that use {k.name} can no longer sign in.</Asking></div>
+          }}>{t("Apps that use {{name}} can no longer sign in.", { name: k.name })}</Asking></div>
         </li>
       ))}</ul>
       {made ? <div class="new-key">
@@ -395,7 +400,7 @@ function Account() {
     <div class="settings">
       <h1>{t("Account")}</h1>
       <section>
-        <p>You are signed in as {me.name}.</p>
+        <p>{t("You are signed in as {{name}}.", { name: me.name })}</p>
         {problem && <p class="problem" role="alert">{problem}</p>}
         <button class="button" onClick={signOut}>{t("Sign out")}</button>
         <details onToggle={() => setChanged(false)}>
@@ -410,12 +415,12 @@ function Account() {
         {error && <p class="problem" role="alert">{error}</p>}
         <ul class="rows devices">{devices?.map((d) => (
           <li key={d.id}>
-            <span>{d.device || t("Unknown device")}<small>{d.current ? t("This device") : d.used === null ? t("Not used since the last update") : `Last used ${dayName(d.used)}`}</small></span>
-            {!d.current && <button class="button" aria-label={`Sign out ${d.device || "unknown device"}`} onClick={() => end(`/${d.id}`)}>{t("Sign out")}</button>}
+            <span>{d.device || t("Unknown device")}<small>{d.current ? t("This device") : d.used === null ? t("Not used since the last update") : t("Last used {{day}}", { day: dayName(d.used) })}</small></span>
+            {!d.current && <button class="button" aria-label={d.device ? t("Sign out {{device}}", { device: d.device }) : t("Sign out unknown device")} onClick={() => end(`/${d.id}`)}>{t("Sign out")}</button>}
           </li>
         ))}</ul>
         {!!others.length && <p><small>{t("A device you sign out also loses the comics kept on it, once it connects again.")}</small></p>}
-        {others.length > 1 && <Asking button={t("Sign out all other devices")} sure={`Sign out ${others.length} devices`} onYes={async () => {
+        {others.length > 1 && <Asking button={t("Sign out all other devices")} sure={t("Sign out {{count}} devices", { count: others.length })} onYes={async () => {
           await api("me/sessions", { method: "DELETE" });
           await reload();
         }}>{t("This signs you out everywhere but here.")}</Asking>}

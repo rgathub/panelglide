@@ -867,7 +867,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]), "near_end": bool(me["near_end"]),
                 "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]), "share": me["id"] == ADMIN or bool(me["share"]),
-                "must_change": bool(me["must_change"]), "version": updates.version,
+                "must_change": bool(me["must_change"]), "version": updates.version, "languages": tongues.all(),
                 "update": updates.newer() if me["id"] == ADMIN else None,       # nobody else can update it
                 "settings": None if me["must_change"] else store.own_settings(me["id"]), "looks": [] if me["must_change"] else store.looks(me["id"]),
                 "libraries": [{"id": one["id"], "name": one["name"], "upload": one["id"] in into} for one in mine]}
@@ -1894,10 +1894,6 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def statistics(library: str | None = None, me=Depends(user)):
         with store.db() as db:
             return stats(db, me, library, date.today(), series_key)
-
-    @app.get("/api/tongues", dependencies=[Depends(user)])
-    def added_languages():
-        return tongues.all()
 
     @app.get("/api/tongues/{code}", dependencies=[Depends(user)])
     def added_language(code: str):

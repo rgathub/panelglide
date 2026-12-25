@@ -14,26 +14,26 @@ beforeEach(async () => {
 });
 
 test("the browser's language is used until one is chosen", async () => {
-  await S.use("", ["nl"], added);
+  await S.use("", { nl: "1" }, added);
   expect([I.tongue(), document.documentElement.lang, I.t("Home")]).toEqual(["nl", "nl", "Home in nl"]);
-  await S.use("en", ["nl"], added);
+  await S.use("en", { nl: "1" }, added);
   expect([I.tongue(), document.documentElement.lang, I.t("Home")]).toEqual(["en", "en", "Home"]);
 });
 test("the next start has the language before the server answers", async () => {
-  await S.use("nl", ["nl"], added);
+  await S.use("nl", { nl: "1" }, added);
   I.speak("en", {});
   await S.again();
   expect(I.t("Home")).toBe("Home in nl");
 });
 test("a language that was removed is English again", async () => {
-  await S.use("nl", ["nl"], added);
-  await S.use("nl", [], added);
+  await S.use("nl", { nl: "1" }, added);
+  await S.use("nl", {}, added);
   expect(I.tongue()).toBe("en");
 });
 test("the language stays when its texts cannot be loaded", async () => {
-  await S.use("nl", ["nl"], added);
+  await S.use("nl", { nl: "1" }, added);
   added.mockRejectedValueOnce(new Error("away"));
-  await S.use("nl", ["nl"], added);
+  expect(await S.use("nl", { nl: "2" }, added)).toBe(false);
   expect(I.t("Home")).toBe("Home in nl");
 });
 test("what was kept and is broken does not stop the app", async () => {
@@ -44,9 +44,20 @@ test("what was kept and is broken does not stop the app", async () => {
 test("the last choice wins, whichever loads first", async () => {
   let late!: (texts: { Home: string }) => void;
   added.mockImplementationOnce(() => new Promise((done) => { late = done; }));
-  const first = S.use("nl", ["nl", "pl"], added);
-  await S.use("pl", ["nl", "pl"], added);
+  const first = S.use("nl", { nl: "1", pl: "1" }, added);
+  await S.use("pl", { nl: "1", pl: "1" }, added);
   late({ Home: "Late" });
   await first;
   expect(I.t("Home")).toBe("Home in pl");
+});
+test("texts are loaded again only when they changed", async () => {
+  expect(await S.use("nl", { nl: "1" }, added)).toBe(true);
+  expect(await S.use("nl", { nl: "1" }, added)).toBe(false);
+  expect(added).toHaveBeenCalledTimes(1);
+  expect(await S.use("nl", { nl: "2" }, added)).toBe(true);
+  expect(added).toHaveBeenCalledTimes(2);
+});
+test("it does not ask for a reload when the browser keeps nothing", async () => {
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("full"); } });
+  expect(await S.use("nl", { nl: "1" }, added)).toBe(false);
 });

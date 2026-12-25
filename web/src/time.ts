@@ -1,12 +1,12 @@
 /** Days, durations and sizes in words. */
-import { t, tongue } from "./i18n";
+import { t, locale } from "./i18n";
 const DAY = 86_400_000;
 
 /** The last `n` days up to `today`, oldest first, as 2026-12-19. */
 export const daysBack = (today: string, n: number) =>
   Array.from({ length: n }, (_, i) => new Date(Date.parse(today) - (n - 1 - i) * DAY).toISOString().slice(0, 10));
 
-const DATE = new Intl.DateTimeFormat(tongue(), { dateStyle: "medium" });
+const DATE = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
 /** The day of a time in seconds, as it goes after "last used". */
 export function dayName(seconds: number, now = new Date()) {
   const then = new Date(seconds * 1000), midnight = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
@@ -39,5 +39,5 @@ export function size(bytes: number) {
   let n = 0;
   while (bytes >= 1000 && n < units.length - 1) { bytes /= 1000; n++; }
   const digits = bytes >= 100 || !n ? 0 : 1;
-  return `${bytes.toLocaleString(tongue(), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })} ${units[n]}`;
+  return `${bytes.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false })} ${units[n]}`;
 }

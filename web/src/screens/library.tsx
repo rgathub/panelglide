@@ -4,7 +4,7 @@ import { listed } from "../opened";
 import { api, useLoad } from "../api";
 import { Asking, Card, Empty, Fan, focusTitle, Notice, Unready } from "../cards";
 import { AGES, ageName } from "../ages";
-import { byName, called, compare, decade, filterComics, type Filter, type Group, groupSeries, groupsOf, type Lack, LACKS, kindsOf, many, READ, search, SHOWS, type Sort, sortComics, SORTS, withFilter } from "../library";
+import { byName, called, compare, decade, filterComics, type Filter, type Group, groupSeries, groupsOf, type Lack, LACKS, READ, search, SHOWS, type Sort, sortComics, SORTS, withFilter } from "../library";
 import { columnsOf, ownFilter, ownName, said } from "../finding";
 import { named } from "../languages";
 import { useComics, useMe } from "../me";
@@ -19,9 +19,13 @@ import { closeFilter, openFilter, OpenSaved, Saving, Years } from "./saving";
 
 const unique = (values: string[], order = compare) => [...new Set(values.filter(Boolean))].sort(order);
 const NAMES = ["genre", "publisher", "author", "character", "team", "arc"] as const, FEW = 60;       // more are not in the menu, but found by typing
-const STARS = { 5: "5 stars", 4: "4 stars and up", 3: "3 stars and up", "": "Not rated" };
+const STARS = { 5: t("5 stars"), 4: t("4 stars and up"), 3: t("3 stars and up"), "": t("Not rated") };
+const SHOWN: Record<(typeof SHOWS)[number], string> = { "not started": t("Not started"), "in progress": t("In progress"), finished: t("Finished"), "shown whole": t("Shown whole"),
+  "not processed": t("Not processed"), failed: t("Failed"), missing: t("Missing") };
 /** Kinds whose name in the menu is another one. */
 const KINDS: Record<string, string> = { arc: "story arc" };
+/** What the menu calls each kind of name. */
+const HEADINGS: Record<(typeof NAMES)[number], string> = { genre: t("Genre"), publisher: t("Publisher"), author: t("Author"), character: t("Character"), team: t("Team"), arc: t("Story arc") };
 const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 
 /** For the admin, who has tags. */
@@ -34,20 +38,20 @@ function useTags() {
 const same = (a: Filter, b: Filter) => a.kind === b.kind && a.value === b.value;
 const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
   switch (kind) {
-    case "show": return sentence(value);
-    case "kind": return value === "book" ? "Books" : "Comics";
-    case "direction": return value === "ltr" ? "Left to right" : "Right to left";
-    case "age": return value ? ageName(Number(value)) : "No rating";
+    case "show": return SHOWN[value];
+    case "kind": return value === "book" ? t("Books") : t("Comics");
+    case "direction": return value === "ltr" ? t("Left to right") : t("Right to left");
+    case "age": return value ? ageName(Number(value)) : t("No rating");
     case "stars": return STARS[value];
-    case "tag": return value ? tags.find((x) => x.id === value)?.name ?? "Tag" : "No tag";
+    case "tag": return value ? tags.find((x) => x.id === value)?.name ?? t("Tag") : t("No tag");
     case "lacks": return LACKS[value];
-    case "decade": return `${value}s`;
-    case "language": return value ? named(value) : "No language";
+    case "decade": return t("{{year}}s", { year: value });
+    case "language": return value ? named(value) : t("No language");
     case "read": return READ[value];
     case "own": return ownName(value);
     case "years": {
       const [from, to] = value.split("-");
-      return !to ? `From ${from}` : !from ? `Up to ${to}` : from === to ? from! : `${from} to ${to}`;
+      return !to ? t("From {{from}}", { from: from! }) : !from ? t("Up to {{to}}", { to }) : from === to ? from! : t("{{from}} to {{to}}", { from, to });
     }
   }
   return value;
@@ -123,15 +127,17 @@ function Listed({ kind, value }: { kind: string; value: string }) {
   const starred = sort === "rating" || filters.some((f) => f.kind === "stars");
   const missing = me.admin && filters.some((f) => f.kind === "show" && f.value === "missing") ? shown : [];
   const series = groups?.filter((g) => g.key).length ?? 0;
-  const heading = `${kind === "search" ? `${shown.length.toLocaleString()} for “${value}”`
-    : filters.length ? `${shown.length.toLocaleString()} of ${called(data)}` : called(data)}${series ? `, ${many(series, "series", "series")}` : ""}`;
+  const counted = kind === "search" ? t("{{shown}} for “{{value}}”", { shown: shown.length, value })
+    : filters.length ? t("{{shown}} of {{all}}", { shown: shown.length, all: called(data) }) : called(data);
+  const heading = series ? t("{{titles}}, {{series}}", { titles: counted, series: t("{{count}} series", { count: series }) }) : counted;
+  const books = data.some((c) => c.kind === "book"), comics = data.some((c) => c.kind === "comic");
   listed(inOrder.map((c) => c.id));      // for the edit window
   const [asking, setAsking] = useState(false), [exporting, setExporting] = useState(false);
   const save = async (path: string, ending: string) => {
     setExporting(true);
     try {
       const file = URL.createObjectURL(await api<Blob>(path, { method: "POST", body: { comics: inOrder.map((c) => c.id) }, bytes: true }));
-      Object.assign(document.createElement("a"), { href: file, download: `${(me.libraries.find((l) => l.id === library)?.name ?? "Library").replace(/[\\/:*?"<>|]/g, "-")}${ending}` }).click();
+      Object.assign(document.createElement("a"), { href: file, download: `${(me.libraries.find((l) => l.id === library)?.name ?? t("Library")).replace(/[\\/:*?"<>|]/g, "-")}${ending}` }).click();
       setTimeout(() => URL.revokeObjectURL(file), 60_000);
       setFault("");
     } catch (e) {
@@ -150,10 +156,10 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         <SelectButton />
         <button type="button" class="button" aria-label={t("Group series")} aria-pressed={group} onClick={() => change({ group: !group })}>{t("Group")}<span class="roomy">{t("&nbsp;series")}</span></button>
         <select aria-label={t("Show")} value="" onChange={(e) => { const picked = e.currentTarget.value; e.currentTarget.value = ""; pickFilter(picked); }}>
-          <option value="">{filters.length ? t("Add a filter") : `All ${kindsOf(data).toLowerCase()}`}</option>
+          <option value="">{filters.length ? t("Add a filter") : !books ? t("All comics") : comics ? t("All comics and books") : t("All books")}</option>
           {!!saved.length && <optgroup label={t("Saved")}>{saved.map((f) => <option key={f.id} value={`saved:${f.id}`}>{f.name}</option>)}</optgroup>}
           {(mixed || filters.some((f) => f.kind === "kind")) && <optgroup label={t("Kind")}><option value="kind:comic">{t("Comics")}</option><option value="kind:book">{t("Books")}</option></optgroup>}
-          <optgroup label={t("Show")}>{SHOWS.map((s) => <option key={s} value={`show:${s}`}>{sentence(s)}</option>)}</optgroup>
+          <optgroup label={t("Show")}>{SHOWS.map((s) => <option key={s} value={`show:${s}`}>{SHOWN[s]}</option>)}</optgroup>
           <optgroup label={t("Reads")}>
             <option value="direction:ltr">{t("Left to right")}</option>
             <option value="direction:rtl">{t("Right to left")}</option>
@@ -165,7 +171,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
             <option value="age:">{t("No rating")}</option>
           </optgroup>
           {!!options.lacks.length && <optgroup label={t("Missing details")}>{options.lacks.map((l) => <option key={l} value={`lacks:${l}`}>{LACKS[l]}</option>)}</optgroup>}
-          {!!options.decade.length && <optgroup label={t("Year")}><option value="find:years">{t("From… to…")}</option>{options.decade.map((d) => <option key={d} value={`decade:${d}`}>{d}s</option>)}</optgroup>}
+          {!!options.decade.length && <optgroup label={t("Year")}><option value="find:years">{t("From… to…")}</option>{options.decade.map((d) => <option key={d} value={`decade:${d}`}>{t("{{year}}s", { year: d })}</option>)}</optgroup>}
           {!!options.language.length && (
             <optgroup label={t("Language")}>
               {options.language.map(([code, name]) => <option key={code} value={`language:${code}`}>{name}</option>)}
@@ -174,7 +180,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
           )}
           {options.own.map(([column, values]) => (
             <optgroup key={column} label={column}>
-              {values.length > FEW ? <option value={`find:own ${column}`}>{column}…</option> : values.map((v) => <option key={String(v)} value={`own:${ownFilter(column, v).value}`}>{sentence(said(v))}</option>)}
+              {values.length > FEW ? <option value={`find:own ${column}`}>{column}…</option> : values.map((v) => <option key={String(v)} value={`own:${ownFilter(column, v).value}`}>{typeof v === "boolean" ? (v ? t("Yes") : t("No")) : sentence(said(v))}</option>)}
             </optgroup>
           ))}
           {me.admin && (
@@ -183,9 +189,9 @@ function Listed({ kind, value }: { kind: string; value: string }) {
               <option value="tag:">{t("No tag")}</option>
             </optgroup>
           )}
-          {!!long.length && <optgroup label={t("By name")}>{long.map((k) => <option key={k} value={`find:${k}`}>{sentence(KINDS[k] ?? k)}…</option>)}</optgroup>}
+          {!!long.length && <optgroup label={t("By name")}>{long.map((k) => <option key={k} value={`find:${k}`}>{HEADINGS[k]}…</option>)}</optgroup>}
           {NAMES.filter((k) => options[k].length && !long.includes(k)).map((k) => (
-            <optgroup key={k} label={sentence(KINDS[k] ?? k)}>{options[k].map((v) => <option key={v} value={`${k}:${v}`}>{v}</option>)}</optgroup>
+            <optgroup key={k} label={HEADINGS[k]}>{options[k].map((v) => <option key={v} value={`${k}:${v}`}>{v}</option>)}</optgroup>
           ))}
         </select>
         <select aria-label={t("Sort by")} value={sort} onChange={(e) => {
@@ -199,14 +205,14 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         <button type="button" class="button icon to-file" aria-label={me.admin ? t("Export") : t("Export list")} title={me.admin ? t("Export") : t("Save this list for a spreadsheet")} onClick={me.admin ? () => setAsking(true) : exportList}>⤓</button>
         {asking && (
           <MenuWindow title={t("Export")} label={t("Export")} onClose={() => setAsking(false)}>
-            <p>{many(inOrder.length, "title")}, as they are shown now.</p>
+            <p>{t("{{count}} titles, as they are shown now.", { count: inOrder.length })}</p>
             <button type="button" class="button" disabled={exporting} onClick={exportList}>{t("A list for a spreadsheet")}</button>
             <button type="button" class="button" disabled={exporting} onClick={() => save("details/export", " details.zip")}>{t("Details for other apps")}</button>
-            <p>The details come as a metadata.opf for each title, in the folders of the library, with the covers you chose. Calibre and others read them.{exporting && " Making the file…"}</p>
+            <p>{t("The details come as a metadata.opf for each title, in the folders of the library, with the covers you chose. Calibre and others read them.")}{exporting && " "}{exporting && t("Making the file…")}</p>
           </MenuWindow>
         )}
         <span class="sizes" role="group" aria-label={t("Cover size")}>
-          {([["Smaller covers", "−", -1], ["Larger covers", "+", 1]] as const).map(([name, sign, by]) => (
+          {([[t("Smaller covers"), "−", -1], [t("Larger covers"), "+", 1]] as const).map(([name, sign, by]) => (
             <button key={sign} type="button" class="button icon" aria-label={name} title={name} disabled={!COVER_SIZES[covers + by]}
               onClick={() => { change({ covers: covers + by }); sizeCovers(); }}>{sign}</button>
           ))}
@@ -214,20 +220,21 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         {naming === "years" && <Years onPick={(years) => pickFilter(`years:${years}`)} onClose={() => setNaming(null)} />}
         {naming && naming !== "years" && <Naming key={naming} kind={KINDS[naming] ?? naming.replace(/^own /, "")} names={names(naming)} onPick={(name) => pickFilter(picking(naming, name))} onClose={() => setNaming(null)} />}
         {!!missing.length && (
-          <Asking button={t("Clear missing comics")} sure={`Clear ${missing.length}`} onYes={async () => {
+          <Asking button={t("Clear missing comics")} sure={t("Clear {{count}}", { count: missing.length })} onYes={async () => {
             const { cleared } = await api<{ cleared: number }>("comics/clear", { method: "POST", body: { comics: missing.map((c) => c.id) } });
             await reload();
-            if (cleared < missing.length) throw new Error(`${missing.length - cleared} are not cleared, as their files are back. To show them, press Rescan in Settings, Libraries.`);
-          }}>{missing.length === 1 ? "This title leaves" : `These ${called(missing)} leave`} the library {me.libraries.find((l) => l.id === library)?.name}. What was read stays, and comes back with the same file.</Asking>
+            if (cleared < missing.length) throw new Error(t("{{count}} are not cleared, as their files are back. To show them, press Rescan in Settings, Libraries.", { count: missing.length - cleared }));
+          }}>{missing.length === 1 ? t("This title leaves the library {{name}}. What was read stays, and comes back with the same file.", { name: me.libraries.find((l) => l.id === library)?.name ?? "" })
+            : t("These {{titles}} leave the library {{name}}. What was read stays, and comes back with the same file.", { titles: called(missing), name: me.libraries.find((l) => l.id === library)?.name ?? "", count: missing.length })}</Asking>
         )}
       </div>
-      {fault && <p class="problem" role="alert">The list was not saved: {fault}</p>}
+      {fault && <p class="problem" role="alert">{t("The list was not saved: {{fault}}", { fault })}</p>}
       {!!filters.length && (
         <div class="narrowed">
         <ul class="filters" aria-label={t("Filters")}>
           {filters.map((f) => {
             const name = nameOf(f, tags);
-            return <li key={`${f.kind} ${f.value}`}>{name}<button type="button" aria-label={`Remove filter ${name}`} onClick={() => { setFilters(filters.filter((other) => !same(other, f))); focusTitle(); }}>×</button></li>;
+            return <li key={`${f.kind} ${f.value}`}>{name}<button type="button" aria-label={t("Remove filter {{name}}", { name })} onClick={() => { setFilters(filters.filter((other) => !same(other, f))); focusTitle(); }}>×</button></li>;
           })}
           {filters.length > 1 && <li class="all"><button type="button" onClick={() => { setFilters([]); focusTitle(); }}>{t("Clear all")}</button></li>}
         </ul>

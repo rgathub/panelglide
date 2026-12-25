@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { heard } from "../heard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { stale } from "../again";
 import { api, isAnswering, pageUrl, Refused, settled } from "../api";
@@ -38,7 +39,7 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
   const [problem, setProblem] = useState(""), [gone, setGone] = useState(false);
   // What was read just before may be on its way to the server still
   const load = () => settled().then(() => openComic(id)).then((c) => {
-    if (!c.pages.length) throw new Error(c.error || "This comic has no pages");
+    if (!c.pages.length) throw new Error(c.error ? heard(c.error) : t("This comic has no pages"));
     setComic(c);
     return c;
   }).catch((e) => { if (e instanceof Refused && e.status === 404) setGone(true); throw e; });
@@ -136,7 +137,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
     } catch (e) {
       setMarks(before);
       setWriting(false);
-      setProblem(`The bookmark was not saved: ${(e as Error).message}`);
+      setProblem(t("The bookmark was not saved: {{why}}", { why: (e as Error).message }));
       setMenu(true);
     }
   };
@@ -272,7 +273,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       setProblem("");
     } catch (e) {
       setOpens(before);
-      setProblem(`The view was not saved: ${(e as Error).message}`);
+      setProblem(t("The view was not saved: {{why}}", { why: (e as Error).message }));
     }
   };
   /** To the first or the last page, to look at. */
@@ -327,10 +328,12 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   }, []);
 
   const whole = view === "full" || panel >= panels.length;      // also the step after the last panel
-  const part = view === "full" || !panels.length ? "" : whole ? ", whole page" : panels.length > 1 ? `, panel ${panel + 1} of ${panels.length}` : "";
-  const position = shown.length > 1 ? `Pages ${first + 1}–${last + 1} of ${pages.length}` : `Page ${at.page + 1} of ${pages.length}${part}`;
+  const numbers = { page: String(at.page + 1), total: String(pages.length) };
+  const position = shown.length > 1 ? t("Pages {{first}}–{{last}} of {{total}}", { first: String(first + 1), last: String(last + 1), total: String(pages.length) })
+    : view === "full" || !panels.length ? t("Page {{page}} of {{total}}", numbers) : whole ? t("Page {{page}} of {{total}}, whole page", numbers)
+    : panels.length > 1 ? t("Page {{page}} of {{total}}, panel {{panel}} of {{panels}}", { ...numbers, panel: String(panel + 1), panels: String(panels.length) }) : t("Page {{page}} of {{total}}", numbers);
   const sheets = (rtl ? [...shown].reverse() : shown).map((number) => ({ page: pages[number], number, cut: cutOf(number) }));
-  const choices = { ...(!none && { panels: "Panels" }), ...((!strips || none) && { full: "Full page" }), ...(!strips && broad && { two: "Two pages" }), scroll: "Scroll" } as Record<Opening, string>;
+  const choices = { ...(!none && { panels: t("Panels") }), ...((!strips || none) && { full: t("Full page") }), ...(!strips && broad && { two: t("Two pages") }), scroll: t("Scroll") } as Record<Opening, string>;
   const fixing = me.fix && comic.state === "done" && !ended ? shown.filter((n) => pages[n]?.width && pages[n]?.height) : [];
   return (
     <div class={menu ? "reader" : "reader hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}>
@@ -362,15 +365,15 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
           <span class="fixing">
             {/* By place, not by page, so that the focus stays on it when the page is turned */}
             {fixing.map((n, i) => (
-              <button key={i} class="button" onClick={() => { setMore(false); setEditing(n); }}>{shown.length > 1 ? `Fix panels on page ${n + 1}` : t("Fix panels")}</button>
+              <button key={i} class="button" onClick={() => { setMore(false); setEditing(n); }}>{shown.length > 1 ? t("Fix panels on page {{number}}", { number: String(n + 1) }) : t("Fix panels")}</button>
             ))}
           </span>
         )}
       </div>
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={clicked} style={{ direction: rtl ? "rtl" : "ltr" }}>
-        <button class="button turn" onClick={() => { step(false); setMenu(true); }} disabled={!first && (two || scroll || !panel)}><Turn name="Back" left={!rtl} /></button>
-        <button class="button turn" onClick={() => { step(true); setMenu(true); }}><Turn name="Next" left={rtl} /></button>
-        <span class="slide"><input type="range" min={0} max={pages.length - 1} value={at.page} aria-label={t("Page")} aria-valuetext={`Page ${at.page + 1}`}
+        <button class="button turn" onClick={() => { step(false); setMenu(true); }} disabled={!first && (two || scroll || !panel)}><Turn name={t("Back")} left={!rtl} /></button>
+        <button class="button turn" onClick={() => { step(true); setMenu(true); }}><Turn name={t("Next")} left={rtl} /></button>
+        <span class="slide"><input type="range" min={0} max={pages.length - 1} value={at.page} aria-label={t("Page")} aria-valuetext={t("Page {{number}}", { number: String(at.page + 1) })}
           onInput={(e) => { setEnded(false); show({ page: Number(e.currentTarget.value), panel: 0 }, false); }}
           onPointerUp={() => root.current?.focus()} />
           {[...new Set(marks.map((m) => Math.min(m.page, pages.length - 1)))].map((p) => <i key={p} style={{ "--at": pages.length > 1 ? p / (pages.length - 1) : 0 }} />)}
@@ -388,7 +391,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
           <button class="button icon" ref={opener} aria-label={t("More")} title={t("More")} aria-expanded={more} onClick={() => { setMenu(true); setMore(!more); }}><Dots /></button>
           {more && (
             <span class={rtl ? "further-menu left" : "further-menu"} role="group" aria-label={t("More")}>
-              <label class="always"><input type="checkbox" checked={!!opens && (opens === chosen || opens === viewed)} onChange={(e) => always(e.currentTarget.checked)} />Always this view for this {comic.series_key ? "series" : "comic"}</label>
+              <label class="always"><input type="checkbox" checked={!!opens && (opens === chosen || opens === viewed)} onChange={(e) => always(e.currentTarget.checked)} />{comic.series_key ? t("Always this view for this series") : t("Always this view for this comic")}</label>
               {two && <button class="button" onClick={() => {
                 const starts = shift(sizes, shifted, first);
                 setShifted(starts);
