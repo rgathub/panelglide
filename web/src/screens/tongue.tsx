@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { Asking } from "../cards";
 import { draft, sorted, t, tongue, type Texts } from "../i18n";
-import { languages } from "../languages";
+import { languages, nameIn } from "../languages";
 import { useMe } from "../me";
 import { useScroll } from "../route";
 import { Say } from "../say";
@@ -13,11 +13,11 @@ import { share } from "../travel";
 
 /** A language in its own words, as someone who looks for it knows it. */
 function ownName(code: string) {
+  const name = nameIn(code, code);
   try {
-    const name = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
     return name[0]!.toLocaleUpperCase(code) + name.slice(1);
   } catch {
-    return code;
+    return name;
   }
 }
 /** Translated by a machine, and not yet read by someone who speaks it. */
