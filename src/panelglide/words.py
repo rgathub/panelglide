@@ -27,11 +27,17 @@ def bases(word):
                 yield kind, stem[:-1]          # stopped, bigger
 
 
+def _bare(text):
+    """Without what is around it, such as quotes and spaces."""
+    letters = [i for i, c in enumerate(text) if c.isalnum() or c == "_"]
+    return text[letters[0]:letters[-1] + 1] if letters else ""
+
+
 def look(text):
     """What a word means: its own entries first, then those of the word it is a form of. None without a dictionary."""
     if not DATABASE.is_file():
         return None
-    word = re.sub(r"^\W+|\W+$", "", text.replace("\u2019", "'").replace("\u00ad", ""))
+    word = _bare(text.replace("\u2019", "'").replace("\u00ad", ""))
     word = re.sub(r"'s$", "", word, flags=re.I)
     lower = word.lower()
     with closing(sqlite3.connect(f"{DATABASE.as_uri()}?mode=ro&immutable=1", uri=True)) as db:
