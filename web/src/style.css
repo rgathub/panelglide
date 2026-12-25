@@ -851,3 +851,40 @@ body.windowed { overflow: hidden; }
 .to-copy { display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; margin: 12px 0; } .to-copy label { flex: 1 1 200px; max-width: 420px; } .to-copy .field { display: block; width: 100%; margin-top: 4px; text-overflow: ellipsis; }
 .to-copy small { align-self: center; } .to-copy small:empty { display: none; }
 .new-key { margin: 16px 0; padding: 4px 16px 16px; border: 1px solid var(--accent); border-radius: 6px; } .new-key .main { width: auto; min-width: 120px; }
+
+/* Authors: the top of their page, the window to edit it, and the photo in the list */
+.who.whole { display: flex; gap: 28px; padding: 24px var(--side) 4px; }
+.who.whole > img { width: 170px; max-height: 240px; object-fit: cover; align-self: flex-start; border-radius: 4px; box-shadow: 0 2px 8px #0008; flex: none; }
+.who.whole > div { flex: 1; min-width: 0; }
+.who:not(.whole) { display: contents; }
+.who.whole .bar { position: static; padding: 0; background: none; box-shadow: none; }
+.who .years { margin: 6px 0 0; color: var(--soft); }
+.who .words { max-width: 75ch; margin: 12px 0 0; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.who .credits { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 0; font-size: 14px; color: var(--soft); }
+.who .credits a { color: inherit; }
+.portrait { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.author-window { height: auto; max-height: min(860px, calc(100dvh - 3rem)); }
+.author-window footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; padding: 12px 1.25rem; border-top: 1px solid var(--ledge); }
+.author-window footer .problem { flex: 1; margin: 0; }
+.author-window .writing { display: flex; gap: 22px; padding: 14px 0 18px; }
+.author-window .writing .words { flex: 1; min-width: 0; display: grid; gap: 14px; align-content: start; }
+.author-window .writing label { display: grid; gap: 6px; color: var(--soft); }
+.author-window .writing .field { width: 100%; max-width: none; }
+.author-window .photo { width: 160px; flex: none; display: grid; gap: 8px; align-content: start; }
+.author-window .photo :is(img, .no-cover) { position: static; width: 160px; height: 208px; object-fit: cover; border-radius: 4px; background: var(--ledge); display: grid; place-items: center; color: var(--soft); }
+.people li { display: flex; align-items: center; gap: 12px; }
+.people li > button { flex: 1; min-width: 0; }
+.people li > button[aria-pressed=true] { border-color: var(--accent); }
+.people small { overflow-wrap: anywhere; }
+.people .sign { color: var(--accent); }
+.lookup .switch { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 8px 0; }
+.lookup .names { columns: 16rem; padding: 0; list-style: none; }
+.lookup .names li { padding: 5px 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .who.whole { gap: 16px; padding-top: 18px; flex-wrap: wrap; }
+  .who.whole > img { width: 110px; }
+  .who.whole > div { flex: 1 1 200px; }
+  .author-window .writing { flex-direction: column; }
+  .author-window .photo { width: 100%; grid-template-columns: 90px 1fr; }
+  .author-window .photo :is(img, .no-cover) { width: 90px; height: 118px; grid-row: span 2; }
+}

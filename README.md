@@ -38,6 +38,10 @@ In the controls, View chooses between panels, full pages, two pages and scroll. 
 - **Closing a comic near its end** counts it as finished: in the last tenth, with 5 pages or fewer left. The comic's page then says so, and "Keep my place" undoes it. Only leaving the reader does this, not locking the phone or switching apps, and not without a connection. Each user can switch it off under Settings, Reading.
 - **To see each page whole** after its last panel, switch that on in the same place. Both are kept for each user, on every device.
 
+- **Under ⋮** are also Brightness, "Trim white margins" for whole pages, and "Do not save this time", which lets you look around without moving your place.
+- **After 30 days** away from a comic or a book, the app asks whether to go on or start over. Settings, Reading can switch that off.
+- **Home and End** go to the first and last page, and ? lists the keys.
+
 − and + in the library set the size of covers, on this device.
 
 **The look** is in Settings, Reading: Slate, Wood, Daylight, Midnight or Newsprint, or one look while your device is in light mode and another in dark mode. "Make your own" starts from the look you have and lets you choose four colors. It does not save colors that are hard to read, and offers the nearest that can be read. "Copy as text" gives you a line that someone else can paste under "Add from text". Each user has their own, up to 20. Around the pages of a comic it is always dark.
@@ -52,6 +56,7 @@ An EPUB can be a comic or a book. A comic opens panel by panel like any other. A
 - **Search**, or the / key, finds words anywhere in the book. Capitals and accents do not matter. Choose a place to go there, and "Back to where you were" leads back.
 - **Highlights**: select text and pick one of four colors. Tap a highlight to change its color, add a note or remove it. They are yours alone, and are listed on the book's page and in Bookmarks. In Firefox they need version 140 or later.
 - **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing, margins and justified text, for each device. Besides your device's own serif font, there are Literata, Lora, Atkinson Hyperlegible (for poor sight) and OpenDyslexic (for dyslexia).
+- **Meaning**: select one word in an English book, then Meaning, for what it means. The dictionary, [Open English WordNet](https://en-word.net), is part of the app, so no word leaves your server. A link leads to Wiktionary for the rest.
 - Your place is kept to the paragraph, and so are bookmarks. They stay right when you change the text size or go on on another device.
 
 The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
@@ -298,6 +303,17 @@ On a comic's Edit details, Match looks the comic up online and fills in what you
 - **Metron** needs a free account at [metron.cloud](https://metron.cloud), in `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD`. It knows single issues, with what each creator did.
 
 Each can also be given as a file, with `_FILE` at the end of the name, as the password can. The keys stay in the container's settings: PanelGlide keeps them only in memory, never in its database, and never shows them. Every provider starts off; the admin turns them on under Settings, Match. A search sends the comic's title, series and number to that provider.
+
+### Authors
+
+An author's page can have a photo, the years of their life and a short text. Whoever may edit details writes them, uploads a photo or takes one from a link: press Edit on the page. They are kept in `/data`, and shown only to users who can see one of that author's titles.
+
+The admin can also let the app look authors up, under Settings, Match. It starts off. Only the author's name is sent, never your titles, to Wikipedia first and then to Open Library.
+
+- **One author:** Edit, then Look up, lists the people with that name. It says when an article names one of your titles. Nothing is saved until you press Save.
+- **All authors,** of all libraries: a button in the same settings starts it in the background. It saves only sure matches: one person with exactly this name, whose article names one of your titles or series. The unsure ones are listed for you to check. What someone wrote or chose by hand is never replaced. Wikipedia allows about ten requests a minute, so thousands of authors take a day or more. You can stop it and go on later.
+
+Texts from Wikipedia are under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). Photos come only from Wikimedia Commons, with the photographer and license beside them.
 
 ## Details of a comic
 

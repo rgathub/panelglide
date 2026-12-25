@@ -7,6 +7,7 @@ import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { OPENINGS, openStrips, settings, type Settings } from "../settings";
 import { setApart, share } from "../travel";
+import { LookUpAuthors } from "./author";
 import { Looks } from "./look";
 import type { Comic, Device, Key, Provider, Status } from "../types";
 import { forgetAll, sendWaiting } from "../kept";
@@ -211,6 +212,7 @@ function MatchProviders() {
       </ul>
       {problem && <p class="problem" role="alert">{problem}</p>}
       </section>
+      <LookUpAuthors />
     </div>
   );
 }

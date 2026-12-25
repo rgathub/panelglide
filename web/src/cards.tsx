@@ -113,14 +113,15 @@ export function ShelfRow({ shelf, href }: { shelf: Shelf; /** Where its name lea
 }
 
 /** Several comics together, such as a series: their covers fanned out, and how many there are. `volumes` is the whole series, to show how far it is. */
-export function Fan({ name, note, href, comics, volumes }: { name: string; note?: string; href: string; comics: Comic[]; volumes?: Comic[] }) {
+export function Fan({ name, note, href, comics, volumes, photo }: { name: string; note?: string; href: string; comics: Comic[]; volumes?: Comic[]; /** Of the author, in place of the covers. */ photo?: string }) {
   const { read, of, state } = readOf(volumes ?? []), few = comics.length < 5;
   const from = `max(0px, 50% - (var(--slice) + ${comics.length - 1} * var(--fanned)) / 2)`;      // a few are in the middle
   return (
     <div class="stand"><a class="fan-card" href={href} title={name}>
-      <span class={comics.length === 1 ? "fan solo" : "fan"}>
-        {comics[0] && few && <img class="backdrop" src={coverUrl(comics[0], 200)} alt="" loading="lazy" />}
-        {comics.slice(0, 6).map((c, i) => (
+      <span class={photo ? "fan solo pictured" : comics.length === 1 ? "fan solo" : "fan"}>
+        {photo && <img class="portrait" src={photo} alt="" loading="lazy" />}
+        {!photo && comics[0] && few && <img class="backdrop" src={coverUrl(comics[0], 200)} alt="" loading="lazy" />}
+        {!photo && comics.slice(0, 6).map((c, i) => (
           <span key={c.id} class="slice" style={{ left: `calc(${few ? from : "0px"} + ${i} * var(--fanned))`, zIndex: 6 - i }}>
             <Cover comic={{ ...c, place: null, finished: null }} />
           </span>

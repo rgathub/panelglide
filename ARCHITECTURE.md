@@ -69,6 +69,8 @@ In `src/panelglide`:
 | `order.py` | The reading order of panels |
 | `pages.py` | Pages, covers and other pictures beside a comic, resized and cached |
 | `shelves.py`, `stats.py` | Home's shelves and series, the figures and the reading history |
+| `people.py` | Authors: their photo and text, and looking them up in Wikipedia and Open Library |
+| `words.py` | The meaning of a word, from the dictionary in the image, which `tools/dictionary.py` makes |
 | `uploads.py` | Uploads, which arrive in pieces |
 | `files.py` | The files beside a comic, which of them are pictures, and deleting supporting ones |
 | `fetch.py`, `match.py` | Fetching from the internet, and details from Google Books, Comic Vine and Metron |
@@ -147,8 +149,8 @@ cannot be used leads to the CPU, with a warning in the app.
 
 ## Storage
 
-`/data` holds everything the app writes: the database, panel files, corrections, uploaded covers
-and the page cache. The database has a version number. An upgrade first saves a copy beside it,
+`/data` holds everything the app writes: the database, panel files, corrections, uploaded covers,
+photos of authors and the page cache. The database has a version number. An upgrade first saves a copy beside it,
 such as `panelglide-before-v26.db`, and then changes it step by step.
 
 ## Access and security
@@ -170,7 +172,8 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
   elements and attributes: no scripts, styles, event handlers or addresses outside the book.
 - **Fetching** pictures and details from the internet takes only web addresses and refuses private and
   local addresses, also after a redirect. Without being asked, the server only asks GitHub for the
-  latest release, which `PANELGLIDE_UPDATE_CHECK=off` stops.
+  latest release, which `PANELGLIDE_UPDATE_CHECK=off` stops. Looking up authors sends their names and
+  compares the titles here. An author's photo and text are shown only to users who see one of their titles.
 - **The browser** gets a Content-Security-Policy that allows only the app's own files.
 - **Keys** for Match are settings of the container. They are never saved in the database,
   written to the log or sent to the browser.

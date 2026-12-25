@@ -38,6 +38,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`pages.py`**: resized pages, cached in `/data/cache`.
 - **`fetch.py`**, **`match.py`**: fetching from the internet, never from private addresses, and details from Google Books, Comic Vine and Metron.
 - **`shelves.py`**, **`stats.py`**, **`uploads.py`**, **`files.py`**: Home shelves and series, figures, uploads in pieces, and the files beside a comic.
+- **`people.py`**: the photo and text of authors, and looking them up in Wikipedia and Open Library, which are sent only the name. **`words.py`**: the dictionary for books, a database that `tools/dictionary.py` makes and the image build downloads.
 
 ## Rules
 

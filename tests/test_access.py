@@ -25,6 +25,9 @@ WHO = {
     "GET /api/comics/{comic_id}/chapters/{number}": EVERYONE, "GET /api/comics/{comic_id}/pictures": EVERYONE,
     "PUT /api/comics/{comic_id}/kind": ADMIN,
     "GET /api/libraries/{library_id}/left-out": ADMIN, "PUT /api/libraries/{library_id}/left-out": ADMIN,
+    "GET /api/authors": EVERYONE, "GET /api/author": EVERYONE, "GET /api/author/photo": EVERYONE, "GET /api/author/search": EDITOR,
+    "PUT /api/author": EDITOR, "PUT /api/author/photo": EDITOR,
+    "GET /api/authors/lookup": ADMIN, "PUT /api/authors/lookup": ADMIN, "POST /api/authors/lookup": ADMIN, "DELETE /api/authors/lookup": ADMIN,
     "GET /api/comics": EVERYONE, "GET /api/home": EVERYONE, "GET /api/stats": EVERYONE,
     "GET /api/comics/{comic_id}": EVERYONE, "GET /api/comics/{comic_id}/cover": EVERYONE,
     "GET /api/comics/{comic_id}/pages/{number}": EVERYONE, "PUT /api/comics/{comic_id}/place": EVERYONE,
@@ -70,6 +73,7 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
+    "PUT /api/authors/lookup": {"on": False}, "PUT /api/author": {"text": "", "years": ""},
     "PUT /api/me/settings": {'shelves': 'wood', 'follow': False, 'day': 'daylight', 'night': 'slate', 'view': 'panels', 'strips': None, 'book': {'font': 'serif', 'align': 'start', 'lines': 'normal', 'margins': 'normal', 'paper': 'dark', 'flow': 'pages'}},
     "POST /api/me/looks": {'name': 'Mine', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/me/looks/{look_id}": {'name': 'Changed', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/comics/{comic_id}/view": {"view": "full"},
     "POST /api/filters": {"name": "Mine", "library": "main", "home": True, "view": {"filters": [], "sort": "title", "descending": False, "grouped": False}},
@@ -169,6 +173,8 @@ def test_every_address_for_someone_who_may_not_see_the_comic(client, store, libr
         elif "{comic_id}" in name:
             unknown = ask(kid, name, "none", mine)
             assert (answer.status_code, answer.text) == (unknown.status_code, unknown.text) == (404, '{"detail":"No such comic"}'), name
+        elif name.split()[1] in ("/api/author", "/api/author/photo"):
+            assert (answer.status_code, answer.text) == (404, '{"detail":"There is no such author"}'), name
         elif name == "PUT /api/series/hidden":
             assert (answer.status_code, answer.text) == (404, '{"detail":"No such series"}')
         else:
