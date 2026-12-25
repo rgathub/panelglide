@@ -21,7 +21,7 @@ const PLACES = [
   ["more", t("More"), "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z"],
 ] as const;
 /** On a phone these are on the More screen. */
-export const UNDER_MORE = ["authors", "bookmarks", "stats", "settings"];
+const UNDER_MORE = ["authors", "bookmarks", "stats", "settings"];
 const STATS = PLACES[6][2], UPLOAD = "M12 16V4M7 9l5-5 5 5M4 15v5h16v-5", PERSON = PLACES[4][2];
 const GEAR = "M12 9a3 3 0 100 6 3 3 0 000-6zM10 3h4l.6 2.7 1.7 1 2.6-.9 2 3.4-2 1.9v1.8l2 1.9-2 3.4-2.6-.9-1.7 1L14 21h-4l-.6-2.7-1.7-1-2.6.9-2-3.4 2-1.9v-1.8l-2-1.9 2-3.4 2.6.9 1.7-1z";
 

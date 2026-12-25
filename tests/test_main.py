@@ -1,4 +1,5 @@
 """Starting and stopping the app as a program, and settings it cannot use."""
+import json
 import os
 import signal
 import socket
@@ -6,7 +7,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import pytest
 
@@ -47,22 +48,41 @@ def test_a_setting_that_is_not_a_number_is_named(start, name, value, right):
     assert f"PANELGLIDE_{name}" in said and right in said and value in said
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such signals")
-@pytest.mark.parametrize("how, code", [("SIGTERM", 0), ("SIGKILL", -9)])
-def test_the_worker_ends_with_the_app(start, how, code):
+def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    process = start(PORT=port)
+        return s.getsockname()[1]
+
+
+def answering(process, port):
     end = time.monotonic() + 30
     while True:
         try:
             with urlopen(f"http://127.0.0.1:{port}/api/health", timeout=2):
-                break
+                return
         except OSError:
             assert process.poll() is None and time.monotonic() < end
             time.sleep(.1)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such signals")
+@pytest.mark.parametrize("how, code", [("SIGTERM", 0), ("SIGKILL", -9)])
+def test_the_worker_ends_with_the_app(start, how, code):
+    port = free_port()
+    process = start(PORT=port)
+    answering(process, port)
     time.sleep(2)       # the worker is there too
     process.send_signal(getattr(signal, how))
     process.communicate(timeout=15)       # returns once nobody holds the output any more: the worker has it too
     assert process.returncode == code
+
+
+@pytest.mark.parametrize("proxy, secure", [("127.0.0.1", True), ("10.0.0.1", False)])
+def test_only_the_proxy_that_is_named_is_believed(start, proxy, secure):
+    """It says where a request comes from, and whether it came by https."""
+    port = free_port()
+    answering(start(PORT=port, PROXY=proxy, PASSWORD="a good password"), port)
+    request = Request(f"http://127.0.0.1:{port}/api/login", json.dumps({"name": "admin", "password": "a good password"}).encode(),
+                      {"Content-Type": "application/json", "X-Forwarded-Proto": "https", "X-Forwarded-For": "10.9.9.9"})
+    with urlopen(request, timeout=10) as answer:
+        assert ("Secure" in answer.headers["Set-Cookie"]) == secure

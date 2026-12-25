@@ -96,7 +96,7 @@ fingerprint: a hash of its size and of its first and last 64 KB. A file that was
 renamed therefore keeps its reading places, tags and corrections. A file that is gone is marked
 as missing, not removed. A library whose folder is empty or not mounted is left alone, because
 nobody can tell then whether its comics are really gone. If files move while a scan is under way, it
-goes on, marks nothing as missing, and says to look again.
+goes on, marks nothing as missing, and says to look again. A title whose file is missing answers 410, not 404, so that devices keep their copy of it.
 
 Details come from the file name and folder, then what an EPUB says about itself, then Calibre's `metadata.opf`, then the
 `ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over

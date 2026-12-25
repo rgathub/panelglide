@@ -61,7 +61,7 @@ def _candidates(gray, dark):
     count, labels, stats, _ = cv2.connectedComponentsWithStats(content, connectivity=4)
     gap = max(3, round(min(h, w) * 0.004))
     for i in range(1, count):
-        x, y, bw, bh, area = stats[i]
+        x, y, bw, bh = stats[i][:4]
         if bw * bh < 0.002 * w * h:
             continue
         only = (labels[y:y + bh, x:x + bw] == i).astype(np.uint8)

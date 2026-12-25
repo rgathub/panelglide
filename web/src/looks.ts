@@ -17,7 +17,7 @@ export const LEAST = 4.5;
 
 const parts = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
 /** `share` of `b` in `a`. */
-export const mix = (a: string, b: string, share: number) => `#${parts(a).map((v, i) => Math.round(v + (parts(b)[i]! - v) * share).toString(16).padStart(2, "0")).join("")}`;
+const mix = (a: string, b: string, share: number) => `#${parts(a).map((v, i) => Math.round(v + (parts(b)[i]! - v) * share).toString(16).padStart(2, "0")).join("")}`;
 
 function light(color: string) {
   const [r, g, b] = parts(color).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];

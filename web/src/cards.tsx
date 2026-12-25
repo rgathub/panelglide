@@ -12,7 +12,7 @@ import { to } from "./route";
 import { imageWidth } from "./steps";
 import type { Comic, Direction as Reads, Shelf, Stop } from "./types";
 
-export function Bar({ comic }: { comic: Comic }) {
+function Bar({ comic }: { comic: Comic }) {
   const done = progress(comic);
   return done ? <i class={comic.finished ? "progress finished" : "progress"} style={{ width: `${done * 100}%` }} /> : null;
 }
@@ -71,7 +71,7 @@ export function Card({ comic: c, text, plain, stars }: { comic: Comic; text?: bo
 const WIDEST = 1.9, NARROWEST = 0.6;      // there is room for the buttons
 
 /** The panel where reading stopped. Opens the reader there. */
-export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
+function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
   const { box, width, height } = stop;
   const shown = box && width && height ? { ...box, shape: (box.w * width) / (box.h * height) } : null;
   if (shown && shown.shape > WIDEST) {

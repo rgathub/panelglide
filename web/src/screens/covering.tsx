@@ -86,6 +86,7 @@ export function MenuWindow({ title, label = t("More for {{title}}", { title }), 
     box.current?.querySelector<HTMLElement>("button, a")?.focus();
     // On the document, as the focus is lost when what has it is disabled
     const keys = (e: KeyboardEvent) => {
+      if (box.current!.closest("[inert]")) return;       // the sign-in form is over it
       if (e.key === "Escape") { e.preventDefault(); close.current(); } else keepFocus(e, box.current!);
     };
     document.addEventListener("keydown", keys);

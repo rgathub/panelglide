@@ -1,10 +1,9 @@
-import json
 import os
 import shutil
 from pathlib import Path
 
 import pytest
-from epubs import book, comic, epub, jpeg
+from epubs import book, comic, epub
 from test_app import make_comic, mount, rows  # noqa: F401
 from test_epub import protection
 from test_upgrade import TWENTYTHREE

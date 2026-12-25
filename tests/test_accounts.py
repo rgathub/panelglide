@@ -221,3 +221,22 @@ def test_a_password_changed_meanwhile_is_not_replaced(client, store, monkeypatch
     assert own(c, "from a thief", NEW) == 403
     assert c.get("/api/me").status_code == 401
     assert sign_in(c, "from a thief", "Kid") == 401 and sign_in(c, "from the admin", "Kid") == 200
+
+
+def test_a_large_request_needs_someone_signed_in(store, tmp_path):  # noqa: F811
+    with TestClient(create_app(store, tmp_path, "secret"), headers={"origin": "http://testserver"}) as c:
+        sent = 0
+
+        def body(size):
+            nonlocal sent
+            sent = 0
+            yield b'{"name": "admin", "password": "'
+            while sent < size:
+                sent += 65536
+                yield b"x" * 65536
+            yield b'"}'
+
+        assert c.post("/api/login", content=body(50_000_000)).status_code == 401
+        assert c.post("/api/login", json={"name": "admin", "password": "secret"}).status_code == 200
+        assert c.put("/api/me/settings", content=body(1_000_000)).status_code == 422       # looked at
+        assert c.put("/api/me/settings", content=body(50_000_000)).status_code == 413

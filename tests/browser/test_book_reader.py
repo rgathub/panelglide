@@ -308,7 +308,7 @@ def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):
         page.evaluate("() => scrollTo(0, document.body.scrollHeight)")
         page.wait_for_timeout(120)
     expect(page.locator(".grid .card")).to_have_count(1200)
-    quiet(page, "404")
+    quiet(page, "410")
 
 
 def test_a_book_from_right_to_left(page, server):

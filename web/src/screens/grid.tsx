@@ -1,6 +1,6 @@
 /** Several comics at once, as a grid: a row each, and a value for a whole column. */
 import { t } from "../i18n";
-import { useMemo, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { Notice, Unready } from "../cards";
 import { chosenComics } from "../edit";
@@ -12,10 +12,10 @@ import type { Comic } from "../types";
 import { Leaving, useGoOn } from "./edit";
 
 export function EditSeveral() {
-  const { me } = useMe(), { data, error } = useLoad<Comic[]>("comics");
+  const { me } = useMe(), { data, error, fresh } = useLoad<Comic[]>("comics");
   const [chosen] = useState(chosenComics);
   if (!me.edit || !chosen?.ids.length) return <Notice title={t("Nothing is chosen")}><p>{t("Choose them with Select in the library, or open a series.")}</p><a class="button" href="#/library">{t("Library")}</a></Notice>;
-  if (!data) return <Unready title={t("The comics did not load")} error={error} />;
+  if (!data || !fresh) return <Unready title={t("The comics did not load")} error={error} />;
   const known = new Map(data.map((c) => [c.id, c]));
   const comics = chosen.ids.flatMap((id) => known.get(id) ?? []);
   if (!comics.length) return <Notice title={t("These comics are not available any more")}><a class="button" href="#/library">{t("Library")}</a></Notice>;
@@ -30,8 +30,12 @@ const HOW_TO: Partial<Record<Column, string>> = { authors: t("How to change auth
 const APPLY: Partial<Record<Column, string>> = { series: t("Apply series to all"), year: t("Apply year to all"), publisher: t("Apply publisher to all"), authors: t("Apply authors to all"), genres: t("Apply genres to all"),
   characters: t("Apply characters to all"), teams: t("Apply teams to all"), arcs: t("Apply story arcs to all"), language: t("Apply language to all") };
 
+/** So many rows are drawn at first, and with each press of More: thousands at once would make a browser stand still. */
+const SOME = 100;
+
 function Grid({ comics, from }: { comics: Comic[]; from: string }) {
-  const before = useMemo(() => comics.map(rowOf), [comics]);
+  // As it was when the form opened. If it followed a list that loads again, what someone else saved meanwhile would count as changed here
+  const [before] = useState(() => comics.map(rowOf)), [most, setMost] = useState(SOME);
   const [rows, setRows] = useState(before), [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
   const [all, setAll] = useState<Partial<Record<Column, string>>>({}), [hows, setHows] = useState<Partial<Record<Column, How>>>({});
   const goOn = useGoOn();
@@ -60,7 +64,9 @@ function Grid({ comics, from }: { comics: Comic[]; from: string }) {
       const refused = x instanceof Refused ? x : null;
       // The server counts the rows it was sent; this finds which comic that was
       const id = refused?.row === undefined ? undefined : saved[refused.row]?.id;
-      setProblem({ text: (x as Error).message, row: id === undefined ? undefined : rows.findIndex((r) => r.id === id), field: refused?.field });
+      const row = id === undefined ? undefined : rows.findIndex((r) => r.id === id);
+      setProblem({ text: (x as Error).message, row, field: refused?.field });
+      if (row !== undefined) setMost((n) => Math.max(n, row + 1));
       setSaving(false);
     }
   };
@@ -98,7 +104,7 @@ function Grid({ comics, from }: { comics: Comic[]; from: string }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {rows.slice(0, most).map((r, i) => (
                 <tr key={r.id}>
                   {COLUMNS.map(([c, name]) => (
                     <td key={c} class={marked(i, c) ? "wrong" : undefined}>
@@ -113,6 +119,7 @@ function Grid({ comics, from }: { comics: Comic[]; from: string }) {
             </tbody>
           </table>
         </div>
+        {rows.length > most && <p>{t("{{shown}} of {{all}}", { shown: most, all: rows.length })} <button type="button" class="button" onClick={() => setMost(most + SOME)}>{t("More")}</button></p>}
         <p role="status">{saved.length ? t("{{titles}} change.", { titles: called(altered), count: altered.length }) : t("Nothing changes yet.")}</p>
         {problem && <p class="problem" role="alert">{problem.row !== undefined && problem.row >= 0 ? `${before[problem.row]!.title}: ` : ""}{problem.text}</p>}
         <Leaving changed={!!saved.length} />

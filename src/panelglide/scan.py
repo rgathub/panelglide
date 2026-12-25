@@ -511,6 +511,16 @@ def ignored(root, folder):
     return any((f / IGNORE).is_file() for f in (folder, *folder.parents) if f != root and f.is_relative_to(root))
 
 
+def _is_text(folder, name):
+    """A name in another encoding, such as from an old disk, could not be saved, shown or asked for."""
+    try:
+        os.path.join(folder, name).encode()
+        return True
+    except UnicodeEncodeError:
+        print(f"skipped {os.path.join(folder, name)!a}: its name is not UTF-8. Rename it", flush=True)
+        return False
+
+
 def _walk(root, skipped, moved):
     """The comics and EPUBs in this folder, and whether each is an EPUB of a comic that is there too. Notes in `skipped` the
     folders that were left out, and in `moved` those that went away meanwhile."""
@@ -526,8 +536,8 @@ def _walk(root, skipped, moved):
             names.clear()
             skipped.append(folder)
             continue
-        names[:] = sorted(n for n in names if not n.startswith("."))
-        files = sorted(n for n in files if n.lower().endswith((*COMICS, EPUB)) and not n.startswith("."))
+        names[:] = sorted(n for n in names if not n.startswith(".") and _is_text(folder, n))
+        files = sorted(n for n in files if n.lower().endswith((*COMICS, EPUB)) and not n.startswith(".") and _is_text(folder, n))
         comics = {Path(n).stem.lower() for n in files if n.lower().endswith(COMICS)}
         for name in files:
             yield Path(folder) / name, name.lower().endswith(EPUB) and Path(name).stem.lower() in comics

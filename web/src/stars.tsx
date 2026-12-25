@@ -11,7 +11,7 @@ type Rated = Pick<Comic, "id" | "stars" | "stars_file">;
 const give = (comics: Rated[], stars: number | null) => api("stars", { method: "PUT", body: { comics: comics.map((c) => c.id), stars } });
 
 /** Stars to look at, with parts of one. */
-export const Stars = ({ value }: { value: number }) =>
+const Stars = ({ value }: { value: number }) =>
   <span class="stars" role="img" aria-label={t("{{stars}} of 5 stars", { stars: value })} style={{ "--filled": `${value * 20}%` }} />;
 
 /** One's own rating of a comic. The same star again takes it away. */

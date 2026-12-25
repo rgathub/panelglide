@@ -61,11 +61,11 @@ const HINTS = {
 
 export function OneUser({ id }: { id: string }) {
   const isNew = id === "new";
-  const { data: users, error, reload } = useLoad<User[]>("users");
+  const { data: users, error, fresh, reload } = useLoad<User[]>("users");
   const { data: tags } = useLoad<Tag[]>("tags"), { data: folders } = useLoad<Libraries>("libraries");
-  useScroll(!!users && !!tags && !!folders);
+  useScroll(fresh && !!tags && !!folders);
   const saved = isNew ? NEW : users?.find((u) => u.id === id);
-  if (!users || !tags || !folders) return <Unready title={t("The user did not load")} error={error} />;
+  if (!users || !fresh || !tags || !folders) return <Unready title={t("The user did not load")} error={error} />;
   if (!saved || id === "admin") return <Notice title={t("There is no such user")}><a class="button" href="#/settings/users">{t("All users")}</a></Notice>;
   return <UserForm key={id} saved={saved} isNew={isNew} tags={tags} libraries={folders.libraries} reload={reload} />;
 }

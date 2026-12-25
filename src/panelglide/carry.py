@@ -4,6 +4,7 @@ What the file says already stays as it says it: only the details that differ are
 import html
 import io
 import json
+import lzma
 import re
 import struct
 import zipfile
@@ -11,7 +12,7 @@ import zlib
 from pathlib import PurePosixPath
 from xml.dom import minidom
 
-from .archive import ArchiveError
+from .archive import ArchiveError, _member
 from .details import CREATORS
 from .epub import opened
 from .scan import COLUMN, MAX_OPF, _package, comicinfo
@@ -240,9 +241,9 @@ def _inside(path, now):
             return added(path, {name: with_package(data, now)})
         with zipfile.ZipFile(path) as z:
             name = next((n for n in z.namelist() if n.lower() == "comicinfo.xml"), "ComicInfo.xml")
-            old = z.read(name) if name in z.namelist() and z.getinfo(name).file_size <= MAX_OPF else None
-        return added(path, {name: with_info(old, now)})
-    except (ArchiveError, OSError, ValueError, zipfile.BadZipFile, NotImplementedError, RuntimeError, zlib.error):
+            old = _member(z, z.getinfo(name), MAX_OPF + 1) if name in z.namelist() and z.getinfo(name).file_size <= MAX_OPF else None
+        return added(path, {name: with_info(old if old and len(old) <= MAX_OPF else None, now)})
+    except (lzma.LZMAError, struct.error, EOFError, ArchiveError, OSError, ValueError, zipfile.BadZipFile, NotImplementedError, RuntimeError, zlib.error):
         return None
 
 

@@ -604,3 +604,9 @@ def test_an_empty_file_that_was_being_put_back(store, library, bin, key, at, mon
             bin.back([one])
     bin.tidy()
     assert bin.back([one])["back"] == 1 and there(library) == before
+
+
+def test_another_comic_of_that_name_that_no_scan_has_found_yet_stays(app, key, at, library):
+    make_comic(at / "Title - Someone.cbr", colour=7)
+    move(app, key)
+    assert (at / "Title - Someone.cbr").is_file() and not (at / "Title - Someone.cbz").exists()

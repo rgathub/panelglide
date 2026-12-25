@@ -11,7 +11,6 @@ from test_uploads import NEW, folders, person, sign_in, store  # noqa: F401
 
 from panelglide.fetch import FetchError
 from panelglide.match import CACHE_MOST, CACHE_SECONDS, MatchError, Providers
-from panelglide.scan import scan
 from panelglide.web import Scanner, create_app
 
 GOOGLE = {"items": [{"id": "g1", "volumeInfo": {

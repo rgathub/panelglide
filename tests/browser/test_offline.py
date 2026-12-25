@@ -242,3 +242,70 @@ def test_a_comic_that_is_not_kept_says_so_in_plain_words(page, server):
     expect(page.get_by_role("heading", name="This comic did not open")).to_be_visible()
     expect(page.get_by_text("PanelGlide cannot be reached, and this is not kept on this device")).to_be_visible()
     page.problems.clear()       # the browser logs what was cut off
+
+
+def test_a_kept_comic_stays_while_its_file_is_missing(page, server):
+    """Such as when a disk is not mounted for a while."""
+    comic = keep(page, server)
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET missing=1 WHERE id=?", (comic,))
+    with page.expect_response(lambda r: r.url.endswith(f"/api/comics/{comic}") and r.status == 410):
+        page.goto(f"{server.url}/#/settings/reading")
+        page.reload()
+    expect(page.get_by_text("1 comic, ")).to_be_visible()
+    page.set_viewport_size({"width": 1900, "height": 1000})      # which asks for larger pages than the kept ones
+    page.goto(f"{server.url}/#/read/{comic}")
+    expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached()
+    picture = page.get_by_alt_text("Page 1")
+    wait_until(lambda: picture.evaluate("(i) => i.complete && i.naturalWidth > 0"))
+    assert f"/kept/{comic}/pages/0" in names(page)
+    page.problems.clear()       # the browser logs that the file is missing
+
+
+PUT = "async (path) => { await (await caches.open('kept')).put(path, new Response('x')); }"
+
+
+def test_what_a_download_that_was_cut_off_left_is_removed(page, server):
+    comic = keep(page, server)
+    page.evaluate(PUT, "/kept/cut/pages/0")
+    page.evaluate(PUT, f"/kept/{comic}/new/pages/0")
+    page.reload()
+    wait_until(lambda: not {"/kept/cut/pages/0", f"/kept/{comic}/new/pages/0"} & set(names(page)))
+    assert {f"/kept/{comic}/{w}" for w in ("comic", "cover", "pages/0")} <= set(names(page))
+
+
+def test_also_when_nothing_is_kept(page, server):
+    page.goto(server.url)
+    page.evaluate(PUT, "/kept/cut/pages/0")
+    page.reload()
+    wait_until(lambda: not names(page))
+
+
+def test_what_another_tab_is_keeping_stays(page, server):
+    other = page.context.new_page()
+    other.goto(server.url)
+    other.evaluate(PUT, "/kept/going/pages/0")
+    other.evaluate("() => { navigator.locks.request('panelglide-keep/going', { mode: 'shared' }, () => new Promise(() => {})); }")
+    other.evaluate(PUT, "/kept/cut/pages/0")
+    page.goto(server.url)
+    page.reload()
+    wait_until(lambda: names(page) == ["/kept/going/pages/0"])
+
+
+def test_an_update_of_the_app_waits_for_a_download(page, server):
+    comic = row(server, "West 1")["id"]
+    page.goto(f"{server.url}/#/comic/{comic}")
+    held = []
+    page.route("**/pages/*", lambda route: held.append(route))
+    page.get_by_role("button", name="Keep on this device").click()
+    wait_until(lambda: (page.wait_for_timeout(50), held)[1])
+    page.evaluate("window.same = true")
+    page.route("**/api/health", lambda route: route.fulfill(json={"version": "another"}))
+    page.evaluate("location.hash = '#/library'")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_timeout(1500)
+    assert page.evaluate("window.same")
+    page.unroute("**/pages/*")
+    for route in held:
+        route.continue_()
+    wait_until(lambda: (page.wait_for_timeout(50), f"/kept/{comic}/comic" in names(page))[1])
