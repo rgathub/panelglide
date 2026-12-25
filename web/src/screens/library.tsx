@@ -53,7 +53,7 @@ const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
 };
 /** From an address, if it is one. */
 const asked = (kind: string, value: string) =>
-  (["author", "genre", "publisher", "tag", "character", "team", "arc", "language"].includes(kind) || (kind === "show" && (SHOWS as readonly string[]).includes(value)) ? { kind, value } as Filter : null);
+  (["author", "genre", "publisher", "tag", "character", "team", "arc", "language"].includes(kind) || (kind === "show" && (SHOWS as readonly string[]).includes(value)) || (kind === "lacks" && value in LACKS) ? { kind, value } as Filter : null);
 
 /** `kind` and `value` come from the address: a search, or the comics of one author or genre. */
 export function Library({ kind, value }: { kind: string; value: string }) {
@@ -87,7 +87,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
       lacks: (Object.keys(LACKS) as Lack[]).filter((l) => all.some((c) => c.lacks.includes(l))),
     };
   }, [data]);
-  const [naming, setNaming] = useState<string | null>(null), long = NAMES.filter((k) => options[k].length > FEW);
+  const [fault, setFault] = useState(""), [naming, setNaming] = useState<string | null>(null), long = NAMES.filter((k) => options[k].length > FEW);
   const whole = useMemo(() => (group ? new Map(groupSeries(data ?? []).map((g) => [g.key, g.comics])) : null), [data, group]);       // also what is filtered out
   const groups = useMemo(() => (group ? groupsOf(shown, sort, descending) : null), [group, shown, sort, descending]);
   const inOrder = useMemo(() => (groups ? groups.flatMap((g) => g.comics) : shown), [groups, shown]);
@@ -125,6 +125,16 @@ function Listed({ kind, value }: { kind: string; value: string }) {
   const heading = `${kind === "search" ? `${shown.length.toLocaleString()} for “${value}”`
     : filters.length ? `${shown.length.toLocaleString()} of ${called(data)}` : called(data)}${series ? `, ${many(series, "series", "series")}` : ""}`;
   listed(inOrder.map((c) => c.id));      // for the edit window
+  const exportList = async () => {
+    try {
+      const file = URL.createObjectURL(await api<Blob>("list", { method: "POST", body: { comics: inOrder.map((c) => c.id) }, bytes: true }));
+      Object.assign(document.createElement("a"), { href: file, download: `${(me.libraries.find((l) => l.id === library)?.name ?? "Library").replace(/[\\/:*?"<>|]/g, "-")}.csv` }).click();
+      setTimeout(() => URL.revokeObjectURL(file), 60_000);
+      setFault("");
+    } catch (e) {
+      setFault((e as Error).message);
+    }
+  };
   return (
     <Covering comics={inOrder} reload={reload}>
       <div class="bar of-library">
@@ -180,6 +190,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         </select>
         {sort === "random" ? <button type="button" class="button" onClick={() => change({ seed: Date.now() % 2 ** 31 })}>Shuffle</button> : <button type="button" class="button icon" aria-label={descending ? "Sorted high to low" : "Sorted low to high"}
           title="Reverse the order" onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>}
+        <button type="button" class="button icon to-file" aria-label="Export list" title="Save this list for a spreadsheet" onClick={exportList}>⤓</button>
         <span class="sizes" role="group" aria-label="Cover size">
           {([["Smaller covers", "−", -1], ["Larger covers", "+", 1]] as const).map(([name, sign, by]) => (
             <button key={sign} type="button" class="button icon" aria-label={name} title={name} disabled={!COVER_SIZES[covers + by]}
@@ -196,6 +207,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
           }}>{missing.length === 1 ? "This title leaves" : `These ${called(missing)} leave`} the library {me.libraries.find((l) => l.id === library)?.name}. What was read stays, and comes back with the same file.</Asking>
         )}
       </div>
+      {fault && <p class="problem" role="alert">The list was not saved: {fault}</p>}
       {!!filters.length && (
         <div class="narrowed">
         <ul class="filters" aria-label="Filters">

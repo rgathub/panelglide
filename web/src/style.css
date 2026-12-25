@@ -888,3 +888,32 @@ body.windowed { overflow: hidden; }
   .author-window .photo { width: 100%; grid-template-columns: 90px 1fr; }
   .author-window .photo :is(img, .no-cover) { width: 90px; height: 118px; grid-row: span 2; }
 }
+
+/* Deleting, and the trash */
+.collect .doom { max-width: 640px; gap: 10px; }
+.doom ul { max-height: 220px; margin: 0; padding-left: 1.2em; overflow-y: auto; } .doom li, .stayed li { overflow-wrap: anywhere; }
+.selecting .collect fieldset.doom { display: grid; grid-template-columns: minmax(0, 1fr); } .selecting .doom p { line-height: 1.45; } .doom .actions { margin: 0; }
+.stayed { order: -1; flex: 1 1 100%; max-height: 180px; margin: 0; padding-left: 1.2em; overflow-y: auto; }
+.trashed { position: fixed; top: calc(var(--top) + 10px); left: calc(50% + var(--rail) / 2); transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(560px, calc(100vw - var(--rail) - 24px)); padding: 8px 8px 8px 16px; background: var(--frame); border: 1px solid var(--ledge); border-radius: 8px; box-shadow: 0 6px 20px #0009; }
+.trashed span { min-width: 0; overflow-wrap: anywhere; } .trashed .button { flex: none; }
+.empty-trash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 16px 0; }
+
+/* Check-up */
+.review { margin: 24px 0 0; padding: 16px 0 0; border-top: 1px solid var(--ledge); } .review > summary { min-height: 44px; align-content: center; cursor: pointer; } .review summary h2 { display: inline; } .review summary span { margin-left: 8px; color: var(--soft); }
+.look-in { display: grid; gap: 6px; max-width: 320px; margin: 16px 0; } .review h3 { margin: 12px 0 0; font-size: 15px; }
+.lacking { margin: 4px 0 0; padding: 0; list-style: none; } .lacking a { display: inline-block; min-height: 40px; align-content: center; color: var(--accent); }
+.rows li > .compared { flex: 1 1 100%; align-items: center; }
+.copies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; flex: 1 1 100%; margin: 0; padding: 0; list-style: none; }
+.rows .copies > li { display: flex; align-items: flex-start; gap: 14px; min-width: 0; padding: 12px; border: 1px solid var(--ledge); border-radius: 6px; } .rows .copies > .ticked { border-color: var(--bad); }
+.copies > li > a { flex: none; width: 84px; } .copies > li > div { flex: 1; display: block; min-width: 0; }
+.copies dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 6px 0; font-size: 14px; } .copies dt { color: var(--soft); } .copies dd { margin: 0; overflow-wrap: anywhere; }
+.copies label { display: flex; align-items: center; gap: 10px; min-height: 44px; } .copies input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+
+/* More like this */
+.alike { margin: 0 40px; padding: 20px 0; border-top: 1px solid var(--ledge); } .alike h2 { margin: 0 0 14px; font-size: 18px; }
+.alike > div { display: flex; align-items: flex-start; gap: 20px; padding: 4px 4px 14px; overflow-x: auto; } .alike .card { flex: none; width: var(--cover); }
+@media (max-width: 720px) { .alike { margin: 0 var(--side); } }
+
+/* Files to take along */
+.titled { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+@media (max-width: 720px), (max-height: 520px) { .bar.of-library .to-file { display: none; } }

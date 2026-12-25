@@ -38,11 +38,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`pages.py`**: resized pages, cached in `/data/cache`.
 - **`fetch.py`**, **`match.py`**: fetching from the internet, never from private addresses, and details from Google Books, Comic Vine and Metron.
 - **`shelves.py`**, **`stats.py`**, **`uploads.py`**, **`files.py`**: Home shelves and series, figures, uploads in pieces, and the files beside a comic.
+- **`trash.py`**: deleted titles, which can be put back for 30 days. **`checkup.py`**: copies, missing files and missing details. **`like.py`**: More like this. **`exports.py`**: highlights and notes as text, and a list of titles as CSV.
 - **`people.py`**: the photo and text of authors, and looking them up in Wikipedia and Open Library, which are sent only the name. **`words.py`**: the dictionary for books, a database that `tools/dictionary.py` makes and the image build downloads.
 
 ## Rules
 
-- Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, new library folders, the app's own `.panelglide` files, deleting a comic that was uploaded through the app, and the admin deleting a supporting file (never a comic or a book) in Edit details, Files.
+- Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, new library folders, the app's own `.panelglide` files, moving a title to the trash (`.panelglide-trash` in its library) and back when the admin asks, emptying that trash when the admin asks or 30 days after a title was deleted, and the admin deleting a supporting file (never a comic or a book) in Edit details, Files.
 - The panel models are not in the repository or the images, and must never be added (their licenses forbid it).
 - Settings in the README's table must stay in step with the code.
 - Pin GitHub Actions to commits, base images to digests, and Python packages by hash: after changing `pyproject.toml` or a `requirements/*.in`, run `sh requirements/lock.sh`.

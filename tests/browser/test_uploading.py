@@ -1,4 +1,5 @@
 """Uploading comics and covers in a real browser."""
+import shutil
 import io
 import os
 import re
@@ -85,15 +86,9 @@ def test_upload_several_then_edit_and_delete(page, server):
     expect(page.get_by_role("heading", name="3 comics")).to_be_visible()
     page.get_by_role("link", name="Third").click(position=BESIDE)
     page.get_by_role("button", name="Delete").click()
-    expect(page.get_by_text("deletes the file of Third")).to_be_visible()
-    page.get_by_role("button", name="Keep it").click()
-    page.get_by_role("button", name="Delete").click()
-    page.get_by_role("button", name="Delete the file").click()
+    page.get_by_role("button", name="Move to the trash").click()
     expect(page.get_by_role("heading", name="2 comics")).to_be_visible()
     assert names(server) == ["Saga/Saga v01/Saga v01.cbz", "Saga/Saga v02/Saga v02.cbz"]
-    page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
-    expect(page.get_by_role("heading", name="West 1")).to_be_visible()
-    expect(page.get_by_role("button", name="Delete")).to_have_count(0)
 
 
 def test_leaving_stops_the_uploads(page, server):
@@ -233,13 +228,13 @@ def test_into_the_library_chosen_at_the_top(page, server):
         page.get_by_role("link", name="Show in the library").click()
         page.get_by_role("link", name="Into comics").click(position=BESIDE)
         page.get_by_role("button", name="Delete").click()
-        expect(page.get_by_text("from the folder of Comics")).to_be_visible()
-        page.get_by_role("button", name="Delete the file").click()
+        page.get_by_role("button", name="Move to the trash").click()
         expect(page.get_by_role("link", name="Plain")).to_be_visible()
         assert not (server.library / "Into comics/Into comics.cbz").exists()
     finally:
         for left in (server.library / "Into comics/Into comics.cbz", server.library / ".panelglide"):
             left.unlink(missing_ok=True)
+        shutil.rmtree(server.library / ".panelglide-trash", ignore_errors=True)
 
 
 def test_a_library_that_is_only_read(page, server, monkeypatch):

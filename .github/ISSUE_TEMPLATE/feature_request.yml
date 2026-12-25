@@ -13,7 +13,7 @@ body:
     id: idea
     attributes:
       label: Your idea
-      description: How might PanelGlide help? Keep in mind it never changes your comic files.
+      description: How might PanelGlide help? Keep in mind it never writes into your comic files, and deletes them only when the admin asks.
     validations:
       required: true
   - type: textarea

@@ -194,7 +194,7 @@ def test_the_library_toolbar_of_a_phone_has_two_rows(page, server, width):
     page.set_viewport_size({"width": width, "height": 844})
     page.goto(f"{server.url}/#/library")
     expect(page.get_by_role("button", name="Group series")).to_be_visible()
-    rows = page.locator(".bar > *").evaluate_all("(all) => [...new Set(all.map((e) => Math.round((e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 20)))].length")
+    rows = page.locator(".bar > *").evaluate_all("(all) => [...new Set(all.filter((e) => e.offsetParent).map((e) => Math.round((e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 20)))].length")
     assert rows == 2
 
 

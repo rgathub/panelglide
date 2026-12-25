@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+Coming from 1.7, your data is kept, nobody has to sign in again, and a copy of the old database is saved in `/data` first, as `panelglide-before-v30.db`.
+
+- The admin can delete any title, not only uploaded ones. It goes to a trash with its files, can be put back, and is deleted for good after 30 days.
+  What the app deleted before was gone at once. The folder must be mounted so that the app can write to it.
+- Settings, Check-up: titles that are there twice or more, files that are gone or broken, and missing covers and details.
+- More like this, on a title's page.
+- Export saves your highlights and notes as a text file, and ⤓ in the library saves the list that is shown for a spreadsheet.
+
 ## [1.7.0] - 2026-12-25
 
 Look up a word in a book, give authors a photo and a short text, and read with more comfort. Coming from 1.6, your data is kept, nobody has to sign in

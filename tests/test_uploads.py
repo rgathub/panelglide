@@ -314,13 +314,10 @@ def test_deleting(client, store, folders, library):
     client.post(f"/api/comics/{key}/reading", json={"seconds": 90, "pages": 2})
     client.put(f"/api/comics/{key}/details", json={"title": "Renamed"})
     ann = person(client, edit=True, fix=True)
-    assert ann.delete(f"/api/comics/{key}/file").status_code == 403
-    for r in rows(store).values():
-        if r["library"] == "main":
-            assert client.delete(f"/api/comics/{r['id']}/file").status_code == 409
-    assert client.delete(f"/api/comics/{key}/file").status_code == 204
+    assert ann.post("/api/trash", json={"comics": [key]}).status_code == 403
+    assert drop(client, key) == 204
     assert not ((folders.mount / "uploads") / "One.cbz").exists() and titles(client) == []
-    assert client.get(f"/api/comics/{key}").status_code == client.delete(f"/api/comics/{key}/file").status_code == 404
+    assert client.get(f"/api/comics/{key}").status_code == 404 and drop(client, key) == 409
     assert client.get("/api/stats").json()["days"][0]["seconds"] == 90      # it was still read
     assert all(one["missing"] == 0 for one in client.get("/api/status").json()["libraries"])
     scan(store, folders, "uploads")
@@ -338,7 +335,7 @@ def test_deleting_one_that_is_being_worked_on(client, store, folders):
     key = send(client, "One.cbz", comic()).json()["id"]
     with store.db() as db:
         db.execute("UPDATE comics SET state='processing' WHERE id=?", (key,))
-    client.delete(f"/api/comics/{key}/file")
+    drop(client, key)
     assert not store.page_done(key, 1, 2)
     send(client, "One.cbz", comic())
     assert client.get(f"/api/comics/{key}").json()["state"] == "queued"
@@ -400,7 +397,7 @@ def test_a_hidden_comic_that_is_gone_is_not_given_back(client, store, folders, g
     tag = client.post("/api/tags", json={"name": "T"}).json()["id"]
     client.put(f"/api/tags/{tag}/comics", json={"comics": [old], "tagged": True})
     if gone == "deleted":
-        client.delete(f"/api/comics/{old}/file")
+        drop(client, old)
     else:
         ((folders.mount / "uploads") / "One.cbz").unlink()
         scan(store, folders, "uploads")
@@ -490,7 +487,7 @@ def during_a_scan(monkeypatch, what):
 
 def test_deleted_during_a_scan(client, store, folders, monkeypatch):
     key = send(client, "One.cbz", comic()).json()["id"]
-    during_a_scan(monkeypatch, lambda: client.delete(f"/api/comics/{key}/file"))
+    during_a_scan(monkeypatch, lambda: drop(client, key))
     scan(store, folders, "uploads")
     assert store.comic(key)["missing"] == 2 and titles(client) == []
 
@@ -508,7 +505,7 @@ def test_a_scan_while_another_file_takes_the_name_of_a_deleted_one(client, store
     key = send(client, "One.cbz", comic()).json()["id"]
     client.put(f"/api/comics/{key}/details", json={"title": "Renamed"})
     at = ((folders.mount / "uploads") / "One.cbz").stat().st_mtime
-    client.delete(f"/api/comics/{key}/file")
+    drop(client, key)
     ((folders.mount / "uploads") / "One.cbz").write_bytes(data)
     os.utime((folders.mount / "uploads") / "One.cbz", (at, at))
     with store.db() as db:      # as large, and as old
@@ -522,7 +519,7 @@ def test_a_tag_does_not_count_deleted_comics(client):
     tag = client.post("/api/tags", json={"name": "T"}).json()["id"]
     client.put(f"/api/tags/{tag}/comics", json={"comics": [key], "tagged": True})
     assert client.get("/api/tags").json()[0]["comics"] == 1
-    client.delete(f"/api/comics/{key}/file")
+    drop(client, key)
     assert client.get("/api/tags").json()[0]["comics"] == 0
 
 
@@ -639,7 +636,12 @@ def shelf(store, library):
 
 
 def drop(c, key):
-    return c.delete(f"/api/comics/{key}/file").status_code
+    """To the trash, and out of it for good."""
+    found = c.post("/api/trash", json={"comics": [key]}).json()
+    if found["refused"]:
+        return 409
+    assert c.post("/api/trash/empty", json={"keys": [found["moved"][0]["key"]]}).json()["deleted"] == 1
+    return 204
 
 
 def test_into_the_folder_of_the_library(shelf, store, library):
@@ -656,15 +658,9 @@ def test_into_the_folder_of_the_library(shelf, store, library):
     assert {p: s for p, s in sums(library).items() if p in before} == before
 
 
-def test_the_files_of_the_owner_cannot_be_deleted(shelf, store, library):
-    before = sums(library)
-    for r in rows(store).values():
-        assert not shelf.get(f"/api/comics/{r['id']}").json()["uploaded"] and drop(shelf, r["id"]) == 409
-    assert sums(library) == before
-
-
-@pytest.mark.parametrize("how", ["moved", "replaced", "came back", "replaced and not scanned", "deleted and put back"])
-def test_a_file_put_there_by_hand_is_not_ours(shelf, store, library, how):
+@pytest.mark.parametrize("how", ["moved", "replaced", "came back"])
+def test_a_file_put_there_by_hand_is_not_one_that_was_uploaded(shelf, store, library, how):
+    """An empty library is only taken for one that was emptied when all of it came through the app."""
     key = send(shelf, "One.cbz", comic(), library="main").json()["id"]
     file = library / "One.cbz"
     if how == "moved":
@@ -674,15 +670,10 @@ def test_a_file_put_there_by_hand_is_not_ours(shelf, store, library, how):
         file.unlink()
         scan(store, library.parent)
         file.write_bytes(comic())
-    elif how == "deleted and put back":
-        drop(shelf, key)
-        file.write_bytes(comic())
     else:
         file.write_bytes(comic(9))
-    if "not scanned" not in how:
-        scan(store, library.parent)
-        assert not store.comic(key)["missing"] and not store.comic(key)["uploaded"]
-    assert drop(shelf, key) == 409 and file.exists()
+    scan(store, library.parent)
+    assert not store.comic(key)["missing"] and not store.comic(key)["uploaded"]
 
 
 def test_a_scan_that_was_faster(shelf, store, library, monkeypatch):
@@ -795,9 +786,9 @@ def test_a_file_put_back_before_the_next_scan_is_not_deleted(shelf, store, libra
 def test_deleting_while_the_folder_is_away(shelf, store, library):
     key = send(shelf, "One.cbz", comic(), library="main").json()["id"]
     away = library.rename(library.with_name("away"))
-    r = shelf.delete(f"/api/comics/{key}/file")
+    r = shelf.post("/api/trash", json={"comics": [key]})
     away.rename(library)
-    assert r.status_code == 409 and "not there" in r.json()["detail"]
+    assert not r.json()["moved"] and "not there" in r.json()["refused"][0]["problem"]
     assert store.comic(key)["missing"] == 0 and drop(shelf, key) == 204
 
 
@@ -989,27 +980,24 @@ def test_deleting_takes_its_files_and_empty_folders(client, folders):
     root = folders.mount / "uploads"
     first = card(client, files=BOTH).json()["id"]
     second = card(client, "b.cbz", comic(5), files=BOTH, title="Second", guessed=[]).json()["id"]
-    assert client.delete(f"/api/comics/{first}/file").status_code == 204
+    assert drop(client, first) == 204
     assert inside(root) == [f"Alan Moore/Lost Girls/Second/{n}" for n in ("b.cbz", "cover.jpg", "metadata.opf")]
     assert not (root / PLACE).exists()
-    assert client.delete(f"/api/comics/{second}/file").status_code == 204
+    assert drop(client, second) == 204
     assert inside(root) == [] and not (root / "Alan Moore").exists() and root.exists()
 
 
-@pytest.mark.parametrize("change", ["another file", "another cover"])
-def test_deleting_leaves_what_the_owner_put_there(client, folders, change):
+def test_deleting_leaves_what_the_app_does_not_know(client, folders):
     folder = folders.mount / "uploads" / PLACE
     key = card(client, files=BOTH).json()["id"]
-    (folder / ("notes.txt" if change == "another file" else "cover.jpg")).write_bytes(b"theirs")
-    assert client.delete(f"/api/comics/{key}/file").status_code == 204
-    left = {"another file": ["cover.jpg", "metadata.opf", "notes.txt"], "another cover": ["cover.jpg"]}[change]
-    assert inside(folder) == left
+    (folder / "notes.xyz").write_bytes(b"theirs")
+    assert drop(client, key) == 204 and inside(folder) == ["notes.xyz"]
 
 
 def test_deleted_and_sent_again_with_its_files(client, folders):
     """As one does with a comic that was added without them."""
     key = send(client, "lost.cbz", comic()).json()["id"]
-    assert client.delete(f"/api/comics/{key}/file").status_code == 204
+    assert drop(client, key) == 204
     assert card(client, files=OTHER).json()["id"] == key
     assert shown(client, key)[0] == "Lost Girls, Book 1"
 
@@ -1017,11 +1005,11 @@ def test_deleted_and_sent_again_with_its_files(client, folders):
 def test_a_comic_that_comes_back_keeps_its_corrections(client):
     key = card(client, files=BOTH).json()["id"]
     client.put(f"/api/comics/{key}/details", json={"title": "Corrected"})
-    client.delete(f"/api/comics/{key}/file")
+    drop(client, key)
     ann = person(client)        # may upload, but not edit
     assert card(ann, title="Hers", guessed=[]).json()["id"]
     assert shown(client, key)[0] == "Corrected"
-    client.delete(f"/api/comics/{key}/file")
+    drop(client, key)
     card(client, title="Typed", guessed=[])
     assert shown(client, key)[0] == "Typed"
 
@@ -1128,9 +1116,9 @@ def test_a_title_that_is_also_a_series(client, folders):
     root = folders.mount / "uploads"
     first = card(client, files=BOTH, title="Saga", authors=["A"], series="", guessed=[]).json()["id"]
     second = card(client, "b.cbz", comic(96), files=BOTH, title="Two", authors=["A"], series="Saga", guessed=[]).json()["id"]
-    assert client.delete(f"/api/comics/{first}/file").status_code == 204
+    assert drop(client, first) == 204
     assert inside(root) == [f"A/Saga/Two/{n}" for n in ("b.cbz", "cover.jpg", "metadata.opf")]
-    assert client.delete(f"/api/comics/{second}/file").status_code == 204
+    assert drop(client, second) == 204
     assert inside(root) == [] and not (root / "A").exists()
 
 
@@ -1150,7 +1138,7 @@ def test_the_admins_age_rating_counts_for_the_same_file_sent_again(client, tmp_p
     assert titles(kid) == ["Mature"]
     assert client.put("/api/ages", json={"comics": [key], "age": 18}).status_code == 204
     if deleted:
-        assert client.delete(f"/api/comics/{key}/file").status_code == 204
+        assert drop(client, key) == 204
     send(kid, "again.cbz", data)
     assert titles(kid) == []
     assert "Mature" in titles(client)

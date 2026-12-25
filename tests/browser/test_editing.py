@@ -319,12 +319,11 @@ def test_the_found_cover_is_the_one_there_is_now(page, server):
 def test_a_long_title_without_spaces_on_a_phone(page, server):
     key, long = row(server, "West 1")["id"], "Longtitle" * 30
     with server.store.db() as db:
-        db.execute("UPDATE comics SET title=?, series=?, publisher=?, library='uploads', uploaded=1 WHERE id=?", (long, long + "s", long, key))
+        db.execute("UPDATE comics SET title=?, series=?, publisher=? WHERE id=?", (long, long + "s", long, key))
         db.execute("UPDATE comic_authors SET name=? WHERE comic_id=?", (long, key))
         db.execute("UPDATE comic_tags SET tag=? WHERE comic_id=?", (long, key))
     page.set_viewport_size({"width": 375, "height": 667})
     page.reload()
-    page.get_by_label("Library", exact=True).select_option("Uploads")
 
     def fits(where):
         page.wait_for_load_state("networkidle")
@@ -334,7 +333,7 @@ def test_a_long_title_without_spaces_on_a_phone(page, server):
         expect(page.locator("main :is(h1, h2)").first).to_be_visible()
         fits(place)
     page.get_by_role("button", name="Delete").click()
-    expect(page.get_by_text("deletes the file")).to_be_visible()
+    expect(page.get_by_text("to the trash. You can put")).to_be_visible()
     fits("deleting")
     page.get_by_role("link", name="Edit details").click()
     expect(page.get_by_role("heading", name="Edit details")).to_be_visible()

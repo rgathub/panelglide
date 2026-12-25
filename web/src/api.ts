@@ -123,6 +123,10 @@ export function remarkKnown(id: string, finished: boolean) {
   }
 }
 
+const mounted = new Set<() => Promise<void>>();
+/** Loads all that is on the screen again. */
+export const reloadAll = () => Promise.all([...mounted].map((load) => load()));
+
 /** Loads a path, if there is one, showing what it gave last time until the new answer is there. */
 export function useLoad<T>(path: string) {
   const [, redraw] = useState(0);
@@ -139,7 +143,12 @@ export function useLoad<T>(path: string) {
     }
     redraw((n) => n + 1);
   };
-  useEffect(() => { setError(""); load(); }, [path]);
+  useEffect(() => {
+    setError("");
+    load();
+    mounted.add(load);
+    return () => { mounted.delete(load); };
+  }, [path]);
   return { data: known.get(path) as T | undefined, error, /** Loaded since this screen is open, so not from an earlier one. */ fresh: loaded.current.has(path), reload: load };
 }
 

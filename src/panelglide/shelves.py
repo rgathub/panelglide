@@ -61,7 +61,8 @@ def entries(rows):
                                    "finished", "updated", "size", "kind")}
         entry["lacks"] = [name for name, value in (("series", key), ("number", not key or r["series_index"] is not None), ("author", r["authors"]),
                                                    ("year", r["year"]), ("publisher", r["publisher"]), ("genre", r["genres"]),
-                                                   ("description", r["description"])) if not value]
+                                                   ("description", r["description"]),
+                                                   ("cover", r.get("cover") or r.get("own_cover") or r.get("cover_page") is not None)) if not value]
         entry.update(series="", series_spelled=series_name(r["series"]), series_key=key, position=0, missing=bool(r["missing"]),
                      cover_version=cover_version(r)
                      + (f"-{r['own_cover']}" if r["own_cover"] else ""),

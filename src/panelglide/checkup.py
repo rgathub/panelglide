@@ -1,0 +1,79 @@
+"""What in the libraries needs a look: titles that are there twice or more, files that are gone or broken, and details that are missing.
+
+Only reads the database, so it is as new as the last scan. It changes nothing by itself."""
+import unicodedata
+import uuid
+from collections import Counter
+
+from .accounts import ADMIN
+from .shelves import entries
+
+LACKS = ("author", "publisher", "year", "genre", "description", "cover")
+MARKS = range(0x300, 0x370)      # accents. The marks of other scripts make other letters
+
+
+def bare(name):
+    """A name without capitals, accents, spaces and punctuation, or as it is when nothing else is in it."""
+    letters = unicodedata.normalize("NFKC", "".join(c for c in unicodedata.normalize("NFKD", name) if ord(c) not in MARKS)).casefold()
+    return "".join(c for c in letters if unicodedata.category(c)[0] not in "PZC") or name
+
+
+def _same(rows):
+    """Groups of titles that are the same: by kind, title, authors and number, or as their files are alike."""
+    named = {}
+    for r in rows:
+        named.setdefault((r["kind"], bare(r["title"]), frozenset(map(bare, r["authors"]))), []).append(r)
+    group = {r["id"]: r["id"] for r in rows}
+
+    def first(key):
+        while group[key] != key:
+            group[key] = key = group[group[key]]
+        return key
+
+    def join(some):
+        for r in some[1:]:
+            group[first(r["id"])] = first(some[0]["id"])
+
+    for some in named.values():
+        numbers = {r["series_index"] for r in some} - {None}
+        if len(numbers) < 2:
+            join(some)
+        else:       # volumes. One without a number could be any of them
+            for number in numbers:
+                join([r for r in some if r["series_index"] == number])
+            join([r for r in some if r["series_index"] is None])
+    files = {}
+    for r in rows:
+        files.setdefault(r["fingerprint"], []).append(r)
+    for some in files.values():
+        join(some)
+    found = {}
+    for r in rows:
+        found.setdefault(first(r["id"]), []).append(r)
+    return [some for some in found.values() if len(some) > 1]
+
+
+def checkup(store, library=None):
+    rows = store.library({"id": ADMIN}, library)
+    here = [r for r in rows if not r["missing"]]
+    with store.db() as db:
+        kept = dict(db.execute("SELECT comic_id, mark FROM not_twice").fetchall())
+    twice = []
+    for group in _same(here):
+        marks = {kept.get(r["id"]) for r in group}
+        if len(marks) == 1 and None not in marks:
+            continue
+        twice.append([{**entry, **{k: r[k] for k in ("path", "isbn", "published", "language", "series_index")}} for r, entry in zip(group, entries(group))])
+    lacks = {}
+    for entry in entries(here):
+        lacks.setdefault(entry["library"], Counter()).update(name for name in entry["lacks"] if name in LACKS)
+    return {"twice": twice, "gone": [{k: r[k] for k in ("id", "title", "library", "path")} for r in rows if r["missing"]],
+            "broken": [{k: r[k] for k in ("library", "path", "size")} for r in store.left_out(library) if r["reason"] == "broken"],
+            "failed": [{k: r[k] for k in ("id", "title", "library", "path", "error")} for r in here if r["state"] == "failed"], "lacks": lacks}
+
+
+def keep(store, comics):
+    """These copies of a title are meant to be there, so they are not shown again until there is another one."""
+    mark = uuid.uuid4().hex
+    with store.db() as db:
+        db.executemany("INSERT OR REPLACE INTO not_twice (comic_id, mark) SELECT id, ? FROM comics WHERE id=?", [(mark, key) for key in comics])

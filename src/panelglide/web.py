@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Path as PathParameter, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -24,10 +25,13 @@ from .archive import ArchiveError, why
 from . import api, apps, chapters, fetch, files, words
 from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
+from .checkup import checkup, keep
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, with_authors
 from .devices import device
+from .exports import catalog, notes
 from .libraries import Folders, NameTooLong
+from .like import like
 from .pages import PageCache, page_names, picture
 from .scan import ignored, reclassify, scan
 from .shelves import composed, entries, folded, following, home, series_key, series_name
@@ -35,6 +39,7 @@ from .stats import history, in_year, of_title, stats
 from .store import USED_SECONDS, Replaced
 from .people import LONGEST as LONGEST_TEXT
 from .people import People
+from .trash import Trash
 from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
@@ -42,6 +47,7 @@ COOKIE = "panelglide"
 RATED = 10          # of the year, the highest
 SHOWN = 200         # of the EPUBs that were left out
 SCAN_HOURS = 24
+UNSAFE = r'[\x00-\x1f\x7f"*/:<>?\\|]'      # in the name of a file
 SESSION_SECONDS = 90 * 24 * 3600
 ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one name, for all names, and the seconds
 STATIC = Path(__file__).with_name("static")
@@ -281,6 +287,21 @@ class Stars(BaseModel):
 
 class Comics(BaseModel):
     comics: list[str] = Field(max_length=100_000)
+
+
+class LeftOutFile(BaseModel):
+    library: str = Field(max_length=100)
+    path: str = Field(max_length=5000)
+
+
+class Doomed(BaseModel):
+    """What to move to the trash: titles, and EPUBs that are in no list."""
+    comics: list[str] = Field([], max_length=100)
+    left_out: list[LeftOutFile] = Field([], max_length=100)
+
+
+class InTrash(BaseModel):
+    keys: list[str] = Field(max_length=100_000)
 
 
 class Genre(BaseModel):
@@ -539,6 +560,18 @@ class Scanner:
                 self.doing = set()
                 self.lock.release()
 
+    @contextlib.contextmanager
+    def paused(self, wait=-1):
+        """No scan goes on meanwhile. Those that are asked for are done after it. `wait` is how many seconds one that goes on may take."""
+        if not self.lock.acquire(timeout=wait):
+            raise Problem(409, "The libraries are being looked through at the moment. Try again when that is done")
+        try:
+            yield
+        finally:
+            self.lock.release()
+            if self.wanted:
+                threading.Thread(target=self._go, daemon=True).start()
+
     def waits(self, library):
         """Whether a scan of this library was asked for and is not done yet."""
         return bool((self.wanted | self.doing) & {library, None})
@@ -600,9 +633,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     scanner = scanner or Scanner(store, folders)
     uploads = Uploads(store, folders)
     uploads.open()
+    trash = Trash(store, folders, scanner, uploads.finishing)
+    trash.tidy()
     finder = Finder(store, folders)
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.library = folders.mount
+    app.state.library, app.state.trash = folders.mount, trash
     failures, failures_lock = {}, threading.Lock()
 
     def session_key(token):
@@ -1152,8 +1187,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 found["box"] = {k: saved["panels"][panel][k] for k in "xywh"}
         return found
 
-    def deletable(comic):
-        return bool(comic["uploaded"])
+    @app.get("/api/comics/{comic_id}/like")
+    def more_like_it(request: Request, comic=Depends(readable), me=Depends(user)):
+        return listing(request, like(store, me, comic))
 
     @app.get("/api/comics/{comic_id}")
     def open_comic(comic=Depends(readable), me=Depends(user)):
@@ -1184,7 +1220,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             stopped = "the admin can see why" if stopped and me["fix"] else None
         more = json.loads(comic["more"]) if comic["more"] else {}
         return {**entry, **more, "isbn": comic["isbn"], "finding": bool(store.finding(comic["library"]) or store.asked(comic["id"])),
-                "finder_problem": stopped, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
+                "finder_problem": stopped, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": bool(comic["uploaded"]), "pages": pages,
                 "bookmarks": store.bookmarks(me["id"], comic["id"]), "highlights": store.highlights(me["id"], comic["id"]),
                 "next": following(everything, comic["id"])}
 
@@ -1418,11 +1454,37 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         except fetch.FetchError as e:
             raise HTTPException(422, str(e)) from e
 
-    @app.delete("/api/comics/{comic_id}/file", status_code=204, dependencies=admins)
-    def delete_file(comic=Depends(wanted)):
-        if not deletable(comic):
-            raise HTTPException(409, "Only comics that were uploaded here can be deleted")
-        uploads.delete(comic)
+    @app.get("/api/checkup", dependencies=admins)
+    def look_over(request: Request, library: str | None = None):
+        """What in one library, or in all, needs a look."""
+        return listing(request, checkup(store, library and shelf(library)))
+
+    @app.put("/api/checkup/kept", status_code=204, dependencies=admins)
+    def keep_copies(body: Comics):
+        keep(store, body.comics)
+
+    @app.get("/api/trash", dependencies=admins)
+    def in_trash():
+        return trash.all()
+
+    @app.post("/api/trash/look", dependencies=admins)
+    def before_trash(body: Doomed, me=Depends(user)):
+        """Which files would go with these titles, and why some cannot. Changes nothing."""
+        return trash.look(body.comics, me, [f.model_dump() for f in body.left_out])
+
+    @app.post("/api/trash", dependencies=admins)
+    def to_trash(body: Doomed, me=Depends(user)):
+        moved, refused = trash.move(body.comics, me, [f.model_dump() for f in body.left_out])
+        return {"moved": moved, "refused": refused}
+
+    @app.post("/api/trash/back", dependencies=admins)
+    def from_trash(body: InTrash):
+        return trash.back(body.keys)
+
+    @app.post("/api/trash/empty", dependencies=admins)
+    def empty_trash(body: InTrash):
+        """Deletes the files of these for good."""
+        return trash.empty(body.keys)
 
     @app.get("/api/comics/{comic_id}/files", dependencies=editors)
     def comic_files(comic=Depends(wanted), me=Depends(user)):
@@ -1531,6 +1593,24 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.delete("/api/comics/{comic_id}/bookmarks/{page}/{panel}", status_code=204)
     def unmark(page: Page, panel: PanelNumber, comic=Depends(wanted), me=Depends(user)):
         store.unmark(me["id"], comic["id"], page, panel)
+
+    def attached(text, name, kind):
+        return Response(text, media_type=f"{kind}; charset=utf-8", headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(re.sub(UNSAFE, '-', name), safe='')}",
+                                                                            "Cache-Control": "private, no-store"})
+
+    @app.get("/api/notes")
+    def all_notes(library: str | None = None, me=Depends(user)):
+        """This user's highlights and notes, as a file."""
+        return attached(notes(store, folders, me, library), "Highlights and notes.md", "text/markdown")
+
+    @app.get("/api/comics/{comic_id}/notes")
+    def notes_of(comic=Depends(wanted), me=Depends(user)):
+        return attached(notes(store, folders, me, comic=comic), f"{comic['title']}.md", "text/markdown")
+
+    @app.post("/api/list")
+    def list_of(body: Comics, me=Depends(user)):
+        """These titles as a file for a spreadsheet."""
+        return attached(catalog(store, me, body.comics), "Library.csv", "text/csv")
 
     @app.get("/api/bookmarks")
     def bookmarks(library: str | None = None, me=Depends(user)):

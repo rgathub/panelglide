@@ -614,7 +614,7 @@ def test_the_panel_finder_when_every_file_is_missing(page, server):
     page.problems.clear()       # Home was still asking for their covers
 
 
-ALL = {"Reading": "reading", "Account": "account", "Libraries": "libraries", "Panel finder": "panels", "Match": "match", "Users": "users", "Tags": "tags"}
+ALL = {"Reading": "reading", "Account": "account", "Libraries": "libraries", "Panel finder": "panels", "Match": "match", "Users": "users", "Tags": "tags", "Check-up": "checkup", "Trash": "trash"}
 
 
 def test_the_settings_menu(page, server):
@@ -629,9 +629,10 @@ def test_the_settings_menu(page, server):
         assert page.url.endswith(f"/#/settings/{place}")
         expect(page.get_by_role("link", name="Settings", exact=True)).to_have_count(1)      # the one at the top
     page.go_back()
-    expect(page.locator("main h1")).to_have_text("Users")
+    expect(page.locator("main h1")).to_have_text("Check-up")
     page.reload()
-    expect(page.locator("main h1")).to_have_text("Users")
+    expect(page.locator("main h1")).to_have_text("Check-up")
+    menu.get_by_role("link", name="Users").click()
     page.get_by_role("link", name="Add a user").click()
     expect(menu.locator("[aria-current]")).to_have_text("Users")
     expect(page.locator("main h1")).to_have_text("Add a user")

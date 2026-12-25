@@ -6,7 +6,7 @@ export const SORTS = { title: "Title", author: "Author", surname: "Author, last 
 export type Sort = keyof typeof SORTS;
 export const SHOWS = ["not started", "in progress", "finished", "shown whole", "not processed", "failed", "missing"] as const;
 /** What a comic can be without, as the server calls it, and the name to show. */
-export const LACKS = { series: "No series", number: "No number in its series", author: "No author", year: "No year", publisher: "No publisher", genre: "No genre", description: "No description" } as const;
+export const LACKS = { series: "No series", number: "No number in its series", author: "No author", year: "No year", publisher: "No publisher", genre: "No genre", description: "No description", cover: "No cover file" } as const;
 export type Lack = keyof typeof LACKS;
 /** When it was last read. */
 export const READ = { week: "Read in the last week", month: "Read in the last month", year: "Read in the last year", before: "Not read for a year", never: "Never read" } as const;
@@ -153,7 +153,7 @@ function filtered(list: Comic[], { kind, value }: Filter, now: number): Comic[] 
       case "stars": return value ? (rating(c) ?? 0) >= Number(value) : rating(c) === null;
       case "direction": return c.direction === value;
       case "kind": return c.kind === value;
-      case "lacks": return c.lacks.includes(value);
+      case "lacks": return !c.missing && c.lacks.includes(value);      // as in the check-up
       case "decade": return c.year !== null && decade(c.year) === value;
     }
     switch (value) {

@@ -418,7 +418,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
       {!data.libraries.some((l) => l.upload) && (
         <section>
           <h2>Uploads</h2>
-          <p>To add comics from the browser, let the app write to the folder of a library: mount it without :ro, or as Read/Write on Unraid, and start the container again. Files that are there are never changed.</p>
+          <p>To add or delete comics from the browser, let the app write to the folder of a library: mount it without :ro, or as Read/Write on Unraid, and start the container again. The app never writes into files that are there, but the admin can then delete titles, which stay in the trash for 30 days.</p>
         </section>
       )}
     </div>

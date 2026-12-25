@@ -92,6 +92,7 @@ def main():
     try:
         keeper.start()
         scanner.repeat()
+        app.state.trash.repeat()
         uvicorn.run(app, host=setting("HOST", "0.0.0.0"), port=port, access_log=False,
                     timeout_graceful_shutdown=2)
     finally:

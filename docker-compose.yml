@@ -16,7 +16,8 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      # Replace /path/to/comics. Each folder in it can be a library. Without `:ro`, comics can be uploaded
+      # Replace /path/to/comics. Each folder in it can be a library. Without `:ro`, comics can be uploaded,
+      # and the admin can delete titles, which are gone for good after 30 days in the trash
       - /path/to/comics:/comics:ro
       - panelglide-data:/data
       # Replace /path/to/models with the folder of the panel models, see the README. Without them, remove this line
