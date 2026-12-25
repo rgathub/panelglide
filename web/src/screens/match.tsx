@@ -1,7 +1,8 @@
 /** The Match tab: search a provider, pick a result, tick what to take. Nothing is saved until Save. */
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import type { Draft } from "../edit";
+import { type Draft, isList } from "../edit";
+import { named } from "../languages";
 import { limited } from "../limited";
 import { apply, differing, emptyTitle, providersFor, searchFor } from "../match";
 import { useMe } from "../me";
@@ -9,8 +10,11 @@ import type { Field, Provider, Result } from "../types";
 
 const NAMES: Partial<Record<Field, string>> = {
   title: "Title", authors: "Authors", series: "Series", series_index: "Number", publisher: "Publisher", year: "Year", genres: "Genres", description: "Description",
+  characters: "Characters", teams: "Teams", arcs: "Story arcs", language: "Language", isbn: "ISBN",
 };
 const shown = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === null || v === undefined ? "" : String(v));
+
+const saying = (f: Field, v: unknown) => (f === "language" && v ? named(String(v)) : shown(v));
 
 const fewAtOnce = limited(3);
 
@@ -73,7 +77,7 @@ export function MatchTab({ id, book, draft, cover, onTicked, onApply }: Props) {
     setPicked(null);
     try {
       const own = query.trim() === start;     // something else that was typed is not about the form's series and number
-      const q = new URLSearchParams({ provider: chosen, q: query.trim(), series: own ? draft.series.trim() : "", number: own ? draft.series_index.trim() : "" });
+      const q = new URLSearchParams({ provider: chosen, q: query.trim(), series: own ? draft.series.trim() : "", number: own ? draft.series_index.trim() : "", ...(own && draft.isbn.trim() && { isbn: draft.isbn.trim() }) });
       setResults(await api<Result[]>(`comics/${encodeURIComponent(id)}/match?${q}`));
     } catch (x) {
       setProblem((x as Error).message);
@@ -135,7 +139,7 @@ function Picked({ result, draft, cover, onTicked, onBack, onApply }: { result: R
   useEffect(() => () => onTicked(false), []);
   const tick = (f: Field, on: boolean) => setTicked((t) => (on ? [...t, f] : t.filter((x) => x !== f)));
   const now = draft;
-  const current = (f: Field): unknown => (f === "authors" || f === "genres" ? now[f].list : now[f as keyof Draft]);
+  const current = (f: Field): unknown => (isList(f) ? now[f].list : now[f as keyof Draft]);
   return (
     <div class="picked">
       <div class="actions"><button type="button" class="button" onClick={onBack}>Back to the results</button></div>
@@ -153,8 +157,8 @@ function Picked({ result, draft, cover, onTicked, onBack, onApply }: { result: R
             {fields.map((f) => (
               <tr key={f}>
                 <td><label><input type="checkbox" checked={ticked.includes(f)} onChange={(e) => tick(f, e.currentTarget.checked)} /> {NAMES[f]}</label></td>
-                <td>{shown(current(f)) || <small>nothing</small>}</td>
-                <td>{shown(result[f])}{f === "authors" && !!result.roles.length && <small> {result.roles.map(([n, r]) => `${n}: ${r}`).join(", ")}</small>}</td>
+                <td>{saying(f, current(f)) || <small>nothing</small>}</td>
+                <td>{saying(f, result[f])}{f === "authors" && !!result.roles.length && <small> {result.roles.map(([n, r]) => `${n}: ${r}`).join(", ")}</small>}</td>
               </tr>
             ))}
           </tbody>

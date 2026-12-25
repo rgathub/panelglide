@@ -9,6 +9,7 @@ import time
 from urllib.parse import quote, urlencode
 
 from . import fetch
+from .codes import isbn, language
 from .details import CREATORS
 from .scan import plain
 
@@ -76,11 +77,16 @@ def _roles(credits):
     return sorted(pairs, key=lambda p: CREATORS.index(p[1]))
 
 
+def _named(credits):
+    return list(dict.fromkeys(name for c in credits or [] if (name := " ".join(str(c.get("name") or "").split()))))
+
+
 def _result(provider, key, *, title="", series="", number=None, year=None, publisher="", description="", authors=(),
-            roles=(), genres=(), cover=None, full=True):
+            roles=(), genres=(), cover=None, full=True, characters=(), teams=(), arcs=(), spoken="", number13=""):
     return {"provider": provider, "id": str(key), "title": title or "", "series": series or "", "series_index": number,
             "year": year, "publisher": publisher or "", "description": plain(description or ""), "authors": list(authors),
-            "roles": list(roles), "genres": list(genres), "cover": _https(cover), "full": full}
+            "roles": list(roles), "genres": list(genres), "characters": list(characters), "teams": list(teams), "arcs": list(arcs),
+            "language": language(spoken), "isbn": isbn(number13), "cover": _https(cover), "full": full}
 
 
 class Providers:
@@ -143,11 +149,15 @@ class Providers:
             self._cache = dict(kept[-CACHE_MOST:])
         return answer
 
-    def search(self, store, provider, query, series="", number=""):
+    def search(self, store, provider, query, series="", number="", code=""):
         """At most 10 results. Those with `full` false hold more, from `one`."""
         self._usable(store, provider)
         try:
-            return getattr(self, f"_search_{provider}")(query.strip(), series.strip(), str(number).strip())[:10]
+            found = getattr(self, f"_search_{provider}")(query.strip(), series.strip(), str(number).strip())
+            if provider == "google" and (code := isbn(code)):       # surely the right one
+                right = self._search_google(f"isbn:{code}", "", "")
+                found = right + [f for f in found if f["id"] not in {r["id"] for r in right}]
+            return found[:10]
         except MatchError:
             raise
         except (TypeError, KeyError, AttributeError, ValueError, IndexError) as e:
@@ -178,7 +188,8 @@ class Providers:
             info = item["volumeInfo"]
             found.append(_result("google", item["id"], title=info.get("title"), year=_year(info.get("publishedDate")),
                                  publisher=info.get("publisher"), description=info.get("description"),
-                                 authors=info.get("authors", []), genres=info.get("categories", []),
+                                 authors=info.get("authors", []), genres=info.get("categories", []), spoken=info.get("language"),
+                                 number13=max((n.get("identifier") or "" for n in info.get("industryIdentifiers", []) if n.get("type") in ("ISBN_10", "ISBN_13")), key=len, default=""),
                                  cover=(info.get("imageLinks") or {}).get("thumbnail")))
         return found
 
@@ -198,7 +209,8 @@ class Providers:
         return _result("comicvine", issue["id"], title=issue.get("name"), series=(issue.get("volume") or {}).get("name"),
                        number=_number(issue.get("issue_number")), year=_year(issue.get("cover_date")),
                        description=issue.get("description") if full else "", cover=(issue.get("image") or {}).get("medium_url"),
-                       full=full, **({"roles": _roles((c["name"], c["role"].split(",")) for c in issue.get("person_credits", []))}
+                       full=full, **({"roles": _roles((c["name"], c["role"].split(",")) for c in issue.get("person_credits") or []),
+                                      **{name: _named(issue.get(f"{one}_credits")) for name, one in (("characters", "character"), ("teams", "team"), ("arcs", "story_arc"))}}
                                      if full else {}))
 
     def _search_comicvine(self, query, series, number):
@@ -233,7 +245,7 @@ class Providers:
 
     def _one_comicvine(self, key):
         issue = self._vine(f"issue/4000-{quote(str(key))}/",
-                           field_list="id,name,issue_number,volume,cover_date,description,image,person_credits")
+                           field_list="id,name,issue_number,volume,cover_date,description,image,person_credits,character_credits,team_credits,story_arc_credits")
         one = self._search_vine_one(issue, True)
         one["authors"] = list(dict.fromkeys(name for name, _ in one["roles"]))
         return one
@@ -265,4 +277,6 @@ class Providers:
                        number=_number(issue.get("number")), year=_year(issue.get("cover_date")),
                        publisher=(issue.get("publisher") or {}).get("name"), description=issue.get("desc"),
                        authors=list(dict.fromkeys(name for name, _ in roles)), roles=roles,
-                       genres=[g["name"] for g in series.get("genres", [])], cover=issue.get("image"))
+                       genres=[g["name"] for g in series.get("genres", [])], cover=issue.get("image"),
+                       characters=_named(issue.get("characters")), teams=_named(issue.get("teams")), arcs=_named(issue.get("arcs")),
+                       number13=str(issue.get("isbn") or ""))

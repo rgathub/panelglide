@@ -7,7 +7,7 @@ import re
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -15,7 +15,8 @@ from .access import rule
 from .archive import ArchiveError, read_comicinfo
 from .epub import is_one, look
 from .accounts import ADMIN
-from .details import CREATORS, FIELDS, SCANNED, change, found as corrected, keep, no_author, write
+from .codes import isbn, language
+from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, no_author, write
 from .libraries import MAIN, MARKER, Folders
 from .shelves import composed
 from .xmls import parsed
@@ -112,6 +113,56 @@ def _stars(text, most):
     return round(value * 5 / most, 1) or None if 0 < value <= most else None
 
 
+COLUMN = "calibre:user_metadata"
+MOST_COLUMNS, LONGEST = 30, 200
+EXTRAS = ("published", "sorts", "own", "more")      # what is only shown, and never corrected
+
+
+def _day(year, month, day):
+    """The date as far as it is known, if that is more than the year."""
+    if not re.fullmatch("0?[1-9]|1[0-2]", month or ""):
+        return None
+    try:
+        return date(year, int(month), int(day)).isoformat()
+    except ValueError:
+        return f"{year}-{int(month):02}"
+
+
+def _guessed(name):
+    """How a name sorts if nobody says it: by its last word."""
+    words = name.split()
+    return name if "," in name or len(words) < 2 else f"{words[-1]}, {' '.join(words[:-1])}"
+
+
+def _own(columns):
+    """One's own columns of Calibre that a list can be filtered by, as {name: value}, from {its key: what Calibre notes}."""
+    def told(value):
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return (int(value) if value == int(value) else value) if math.isfinite(value) else None
+        if isinstance(value, str):
+            return value.strip()[:LONGEST]
+        if isinstance(value, list):
+            return list(dict.fromkeys(filter(None, (v.strip()[:LONGEST] for v in value[:100] if isinstance(v, str)))))
+        return None
+
+    found = {}
+    for key, column in list(columns.items())[:MOST_COLUMNS]:
+        if isinstance(column, dict) and column.get("datatype") in ("bool", "text", "enumeration", "int", "float"):
+            value, name = told(column.get("#value#")), column.get("name")
+            if value not in (None, "", []) or value is False:
+                found[name.strip()[:LONGEST] if isinstance(name, str) and name.strip() else key.lstrip("#")] = value
+    return found
+
+
+def _json(text):
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError, RecursionError):
+        return None
+
+
 def comicinfo(data):
     """The details in a ComicInfo.xml, only those it has. Empty when it is broken, or could be an attack."""
     try:
@@ -141,6 +192,22 @@ def comicinfo(data):
         found["description"] = plain(values["Summary"])
     if re.fullmatch(r"\d{4}", values.get("Year", "")) and int(values["Year"]) >= 1000:
         found["year"] = int(values["Year"])
+        if day := _day(found["year"], values.get("Month"), values.get("Day") or "0"):
+            found["published"] = day
+    for key, name in zip(NAMED, ("Characters", "Teams", "StoryArc")):
+        if names := split(name):
+            found[key] = names
+    numbers = [n.strip()[:20] for n in values.get("StoryArcNumber", "").split(",")]
+    if any(numbers) and len(numbers) == len(values.get("StoryArc", "").split(",")):
+        found["arc_numbers"] = {arc.strip(): n for arc, n in zip(values["StoryArc"].split(","), numbers) if arc.strip() and n}
+    if code := language(values.get("LanguageISO")):
+        found["language"] = code
+    if number := isbn(values.get("GTIN")):
+        found["isbn"] = number
+    if re.fullmatch("[1-9][0-9]{0,4}", values.get("Count", "")):
+        found["count"] = int(values["Count"])
+    if web := next((a for a in values.get("Web", "").split() if re.match(r"https?://[^/\s]", a, re.I) and len(a) <= 2000), None):
+        found["web"] = web
     if creators := split(*CREATORS):
         found["creators"] = creators
         found["roles"] = [[name, role] for role in CREATORS for name in split(role)]
@@ -162,7 +229,7 @@ def comicinfo(data):
 
 def metadata(path, relative, info=None, opf=True, inside=None):
     """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then what is `inside` an EPUB, then its name."""
-    found = _calibre(path, relative, opf, inside or {})
+    found, there = _calibre(path, relative, opf, inside or {})
     own = found["stars"]
     found.update(info or {})
     if own:
@@ -171,21 +238,28 @@ def metadata(path, relative, info=None, opf=True, inside=None):
     found["from_folder"] = found["from_folder"] and "creators" not in (info or {})
     found["authors"] = ", ".join(found["creators"])
     found.setdefault("roles", [])
+    # Without a metadata.opf, what it said before stays: None
+    sorts = {name: how for name, how in found.pop("sorted", {}).items() if name in found["creators"] and how != _guessed(name)}
+    more = {name: found.pop(name) for name in ("ids", "web", "count", "arc_numbers") if name in found}
+    for name, value in (("sorts", sorts), ("own", found.pop("own", None)), ("more", more)):
+        found[name] = composed(json.dumps(value, ensure_ascii=False)) if value else "" if there else None
+    found["published"] = found["published"] or ("" if there else None)
     return found
 
 
 def _calibre(path, relative, opf, inside):
     found = from_names(relative)
     found.update(creators=[found["authors"]] if found["authors"] else [], tags=[], description="", publisher="",
-                 year=None, added=None, cover=0, cover_page=None, age=None, stars=None)
+                 year=None, added=None, cover=0, cover_page=None, age=None, stars=None, language="", isbn="", published="", **{name: [] for name in NAMED})
     try:
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
     except OSError:
         pass
-    known = _over(inside, _opf(path.with_name("metadata.opf")) if opf else {})
+    beside = _opf(path.with_name("metadata.opf")) if opf else {}
+    known = _over(inside, beside)
     found["from_folder"] = bool(found["creators"]) and "creators" not in known
     found.update(known)
-    return found
+    return found, bool(beside)
 
 
 def _over(inside, found):
@@ -241,6 +315,31 @@ def _package(root):
     # Calibre writes the year 101 for an unknown date
     if (year := re.match(r"\d{4}", next(iter(texts("date")), ""))) and int(year[0]) >= 1000:
         found["year"] = int(year[0])
+        day = re.match(r"\d{4}-(\d\d)-(\d\d)", texts("date")[0])
+        if day and day.groups() != ("01", "01"):        # which stands for a year alone
+            found["published"] = _day(found["year"], *day.groups()) or ""
+    found["language"] = next(filter(None, map(language, texts("language"))), "")
+    ids, found["isbn"] = {}, ""
+    for e in root.iter(DC + "identifier"):
+        text, scheme = (e.text or "").strip(), (e.get(OPF + "scheme") or "").strip().lower()
+        if not scheme and (parts := re.match(r"(?:urn:)?([a-z][a-z0-9_-]*):(?!//)(.+)", text, re.I)):
+            scheme, text = parts[1].lower(), parts[2].strip()
+        found["isbn"] = found["isbn"] or (isbn(text) if scheme in ("", "isbn") else "")
+        if text and scheme not in ("", "isbn", "calibre", "uuid") and len(ids) < MOST_COLUMNS:
+            ids.setdefault(scheme[:LONGEST], text[:LONGEST])
+    if ids:
+        found["ids"] = ids
+    creators = [(e.text.strip(), (e.get(OPF + "file-as") or "").strip()) for e in root.iter(DC + "creator") if e.text and e.text.strip()]
+    if creators and creators[0][1]:       # Calibre writes that of all authors together at each
+        together = creators[0][1].split(" & ")
+        each = together if len(together) == len(creators) else [how for _, how in creators] if len(creators) == 1 or len({how for _, how in creators}) > 1 else []
+        found["sorted"] = {name: how[:LONGEST] for (name, _), how in zip(creators, each) if how}
+    columns = {name[len(COLUMN) + 1:]: _json(e.get("content")) for e in root.iter(OPF + "meta") if (name := e.get("name") or "").startswith(COLUMN + ":")}
+    for e in root.iter(OPF + "meta"):
+        if e.get("property") == COLUMN and isinstance(newer := _json(e.text), dict):
+            columns.update(newer)
+    if own := _own(columns):
+        found["own"] = own
     found["added"] = _timestamp(metas.get("calibre:timestamp"))
     if stars := _stars(metas.get("calibre:rating"), 10):
         found["stars"] = stars
@@ -362,7 +461,8 @@ def _info(store, path, mark):
 
 
 DETAILS = "title=:title, authors=:authors, series=:series, series_index=:series_index, " \
-          "description=:description, publisher=:publisher, year=:year, cover=:cover, age=:age, stars=:stars, added=coalesce(:added, added), kind=:kind"
+          "description=:description, publisher=:publisher, year=:year, cover=:cover, age=:age, stars=:stars, added=coalesce(:added, added), kind=:kind, language=:language, isbn=:isbn, " \
+          "published=coalesce(:published, published), sorts=coalesce(:sorts, sorts), own=coalesce(:own, own), more=coalesce(:more, more)"
 
 
 def _values(entry):
@@ -373,6 +473,8 @@ def _save_lists(db, comic_id, entry):
     write(db, comic_id, "genres", entry["tags"])
     write(db, comic_id, "authors", entry["creators"])
     write(db, comic_id, "roles", entry.get("roles", ()))
+    for name in NAMED:
+        write(db, comic_id, name, entry[name])
 
 
 def reclassify(store, folders, comic, kind):
@@ -491,9 +593,9 @@ def _place(store, library, entry, before, stale=None, after=lambda db, comic_id:
             _set_kind(db, comic_id, entry, before)
         else:
             db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, series, "
-                       "series_index, direction, added, description, publisher, year, cover, cover_page, age, stars, uploaded, kind) VALUES (:id, :library, "
+                       "series_index, direction, added, description, publisher, year, cover, cover_page, age, stars, uploaded, kind, language, isbn, published, sorts, own, more) VALUES (:id, :library, "
                        ":path, :size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
-                       ":added, :description, :publisher, :year, :cover, :cover_page, :age, :stars, :uploaded, :kind)",
+                       ":added, :description, :publisher, :year, :cover, :cover_page, :age, :stars, :uploaded, :kind, :language, :isbn, coalesce(:published, ''), coalesce(:sorts, ''), coalesce(:own, ''), coalesce(:more, ''))",
                        {**values, "added": values["added"] or time.time()})
             _set_kind(db, comic_id, entry, None)
             # The admin rated this same file before, as another copy or one that was deleted
@@ -652,6 +754,8 @@ def scan(store, folders, library=MAIN):
             if now["path"] != relative or now["missing"] == 2 != old["missing"]:
                 continue    # an upload took its name, or it was deleted meanwhile
             entry = keep(db, old["id"], entry)
+            if old["fingerprint"] != mark:      # what was known without a metadata.opf was about another file
+                entry.update({name: entry[name] or "" for name in EXTRAS})
             # Another file, or one that came back, was put there by someone, so it is not ours to delete
             db.execute("UPDATE comics SET uploaded=0 WHERE id=? AND (missing<>0 OR fingerprint<>? OR mtime<>?)", (old["id"], mark, mtime))
             db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "

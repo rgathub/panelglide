@@ -391,6 +391,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
                   This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.
                 </Asking>
               </div>
+              {!!l.columns.length && <Columns library={l} onChange={reload} />}
               {!!l.left_out && <LeftOutOf library={l} onChange={reload} />}
             </li>
           ))}
@@ -421,6 +422,42 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
         </section>
       )}
     </div>
+  );
+}
+
+/** One's own columns of Calibre, which are filters in the library. */
+function Columns({ library: l, onChange }: { library: Libraries["libraries"][number]; onChange: () => Promise<unknown> }) {
+  const [problem, setProblem] = useState(""), [done, setDone] = useState("");
+  const open = async (name: string, on: boolean) => {
+    try {
+      await api(`libraries/${l.id}/columns`, { method: "PUT", body: { name, open: on } });
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await onChange();
+  };
+  return (
+    <details class="columns">
+      <summary>Calibre columns ({l.columns.length})</summary>
+      <p><small>These are filters in the library. Only you see them, until you let everyone.</small></p>
+      <ul>
+        {l.columns.map((c) => (
+          <li key={c.name}>
+            <span>{c.name} <small>{c.yes === null ? `on ${some(c.comics, "title")}` : `yes on ${c.yes.toLocaleString()} of ${some(c.comics, "title")}`}</small></span>
+            <label><input type="checkbox" aria-label={`Everyone sees ${c.name}`} checked={c.open} onChange={(e) => open(c.name, e.currentTarget.checked)} /> Everyone</label>
+            {!!c.yes && (
+              <Asking button={`Mark ${c.yes.toLocaleString()} as finished`} what={`Mark ${c.yes.toLocaleString()} as finished`} sure="Mark them" onYes={async () => {
+                const { marked } = await api<{ marked: number }>(`libraries/${l.id}/read`, { method: "POST", body: { name: c.name } });
+                setDone(`${some(marked, "title")} marked as finished`);
+              }}>For you alone, where {c.name} is yes. What you started, finished or marked as unread here stays as it is.</Asking>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p role="status">{done}</p>
+      {problem && <p class="problem" role="alert">{problem}</p>}
+    </details>
   );
 }
 

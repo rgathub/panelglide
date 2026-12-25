@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 from test_access import give, kid  # noqa: F401
 from test_books import client, store, titles  # noqa: F401 (fixtures)
+from test_upgrade import TWENTYTHREE
 
 from panelglide.store import Store
 
@@ -68,9 +69,9 @@ def test_one_that_becomes_a_comic_loses_them(client, novel):  # noqa: F811
 def test_upgrade_from_21(tmp_path):
     Store(tmp_path)
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
-        for change in ("ALTER TABLE comics DROP COLUMN stars", "ALTER TABLE comics DROP COLUMN splits", "ALTER TABLE progress DROP COLUMN share", "ALTER TABLE progress DROP COLUMN upto", "DROP TABLE highlights", "DROP TABLE made_contents", "PRAGMA user_version=21"):
+        for change in (*TWENTYTHREE, "ALTER TABLE progress DROP COLUMN share", "ALTER TABLE progress DROP COLUMN upto", "DROP TABLE highlights", "DROP TABLE made_contents", "PRAGMA user_version=21"):
             db.execute(change)
     db.close()
     store = Store(tmp_path)  # noqa: F811
     assert store.highlight("admin", "a", ONE, **WHOLE) and store.made_contents("f") is None
-    assert (tmp_path / "panelglide-before-v26.db").is_file()
+    assert (tmp_path / "panelglide-before-v27.db").is_file()

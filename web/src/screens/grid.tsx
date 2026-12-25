@@ -3,7 +3,7 @@ import { useMemo, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { Notice, Unready } from "../cards";
 import { chosenComics } from "../edit";
-import { applyAll, COLUMNS, type Column, type How, numberFrom, type Row, rowOf, rowsToSave } from "../grid";
+import { applyAll, COLUMNS, LISTS, type Column, type How, numberFrom, type Row, rowOf, rowsToSave } from "../grid";
 import { called } from "../library";
 import { useMe } from "../me";
 import { goTo, to, useScroll } from "../route";
@@ -21,7 +21,6 @@ export function EditSeveral() {
   return <Grid comics={comics} from={chosen.from} />;
 }
 
-const LISTS = new Set<Column>(["authors", "genres"]);
 type Problem = { text: string; row?: number; field?: string } | null;
 
 function Grid({ comics, from }: { comics: Comic[]; from: string }) {
@@ -97,7 +96,7 @@ function Grid({ comics, from }: { comics: Comic[]; from: string }) {
                   {COLUMNS.map(([c, name]) => (
                     <td key={c} class={marked(i, c) ? "wrong" : undefined}>
                       <input class="field" aria-label={`${name} of ${before[i]!.title}`} value={r[c]} aria-invalid={marked(i, c) || undefined}
-                        required={c === "title"} maxLength={c === "genres" ? 20_000 : 500}
+                        required={c === "title"} maxLength={LISTS.has(c) && c !== "authors" ? 20_000 : 500}
                         inputMode={c === "year" || c === "series_index" ? "decimal" : undefined}
                         onInput={(e) => cell(i, c, e.currentTarget.value)} />
                     </td>

@@ -9,7 +9,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 > **Testers wanted:** especially with different GPUs, phones and kinds of comics. See [issue #22](https://github.com/rgathub/panelglide/issues/22) for what to test and how to report.
 
 - Home with shelves: continue reading at the panel where you stopped, the next volume of a series, new volumes of series you follow, recently added. Hide what you have dropped
-- Library with search, filters, sorting, series with how far you are, and authors
+- Library with search, filters you can save and put on Home, sorting, series with how far you are, and authors
 - Your own collections, in your own order
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
@@ -307,6 +307,12 @@ Each detail, such as the title, series, number, authors, publisher, year, descri
 To leave out a folder inside a library, such as one with extras, put a file named `.ignore` in it. Scans then skip it with all that is in it. Comics that were already found there show as missing until you take the file away.
 
 Comics whose files are gone stay in the library, marked as missing. Choose Missing in the library's filter, then Clear missing comics, to take them off the lists. Places, reading time and tags stay in the database, and come back with the same file.
+
+**Characters, teams, story arcs, language and ISBN** come from the same places, and from Match. Each is a filter in the library, and a link on the comic's page. The full publication date sorts the titles of one year, and authors can go by last name.
+
+**Your own columns of Calibre** are filters too: those with yes or no, text, lists or numbers. Only the admin sees them, until you let everyone in Settings, Libraries. A column such as Read can also mark its titles as finished there, for the admin alone and only when you press it. These titles do not count in your figures, as nobody knows when they were read.
+
+**Saved filters:** with a filter on, press Save filter in the library. It keeps the filters and the order under a name, and can be a shelf on Home. Each user has their own, up to 50.
 
 **Star ratings** are each user's own, from 1 to 5: on a title's page, when you finish it, or for several with Select. Press the same star again to take it back. Until you rate a title, it has the rating of its file: Calibre's, or else the CommunityRating in `ComicInfo.xml`. The library can be sorted and filtered by it. Your ratings are never written to the files.
 

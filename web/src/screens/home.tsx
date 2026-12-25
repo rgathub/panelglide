@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Covering } from "./covering";
 import { Empty, focusTitle, ShelfRow, Unready } from "../cards";
+import { shelfOf } from "../finding";
 import { useMe, within } from "../me";
-import { useScroll } from "../route";
-import type { Comic, Shelf } from "../types";
+import { to, useScroll } from "../route";
+import type { Comic, SavedFilter, Shelf } from "../types";
 
 type Hiding = { comic: Comic; /** All of its series. */ series: boolean };
 const hide = ({ comic: c, series }: Hiding, hidden: boolean) => (series
@@ -12,7 +13,12 @@ const hide = ({ comic: c, series }: Hiding, hidden: boolean) => (series
   : api(`comics/${c.id}/hidden`, { method: "PUT", body: { hidden } }));
 
 export function Home() {
-  const { library } = useMe(), { data, error, reload } = useLoad<Shelf[]>(within("home", library));
+  const { library, me } = useMe(), { data, error, reload: again } = useLoad<Shelf[]>(within("home", library));
+  // The whole list is only loaded for someone who has a filter here
+  const { data: filters } = useLoad<SavedFilter[]>("filters"), kept = (filters ?? []).filter((f) => f.home && f.library === library);
+  const { data: all, reload: relisted } = useLoad<Comic[]>(kept.length ? within("comics", library) : "");
+  const reload = async () => { await Promise.all([again(), relisted()]); };
+  const own = useMemo(() => (all ? kept.map((f) => ({ id: f.id, name: f.name, comics: shelfOf(all, f.view, me.admin) })).filter((s) => s.comics.length) : []), [all, filters, library, me.admin]);
   const [gone, setGone] = useState<Hiding | null>(null), [problem, setProblem] = useState(""), undo = useRef<HTMLButtonElement>(null);
   useScroll(!!data);
   useEffect(() => { setGone(null); setProblem(""); }, [library]);
@@ -48,9 +54,9 @@ export function Home() {
     </div>
   );
   return (
-    <Covering comics={data.flatMap((s) => s.comics)} reload={reload} extra={extra} note={note}>
+    <Covering comics={[...data, ...own].flatMap((s) => s.comics)} reload={reload} extra={extra} note={note}>
       <h1 class="unseen">Home</h1>
-      <div class="shelves">{data.map((s) => <ShelfRow key={s.name} shelf={s} />)}</div>
+      <div class="shelves">{data.map((s) => <ShelfRow key={s.name} shelf={s} />)}{own.map((s) => <ShelfRow key={s.id} shelf={s} href={to("library", "saved", s.id)} />)}</div>
     </Covering>
   );
 }

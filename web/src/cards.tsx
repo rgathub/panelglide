@@ -98,8 +98,8 @@ export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
 /** How far each shelf was moved, so that it is there again after a comic or the edit window. */
 const moved = new Map<string, number>();
 
-export function ShelfRow({ shelf }: { shelf: Shelf }) {
-  const key = `${useMe().library}/${shelf.name}`, row = useRef<HTMLDivElement>(null);
+export function ShelfRow({ shelf, href }: { shelf: Shelf; /** Where its name leads. */ href?: string }) {
+  const key = `${useMe().library}/${href ?? shelf.name}`, row = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { row.current!.scrollLeft = moved.get(key) ?? 0; }, [key]);
   return (
     <section aria-label={shelf.name}>
@@ -107,7 +107,7 @@ export function ShelfRow({ shelf }: { shelf: Shelf }) {
         onClickCapture={() => listed(shelf.comics.map((c) => c.id))}>
         {shelf.comics.map((c) => c.stop ? <StopCard key={c.id} comic={c} stop={c.stop} /> : <Card key={c.id} comic={c} />)}
       </div>
-      <div class="ledge"><h2>{shelf.name}</h2></div>
+      <div class="ledge"><h2>{href ? <a href={href}>{shelf.name}</a> : shelf.name}</h2></div>
     </section>
   );
 }

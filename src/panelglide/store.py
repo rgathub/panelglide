@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS comics (
   unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
   description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER,
   cover INTEGER NOT NULL DEFAULT 0, cover_page INTEGER, own_cover TEXT NOT NULL DEFAULT '',
-  uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', stars REAL, splits TEXT, UNIQUE (library, path));
+  uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', stars REAL, splits TEXT,
+  language TEXT NOT NULL DEFAULT '', isbn TEXT NOT NULL DEFAULT '', published TEXT NOT NULL DEFAULT '',
+  sorts TEXT NOT NULL DEFAULT '', own TEXT NOT NULL DEFAULT '', more TEXT NOT NULL DEFAULT '', UNIQUE (library, path));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE INDEX IF NOT EXISTS same_file ON comics (size, fingerprint);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -85,12 +87,17 @@ CREATE TABLE IF NOT EXISTS files (fingerprint TEXT PRIMARY KEY, sum TEXT, pages 
 CREATE INDEX IF NOT EXISTS file_sums ON files (sum);
 CREATE TABLE IF NOT EXISTS synced (user_id TEXT, document TEXT, progress TEXT NOT NULL, percentage REAL NOT NULL, device TEXT NOT NULL,
   device_id TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (user_id, document));
+CREATE TABLE IF NOT EXISTS comic_characters (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS comic_teams (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS comic_arcs (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS saved_filters (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, library TEXT NOT NULL, name TEXT NOT NULL, home INTEGER NOT NULL,
+  view TEXT NOT NULL, created REAL NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE key LIKE 'asked:%' AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 26    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 27    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -99,7 +106,7 @@ VERSION = 26    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 19: names in one form. 20: downloads, the devices one is signed in on, and finishing near the end
                 # 21: EPUBs, and books. 22: contents that were made for books, and highlights
                 # 23: how far in the text of a book one is. 24: star ratings, and EPUBs that someone forgot. 25: pages that can be split
-                # 26: keys for other apps, and what KOReader synced
+                # 26: keys for other apps, and what KOReader synced. 27: more details to find comics by, and saved filters
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -240,6 +247,24 @@ CREATE INDEX IF NOT EXISTS file_sums ON files (sum);
 CREATE TABLE IF NOT EXISTS synced (user_id TEXT, document TEXT, progress TEXT NOT NULL, percentage REAL NOT NULL, device TEXT NOT NULL,
   device_id TEXT NOT NULL, at REAL NOT NULL, PRIMARY KEY (user_id, document));
 """
+# `published`: the whole date. `sorts`: how the names of authors sort, where nobody would guess it. `own`: one's own columns of Calibre.
+# `more`: what only the comic's page shows. The last three are JSON. Look into each file again
+TO_VERSION_27 = """
+ALTER TABLE comics ADD COLUMN language TEXT NOT NULL DEFAULT '';
+ALTER TABLE comics ADD COLUMN isbn TEXT NOT NULL DEFAULT '';
+ALTER TABLE comics ADD COLUMN published TEXT NOT NULL DEFAULT '';
+ALTER TABLE comics ADD COLUMN sorts TEXT NOT NULL DEFAULT '';
+ALTER TABLE comics ADD COLUMN own TEXT NOT NULL DEFAULT '';
+ALTER TABLE comics ADD COLUMN more TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS comic_characters (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS comic_teams (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS comic_arcs (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS saved_filters (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, library TEXT NOT NULL, name TEXT NOT NULL, home INTEGER NOT NULL,
+  view TEXT NOT NULL, created REAL NOT NULL);
+DELETE FROM comic_info;
+DELETE FROM epubs;
+"""
+MOST_FILTERS = 50
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
 FORGOTTEN = "EXISTS (SELECT 1 FROM forgotten f WHERE f.library=o.library AND f.path=o.path AND f.size=o.size AND f.mtime=o.mtime)"
 FEW = 500
@@ -288,7 +313,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -525,10 +550,10 @@ class Store:
                 f"SELECT {columns}, p.page, p.panel, p.share, p.upto, p.updated, p.started, p.finished, r.stars AS own_stars FROM comics c "
                 f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? LEFT JOIN ratings r ON r.comic_id=c.id AND r.user_id=? WHERE {allowed} "
                 "ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], user["id"], *values))]
-            lists = {"genres": {}, "authors": {}, "tags": {}}
+            lists = {"tags": {}, **{name: {} for name in details.LISTS}}
             only = f" WHERE comic_id IN ({','.join('?' * len(rows))})" if len(rows) < FEW else ""     # else reading all is faster
             ids = [r["id"] for r in rows] if only else []
-            for name, table, column in (("genres", "comic_tags", "tag"), ("authors", "comic_authors", "name")):
+            for name, (table, column) in details.LISTS.items():
                 for r in db.execute(f"SELECT comic_id, {column} FROM {table}{only} ORDER BY comic_id, position", ids):
                     lists[name].setdefault(r[0], []).append(r[1])
             if user["id"] == ADMIN:
@@ -538,12 +563,17 @@ class Store:
                       for r in db.execute("SELECT * FROM hidden WHERE user_id=?", (user["id"],))}
             first = dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? GROUP BY comic_id", (user["id"],)).fetchall())
             asked = {r["key"].partition(":")[2]: json.loads(r["value"])["sure"] for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
+            opened = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='columns:' AND key<'columns;'")}
         for r in rows:
             if r["splits"]:
                 r["unsure_pages"] -= sum(_split(sure, asked.get(r["library"], SURENESS)) for sure in json.loads(r["splits"]))
             # Comics from before the upgrade have no author rows until the next scan
             r["authors"] = lists["authors"].get(r["id"]) or ([r["authors"]] if r["authors"] else [])
-            r["genres"], r["tags"] = lists["genres"].get(r["id"], []), lists["tags"].get(r["id"], [])
+            for name in ("genres", "tags", *details.NAMED):
+                r[name] = lists[name].get(r["id"], [])
+            r["sorts"], r["own"] = r["sorts"] and json.loads(r["sorts"]), r["own"] and json.loads(r["own"])
+            if r["own"] and user["id"] != ADMIN:
+                r["own"] = {name: value for name, value in r["own"].items() if name in opened.get(r["library"], ())}
             r["first_finished"] = first.get(r["id"])
             r["hidden_at"], r["series_hidden_at"] = hidden.get(("", "", r["id"])), hidden.get((r["library"], series_key(r["series"]), ""))
         return rows
@@ -683,6 +713,68 @@ class Store:
         with self.db() as db:
             return [dict(r) for r in db.execute("SELECT c.path, c.fingerprint, l.folder FROM comics c JOIN libraries l ON l.id=c.library WHERE c.library=? AND c.kind='book' "
                                                 "AND c.missing=0 AND c.fingerprint NOT IN (SELECT fingerprint FROM made_contents) ORDER BY c.path", (library,))]
+
+    # --- saved filters ---
+    # What they show is up to the browser, which has the lists
+
+    def filters(self, user_id):
+        with self.db() as db:
+            rows = db.execute("SELECT * FROM saved_filters WHERE user_id=?", (user_id,)).fetchall()
+        return sorted(({"id": r["id"], "name": r["name"], "library": r["library"], "home": bool(r["home"]), "view": json.loads(r["view"])} for r in rows), key=lambda f: f["name"].casefold())
+
+    def save_filter(self, user_id, key=None, name=None, library=None, home=None, view=None):
+        """A new one, or a change to the one with this key. Returns its key, or None if there is no such one. ValueError says why it cannot be."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = db.execute("SELECT * FROM saved_filters WHERE id=? AND user_id=?", (key, user_id)).fetchone() if key else None
+            if key and not now:
+                return None
+            if not key and db.execute("SELECT count(*) FROM saved_filters WHERE user_id=?", (user_id,)).fetchone()[0] >= MOST_FILTERS:
+                raise ValueError(f"You have {MOST_FILTERS} saved filters. Delete one first")
+            library = now["library"] if now else library
+            if name is not None and self._taken(db, "saved_filters", name, key, " WHERE user_id=? AND library=?", (user_id, library)):
+                raise ValueError("You already have a filter with that name")
+            if now:
+                db.execute("UPDATE saved_filters SET name=coalesce(?,name), home=coalesce(?,home), view=coalesce(?,view) WHERE id=?",
+                           (name, home, view and json.dumps(view), key))
+                return key
+            key = uuid.uuid4().hex
+            db.execute("INSERT INTO saved_filters VALUES (?,?,?,?,?,?,?)", (key, user_id, library, name, home, json.dumps(view), time.time()))
+            return key
+
+    def delete_filter(self, user_id, key):
+        with self.db() as db:
+            return db.execute("DELETE FROM saved_filters WHERE id=? AND user_id=?", (key, user_id)).rowcount == 1
+
+    # --- one's own columns of Calibre ---
+
+    def columns(self):
+        """Those that comics have, by library. `yes` is on how many it is ticked, where it is a yes or no."""
+        found = {}
+        with self.db() as db:
+            for r in db.execute("SELECT c.library, j.key AS name, count(*) AS n, total(j.type IN ('true','false')) AS either, total(j.type='true') AS yes "
+                                "FROM comics c, json_each(c.own) j WHERE c.own<>'' AND c.missing=0 GROUP BY c.library, j.key"):
+                found.setdefault(r["library"], []).append({"name": r["name"], "comics": r["n"], "yes": int(r["yes"]) if r["either"] else None})
+        return {key: [{**c, "open": c["name"] in self.get(f"columns:{key}", [])} for c in sorted(some, key=lambda c: c["name"].casefold())] for key, some in found.items()}
+
+    def open_column(self, library, name, on):
+        """Whether everyone sees it, and not only the admin."""
+        now = [n for n in self.get(f"columns:{library}", []) if n != name]
+        self.set(f"columns:{library}", [*now, name] if on else now)
+
+    def finish_marked(self, user_id, library, name):
+        """The titles that are ticked in this column count as finished, where nothing is known of reading them. Returns how many.
+
+        Not in the figures, as nobody knows when they were read."""
+        now = time.time()
+        with self.db() as db:
+            return db.execute(
+                "INSERT INTO progress (user_id, comic_id, page, updated, started, finished) SELECT ?, c.id, 0, ?, ?, ? FROM comics c, json_each(c.own) j "
+                "WHERE c.library=? AND c.missing=0 AND c.own<>'' AND j.key=? AND j.type='true' "
+                "AND NOT EXISTS (SELECT 1 FROM progress p WHERE p.user_id=? AND p.comic_id=c.id) "
+                "AND NOT EXISTS (SELECT 1 FROM finishes f WHERE f.user_id=? AND f.comic_id=c.id) "
+                "AND NOT EXISTS (SELECT 1 FROM unread u WHERE u.user_id=? AND u.comic_id=c.id)",
+                (user_id, now, now, now, library, name, user_id, user_id, user_id)).rowcount
 
     # --- collections ---
 
@@ -899,7 +991,7 @@ class Store:
         with self.db() as db:
             self._end(db, key)
             db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
-            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "keys", "synced", "user_tags", "user_libraries"):
+            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "keys", "synced", "saved_filters", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 

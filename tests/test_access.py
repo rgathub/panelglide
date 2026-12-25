@@ -52,6 +52,8 @@ WHO = {
     "GET /api/genres": ADMIN, "PUT /api/genres": ADMIN, "POST /api/genres/undo": ADMIN, "POST /api/comics/clear": ADMIN,
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
+    "GET /api/filters": EVERYONE, "POST /api/filters": EVERYONE, "PUT /api/filters/{filter_id}": EVERYONE, "DELETE /api/filters/{filter_id}": EVERYONE,
+    "PUT /api/libraries/{library_id}/columns": ADMIN, "POST /api/libraries/{library_id}/read": ADMIN,
     "GET /api/me/keys": EVERYONE, "POST /api/me/keys": EVERYONE, "DELETE /api/me/keys/{key_id}": EVERYONE,
     "POST /koreader/users/create": OPEN, "GET /api/v1/openapi.json": OPEN,
     **dict.fromkeys((
@@ -64,6 +66,8 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
+    "POST /api/filters": {"name": "Mine", "library": "main", "home": True, "view": {"filters": [], "sort": "title", "descending": False, "grouped": False}},
+    "PUT /api/filters/{filter_id}": {"home": False}, "PUT /api/libraries/{library_id}/columns": {"name": "Read", "open": True}, "POST /api/libraries/{library_id}/read": {"name": "Read"},
     "POST /api/me/keys": {"name": "Kobo", "days": None, "password": NEW},
     "PUT /koreader/syncs/progress": {"document": "0" * 32, "progress": "1", "percentage": .5, "device": "x", "device_id": "x"},
     "PUT /api/v1/comics/{comic_id}/progress": {"finished": True},
@@ -105,9 +109,9 @@ def titles(c, library=None):
     return [x["title"] for x in c.get("/api/comics", params={"library": library} if library else {}).json()]
 
 
-def ask(c, name, comic, collection="none"):
+def ask(c, name, comic, collection="none", kept="x"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, key_id="x", library="main", document="0" * 32)
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, key_id="x", filter_id=kept, library="main", document="0" * 32)
     return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good"}, json=BODY.get(name))
 
 
@@ -146,10 +150,11 @@ def test_every_address_for_someone_who_may_not_see_the_comic(client, store, libr
     work(store, library)
     comic = rows(store)["Good, Vol. 1"]["id"]
     mine = kid.post("/api/collections", json={"name": "Mine"}).json()["id"]
+    kept = store.save_filter(kid.id, name="Kept", library="main", home=False, view={})
     for name, who in WHO.items():
         if who == OPEN or name == "POST /api/logout":
             continue
-        answer = ask(kid, name, comic, mine)
+        answer = ask(kid, name, comic, mine, kept)
         if who == KEY:
             assert answer.status_code == 401, name
         elif who != EVERYONE:

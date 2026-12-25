@@ -6,7 +6,7 @@ import type { Field, Provider, Result } from "./types";
 export const providersFor = (book: boolean, all: Provider[]) => (book ? all.filter((p) => p.id === "google") : all);
 
 /** In the order they are shown. Roles come with authors. */
-export const MATCHED: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description"];
+export const MATCHED: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description", "characters", "teams", "arcs", "language", "isbn"];
 
 const NUMBERED = "(?:#|(?:volume|vol|v|book|band|tome|tomo|issue|part|chapter|ch)(?:\\b\\.?|(?=\\d)))\\s*#?(?:\\d+(?:\\.\\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\\b";
 const BOUND = "(?:tpb|hc|sc|gn|ogn|hardcover|softcover|paperback|trade paperback|graphic novel)";

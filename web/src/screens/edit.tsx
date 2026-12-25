@@ -2,12 +2,13 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
-import { changes, type Draft, draftOf, valuesOf } from "../edit";
+import { changes, type Draft, draftOf, type ListField, valuesOf } from "../edit";
 import { Chips } from "../chips";
 import { FilesTab } from "./files";
 import { MakeCover, type Words } from "./making";
 import { MatchTab } from "./match";
 import { compare } from "../library";
+import { languages, named } from "../languages";
 import { useMe } from "../me";
 import { goTo, leaveGuarded, useGuard } from "../route";
 import type { Comic, Details, Field } from "../types";
@@ -20,6 +21,8 @@ function useSuggestions() {
   return useMemo(() => ({
     authors: unique(data.flatMap((c) => c.authors)), genres: unique(data.flatMap((c) => c.genres)),
     series: unique(data.map((c) => c.series)), publisher: unique(data.map((c) => c.publisher)),
+    characters: unique(data.flatMap((c) => c.characters ?? [])), teams: unique(data.flatMap((c) => c.teams ?? [])), arcs: unique(data.flatMap((c) => c.arcs ?? [])),
+    language: unique(data.map((c) => c.language ?? "")),
   }), [data]);
 }
 
@@ -68,6 +71,7 @@ const Said = ({ problem }: { problem: Problem }) => (problem ? <p class="problem
 
 const NAMES: Record<Field, string> = {
   title: "Title", authors: "Authors", series: "Series", series_index: "Number in the series", publisher: "Publisher", year: "Year", genres: "Genres", description: "Description", roles: "Roles",
+  characters: "Characters", teams: "Teams", arcs: "Story arcs", language: "Language", isbn: "ISBN",
 };
 const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
 const MANGA = "Adding Manga does not turn the reading direction. That has its own button on the comic’s page.";
@@ -150,7 +154,7 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
         {children}
         {both.some((f) => corrected.includes(f)) && (
           <p class="was">
-            <small title="Scans keep your correction">Corrected. Found: {(Array.isArray(found) ? found.join(", ") : String(found ?? "")) || "nothing"}</small>
+            <small title="Scans keep your correction">Corrected. Found: {(Array.isArray(found) ? found.join(", ") : field === "language" && found ? named(String(found)) : String(found ?? "")) || "nothing"}</small>
             <button type="button" class="button" aria-label={`Use the found ${NAMES[field].toLowerCase()}`} onClick={() => useFound(both)}>Use what was found</button>
           </p>
         )}
@@ -158,13 +162,14 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
       </div>
     );
   };
-  const text = (field: "title" | "series" | "publisher" | "year" | "series_index", more: Partial<TextProps> = {}) =>
+  const text = (field: "title" | "series" | "publisher" | "year" | "series_index" | "isbn", more: Partial<TextProps> = {}) =>
     row(field, <Text label={NAMES[field]} value={draft[field]} onValue={(v) => set(field, v)} {...more} />);
   // A found number that was not touched must not stop the rest from being saved
   const limits = (field: "year" | "series_index", range: { min: number; max: number; step?: number }) => (draft[field] === String(before[field] ?? "") ? {} : range);
-  const names = (field: "authors" | "genres", one: string) => (field === "authors"
+  const names = (field: ListField, one: string) => (field === "authors"
     ? <Chips field={field} one={one} names={draft.authors} options={options.authors} onNames={(n) => set("authors", n)} {...(details.kind === "book" ? {} : { roles: draft.roles, onRoles: (r) => set("roles", r) })} />
-    : <Chips field={field} one={one} names={draft.genres} options={options.genres} onNames={(n) => set("genres", n)} />);
+    : <Chips field={field} one={one} names={draft[field]} options={options[field]} onNames={(n) => set(field, n)} />);
+  const [people] = useState(() => details.kind !== "book" || !!(before.characters.length || before.teams.length || before.arcs.length));        // few books have them
   return (
     <form class="profile editing" onSubmit={submit}>
       <div hidden={tab !== "details"}>
@@ -179,6 +184,18 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
           {text("year", { number: limits("year", YEAR) })}
         </div>
         {row("genres", <>{names("genres", "a genre")}<p><small>{MANGA}</small></p></>)}
+        {people && row("characters", names("characters", "a character"))}
+        {people && row("teams", names("teams", "a team"))}
+        {people && row("arcs", names("arcs", "a story arc"))}
+        <div class="beside">
+          {row("language", (
+            <select class="field" aria-label="Language" value={draft.language} onChange={(e) => set("language", e.currentTarget.value)}>
+              <option value="">Not known</option>
+              {languages([...options.language, draft.language]).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
+          ))}
+          {text("isbn")}
+        </div>
         {details.epub && <KindPicker id={id} kind={details.kind} changed={any} onChange={onSaved} />}
         {row("description", <textarea class="field" aria-label="Description" rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
       </div>
