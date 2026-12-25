@@ -1,0 +1,68 @@
+"""Languages of the app that the admin added: one file of texts for each, in `languages` in the data folder. They are only ever shown as text."""
+import json
+import re
+
+CODE = re.compile(r"([a-z]{2,3})(?:-([a-z]{4}))?(?:-([a-z]{2}|\d{3}))?", re.IGNORECASE)
+NEVER = {"en", "con", "prn", "aux", "nul"}      # what the app is written in, and names that Windows keeps for itself
+MOST, LONGEST_KEY, LONGEST = 5000, 1000, 5000
+SIZE = 4 * 1024 ** 2
+
+
+def code_of(text):
+    """The code in the form that browsers use, as "pt-BR". None if it is not one that can be added."""
+    found = CODE.fullmatch(text)
+    if not found or text.lower() in NEVER:
+        return None
+    root, script, region = found.groups()
+    return "-".join(part for part in (root.lower(), script and script.title(), region and region.upper()) if part)
+
+
+def texts_of(data):
+    """ValueError says what is wrong with the file."""
+    try:
+        texts = json.loads(data)
+    except (ValueError, RecursionError):
+        raise ValueError("This is not a language file: it cannot be read as JSON")
+    if not isinstance(texts, dict) or not texts or not all(isinstance(text, str) for text in texts.values()):
+        raise ValueError("This is not a language file: it must have texts and their translations, and nothing else")
+    if len(texts) > MOST or any(len(key) > LONGEST_KEY or len(text) > LONGEST for key, text in texts.items()):
+        raise ValueError("This language file has too many or too long texts")
+    return texts
+
+
+class Tongues:
+    def __init__(self, data):
+        self.folder = data / "languages"
+
+    def _file(self, code):
+        code = code_of(code)
+        return self.folder / f"{code}.json" if code else None
+
+    def all(self):
+        return sorted(f.stem for f in self.folder.glob("*.json") if code_of(f.stem) == f.stem) if self.folder.is_dir() else []
+
+    def read(self, code):
+        """None if there is no such language."""
+        file = self._file(code)
+        try:
+            return texts_of(file.read_bytes()) if file else None
+        except FileNotFoundError:
+            return None
+
+    def save(self, code, data):
+        """False if the code is not one that can be added."""
+        texts, file = texts_of(data), self._file(code)
+        if not file:
+            return False
+        self.folder.mkdir(exist_ok=True)
+        temporary = file.with_suffix(".tmp")
+        temporary.write_text(json.dumps(texts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        temporary.replace(file)
+        return True
+
+    def delete(self, code):
+        file = self._file(code)
+        if not file or not file.exists():
+            return False
+        file.unlink()
+        return True

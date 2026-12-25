@@ -6,13 +6,13 @@ import { api, Refused } from "./api";
 import { type BookLook, DEFAULTS, type OpenStrips, remember, settings, type Settings, wear } from "./settings";
 
 type Book = Omit<BookLook, "size">;
-export type Travels = Pick<Settings, "shelves" | "follow" | "day" | "night" | "view" | "ask"> & { strips: OpenStrips | null; book: Book };
+export type Travels = Pick<Settings, "language" | "shelves" | "follow" | "day" | "night" | "view" | "ask"> & { strips: OpenStrips | null; book: Book };
 type Change = Partial<Omit<Travels, "book">> & { book?: Partial<Book> };
 /** As the server has them. It keeps what it was sent. */
 export type Traveled = Change | null;
 
-export function travels({ shelves, follow, day, night, view, ask, strips, book: { font, align, lines, margins, paper, flow } }: Settings): Travels {
-  return { shelves, follow, day, night, view, ask, strips: strips ?? null, book: { font, align, lines, margins, paper, flow } };
+export function travels({ language, shelves, follow, day, night, view, ask, strips, book: { font, align, lines, margins, paper, flow } }: Settings): Travels {
+  return { language, shelves, follow, day, night, view, ask, strips: strips ?? null, book: { font, align, lines, margins, paper, flow } };
 }
 const usual = travels(DEFAULTS);
 const onto = (all: Travels, change: Change): Travels => ({ ...all, ...change, book: { ...all.book, ...change.book } });

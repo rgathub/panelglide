@@ -27,6 +27,10 @@ test("the first device with choices of its own gives them to the account", () =>
   expect(T.meet(local({ shelves: "wood" }), "me", null).send).toBe(true);
   expect(T.meet(local(), "me", null).send).toBe(false);
 });
+test("the language goes with the account", () => {
+  expect(T.meet(local(), "me", server({ language: "hi" })).change).toMatchObject({ language: "hi" });
+  expect(T.meet(local({ base: server(), language: "hi" }), "me", server()).send).toBe(true);
+});
 test("a new device takes what the account has", () => {
   const { change, send } = T.meet(local({ book: book({ size: 6 }) }), "me", server({ shelves: "wood", book: book({ size: 1, font: "lora" }) }));
   expect(send).toBe(false);
