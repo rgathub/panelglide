@@ -1,8 +1,9 @@
 # Changelog
 
-## [1.9.0] - 2026-12-25
+## [1.9.1] - 2026-12-25
 
-The app speaks more languages. Your data is kept, and nobody has to sign in again.
+The app speaks more languages. Your data is kept, and nobody has to sign in again. There is no 1.9.0 to install: one of its own tests stopped its
+release, and this is the same app.
 
 - PanelGlide is in German, French, Spanish and Hindi. It opens in the language of the browser. Settings, Reading has the choice, which goes with your account.
   A machine made these translations: corrections are welcome.
