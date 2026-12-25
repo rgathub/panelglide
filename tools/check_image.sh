@@ -31,6 +31,10 @@ try:
 except urllib.error.HTTPError as e:
     assert e.code == 401, e.code
 assert sys.argv[1] in onnxruntime.get_available_providers(), onnxruntime.get_available_providers()
+if sys.argv[1] == "OpenVINOExecutionProvider":      # which also needs its own libraries. The model comes with ONNX Runtime
+    model = str(Path(onnxruntime.__file__).parent / "datasets" / "sigmoid.onnx")
+    used = onnxruntime.InferenceSession(model, providers=[(sys.argv[1], {"device_type": "CPU"})]).get_providers()
+    assert used[0] == sys.argv[1], used
 assert "Rar5" in subprocess.run(["7z", "i"], capture_output=True, text=True, check=True).stdout, "no RAR support"
 # The worker process notes its state when it starts
 for _ in range(60):

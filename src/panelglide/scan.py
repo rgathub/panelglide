@@ -17,7 +17,7 @@ from .epub import is_one, look
 from .accounts import ADMIN
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, no_author, write
-from .libraries import MAIN, MARKER, Folders
+from .libraries import MAIN, MARKER, Folders, is_text
 from .lists import fill
 from .shelves import composed
 from .xmls import parsed
@@ -512,13 +512,10 @@ def ignored(root, folder):
 
 
 def _is_text(folder, name):
-    """A name in another encoding, such as from an old disk, could not be saved, shown or asked for."""
-    try:
-        os.path.join(folder, name).encode()
+    if is_text(name):
         return True
-    except UnicodeEncodeError:
-        print(f"skipped {os.path.join(folder, name)!a}: its name is not UTF-8. Rename it", flush=True)
-        return False
+    print(f"skipped {os.path.join(folder, name)!a}: its name is not UTF-8. Rename it", flush=True)
+    return False
 
 
 def _walk(root, skipped, moved):

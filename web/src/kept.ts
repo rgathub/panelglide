@@ -311,8 +311,8 @@ export const openKept = async () => {
 
 /** The server answered as this user: send what waits, and bring what is kept up to date. */
 export async function connected(me: Me) {
-  const { me: owner, comics } = index();
   if (POSSIBLE) await tidy().catch(() => {});
+  const { me: owner, comics } = index();       // only now, as something can be removed meanwhile
   if (!comics.length) return;
   if (owner?.id !== me.id) return forgetAll();
   write({ me, comics });

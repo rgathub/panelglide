@@ -309,3 +309,18 @@ def test_an_update_of_the_app_waits_for_a_download(page, server):
     for route in held:
         route.continue_()
     wait_until(lambda: (page.wait_for_timeout(50), f"/kept/{comic}/comic" in names(page))[1])
+
+
+def test_what_is_removed_while_the_app_tidies_up_stays_removed(page, server):
+    keep(page, server)
+    page.evaluate(PUT, "/kept/cut/pages/0")
+    page.add_init_script("""const real = navigator.locks.request.bind(navigator.locks);
+        navigator.locks.request = async (name, ...more) => { if (name === 'panelglide-keep/cut') { window.tidying = true; await new Promise((go) => { window.goOn = go; }); } return real(name, ...more); };""")
+    page.reload()
+    wait_until(lambda: page.evaluate("window.tidying === true"))
+    page.get_by_role("button", name="Remove from this device").click()
+    expect(page.get_by_role("button", name="Keep on this device")).to_be_visible()
+    page.evaluate("window.goOn()")
+    wait_until(lambda: not names(page))
+    page.wait_for_timeout(500)
+    assert page.evaluate("localStorage.getItem('panelglide-kept')") is None

@@ -536,3 +536,9 @@ def test_a_scan_that_another_one_took_along_is_not_done_again(store, folders, mo
     scanner.run("other")        # before the thread of the first gets going
     later[0]()
     assert sorted(seen) == ["main", "other"]
+
+
+def test_a_folder_whose_name_no_text_can_hold_is_not_offered(tmp_path):
+    for name in ("good", "b\udce9"):
+        (tmp_path / name).mkdir()
+    assert Folders(tmp_path).available([]) == ["good"]
