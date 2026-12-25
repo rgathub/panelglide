@@ -24,6 +24,7 @@ from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError, why
 from . import api, apps, chapters, fetch, files, words
 from .contents import Finder, look, whereabouts
+from .lookup import FIELDS as LOOKED_FOR, TAKEN, Lookup
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .checkup import checkup, keep, keep_apart
 from .codes import isbn, language
@@ -325,6 +326,24 @@ class Apart(BaseModel):
     kind: Literal["authors", "series", "publishers"]
     library: str = Field("", max_length=100)
     names: list[Annotated[str, Field(max_length=1000)]] = Field(min_length=2, max_length=100)
+
+
+class LookUp(BaseModel):
+    comics: list[Annotated[str, Field(max_length=100)]] = Field([], max_length=100_000)
+    library: str = Field("", max_length=100)       # all of it, instead of some comics
+    fields: list[Literal[LOOKED_FOR]] = Field(min_length=1, max_length=20)
+    again: bool = False     # also those that were looked up before
+
+
+class Accepted(BaseModel):
+    id: str = Field(max_length=100)
+    result: int = Field(ge=0, le=100)
+    fields: list[Literal[(*TAKEN, "cover")]] = Field(max_length=20)
+
+
+class Acceptance(BaseModel):
+    titles: list[Accepted] = Field([], max_length=1000)
+    sure: bool = False      # all sure ones, with the details that are missing
 
 
 class NewLibrary(Named):
@@ -1396,6 +1415,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         await run_in_threadpool(store.set_own_cover, comic["id"], data)
 
     providers = match or Providers()
+    lookup = app.state.lookup = Lookup(store, providers)
+    lookup.open()
 
     @app.get("/api/match/providers", dependencies=editors)
     def match_providers():
@@ -1434,6 +1455,49 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/match/results/{provider}/{key}", dependencies=editors)
     def match_new_one(provider: str, key: str):
         return matched(lambda: providers.one(store, provider, key))
+
+    @app.get("/api/lookup")
+    def lookup_status(me=Depends(editor)):
+        return lookup.status(me)
+
+    @app.post("/api/lookup")
+    def look_up(body: LookUp, me=Depends(editor)):
+        """Look up what these titles lack, in the background."""
+        if bool(body.comics) == bool(body.library):
+            raise HTTPException(422, "Say which comics, or which library")
+        if body.library and body.library not in {one["id"] for one in store.libraries(me)}:
+            raise HTTPException(404, "No such library")
+        added = matched(lambda: lookup.add(me, body.comics, body.fields, body.again, body.library))
+        if added is None:
+            raise HTTPException(404, "One of these comics is not available any more")
+        return {"added": added}
+
+    @app.delete("/api/lookup", status_code=204)
+    def stop_lookup(me=Depends(editor)):
+        lookup.stop(me)
+
+    @app.get("/api/lookup/suggestions")
+    def suggestions(me=Depends(editor)):
+        return {"titles": lookup.suggestions(me)}
+
+    @app.post("/api/lookup/accept")
+    def accept(body: Acceptance, me=Depends(editor)):
+        """Save what was found. `no_cover`: the titles whose picture did not come."""
+        covers = matched(lambda: lookup.accept(me, [t.model_dump() for t in body.titles], body.sure))
+        if covers is None:
+            raise HTTPException(404, "One of these suggestions is not there any more, so nothing was saved")
+        failed = []
+        for comic_id, address in covers:
+            try:
+                store.set_own_cover(comic_id, picture(fetch.picture(address)))
+            except (fetch.FetchError, ArchiveError):
+                failed.append(comic_id)
+        return {"no_cover": failed}
+
+    @app.post("/api/lookup/refuse", status_code=204)
+    def refuse(body: Comics, me=Depends(editor)):
+        if not lookup.refuse(me, body.comics):
+            raise HTTPException(404, "One of these suggestions is not there any more")
 
     def known(name: Annotated[str, Query(max_length=500)], me=Depends(user)):
         """An author, for whoever sees one of the titles."""

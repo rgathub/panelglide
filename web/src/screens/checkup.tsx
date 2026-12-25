@@ -10,6 +10,7 @@ import { useMore } from "../more";
 import { to } from "../route";
 import { size } from "../time";
 import type { CheckUp, Copy } from "../types";
+import { LookUpThem } from "./lookup";
 import { SpelledRow } from "./names";
 import { toTrash } from "./trash";
 
@@ -168,6 +169,7 @@ export function CheckUpPage() {
             <div key={l.id}>
               {me.libraries.length > 1 && <h3>{l.name}</h3>}
               <ul class="lacking">{l.names.map((name) => <li key={name}><a href={to("library", "lacks", name)} onClick={() => pick(l.id)}>{d!.lacks[l.id]![name]!.toLocaleString()} {WITHOUT[name]}</a></li>)}</ul>
+              <LookUpThem library={l.id} name={me.libraries.length > 1 ? `Look up what is missing in ${l.name}` : "Look up what is missing"} />
             </div>
           ))}
         </div>

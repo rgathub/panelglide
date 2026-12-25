@@ -1,0 +1,147 @@
+/** Looking up the details of many titles: the button that asks for it, and the page with what was found. Nothing is saved until someone accepts it. */
+import { useEffect, useState } from "preact/hooks";
+import { api, useLoad } from "../api";
+import { Asking, enter, focusTitle, Unready, useReturn } from "../cards";
+import { named } from "../languages";
+import { many } from "../library";
+import { MATCHED } from "../match";
+import { useComics, useMe } from "../me";
+import { to } from "../route";
+import type { Field, LookedUp, Suggestion } from "../types";
+import { usePicture } from "./match";
+
+type Wanted = Field | "cover";
+const NAMES: Partial<Record<Wanted, string>> = { title: "Title", authors: "Authors", series: "Series", series_index: "Number", publisher: "Publisher", year: "Year", genres: "Genres",
+  description: "Description", characters: "Characters", teams: "Teams", arcs: "Story arcs", language: "Language", isbn: "ISBN", cover: "Cover" };
+const ASKED: Wanted[] = ["authors", "publisher", "year", "genres", "description", "language", "isbn", "cover"], FIRST: Wanted[] = ["authors", "publisher", "year", "genres", "description"];
+const empty = (v: unknown) => v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length);
+const said = (f: Wanted, v: unknown) => (f === "language" && v ? named(String(v)) : Array.isArray(v) ? v.join(", ") : empty(v) ? "" : String(v));
+
+/** Asks which details to look for. For these titles, or for a whole library. */
+export function LookUpThem({ comics, library, name = "Look up" }: { comics?: string[]; library?: string; name?: string }) {
+  const [open, setOpen] = useState(false), [fields, setFields] = useState<Wanted[]>(FIRST), [again, setAgain] = useState(false), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
+  const opener = useReturn(open), some = !!library || !!comics?.length, shown = open && some;
+  const go = async () => {
+    setBusy(true);
+    try {
+      const { added } = await api<{ added: number }>("lookup", { method: "POST", body: { ...(library ? { library } : { comics }), fields, again } });
+      if (added) location.hash = to("settings", "lookup");
+      else setProblem("There is nothing to look up: these have all of that, or were looked up before.");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div class="collect">
+      <button type="button" class="button" ref={opener} aria-expanded={shown} disabled={!some} onClick={() => { setProblem(""); setOpen(!shown); }}>{name}</button>
+      {shown && (
+        <fieldset ref={enter} aria-label="Look up">
+          <p class="whole">Only what a title lacks is looked for, with its title, author, series, number and ISBN. You see what was found before anything is saved.</p>
+          {ASKED.map((f) => <label key={f}><input type="checkbox" checked={fields.includes(f)} onChange={(e) => { const on = e.currentTarget.checked; setFields((now) => (on ? [...now, f] : now.filter((x) => x !== f))); }} />{NAMES[f]}</label>)}
+          <label class="whole"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.currentTarget.checked)} />Also those that were looked up before</label>
+          {problem && <p class="problem" role="alert">{problem}</p>}
+          <p class="actions whole">
+            <button type="button" class="button main" disabled={busy || !fields.length} onClick={go}>{library ? "Look up all titles" : `Look up ${many(comics!.length, "title")}`}</button>
+            <button type="button" class="button" onClick={() => setOpen(false)}>Cancel</button>
+          </p>
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
+function FoundCover({ url }: { url: string }) {
+  const { src } = usePicture(url);
+  return src ? <img class="found-cover" src={src} alt="The found cover" /> : <>Fetching…</>;
+}
+
+function One({ one: s, busy, act }: { one: Suggestion; busy: boolean; act: (does: () => Promise<string | void>) => Promise<void> }) {
+  const [at, setAt] = useState(0), result = s.results[at]!, now = s.now;
+  const fields = ([...MATCHED, "cover"] as Wanted[]).filter((f) => !empty(result[f]) && (f === "cover" || JSON.stringify(now[f]) !== JSON.stringify(result[f])));
+  const first = (r: Suggestion["results"][number]) => s.wanted.filter((f) => empty(now[f]) && !empty(r[f]));
+  const [ticks, setTicks] = useState<Wanted[]>(first(result));
+  return (
+    <li>
+      <span><b><a href={to("comic", s.id)}>{s.title}</a></b><small>{[now.authors.join(", "), s.sure ? "Sure" : "Unsure"].filter(Boolean).join(", ")}</small></span>
+      <div>
+        <button type="button" class="button" aria-label={`Accept for ${s.title}`} disabled={busy || !ticks.length} onClick={() => act(async () => {
+          const { no_cover } = await api<{ no_cover: string[] }>("lookup/accept", { method: "POST", body: { titles: [{ id: s.id, result: at, fields: ticks }] } });
+          if (no_cover.length) return `The cover of ${s.title} did not come. The rest is saved.`;
+        })}>Accept</button>
+        <button type="button" class="button" aria-label={`Refuse for ${s.title}`} disabled={busy} onClick={() => act(() => api("lookup/refuse", { method: "POST", body: { comics: [s.id] } }))}>Refuse</button>
+      </div>
+      <div class="found">
+        {s.results.length > 1 ? (
+          <label>Found
+            <select class="field" value={at} onChange={(e) => { const i = Number(e.currentTarget.value); setAt(i); setTicks(first(s.results[i]!)); }}>
+              {s.results.map((r, i) => <option key={i} value={i}>{[r.title || r.series, r.authors[0], r.publisher, r.year].filter(Boolean).join(", ")}</option>)}
+            </select>
+          </label>
+        ) : <p>Found: {[result.title || result.series, result.authors.join(", ")].filter(Boolean).join(", ")}</p>}
+        <table class="compare">
+          <thead><tr><th scope="col">Take</th><th scope="col">Now</th><th scope="col">Found</th></tr></thead>
+          <tbody>
+            {fields.map((f) => (
+              <tr key={f}>
+                <td><label><input type="checkbox" checked={ticks.includes(f)} onChange={(e) => { const on = e.currentTarget.checked; setTicks((t) => (on ? [...t, f] : t.filter((x) => x !== f))); }} />{NAMES[f]}</label></td>
+                <td>{f === "cover" ? <small>{now.cover ? "has one" : "none"}</small> : said(f, now[f]) || <small>nothing</small>}</td>
+                <td>{f === "cover" ? <FoundCover url={result.cover!} /> : said(f, result[f])}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </li>
+  );
+}
+
+export function LookupPage() {
+  const { data: d, error, reload } = useLoad<LookedUp>("lookup"), { data: found, reload: again } = useLoad<{ titles: Suggestion[] }>("lookup/suggestions");
+  const { reload: comics } = useComics(), { me } = useMe(), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
+  const known = d ? d.sure + d.unsure : 0;
+  useEffect(() => {
+    if (!d?.running) return;
+    const timer = setInterval(() => { if (!document.hidden) void reload(); }, 2000);
+    return () => clearInterval(timer);
+  }, [d?.running]);
+  useEffect(() => { if (d) void again(); }, [known]);        // more was found
+  if (!d) return <Unready title="The look-up did not load" error={error} />;
+  const act = async (does: () => Promise<string | void>) => {
+    setBusy(true);
+    setProblem("");
+    try {
+      setProblem((await does()) || "");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await Promise.all([reload(), again(), comics()]);
+    setBusy(false);
+    if (document.activeElement === document.body) focusTitle();
+  };
+  const titles = found?.titles ?? [];
+  return (
+    <div class="settings lookup">
+      <h1>Look-up</h1>
+      <p>Details found for titles that lack some. Accept or refuse each; nothing is saved before. To look up more, use Select in the library{me.admin && <>, or <a href="#/settings/checkup">Check-up</a></>}.</p>
+      {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
+      {!!d.waiting && (
+        <div class="waiting-ones">
+          <p role="status">{many(d.waiting, "title")} still to look up.{d.problem && ` ${d.problem}.`.replace(/\.\.$/, ".")}{d.until && ` It goes on by itself at ${new Date(d.until * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`}</p>
+          <button type="button" class="button" onClick={() => act(() => api("lookup", { method: "DELETE" }))}>Stop</button>
+        </div>
+      )}
+      {!!d.none && <p>Nothing was found for {many(d.none, "title")}.</p>}
+      {!!d.failed && <p>{many(d.failed, "title")} could not be looked up. Look them up again to try once more.</p>}
+      {!known && !d.waiting && <p>There is nothing to accept.</p>}
+      {!!d.sure && (
+        <Asking button="Accept all sure ones" sure={`Accept ${many(d.sure, "title")}`} onYes={() => act(async () => {
+          const { no_cover } = await api<{ no_cover: string[] }>("lookup/accept", { method: "POST", body: { sure: true } });
+          if (no_cover.length) return `${many(no_cover.length, "cover")} did not come. The rest is saved.`;
+        })}>The details that are missing are taken from the first result. Each can be undone in Edit details.</Asking>
+      )}
+      <ul class="rows suggestions" aria-label="Suggestions">{titles.map((s) => <One key={s.id} one={s} busy={busy} act={act} />)}</ul>
+      {known > titles.length && <p>{(known - titles.length).toLocaleString()} more come once these are done.</p>}
+    </div>
+  );
+}

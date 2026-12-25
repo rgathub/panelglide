@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
   PRIMARY KEY (user_id, comic_id, page, panel));
 CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS name_rules (kind TEXT, library TEXT, key TEXT, old TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (kind, library, key));
+CREATE TABLE IF NOT EXISTS lookups (comic_id TEXT PRIMARY KEY, state TEXT NOT NULL, wanted TEXT NOT NULL, results TEXT NOT NULL, tries INTEGER NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS unread (user_id TEXT, comic_id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
 CREATE TABLE IF NOT EXISTS counted (user_id TEXT, id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, id));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL, id TEXT,
@@ -296,6 +297,7 @@ CREATE TABLE IF NOT EXISTS not_twice (comic_id TEXT PRIMARY KEY, mark TEXT NOT N
 # The new name of an author, a series or a publisher. `library` is empty but for a series
 TO_VERSION_31 = """
 CREATE TABLE IF NOT EXISTS name_rules (kind TEXT, library TEXT, key TEXT, old TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (kind, library, key));
+CREATE TABLE IF NOT EXISTS lookups (comic_id TEXT PRIMARY KEY, state TEXT NOT NULL, wanted TEXT NOT NULL, results TEXT NOT NULL, tries INTEGER NOT NULL, at REAL NOT NULL);
 """
 MOST_FILTERS = 50
 MOST_LOOKS = 20

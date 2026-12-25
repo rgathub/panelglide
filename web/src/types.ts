@@ -93,6 +93,10 @@ export type Copy = Comic & { path: string; isbn: string; published: string; lang
 type Place = { id: string; title: string; library: string; path: string };
 /** `lacks`: how many titles are without each detail, by library. */
 export type CheckUp = { twice: Copy[][]; gone: Place[]; broken: { library: string; path: string; size: number }[]; failed: (Place & { error: string })[]; lacks: Record<string, Record<string, number>>; spelled: Spelled[] };
+/** How far the look-up of many titles is. `until`: when a provider that had enough is asked again, in seconds. */
+export type LookedUp = { running: boolean; waiting: number; sure: number; unsure: number; none: number; failed: number; problem: string; until: number | null };
+/** What was found for a title. `wanted`: what was looked for. */
+export type Suggestion = { id: string; title: string; sure: boolean; wanted: (Field | "cover")[]; results: Result[]; now: Values & { cover: boolean } };
 export type NameKind = "authors" | "series" | "publishers";
 /** One name in several spellings, the most used first. `library`: only for a series, as in `Names`. */
 export type Spelled = { kind: NameKind; library: string; names: { name: string; comics: number }[] };

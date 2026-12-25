@@ -900,6 +900,9 @@ body.windowed { overflow: hidden; }
 
 /* Check-up */
 .review { margin: 24px 0 0; padding: 16px 0 0; border-top: 1px solid var(--ledge); } .review > summary { min-height: 44px; align-content: center; cursor: pointer; } .review summary h2 { display: inline; } .review summary span { margin-left: 8px; color: var(--soft); }
+.collect fieldset .whole { grid-column: 1 / -1; line-height: 1.45; }
+.waiting-ones { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 12px 0; } .waiting-ones p { margin: 0; flex: 1 1 260px; }
+.suggestions > li { padding: 16px 0; } .suggestions > li > .found { display: block; flex: 1 1 100%; min-width: 0; } .suggestions .found > label { display: grid; gap: 6px; } .suggestions .found select { max-width: 100%; }
 .finding-names { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0; } .finding-names label { display: grid; gap: 6px; flex: 1 1 200px; max-width: 360px; }
 .rows .spellings { display: grid; gap: 8px; flex: 1 1 260px; min-width: 0; margin: 0; padding: 0; border: 0; } .spellings legend { padding: 0; font-size: 13px; }
 .spellings label { display: flex; align-items: center; gap: 10px; min-height: 40px; }
