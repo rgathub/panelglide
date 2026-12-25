@@ -65,4 +65,6 @@ test("texts are loaded again only when they changed", async () => {
 test("it does not ask for a reload when the browser keeps nothing", async () => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("full"); } });
   expect(await S.use("nl", { nl: "1" }, added)).toBe(false);
+  expect(await S.use("nl", { nl: "1" }, added)).toBe(false);
+  expect(added).toHaveBeenCalledTimes(1);      // nor does it get the texts again each time
 });

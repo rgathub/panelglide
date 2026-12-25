@@ -9,7 +9,8 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1]
 LIST = ROOT / "web" / "src" / "tongues" / "server.json"
 SAYING = {"HTTPException", "Ended", "Problem", "ArchiveError", "MatchError", "NotReady", "TooMany", "ValueError", "NameTooLong", "LibraryUnavailable"}
-CALLED = {"check_password": 4, "received": 2}      # these raise it, with the text at this place
+CALLED = {"check_password": 4, "received": 2, "warn": 0}      # these raise or keep it, with the text at this place
+KEPT = {"problem", "_problem"}      # what is told later, without raising it
 
 
 def _texts(node, constants, words={}):
@@ -33,6 +34,7 @@ def _texts(node, constants, words={}):
             fixed = (words.get(part.value.id) or _texts(part.value, constants)) if isinstance(part.value, ast.Name) else []
             if not fixed:
                 name = part.value.id if isinstance(part.value, ast.Name) else part.value.attr if isinstance(part.value, ast.Attribute) else "value"
+                name = "value" if name.startswith("__") else name
                 while name in used:
                     name += "2"
                 used.add(name)
@@ -65,6 +67,10 @@ def said(folder=ROOT / "src" / "panelglide"):
         constants = {target.id: node.value for node in tree.body if isinstance(node, ast.Assign) for target in node.targets
                      if isinstance(target, ast.Name) and isinstance(node.value, (ast.Constant, ast.JoinedStr))}
         for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any((getattr(target, "id", None) or getattr(target, "attr", None)) in KEPT for target in node.targets):
+                found.update(_texts(node.value, constants))
+            if isinstance(node, ast.Dict):
+                found.update(text for key, value in zip(node.keys, node.values) if isinstance(key, ast.Constant) and key.value in KEPT for text in _texts(value, constants))
             if not isinstance(node, ast.Call):
                 if file.name == "shelves.py" and isinstance(node, ast.Tuple) and len(node.elts) == 2 and isinstance(node.elts[0], ast.Constant) and str(node.elts[0].value)[:1].isupper():
                     shelves.update(_texts(node.elts[0], {}))

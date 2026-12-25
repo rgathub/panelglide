@@ -43,18 +43,20 @@ export async function again() {
   await put(last?.code ?? best(asked(), built), last?.texts ?? {}).catch(() => {});
 }
 
-let turn = 0;
+let turn = 0, shown = "";      // the language and version that is shown but could not be kept
 /** Takes the language of the account, or that of the browser for "". `added` are the languages the server has with their versions, and `load` gets one.
  * Returns whether the app has to load again to show it. */
 export async function use(wanted: string, added: Record<string, string>, load: (code: string) => Promise<Texts>): Promise<boolean> {
   const mine = ++turn, has = [...new Set([...built, ...Object.keys(added)])], code = wanted ? (has.includes(wanted) ? wanted : "en") : best(asked(), has);
   const last = kept(), version = added[code] ?? "";
   if (tongue() === code && (last?.code === code ? last.version === version : !version)) return false;
+  if (shown === `${code} ${version}`) return false;
   try {
     const texts = version ? await load(code) : {};
     if (mine !== turn) return false;
     keep({ code, texts, version });
     await put(code, texts);
+    shown = `${code} ${version}`;
   } catch {
     return false;      // it stays as it is until the texts can be had
   }

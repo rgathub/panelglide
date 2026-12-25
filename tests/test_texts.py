@@ -38,3 +38,15 @@ def taken(what):
 taken("tag")
 ''')
     assert texts.said(tmp_path) == ["No other tag", "The name is too long: {{longest}}", "The title is too long: {{longest}}"]
+
+
+def test_problems_and_warnings_that_are_not_raised_are_found_too(tmp_path):
+    (tmp_path / "a.py").write_text('''
+GONE = "It is gone"
+def f(self, warn, name, e):
+    problem = GONE if name else None
+    self._problem = f"{name} did not work: {type(e).__name__}"
+    warn(f"no {name} here")
+    return {"problem": "No such thing", "other": "Never shown to anyone"}
+''')
+    assert texts.said(tmp_path) == ["It is gone", "No such thing", "no {{name}} here", "{{name}} did not work: {{value}}"]

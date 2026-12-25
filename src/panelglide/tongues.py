@@ -2,6 +2,8 @@
 import hashlib
 import json
 import re
+import secrets
+import threading
 
 CODE = re.compile(r"([a-z]{2,3})(?:-([a-z]{4}))?(?:-([a-z]{2}|\d{3}))?", re.IGNORECASE)
 NEVER = {"en", "con", "prn", "aux", "nul"}      # what the app is written in, and names that Windows keeps for itself
@@ -34,6 +36,7 @@ def texts_of(data):
 class Tongues:
     def __init__(self, data):
         self.folder = data / "languages"
+        self._saving = threading.Lock()
 
     def _file(self, code):
         code = code_of(code)
@@ -64,9 +67,13 @@ class Tongues:
         if not file:
             return False
         self.folder.mkdir(exist_ok=True)
-        temporary = file.with_suffix(".tmp")
-        temporary.write_text(json.dumps(texts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-        temporary.replace(file)
+        temporary = self.folder / f"{file.stem}.{secrets.token_hex(4)}.tmp"
+        try:
+            temporary.write_text(json.dumps(texts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+            with self._saving:      # Windows does not let two replace the same file
+                temporary.replace(file)
+        finally:
+            temporary.unlink(missing_ok=True)
         return True
 
     def delete(self, code):

@@ -54,11 +54,29 @@ function save(name: string, texts: Texts) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** What came of adding a file. Kept for this tab, as the app loads again when it is of the language that is shown. */
+type Report = { code: string; count: number; missing: number; wrong: string[] };
+const REPORT = "panelglide-language-added";
+function reported(): Report | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(REPORT) ?? "null");
+  } catch {
+    return null;
+  }
+}
+function report(what: Report | null) {
+  try {
+    if (what) sessionStorage.setItem(REPORT, JSON.stringify(what));
+    else sessionStorage.removeItem(REPORT);
+  } catch { /* it is then only shown until the app loads again */ }
+}
+
 export function LanguagesPage() {
   const { me, refresh } = useMe(), mine = Object.keys(me.languages ?? {}), file = useRef<HTMLInputElement>(null);
-  const [code, setCode] = useState(""), [said, setSaid] = useState(""), [wrong, setWrong] = useState<string[]>([]), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(reported), [code, setCode] = useState(done?.code ?? ""), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<Record<string, number>>({});
   useScroll(true);
+  useEffect(() => () => report(null), []);      // not when the app loads again
   const have = async (which: string) => ({ ...await builtTexts(which), ...(mine.includes(which) ? await added(which) : {}) });
   useEffect(() => {
     let here = true;
@@ -68,8 +86,8 @@ export function LanguagesPage() {
   const act = async (what: () => Promise<void>) => {
     setBusy(true);
     setProblem("");
-    setSaid("");
-    setWrong([]);
+    setDone(null);
+    report(null);
     try {
       await what();
     } catch (e) {
@@ -86,10 +104,14 @@ export function LanguagesPage() {
     if (!texts || typeof texts !== "object" || Array.isArray(texts)) throw new Error(t("This is not a language file. Download the texts first, and write the translations into that file"));
     const found = sorted(code, texts as Texts), count = Object.keys(found.good).length;
     if (!count) throw new Error(t("There are no translations in this file yet"));
-    await api(`tongues/${code}`, { method: "PUT", body: found.good });
+    // Only what is different from the app's own, or better translations of a later version would never be seen
+    const own = await builtTexts(code), other = Object.fromEntries(Object.entries(found.good).filter(([key, text]) => text !== own[key]));
+    if (Object.keys(other).length) await api(`tongues/${code}`, { method: "PUT", body: other });
+    else if (mine.includes(code)) await api(`tongues/${code}`, { method: "DELETE" });
+    const what = { code, count, missing: found.missing.length, wrong: found.wrong };
+    report(what);
+    setDone(what);
     await refresh();
-    setWrong(found.wrong);
-    setSaid(`${t("{{count}} texts are translated.", { count })} ${found.missing.length ? t("{{count}} texts stay English.", { count: found.missing.length }) : ""}`);
   });
   const names = languages([...built, ...mine]).filter(([one]) => one !== "en");
   return (
@@ -98,7 +120,7 @@ export function LanguagesPage() {
       <section>
         <p>{t("Add a language, or change a translation. It works at once, for everyone here. What is not translated stays English.")}</p>
         <label class="named">{t("Language")}
-          <select value={code} onChange={(e) => { setCode(e.currentTarget.value); setSaid(""); setWrong([]); setProblem(""); }}>
+          <select value={code} onChange={(e) => { setCode(e.currentTarget.value); setDone(null); report(null); setProblem(""); }}>
             <option value="">{t("Choose a language")}</option>
             {names.map(([one, name]) => <option key={one} value={one} lang={tongue()}>{name}</option>)}
           </select>
@@ -108,8 +130,8 @@ export function LanguagesPage() {
           <li>{t("Add the file here. You can do so again whenever you have more.")} <button type="button" class="button main" disabled={!code || busy} onClick={() => file.current!.click()}>{t("Add the file")}</button></li>
         </ol>
         <input ref={file} type="file" accept=".json,application/json" hidden aria-label={t("File with the translation")} onChange={(e) => { const picked = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (picked) void add(picked); }} />
-        <p role="status">{said}</p>
-        {!!wrong.length && <div class="problem"><p>{t("These stay English, as a value in double brackets or a link is missing or was changed:")}</p><ul>{wrong.slice(0, 20).map((key) => <li key={key}>{key}</li>)}</ul></div>}
+        <p role="status">{done && `${t("{{count}} texts are translated.", { count: done.count })} ${done.missing ? t("{{count}} texts stay English.", { count: done.missing }) : ""}`}</p>
+        {!!done?.wrong.length && <div class="problem"><p>{t("These stay English, as a value in double brackets or a link is missing or was changed:")}</p><ul>{done.wrong.slice(0, 20).map((key) => <li key={key}>{key}</li>)}</ul></div>}
         {problem && <p class="problem" role="alert">{problem}</p>}
         <p><small><Say text="Want everyone to have it? <a>Send it to PanelGlide</a>, and it comes with the next version." a={(inside) => <a href={HOW} target="_blank" rel="noreferrer">{inside}</a>} /></small></p>
       </section>

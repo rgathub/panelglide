@@ -152,7 +152,7 @@ function PanelFinder() {
       <h1>{t("Panel finder")}</h1>
       <section>
       {facts && <p>{facts}</p>}
-      {s?.worker?.warning && <p class="problem">{heard(s.worker.warning)}</p>}
+      {s?.worker?.warning && <p class="problem">{s.worker.warning.split("; ").map((one) => heard(one)).join("; ")}</p>}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
       {s && !s.libraries.length && <p><Say text="There is no library yet. <a>Add one</a>, then switch on finding panels in it here." a={(inside: string) => <a href="#/settings/libraries">{inside}</a>} /></p>}
       <ul class="rows finder">

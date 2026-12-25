@@ -1,7 +1,10 @@
 """Languages of the app that the admin adds."""
+import json
+
 import pytest
 from test_access import kid  # noqa: F401
 from test_app import client, library, make_comic, sign_in, store  # noqa: F401 (fixtures)
+from panelglide.tongues import Tongues
 
 def added(c):
     return c.get("/api/me").json()["languages"]
@@ -59,3 +62,13 @@ def test_the_language_goes_with_the_account(client):
     assert client.put("/api/me/settings", json={"language": ""}).json() == {"language": ""}
     for bad in ("../x", None, "x" * 40):
         assert client.put("/api/me/settings", json={"language": bad}).status_code == 422
+
+
+def test_two_at_once_do_not_get_into_each_others_way(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    tongues = Tongues(tmp_path)
+    files = [json.dumps({"Home": str(n) * 3000}).encode() for n in range(8)]
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(lambda data: tongues.save("nl", data), files * 6))
+    assert tongues.read("nl") in [json.loads(data) for data in files]
+    assert [f.name for f in tongues.folder.iterdir()] == ["nl.json"]

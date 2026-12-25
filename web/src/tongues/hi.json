@@ -1570,5 +1570,11 @@
   "{{what}} could not be marked: {{why}}": "मार्क नहीं हो पाया: {{what}}: {{why}}",
   "{{what}} will count as finished today in Stats.": "आँकड़ों में आज पूरा पढ़ा गिना जाएगा: {{what}}।",
   "{{when}}: {{what}}": "{{when}}: {{what}}",
-  "{{year}}s": "{{year}} का दशक"
+  "{{year}}s": "{{year}} का दशक",
+  "No such title": "ऐसा कोई शीर्षक नहीं है",
+  "One title could not be looked up: {{value}}": "एक शीर्षक की जानकारी नहीं ढूँढी जा सकी: {{value}}",
+  "This file is not in the list any more": "यह फ़ाइल अब सूची में नहीं है",
+  "this image has no {{name}} support, using the CPU": "इस इमेज में {{name}} का सपोर्ट नहीं है, CPU का इस्तेमाल हो रहा है",
+  "{{name}} GPU unavailable, using the CPU: {{value}}": "{{name}} GPU उपलब्ध नहीं है, CPU का इस्तेमाल हो रहा है: {{value}}",
+  "{{name}} could not be looked up: {{value}}": "{{name}} की जानकारी नहीं ढूँढी जा सकी: {{value}}"
 }

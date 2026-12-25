@@ -1570,5 +1570,11 @@
   "{{what}} could not be marked: {{why}}": "{{what}} nicht markiert: {{why}}",
   "{{what}} will count as finished today in Stats.": "Zählt in der Statistik als heute gelesen: {{what}}.",
   "{{when}}: {{what}}": "{{when}}: {{what}}",
-  "{{year}}s": "{{year}}er"
+  "{{year}}s": "{{year}}er",
+  "No such title": "Diesen Titel gibt es nicht",
+  "One title could not be looked up: {{value}}": "Ein Titel konnte nicht nachgeschlagen werden: {{value}}",
+  "This file is not in the list any more": "Diese Datei ist nicht mehr in der Liste",
+  "this image has no {{name}} support, using the CPU": "Dieses Image unterstützt {{name}} nicht, es rechnet der Prozessor (CPU)",
+  "{{name}} GPU unavailable, using the CPU: {{value}}": "{{name}}-Grafikkarte nicht verfügbar, es rechnet der Prozessor (CPU): {{value}}",
+  "{{name}} could not be looked up: {{value}}": "{{name}} konnte nicht nachgeschlagen werden: {{value}}"
 }

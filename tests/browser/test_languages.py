@@ -54,6 +54,21 @@ def test_a_language_is_added_in_settings_and_goes_with_the_account(page, server,
     page.goto(server.url + "/#/library")
     expect(page.get_by_role("heading", name="5 strips")).to_be_visible()
 
+    # A change to the language that is shown loads the app again, and what was wrong with the file is still there to read
+    page.goto(server.url + "/#/settings/languages")
+    page.get_by_role("combobox").last.select_option("nl")
+    page.locator("input[type=file]").set_input_files({**FILE, "buffer": json.dumps(texts | {"Home": "Huis"}).encode()})
+    expect(page.get_by_role("link", name="Huis").first).to_be_visible()
+    page.wait_for_timeout(500)
+    expect(page.get_by_text("4 texts are translated.")).to_be_visible()
+    expect(page.locator(".problem")).to_contain_text("Delete {{name}}")
+    page.goto(server.url + "/#/settings/reading")
+    page.goto(server.url + "/#/settings/languages")
+    expect(page.locator(".problem")).to_have_count(0)
+    page.locator("input[type=file]").wait_for(state="attached")
+    put(page, server, "nl", {key: texts[key] for key in ("Home", "Library", "{{count}} comics_one", "{{count}} comics_other")})
+    page.reload()
+
     # Another device gets it when the person signs in there
     other = browser.new_context().new_page()
     other.goto(server.url)
@@ -66,6 +81,20 @@ def test_a_language_is_added_in_settings_and_goes_with_the_account(page, server,
     page.get_by_role("button", name="Remove this language").click()
     expect(page.get_by_role("link", name="Home").first).to_be_visible()
     expect(page.locator("html")).to_have_attribute("lang", "en")
+
+
+def test_a_change_to_a_language_of_the_app_keeps_only_what_is_different(page, server):
+    """Else better translations of a later version would never be seen."""
+    german = json.loads((STATIC.parents[2] / "web/src/tongues/de.json").read_text("utf-8"))
+    page.goto(server.url + "/#/settings/languages")
+    page.get_by_role("combobox", name="Language", exact=True).select_option("de")
+    file = page.get_by_label("File with the translation")
+    file.set_input_files({**FILE, "buffer": json.dumps(german | {"Home": "Zuhause"}).encode()})
+    expect(page.get_by_role("heading", name="Added here")).to_be_visible()
+    assert page.request.get(server.url + "/api/tongues/de").json() == {"Home": "Zuhause"}
+    file.set_input_files({**FILE, "buffer": json.dumps(german).encode()})
+    expect(page.get_by_role("heading", name="Added here")).to_have_count(0)
+    expect(page.get_by_text("texts are translated.")).to_be_visible()
 
 
 def test_the_browsers_language_is_used_until_one_is_chosen(browser, page, server):

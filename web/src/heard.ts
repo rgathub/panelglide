@@ -16,11 +16,13 @@ function patterns(known: readonly string[]) {
   return all;
 }
 
+/** Values that are a reason the server gave, and not a name. */
+const REASON = /^(e|value\d*)$/;
 export function heard(text: string, known: readonly string[] = KNOWN): string {
   if (tongue() === "en" || known.includes(text)) return t(text);
   for (const [key, pattern, names] of patterns(known)) {
     const found = pattern.exec(text);
-    if (found) return t(key, Object.fromEntries(names.map((n, i) => [n, found[i + 1]!])));
+    if (found) return t(key, Object.fromEntries(names.map((n, i) => [n, REASON.test(n) ? heard(found[i + 1]!, known) : found[i + 1]!])));
   }
   return text;
 }
