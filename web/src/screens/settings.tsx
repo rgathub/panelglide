@@ -5,7 +5,8 @@ import { Asking, Choose, focusTitle } from "../cards";
 import { PasswordForm, Version } from "../frame";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
-import { openStrips, type Opening, remember, settings, type Settings } from "../settings";
+import { openStrips, type Opening, remember, settings, type Settings, wear } from "../settings";
+import { LOOK_NAMES } from "../looks";
 import type { Comic, Device, Key, Provider, Status } from "../types";
 import { forgetAll, sendWaiting } from "../kept";
 import { KeptList } from "./offline";
@@ -222,7 +223,7 @@ function Reading() {
   useScroll(true);
   const change = (next: Partial<Settings>) => {
     remember(next);
-    document.body.dataset.shelves = settings.shelves;
+    wear();
     redraw(settings);
   };
   const prefer = async (next: Partial<typeof mine>) => {
@@ -266,7 +267,7 @@ function Reading() {
       <section>
         <h2>Look</h2>
         <p>The look of the app and its shelves, on this device.</p>
-        <Choose label="Shelves" value={settings.shelves} choices={{ slate: "Slate", wood: "Wood" }} onChange={(shelves) => change({ shelves })} />
+        <Choose label="Shelves" value={settings.shelves} choices={LOOK_NAMES} onChange={(shelves) => change({ shelves })} />
       </section>
       <KeptList />
     </div>

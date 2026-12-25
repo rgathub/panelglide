@@ -1,5 +1,6 @@
 /** Choices remembered on this device. */
 import type { Filter, Sort } from "./library";
+import { LOOK_NAMES, LOOKS, type Own, shades } from "./looks";
 import type { View } from "./steps";
 
 /** How a comic opens: "two" shows two pages side by side where there is room, else one. "scroll" has the pages below each other. */
@@ -23,10 +24,10 @@ const MOST_SHIFTED = 200;
 
 export type Settings = {
   book: BookLook;
-  view: Opening; /** The same for comic strips, once it was chosen. See `openStrips`. */ strips?: OpenStrips; /** A place in COVER_SIZES. */ covers: number; /** Comics whose pages pair up another way, see `spreads`. */ shifted: Record<string, number[]>; shelves: "slate" | "wood"; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
+  view: Opening; /** The same for comic strips, once it was chosen. See `openStrips`. */ strips?: OpenStrips; /** A place in COVER_SIZES. */ covers: number; /** Comics whose pages pair up another way, see `spreads`. */ shifted: Record<string, number[]>; /** The look: a key of LOOK_NAMES, or the id of one in `looks`. */ shelves: string; /** Changes with the device between `day` and `night` instead. */ follow: boolean; day: string; night: string; /** Those this person made. */ looks: Record<string, Own>; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
   library: string; /** Whose filter and library these are, and their name. */ user: string; name: string;
 };
-const DEFAULTS: Settings = { book: { size: 3, font: "serif", align: "start", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, view: "panels", covers: 2, shifted: {}, shelves: "slate", sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };
+const DEFAULTS: Settings = { book: { size: 3, font: "serif", align: "start", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, view: "panels", covers: 2, shifted: {}, shelves: "slate", follow: false, day: "daylight", night: "slate", looks: {}, sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };
 
 function read(): Settings {
   try {
@@ -52,3 +53,25 @@ export function rememberShifted(comic: string, starts: number[]) {
 
 /** Shows covers in the size chosen on this device. */
 export const sizeCovers = () => { document.documentElement.dataset.covers = String(settings.covers); };
+
+const night = matchMedia("(prefers-color-scheme: dark)");
+/** The look to show now. One that was deleted meanwhile, or is of a newer version, is Slate. */
+export function lookNow({ shelves, follow, day, night: dark, looks }: Pick<Settings, "shelves" | "follow" | "day" | "night" | "looks">, isNight: boolean) {
+  const look = !follow ? shelves : isNight ? dark : day;
+  return look in LOOK_NAMES || look in looks ? look : "slate";
+}
+
+let worn: string[] = [];
+/** Puts on the chosen look, or this one while someone is making it. */
+export function wear(trying?: Own) {
+  const look = lookNow(settings, night.matches), body = document.body, colors = trying ?? settings.looks[look] ?? (LOOKS as Record<string, (typeof LOOKS)["daylight"]>)[look];
+  const all: Record<string, string> = colors ? shades(colors) : {};
+  for (const name of worn) body.style.removeProperty(name);
+  worn = Object.keys(all);
+  for (const name of worn) body.style.setProperty(name, all[name]!);
+  body.dataset.shelves = colors ? "slate" : look;
+  body.toggleAttribute("data-light", all["color-scheme"] === "light");
+  document.documentElement.style.colorScheme = all["color-scheme"] ?? "";       // the scroll bar of the page
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", all["--frame"] ?? (look === "wood" ? "#1f1711" : "#1b1f26"));
+}
+night.addEventListener("change", () => wear());

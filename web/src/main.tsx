@@ -37,7 +37,7 @@ import { OneSeries, Series } from "./screens/series";
 import { SettingsPage } from "./screens/settings";
 import { More, StatsPage } from "./screens/stats";
 import { Upload } from "./screens/upload";
-import { remember, settings, sizeCovers } from "./settings";
+import { remember, settings, sizeCovers, wear } from "./settings";
 import type { Me } from "./types";
 
 function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] }) {
@@ -144,7 +144,7 @@ function App() {
   );
 }
 
-document.body.dataset.shelves = settings.shelves;      // before the first screen is drawn
+wear();      // before the first screen is drawn
 sizeCovers();
 onSignedOutElsewhere(forgetAll);      // this device may be lost
 render(<App />, document.getElementById("app")!);
