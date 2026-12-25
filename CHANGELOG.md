@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-24
+
+Your library in other apps, with KOReader keeping your place, a Scroll view for comic strips, and more pages split into panels. Coming
+from 1.4, your data is kept, nobody has to sign in again, and a copy of the old database is saved in `/data` first, as
+`panelglide-before-v26.db`.
+
 - Scroll, a new choice under View in the reader, has the pages of a comic below each other. Comics that are mostly wide strips, like those in
   a newspaper, open this way by themselves, except on an upright phone. They
   have only Panels and Scroll to choose from, and Settings, Reading has a choice of its own for them, Strips.
@@ -19,7 +25,6 @@
   comics page by page. Each uses a key, which you make in Settings, Account, Other apps, instead of your password.
 - KOReader can keep your place in PanelGlide, in books and in comics, so that you go on where you stopped, here and there.
 - A REST API for your own scripts and other services, described in [API.md](https://github.com/rgathub/panelglide/blob/main/API.md) and as an OpenAPI (Swagger) file.
-- The database is upgraded, and a copy of the old one is saved in `/data` first, as `panelglide-before-v26.db`.
 - Messages about a comic that cannot be read no longer name folders of the server.
 
 ## [1.4.0] - 2026-12-24
