@@ -1,4 +1,5 @@
 /** Small things the reader of comics and the one of books share: brightness, starting over, reading without saving, and the list of keys. */
+import { t } from "../i18n";
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { DARKEST, remember, settings } from "../settings";
@@ -23,9 +24,9 @@ export const Dimmer = ({ dim }: { dim: number }) => <div class="dimmer" aria-hid
 export function Comforts({ dim, onDim, silent, onSilent, onKeys }: { dim: number; onDim: (dim: number) => void; silent: boolean; onSilent: (on: boolean) => void; onKeys: () => void }) {
   return (
     <>
-      <label class="always"><input type="checkbox" checked={silent} onChange={(e) => onSilent(e.currentTarget.checked)} />Do not save this time</label>
-      <label class="bright">Brightness<input type="range" min={100 - DARKEST} max={100} step={5} value={100 - dim} aria-valuetext={`${100 - dim}%`} onInput={(e) => onDim(100 - Number(e.currentTarget.value))} /></label>
-      <button class="button mouse" onClick={onKeys}>Keys</button>
+      <label class="always"><input type="checkbox" checked={silent} onChange={(e) => onSilent(e.currentTarget.checked)} />{t("Do not save this time")}</label>
+      <label class="bright">{t("Brightness")}<input type="range" min={100 - DARKEST} max={100} step={5} value={100 - dim} aria-valuetext={`${100 - dim}%`} onInput={(e) => onDim(100 - Number(e.currentTarget.value))} /></label>
+      <button class="button mouse" onClick={onKeys}>{t("Keys")}</button>
     </>
   );
 }
@@ -42,7 +43,7 @@ export function StartOver({ comic, onContinue, onAgain }: { comic: OpenComic; on
   return (
     <Over name="Start over?" main={main}>
       <p>You stopped{where}{where && ","} {ago(updated!)}.</p>
-      <div class="actions"><button class="button main" ref={main} onClick={onContinue}>Continue</button><button class="button" onClick={onAgain}>Start over</button></div>
+      <div class="actions"><button class="button main" ref={main} onClick={onContinue}>{t("Continue")}</button><button class="button" onClick={onAgain}>{t("Start over")}</button></div>
     </Over>
   );
 }
@@ -57,7 +58,7 @@ export function Keys({ book, rtl, onClose }: { book: boolean; /** The next page 
   return (
     <Over name="Keys" main={main}>
       <dl class="keys">{keys.map(([names, does]) => <div key={does}><dt>{names.map((n) => <kbd key={n}>{n}</kbd>)}</dt><dd>{does}</dd></div>)}</dl>
-      <div class="actions"><button class="button main" ref={main} onClick={onClose}>Close keys</button></div>
+      <div class="actions"><button class="button main" ref={main} onClick={onClose}>{t("Close keys")}</button></div>
     </Over>
   );
 }

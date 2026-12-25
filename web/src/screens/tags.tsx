@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { enter, NameForm, useOnly } from "../cards";
@@ -17,29 +18,29 @@ export function TagPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ta
   };
   useEffect(() => { if (!comics.length) setOpen(false); }, [!comics.length]);
   const having = (tag: string) => comics.filter((c) => c.tags.includes(tag)).length;
-  const used = data.filter((t) => having(t.id)).length;
+  const used = data.filter((item) => having(item.id)).length;
   return (
     <div class="collect">
       <button class="button" aria-expanded={open} disabled={!comics.length} onClick={() => setOpen(!open)}>Tags{!!used && ` (${used})`}</button>
       {open && !!comics.length && (
-        <fieldset ref={enter} aria-label="Tags">
-          {data.map((t) => {
-            const n = having(t.id);
+        <fieldset ref={enter} aria-label={t("Tags")}>
+          {data.map((item) => {
+            const n = having(item.id);
             return (
-              <label key={t.id}>
+              <label key={item.id}>
                 <input type="checkbox" checked={n === comics.length} indeterminate={n > 0 && n < comics.length} onChange={async (e) => {
                   try {
-                    await put(t.id, e.currentTarget.checked);
+                    await put(item.id, e.currentTarget.checked);
                     setProblem("");
                   } catch (x) {
                     setProblem((x as Error).message);
                   }
                 }} />
-                {t.name}
+                {item.name}
               </label>
             );
           })}
-          <NameForm label="New tag" button="Create and add" onName={async (name) => put((await createTag(name)).id, true)} />
+          <NameForm label={t("New tag")} button={t("Create and add")} onName={async (name) => put((await createTag(name)).id, true)} />
           {problem && <p class="problem" role="alert">{problem}</p>}
         </fieldset>
       )}
@@ -70,7 +71,7 @@ export function AgePicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ag
       <button type="button" class="button" aria-expanded={open} disabled={!first} onClick={() => setOpen(!open)}>
         Age rating{same && first.age !== null && `: ${ageName(first.age)}`}</button>
       {open && !!first && (
-        <fieldset ref={enter} class="ages" aria-label="Age rating">
+        <fieldset ref={enter} class="ages" aria-label={t("Age rating")}>
           {AGES.map(([age, name]) => choice(age, name, comics.every((c) => c.rated && c.age === age)))}
           {choice(null, `As the file says${files}`, comics.every((c) => !c.rated))}
           {problem && <p class="problem" role="alert">{problem}</p>}

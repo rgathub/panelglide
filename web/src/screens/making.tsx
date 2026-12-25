@@ -1,4 +1,5 @@
 /** Making a cover in Edit details: a page or a panel, a style, and text. The browser draws it. */
+import { t } from "../i18n";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { useLoad } from "../api";
 import { type Art, drawCover, type Design, frameOf, LARGEST, MIDDLE, moved, palette, settled, smallest, STYLES, type View, WIDTH } from "../making";
@@ -36,7 +37,7 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
     if (!comic?.pages.length) return;
     const image = new Image();
     image.onload = () => { setLoaded({ image, page }); setProblem(""); };
-    image.onerror = () => setProblem("This page cannot be shown. Choose another");
+    image.onerror = () => setProblem(t("This page cannot be shown. Choose another"));
     image.src = address(page, 2400);
     return () => { image.onload = image.onerror = null; };
   }, [comic?.version, page, tries]);
@@ -70,7 +71,7 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
       const [, data] = canvas.current!.toDataURL("image/jpeg", 0.92).split("base64,");
       onUse(new File([Uint8Array.from(atob(data!), (c) => c.charCodeAt(0))], "made.jpg", { type: "image/jpeg" }));
     } catch {
-      setProblem("The cover could not be made");
+      setProblem(t("The cover could not be made"));
     }
     setBusy(false);
   };
@@ -80,15 +81,15 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
       <input class="field" type="text" aria-label={`${label} on the cover`} value={{ title, number, author }[field]} maxLength={most} autocomplete="off" onInput={(e) => { setTyped({ ...typed, [field]: e.currentTarget.value }); onTouched(); }} />
     </label>
   );
-  if (error) return <div class="detail making" role="group" aria-label="Make a cover" hidden={!open}><p class="problem" role="alert">{error}</p><div class="actions"><button type="button" class="button" onClick={reload}>Try again</button><button type="button" class="button" onClick={onClose}>Not now</button></div></div>;
+  if (error) return <div class="detail making" role="group" aria-label={t("Make a cover")} hidden={!open}><p class="problem" role="alert">{error}</p><div class="actions"><button type="button" class="button" onClick={reload}>{t("Try again")}</button><button type="button" class="button" onClick={onClose}>{t("Not now")}</button></div></div>;
   return (
     // Enter in a box must not save the form around this one
-    <div class="detail making" role="group" aria-label="Make a cover" hidden={!open} onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
-      <h2>Make a cover</h2>
+    <div class="detail making" role="group" aria-label={t("Make a cover")} hidden={!open} onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
+      <h2>{t("Make a cover")}</h2>
       <div class="maker">
         <div class="made">
           <canvas ref={canvas} width={WIDTH} height={1800} role="img" tabIndex={movable ? 0 : -1} class={movable ? "movable" : undefined}
-            aria-label={movable ? "The new cover. The arrow keys move the picture" : "The new cover"}
+            aria-label={movable ? t("The new cover. The arrow keys move the picture") : t("The new cover")}
             onKeyDown={(e) => {
               const step = { ArrowLeft: [30, 0], ArrowRight: [-30, 0], ArrowUp: [0, 30], ArrowDown: [0, -30] }[e.key];
               if (!step || !movable) return;
@@ -104,34 +105,34 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
             }}
             onPointerUp={release} onPointerCancel={release} />
           {frame && <>
-            <label class="word"><span>Size</span>
-              <input type="range" aria-label="Size of the picture" min={least} max={LARGEST} step={0.01} value={view.zoom} disabled={!movable} onInput={(e) => resize(Number(e.currentTarget.value))} />
+            <label class="word"><span>{t("Size")}</span>
+              <input type="range" aria-label={t("Size of the picture")} min={least} max={LARGEST} step={0.01} value={view.zoom} disabled={!movable} onInput={(e) => resize(Number(e.currentTarget.value))} />
             </label>
-            <small>Drag the picture to move it.</small>
+            <small>{t("Drag the picture to move it.")}</small>
           </>}
         </div>
         <div class="choices">
-          <fieldset class="styles"><legend>Style</legend>
+          <fieldset class="styles"><legend>{t("Style")}</legend>
             {STYLES.filter(([style]) => !plain || style === "title").map(([style, name]) => <label key={style}><input type="radio" name={`style-${id}`} checked={design.style === style} onChange={() => change({ style })} />{name}</label>)}
           </fieldset>
           {!!comic?.pages.length && design.style !== "title" && (
             <fieldset class="picking"><legend>Picture from page {page + 1}</legend>
-              {!!panels.length && <small>Choose a panel, or use the whole page.</small>}
+              {!!panels.length && <small>{t("Choose a panel, or use the whole page.")}</small>}
               <div class="panels">
                 <img src={address(page, 800)} alt={`Page ${page + 1}`} />
                 {panels.map((b, i) => <button type="button" key={i} aria-label={`Panel ${i + 1}`} aria-pressed={panel === i} onClick={() => choose({ panel: i })}
                   style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }} />)}
               </div>
               <div class="actions">
-                <button type="button" class="button" aria-pressed={panel === null} onClick={() => choose({ panel: null })}>Whole page</button>
-                {comic.pages.length > 1 && <button type="button" class="button" aria-expanded={others} onClick={() => setOthers(!others)}>Another page</button>}
+                <button type="button" class="button" aria-pressed={panel === null} onClick={() => choose({ panel: null })}>{t("Whole page")}</button>
+                {comic.pages.length > 1 && <button type="button" class="button" aria-expanded={others} onClick={() => setOthers(!others)}>{t("Another page")}</button>}
               </div>
             </fieldset>
           )}
           {design.style !== "picture" && <>
             {word("title", "Title", 500)}
             <div class="two">{word("number", "Number", 20)}{word("author", "Author", 500)}</div>
-            <fieldset class="colours"><legend>Colour</legend>
+            <fieldset class="colours"><legend>{t("Colour")}</legend>
               {colours.map((hex, i) => <label key={hex} style={{ background: hex }}><input type="radio" name={`colour-${id}`} aria-label={`Colour ${i + 1}`} checked={colour === i} onChange={() => { setColour(i); onTouched(); }} /></label>)}
             </fieldset>
           </>}
@@ -148,10 +149,10 @@ export function MakeCover({ id, start, words, open, onTouched, onUse, onClose }:
         </div>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
-      {problem && !art && <button type="button" class="button" onClick={() => { setProblem(""); setTries(tries + 1); }}>Try again</button>}
+      {problem && !art && <button type="button" class="button" onClick={() => { setProblem(""); setTries(tries + 1); }}>{t("Try again")}</button>}
       <div class="actions">
-        <button type="button" class="button main" disabled={busy || !comic || waiting || (!art && design.style !== "title")} onClick={use}>Use this cover</button>
-        <button type="button" class="button" onClick={onClose}>Not now</button>
+        <button type="button" class="button main" disabled={busy || !comic || waiting || (!art && design.style !== "title")} onClick={use}>{t("Use this cover")}</button>
+        <button type="button" class="button" onClick={onClose}>{t("Not now")}</button>
       </div>
     </div>
   );

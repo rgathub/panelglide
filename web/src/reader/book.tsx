@@ -1,4 +1,5 @@
 /** Reading a book: one chapter at a time, as pages to turn or as a scroll. The server has cleaned its text. */
+import { t } from "../i18n";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { stale } from "../again";
 import { isAnswering } from "../api";
@@ -450,33 +451,33 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
     <div class={menu ? "reader book" : "reader book hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}
       data-paper={look.paper} data-flow={look.flow} data-font={look.font} data-align={look.align} data-lines={look.lines} data-margins={look.margins}>
       <div inert={!!over}>
-      {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>Show controls</button>}
-      <p class="unseen" role="status">{loaded ? position : "Opening"}</p>
+      {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>{t("Show controls")}</button>}
+      <p class="unseen" role="status">{loaded ? position : t("Opening")}</p>
       <div class="desk" onClick={click} onWheel={wheel} onPointerDown={(e) => { hadPick.current = !!picked; touch.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY }; }} onPointerUp={lifted} onPointerCancel={() => { touch.current = null; }}>
         <div class="sheet" ref={sheet} onScroll={scrolled} style={{ fontSize: `${TEXT_SIZES[look.size]}px` }}>
           <div class="text" ref={text} hidden={!loaded} />
           {!paged && loaded && (
             <p class="ends">
-              {at.chapter > 0 && <button class="button" onClick={(e) => { e.stopPropagation(); go(at.chapter - 1, { part: 0 }, "looked"); }}>Previous chapter</button>}
-              <button class="button" onClick={(e) => { e.stopPropagation(); setFrom(null); if (at.chapter === end) finish(); else go(at.chapter + 1, { part: 0 }, "read"); }}>{at.chapter === end ? "Finish" : "Next chapter"}</button>
+              {at.chapter > 0 && <button class="button" onClick={(e) => { e.stopPropagation(); go(at.chapter - 1, { part: 0 }, "looked"); }}>{t("Previous chapter")}</button>}
+              <button class="button" onClick={(e) => { e.stopPropagation(); setFrom(null); if (at.chapter === end) finish(); else go(at.chapter + 1, { part: 0 }, "read"); }}>{at.chapter === end ? t("Finish") : t("Next chapter")}</button>
             </p>
           )}
         </div>
       </div>
       {failed && (
-        <div class="message"><Notice title="This chapter did not open">
-          <p>{failed}</p><button class="button main" onClick={() => setAt({ ...at })}>Try again</button>
-          {at.chapter < end && <button class="button" onClick={() => go(at.chapter + 1, { part: 0 }, "looked")}>Next chapter</button>}
+        <div class="message"><Notice title={t("This chapter did not open")}>
+          <p>{failed}</p><button class="button main" onClick={() => setAt({ ...at })}>{t("Try again")}</button>
+          {at.chapter < end && <button class="button" onClick={() => go(at.chapter + 1, { part: 0 }, "looked")}>{t("Next chapter")}</button>}
         </Notice></div>
       )}
       <Dimmer dim={dim} />
       {ended && <End comic={comic} onRate={onRate} onNext={() => carry(silent)} onBack={() => move(false)} onClose={close} />}
-      {from && !ended && !picked && !box && !asked && <button class="button to-return" onClick={() => { setFrom(null); setFound(null); go(from.page, { panel: from.panel }, before.current || reached.current ? "read" : "quiet"); }}>Back to where you were</button>}
+      {from && !ended && !picked && !box && !asked && <button class="button to-return" onClick={() => { setFrom(null); setFound(null); go(from.page, { panel: from.panel }, before.current || reached.current ? "read" : "quiet"); }}>{t("Back to where you were")}</button>}
       {mine && !ended && <span class="ribbon" aria-hidden="true" />}
       {picked && !ended && (CAN_LIGHT || single) && (
-        <div class="pick" role="group" aria-label="Selected text" onPointerDown={(e) => e.preventDefault()}>
-          {!CAN_LIGHT ? null : picked.text.length > LONGEST ? <span>That is too much text for one highlight</span> : <><span aria-hidden="true">Highlight</span><Colors onPick={highlight} /></>}
-          {single && <button class="button" onClick={explain}>Meaning</button>}
+        <div class="pick" role="group" aria-label={t("Selected text")} onPointerDown={(e) => e.preventDefault()}>
+          {!CAN_LIGHT ? null : picked.text.length > LONGEST ? <span>{t("That is too much text for one highlight")}</span> : <><span aria-hidden="true">{t("Highlight")}</span><Colors onPick={highlight} /></>}
+          {single && <button class="button" onClick={explain}>{t("Meaning")}</button>}
         </div>
       )}
       {asked && !ended && <Meaning key={asked} word={asked} language={comic.language} high={high.current} onClose={explained} />}
@@ -484,14 +485,14 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
       {mine && !ended && menu && !box && !asked && (
         <div class="note" onFocusIn={used} onPointerDown={used}>
           {writing ? <NoteForm note={mine.note} onSave={(n) => { setWritingAt(""); void setMark(mine, n); root.current?.focus(); }} onCancel={() => { setWritingAt(""); root.current?.focus(); }} />
-            : <><p>{mine.note || "Bookmarked"}</p><button class="button" onClick={() => setWritingAt(here)}>{mine.note ? "Change note" : "Add note"}</button></>}
+            : <><p>{mine.note || t("Bookmarked")}</p><button class="button" onClick={() => setWritingAt(here)}>{mine.note ? t("Change note") : t("Add note")}</button></>}
         </div>
       )}
-      {!saved && <p class="unsaved" role="status">Place not saved yet</p>}
+      {!saved && <p class="unsaved" role="status">{t("Place not saved yet")}</p>}
       <div class="controls upper" onFocusIn={used} onPointerDown={used}>
-        <button class="button" ref={closer} onClick={close}>Close</button>
+        <button class="button" ref={closer} onClick={close}>{t("Close")}</button>
         <h1>{comic.title}</h1>
-        {silent && <span class="unsaving">Not saving</span>}
+        {silent && <span class="unsaving">{t("Not saving")}</span>}
         {problem && <p class="problem" role="alert">{problem}</p>}
       </div>
       {open === "contents" && <ContentsPanel about={about} now={about ? entryAt(about.contents, at.chapter, (e) => reachedIt(e)) : -1} onClose={shut} edit={me.edit && !isAway()} book={comic.id}
@@ -503,24 +504,24 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={(e) => { if (e.detail) root.current?.focus(); }}>
         <button class="button turn" onClick={() => { move(false); setMenu(true); }} disabled={!at.chapter && !shown.screen && (paged || !sheet.current?.scrollTop)}><Turn name="Back" left={!rtl.current} /></button>
         <button class="button turn" onClick={() => { move(true); setMenu(true); }}><Turn name="Next" left={rtl.current} /></button>
-        <span class="slide"><input type="range" min={0} max={1000} value={Math.round((sliding ?? share) * 1000)} aria-label="Place in the book" aria-valuetext={percent}
+        <span class="slide"><input type="range" min={0} max={1000} value={Math.round((sliding ?? share) * 1000)} aria-label={t("Place in the book")} aria-valuetext={percent}
           onInput={(e) => setSliding(Number(e.currentTarget.value) / 1000)}
           onChange={(e) => { const { chapter, part } = whereIs(sizes, Number(e.currentTarget.value) / 1000); setSliding(null); setFrom(null); go(chapter, { part }, "looked"); }}
           onPointerUp={() => root.current?.focus()} /></span>
         <span class="where">{paged ? `${shown.screen + 1} of ${shown.screens}, ` : ""}{percent}</span>
-        <button class="button" aria-expanded={open === "contents"} onClick={panel("contents")}>Contents</button>
-        <button class="button to-search" aria-expanded={open === "search"} aria-label="Search in the book" title="Search in the book" onClick={panel("search")}>
+        <button class="button" aria-expanded={open === "contents"} onClick={panel("contents")}>{t("Contents")}</button>
+        <button class="button to-search" aria-expanded={open === "search"} aria-label={t("Search in the book")} title={t("Search in the book")} onClick={panel("search")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
         </button>
-        <button class="button" aria-expanded={open === "look"} aria-label="Text and layout" title="Text and layout" onClick={panel("look")}>Aa</button>
+        <button class="button" aria-expanded={open === "look"} aria-label={t("Text and layout")} title={t("Text and layout")} onClick={panel("look")}>{t("Aa")}</button>
         {!ended && (
           <button class="button to-mark" aria-pressed={!!mine} onClick={(e) => { e.stopPropagation(); bookmark(); }}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg><span>Bookmark</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg><span>{t("Bookmark")}</span>
           </button>
         )}
         <span class="further">
-          <button class="button icon" aria-label="More" title="More" aria-expanded={open === "more"} onClick={panel("more")}><Dots /></button>
-          {open === "more" && <span class="further-menu" role="group" aria-label="More"><Comforts dim={dim} onDim={setDim} silent={silent} onSilent={setSilent} onKeys={() => { setOpen(""); setKeys(true); }} /></span>}
+          <button class="button icon" aria-label={t("More")} title={t("More")} aria-expanded={open === "more"} onClick={panel("more")}><Dots /></button>
+          {open === "more" && <span class="further-menu" role="group" aria-label={t("More")}><Comforts dim={dim} onDim={setDim} silent={silent} onSilent={setSilent} onKeys={() => { setOpen(""); setKeys(true); }} /></span>}
         </span>
       </div>
       </div>
@@ -541,16 +542,16 @@ function ContentsPanel({ about, now, book, edit, onChange, onPick, onClose }: { 
   const current = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
   useEffect(() => { (current.current ?? box.current)?.focus(); current.current?.scrollIntoView({ block: "center" }); }, [about]);
   return (
-    <div class="book-panel contents" role="dialog" aria-label="Contents" tabIndex={-1} ref={box}>
-      <div class="head"><h2>Contents</h2><button class="button" onClick={onClose}>Close contents</button></div>
-      {!about ? <p>Loading</p> : (
+    <div class="book-panel contents" role="dialog" aria-label={t("Contents")} tabIndex={-1} ref={box}>
+      <div class="head"><h2>{t("Contents")}</h2><button class="button" onClick={onClose}>{t("Close contents")}</button></div>
+      {!about ? <p>{t("Loading")}</p> : (
         <ul>
           {about.contents.map((e, i) => (
             <li key={i}><button ref={i === now ? current : undefined} aria-current={i === now ? "true" : undefined} style={{ paddingInlineStart: `${12 + e.depth * 18}px` }} onClick={() => onPick(e)}>{e.title}</button></li>
           ))}
         </ul>
       )}
-      {about?.made && <p class="quiet">PanelGlide made this list from the text of the book.</p>}
+      {about?.made && <p class="quiet">{t("PanelGlide made this list from the text of the book.")}</p>}
       {about?.few && edit && <div class="find"><FindChapters book={book} about={about} onChange={onChange} /></div>}
     </div>
   );
@@ -558,18 +559,18 @@ function ContentsPanel({ about, now, book, edit, onChange, onPick, onClose }: { 
 
 function LookPanel({ look, onChange }: { look: BookLook; onChange: (next: Partial<BookLook>) => void }) {
   return (
-    <div class="book-panel look" role="dialog" aria-label="Text and layout">
-      <div class="one"><span aria-hidden="true">Text size</span><span class="sizes" role="group" aria-label="Text size">
-        <button class="button" aria-label="Smaller text" disabled={!look.size} onClick={() => onChange({ size: look.size - 1 })}>A−</button>
-        <button class="button" aria-label="Larger text" disabled={look.size === TEXT_SIZES.length - 1} onClick={() => onChange({ size: look.size + 1 })}>A+</button>
+    <div class="book-panel look" role="dialog" aria-label={t("Text and layout")}>
+      <div class="one"><span aria-hidden="true">{t("Text size")}</span><span class="sizes" role="group" aria-label={t("Text size")}>
+        <button class="button" aria-label={t("Smaller text")} disabled={!look.size} onClick={() => onChange({ size: look.size - 1 })}>A−</button>
+        <button class="button" aria-label={t("Larger text")} disabled={look.size === TEXT_SIZES.length - 1} onClick={() => onChange({ size: look.size + 1 })}>A+</button>
       </span></div>
-      <div class="one"><span aria-hidden="true">Layout</span><Choose label="Layout" value={look.flow} choices={{ pages: "Pages", scroll: "Scroll" }} onChange={(flow) => onChange({ flow })} /></div>
-      <div class="one"><span aria-hidden="true">Paper</span><Choose label="Paper" value={look.paper} choices={{ light: "Light", sepia: "Sepia", dark: "Dark" }} onChange={(paper) => onChange({ paper })} /></div>
-      <div class="one"><span aria-hidden="true">Font</span><select aria-label="Font" value={look.font} onChange={(e) => onChange({ font: e.currentTarget.value as BookLook["font"] })}>
+      <div class="one"><span aria-hidden="true">{t("Layout")}</span><Choose label={t("Layout")} value={look.flow} choices={{ pages: "Pages", scroll: "Scroll" }} onChange={(flow) => onChange({ flow })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Paper")}</span><Choose label={t("Paper")} value={look.paper} choices={{ light: "Light", sepia: "Sepia", dark: "Dark" }} onChange={(paper) => onChange({ paper })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Font")}</span><select aria-label={t("Font")} value={look.font} onChange={(e) => onChange({ font: e.currentTarget.value as BookLook["font"] })}>
         {Object.entries(FONTS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></div>
-      <div class="one"><span aria-hidden="true">Alignment</span><Choose label="Alignment" value={look.align} choices={{ start: "Normal", justify: "Justified" }} onChange={(align) => onChange({ align })} /></div>
-      <div class="one"><span aria-hidden="true">Line spacing</span><Choose label="Line spacing" value={look.lines} choices={{ tight: "Tight", normal: "Normal", loose: "Loose" }} onChange={(lines) => onChange({ lines })} /></div>
-      <div class="one"><span aria-hidden="true">Margins</span><Choose label="Margins" value={look.margins} choices={{ narrow: "Narrow", normal: "Normal", wide: "Wide" }} onChange={(margins) => onChange({ margins })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Alignment")}</span><Choose label={t("Alignment")} value={look.align} choices={{ start: "Normal", justify: "Justified" }} onChange={(align) => onChange({ align })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Line spacing")}</span><Choose label={t("Line spacing")} value={look.lines} choices={{ tight: "Tight", normal: "Normal", loose: "Loose" }} onChange={(lines) => onChange({ lines })} /></div>
+      <div class="one"><span aria-hidden="true">{t("Margins")}</span><Choose label={t("Margins")} value={look.margins} choices={{ narrow: "Narrow", normal: "Normal", wide: "Wide" }} onChange={(margins) => onChange({ margins })} /></div>
     </div>
   );
 }

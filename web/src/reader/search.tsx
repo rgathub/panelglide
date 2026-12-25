@@ -1,4 +1,5 @@
 /** Searching the text of a book. It is done here, so that it works for a kept book without a connection too. */
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Contents, Entry } from "../book";
 import { fold, type Folded, type Match, matches } from "../search";
@@ -72,10 +73,10 @@ export function SearchPanel({ search, count, onSearch, onPick, onClose }: { sear
   const said = busy ? `Searching, ${done} of ${count} chapters` : !words ? "" : !finds.length ? "Nothing found"
     : finds.length >= MOST ? `The first ${MOST} places` : `${finds.length} ${finds.length === 1 ? "place" : "places"}`;
   return (
-    <div class="book-panel searching" role="dialog" aria-label="Search in the book">
-      <div class="head"><h2>Search</h2><button class="button" onClick={onClose}>Close search</button></div>
+    <div class="book-panel searching" role="dialog" aria-label={t("Search in the book")}>
+      <div class="head"><h2>{t("Search")}</h2><button class="button" onClick={onClose}>{t("Close search")}</button></div>
       <form onSubmit={(e) => { e.preventDefault(); clearTimeout(timer.current); onSearch(field.current!.value); }}>
-        <input ref={field} type="search" class="field" aria-label="Words to find" placeholder="Words to find" maxLength={200} defaultValue={words} autocomplete="off"
+        <input ref={field} type="search" class="field" aria-label={t("Words to find")} placeholder={t("Words to find")} maxLength={200} defaultValue={words} autocomplete="off"
           onInput={(e) => { const next = e.currentTarget.value; clearTimeout(timer.current); if (next.trim().length !== 1) timer.current = setTimeout(() => onSearch(next), WAIT); }} />
       </form>
       <p class="quiet" role="status">{said}{!busy && failed > 0 && `. ${failed} ${failed === 1 ? "chapter" : "chapters"} could not be read`}</p>

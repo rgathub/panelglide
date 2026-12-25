@@ -1,4 +1,5 @@
 /** What every cover can do besides opening its comic: its buttons, and being selected. The page around it is a `Covering`. */
+import { t } from "./i18n";
 import { createContext, type ComponentChildren } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useMe } from "./me";
@@ -65,12 +66,12 @@ export function Holder({ ids, name, comic: c, children }: { ids: string[]; name:
       {c && !selecting && (shown || touchOnly()) && (
         <div class="cover-buttons">
           {shown && !touchOnly() && readable(c) && (
-            <button type="button" class="read" aria-label={`Read ${c.title}`} title="Read" onClick={() => { location.hash = to("read", c.id); }}><Icon path={PLAY} /></button>
+            <button type="button" class="read" aria-label={`Read ${c.title}`} title={t("Read")} onClick={() => { location.hash = to("read", c.id); }}><Icon path={PLAY} /></button>
           )}
           {shown && !touchOnly() && me.edit && (
-            <button type="button" class="edit" aria-label={`Edit ${c.title}`} title="Edit details" onClick={() => openEdit(c.id)}><Icon path={PENCIL} /></button>
+            <button type="button" class="edit" aria-label={`Edit ${c.title}`} title={t("Edit details")} onClick={() => openEdit(c.id)}><Icon path={PENCIL} /></button>
           )}
-          <button type="button" class="menu" aria-label={`More for ${c.title}`} title="More" aria-haspopup="dialog" onClick={() => openMenu(c.id)}><Icon path={DOTS} /></button>
+          <button type="button" class="menu" aria-label={`More for ${c.title}`} title={t("More")} aria-haspopup="dialog" onClick={() => openMenu(c.id)}><Icon path={DOTS} /></button>
         </div>
       )}
     </div>
@@ -80,5 +81,5 @@ export function Holder({ ids, name, comic: c, children }: { ids: string[]; name:
 /** Starts and stops selecting. */
 export function SelectButton() {
   const { picked, select } = useContext(Covers)!;
-  return <button type="button" class="button by-select" aria-pressed={!!picked} onClick={() => select(!picked)}>Select</button>;
+  return <button type="button" class="button by-select" aria-pressed={!!picked} onClick={() => select(!picked)}>{t("Select")}</button>;
 }

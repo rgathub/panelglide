@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useMemo, useRef, useState } from "preact/hooks";
 import { listed } from "../opened";
 import { api } from "../api";
@@ -23,28 +24,28 @@ export function Series() {
   const shown = useMemo(() => arrange(groups, sort, descending, show), [groups, sort, descending, show]);
   const { some, end } = useMore(shown, `${useMe().library} ${sort} ${descending} ${show}`);
   useScroll(!!data);
-  if (!data) return <Unready title="The series did not load" error={error} />;
+  if (!data) return <Unready title={t("The series did not load")} error={error} />;
   if (!groups.length) {
-    return <Notice title="No series yet"><p>Comics join a series through their Calibre details or their file names.</p></Notice>;
+    return <Notice title={t("No series yet")}><p>{t("Comics join a series through their Calibre details or their file names.")}</p></Notice>;
   }
   return (
     <>
       <div class="bar">
         <h1>{show ? `${shown.length.toLocaleString()} of ${many(groups.length, "series", "series")}` : many(groups.length, "series", "series")}</h1>
-        <select aria-label="Show" value={show} onChange={(e) => change({ show: e.currentTarget.value as SeriesShow })}>
-          <option value="">All series</option>
+        <select aria-label={t("Show")} value={show} onChange={(e) => change({ show: e.currentTarget.value as SeriesShow })}>
+          <option value="">{t("All series")}</option>
           {SERIES_SHOWS.map((s) => <option key={s} value={s}>{s[0]!.toUpperCase() + s.slice(1)}</option>)}
         </select>
-        <select aria-label="Sort by" value={sort} onChange={(e) => {
+        <select aria-label={t("Sort by")} value={sort} onChange={(e) => {
           const by = e.currentTarget.value as SeriesSort;
           change({ sort: by, descending: by !== "name" });
         }}>
           {Object.entries(SERIES_SORTS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
         </select>
-        <button type="button" class="button icon" aria-label={descending ? "Sorted high to low" : "Sorted low to high"}
-          title="Reverse the order" onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>
+        <button type="button" class="button icon" aria-label={descending ? t("Sorted high to low") : t("Sorted low to high")}
+          title={t("Reverse the order")} onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>
       </div>
-      {!shown.length ? <Notice title="Nothing matches"><button type="button" class="button" onClick={() => change({ show: "" })}>Show all series</button></Notice>
+      {!shown.length ? <Notice title={t("Nothing matches")}><button type="button" class="button" onClick={() => change({ show: "" })}>{t("Show all series")}</button></Notice>
         : <><div class="grid wide">{some.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={g.comics} />)}</div>{end}</>}
     </>
   );
@@ -58,8 +59,8 @@ export function OneSeries({ series }: { series: string }) {
   const first = volumes?.[0], looking = useElsewhere(list, (c) => c.series_key === series);
   useScroll(!!data && !looking);
   if (looking) return <Unready title="" error="" />;
-  if (!data) return <Unready title="The series did not load" error={error} />;
-  if (!first) return <Notice title="There is no such series"><a class="button" href="#/series">All series</a></Notice>;
+  if (!data) return <Unready title={t("The series did not load")} error={error} />;
+  if (!first) return <Notice title={t("There is no such series")}><a class="button" href="#/series">{t("All series")}</a></Notice>;
   const here = volumes.filter((c) => !c.missing);
   listed(volumes.map((c) => c.id));      // for the edit window
   const next = here.find((c) => c.place && !c.finished) ?? here.find((c) => !c.finished);
@@ -88,18 +89,18 @@ export function OneSeries({ series }: { series: string }) {
         <h1>{first.series}, {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}</h1>
         {next && (
           <a class="button main" href={to("read", next.id)}>
-            {next.place ? "Continue" : "Read"} {next.series_index === null ? next.title : `#${next.series_index}`}
+            {next.place ? t("Continue") : t("Read")} {next.series_index === null ? next.title : `#${next.series_index}`}
           </a>
         )}
-        {me.edit && <button type="button" class="button" onClick={() => choose(volumes.map((c) => c.id))}>Edit details</button>}
-        <button type="button" class="button icon" ref={opener} aria-label={`More for ${first.series}`} title="More" aria-haspopup="dialog" onClick={() => { setProblem(""); setMore(true); }}><Dots /></button>
+        {me.edit && <button type="button" class="button" onClick={() => choose(volumes.map((c) => c.id))}>{t("Edit details")}</button>}
+        <button type="button" class="button icon" ref={opener} aria-label={`More for ${first.series}`} title={t("More")} aria-haspopup="dialog" onClick={() => { setProblem(""); setMore(true); }}><Dots /></button>
       </div>
       {problem && !more && <p class="problem" role="alert">{problem}</p>}
       {more && (
         <MenuWindow title={first.series} onClose={close}>
           {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
           {first.opens && <button type="button" class="button" onClick={asUsual}>Always opens in {OPENINGS[first.opens]}. Open as usual again</button>}
-          {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>Show on Home</button>}
+          {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>{t("Show on Home")}</button>}
           <Marks comics={here} reload={reload} all={close} />
           {me.admin && <TagPicker comics={volumes} onChange={reload} />}
           {me.admin && <AgePicker comics={volumes} onChange={reload} />}

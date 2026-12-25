@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "preact/hooks";
 import { coverUrl, useLoad } from "../api";
 import { to } from "../route";
@@ -68,7 +69,7 @@ export function YourYear() {
   // The year before stays until the other one is here
   if (data && data !== shown) setShown(data);
   const y = data ?? shown;
-  if (!y) return error ? <section><h2>Your year</h2><p class="problem">{error}</p></section> : null;
+  if (!y) return error ? <section><h2>{t("Your year")}</h2><p class="problem">{error}</p></section> : null;
   const most = Math.max(...y.months), busiest = y.months.indexOf(most), some = !!(y.seconds || y.finished || y.rated.length);
   const tell = (seconds: number, i: number) => `${month(i, LONG)}: ${seconds ? duration(seconds) : "no reading"}`;
   const share = async () => {
@@ -91,11 +92,11 @@ export function YourYear() {
     ))}</ol></section>
   );
   return (
-    <section class="your-year" aria-label="Your year">
+    <section class="your-year" aria-label={t("Your year")}>
       <div class="year-head">
-        <h2>Your year</h2>
-        <select aria-label="Year" value={y.year} onChange={(e) => choose(Number(e.currentTarget.value))}>{y.years.map((n) => <option key={n} value={n}>{n}</option>)}</select>
-        {some && <button class="button" disabled={busy} onClick={share}>Save as picture</button>}
+        <h2>{t("Your year")}</h2>
+        <select aria-label={t("Year")} value={y.year} onChange={(e) => choose(Number(e.currentTarget.value))}>{y.years.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+        {some && <button class="button" disabled={busy} onClick={share}>{t("Save as picture")}</button>}
       </div>
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
       {!some ? <p>No reading in {y.year} yet.</p> : (
@@ -116,7 +117,7 @@ export function YourYear() {
             <Top name="Top series" list={y.top_series} />
             <Top name="Top authors" list={y.top_authors} href={(a) => to("authors", a)} />
             <Top name="Top genres" list={y.top_genres} href={(g) => to("library", "genre", g)} />
-            {!!y.rated.length && <section><h3>Rated highest</h3><ol>{y.rated.map((c) => <li key={c.id}><a href={to("comic", c.id)}>{c.title}<span aria-label={`${c.stars} of 5 stars`}>★ {c.stars}</span></a></li>)}</ol></section>}
+            {!!y.rated.length && <section><h3>{t("Rated highest")}</h3><ol>{y.rated.map((c) => <li key={c.id}><a href={to("comic", c.id)}>{c.title}<span aria-label={`${c.stars} of 5 stars`}>★ {c.stars}</span></a></li>)}</ol></section>}
           </div>
           {!!y.covers.length && (
             <><h3>Finished in {y.year}</h3><div class="done">{y.covers.map((c) => (

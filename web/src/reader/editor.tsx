@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, isLeaving, pageUrl } from "../api";
 import { imageWidth } from "../steps";
@@ -140,11 +141,11 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
   return (
     <div class="editor" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Fix panels, page ${number + 1}`} onKeyDown={key}>
       <div class="tools">
-        <button class="button" disabled={busy} onClick={cancel}>Cancel</button>
+        <button class="button" disabled={busy} onClick={cancel}>{t("Cancel")}</button>
         <p role="status">{hint}</p>
-        {asking && <span class="asking">Lose your changes? <button class="button" disabled={busy} onClick={() => onDone(false)}>Lose them</button> <button class="button" onClick={() => setAsking(false)}>Keep editing</button></span>}
+        {asking && <span class="asking">Lose your changes? <button class="button" disabled={busy} onClick={() => onDone(false)}>{t("Lose them")}</button> <button class="button" onClick={() => setAsking(false)}>{t("Keep editing")}</button></span>}
         {problem && <span class="problem" role="alert">{problem}</span>}
-        <button class="button main" disabled={busy || !!tapped} onClick={save}>Save</button>
+        <button class="button main" disabled={busy || !!tapped} onClick={save}>{t("Save")}</button>
       </div>
       <div class="table" ref={table} onPointerDown={down} onPointerMove={moved} onPointerUp={up} onPointerCancel={up}>
         <div class="sheet" ref={sheet} style={{ left: `${fit.x}px`, top: `${fit.y}px`, width: `${fit.w}px`, height: `${fit.h}px` }}>
@@ -168,11 +169,11 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
         </div>
       </div>
       <div class="tools">
-        <button class="button" disabled={chosen === null || !!tapped || busy} onClick={remove}>Delete panel</button>
-        <button class="button" aria-pressed={!!tapped} disabled={boxes.length < 2 || busy} onClick={() => { setTapped(tapped ? null : []); setChosen(null); }}>Renumber</button>
-        <button class="button" disabled={!past.length || busy} onClick={undo}>Undo</button>
-        <button class="button" disabled={!boxes.length || busy} onClick={() => { change([]); setChosen(null); setTapped(null); }}>Show page whole</button>
-        {page.corrected && <button class="button" disabled={busy} onClick={() => finish(() => api(path, { method: "DELETE" }))}>Use the panels found</button>}
+        <button class="button" disabled={chosen === null || !!tapped || busy} onClick={remove}>{t("Delete panel")}</button>
+        <button class="button" aria-pressed={!!tapped} disabled={boxes.length < 2 || busy} onClick={() => { setTapped(tapped ? null : []); setChosen(null); }}>{t("Renumber")}</button>
+        <button class="button" disabled={!past.length || busy} onClick={undo}>{t("Undo")}</button>
+        <button class="button" disabled={!boxes.length || busy} onClick={() => { change([]); setChosen(null); setTapped(null); }}>{t("Show page whole")}</button>
+        {page.corrected && <button class="button" disabled={busy} onClick={() => finish(() => api(path, { method: "DELETE" }))}>{t("Use the panels found")}</button>}
       </div>
     </div>
   );

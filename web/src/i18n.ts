@@ -22,15 +22,16 @@ export function speak(code: string, texts: Texts) {
   }
   void one.changeLanguage(code);
 }
+export type Values = Record<string, string | number>;
+/** The text of the language, with {{name}} still in it. */
+export const plainly = (text: string, values: Values = {}): string => one.t(text, { ...("count" in values && { count: Number(values.count) }), skipInterpolation: true });
+/** Puts the values in. Not done by i18next: a title must not count as something that it knows. */
+export const fill = (text: string, values: Values) => text.replace(/\{\{(\w+)\}\}/g, (whole, name: string) => {
+  const value = Object.hasOwn(values, name) ? values[name]! : whole;
+  return typeof value === "number" ? value.toLocaleString(now) : value;
+});
 /** The text for the screen. Values go in for {{name}}. With a `count`, the text follows the number. */
-export function t(text: string, values: Record<string, string | number> = {}): string {
-  // Puts them in by itself: a title must not count as something that i18next knows
-  return one.t(text, { ...("count" in values && { count: Number(values.count) }), skipInterpolation: true })
-    .replace(/\{\{(\w+)\}\}/g, (whole, name: string) => {
-      const value = Object.hasOwn(values, name) ? values[name]! : whole;
-      return typeof value === "number" ? value.toLocaleString(now) : value;
-    });
-}
+export const t = (text: string, values: Values = {}): string => fill(plainly(text, values), values);
 
 /** The language to show for what the browser asks for, best first. */
 export function best(wanted: readonly string[], has: readonly string[]): string {
@@ -53,7 +54,7 @@ export function blank(code: string, from: Texts = english): Texts {
   return all;
 }
 
-const valuesOf = (text: string) => [...new Set(text.match(/\{\{\w+\}\}/g))].sort().join();
+const valuesOf = (text: string) => [...new Set(text.match(/\{\{\w+\}\}|<\/?\w+>/g))].sort().join();
 /** What is wrong with a translation. A number may be left out where the text is for one: "a title". */
 export function check(code: string, texts: Texts, from: Texts = english) {
   const all = blank(code, from), known = Object.keys(all);

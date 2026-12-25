@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { ComponentChildren } from "preact";
 import { openEdit } from "../opened";
 import { useEffect, useState } from "preact/hooks";
@@ -48,9 +49,9 @@ const Fact = ({ name, children }: { name: string; children: ComponentChildren })
 /** The admin's own tags, which only the admin gets, and then the genres. A name that is in both is shown once. */
 function Tags({ ids, genres }: { ids: string[]; genres: string[] }) {
   const { data } = useLoad<Tag[]>(ids.length ? "tags" : "");
-  const own = ids.length ? (data ?? []).filter((t) => ids.includes(t.id)) : [];
-  const names = new Set(own.map((t) => t.name.toLowerCase()));
-  const links = [...own.map((t) => ({ key: t.id, name: t.name, href: to("library", "tag", t.id) })),
+  const own = ids.length ? (data ?? []).filter((x) => ids.includes(x.id)) : [];
+  const names = new Set(own.map((x) => x.name.toLowerCase()));
+  const links = [...own.map((x) => ({ key: x.id, name: x.name, href: to("library", "tag", x.id) })),
     ...genres.filter((g) => !names.has(g.toLowerCase())).map((g) => ({ key: `genre:${g}`, name: g, href: to("library", "genre", g) }))];
   return <>{links.map(({ key, name, href }, i) => [i > 0 && ", ", <a key={key} href={href}>{name}</a>])}</>;
 }
@@ -96,7 +97,7 @@ export function ComicPage({ id }: { id: string }) {
   useEffect(() => () => forgetEarly(id), [id]);
   // Its series and genres are those of its own library
   useEffect(() => { if (c && c.library !== library && me.libraries.some((l) => l.id === c.library)) pick(c.library); }, [c?.library, me]);
-  if (error && !coming) return <Notice title="This comic did not open"><p>{error}</p><a class="button" href="#/library">Library</a></Notice>;
+  if (error && !coming) return <Notice title={t("This comic did not open")}><p>{error}</p><a class="button" href="#/library">{t("Library")}</a></Notice>;
   if (!c) return null;
 
   const send = async (path: string, method: "PUT" | "POST", body?: unknown) => {
@@ -154,42 +155,42 @@ export function ComicPage({ id }: { id: string }) {
         {early && !asking && (
           <p class="asking early">
             <span role="status">Marked as finished, {book ? "near its end" : early.left ? `${early.left} ${early.left === 1 ? "page" : "pages"} left` : "on its last page"}.</span>
-            <button class="button" disabled={busy} onClick={() => finish(false, early.spot)}>Keep my place</button>
+            <button class="button" disabled={busy} onClick={() => finish(false, early.spot)}>{t("Keep my place")}</button>
           </p>
         )}
         {/* In place of the buttons, so that it is seen, and nothing offers to go on meanwhile */}
         {asking ? (
           <p class="asking" onClickCapture={once}>
-            <span>This forgets your place.</span>
-            <button class="button" disabled={busy} onClick={() => finish(false)}>Mark as unread</button>
-            <button class="button" ref={focused} disabled={busy} onClick={() => setAsking(false)}>Keep it</button>
+            <span>{t("This forgets your place.")}</span>
+            <button class="button" disabled={busy} onClick={() => finish(false)}>{t("Mark as unread")}</button>
+            <button class="button" ref={focused} disabled={busy} onClick={() => setAsking(false)}>{t("Keep it")}</button>
           </p>
         ) : (
           <div class="actions" onClickCapture={once}>
-            {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
-            {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
-            {c.state === "failed" && me.fix && <button class="button" onClick={() => send("process", "POST")}>Try again</button>}
-            {waits && !c.finding && me.fix && <button class="button" onClick={() => send("process", "POST")}>Find panels</button>}
-            {c.state === "done" && !book && !c.missing && me.fix && <button class="button" onClick={() => { setPressed(true); void send("process", "POST"); }}>Find panels again</button>}
-            {!c.finished && <button class="button" disabled={busy} onClick={() => finish(true)}>Mark as finished</button>}
-            {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>Mark as unread</button>}
-            {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}
-            {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
-            {me.download && !c.missing && <button class="button" ref={loader} aria-haspopup="dialog" onClick={() => setLoading(true)}>Download</button>}
+            {readable && <a class="button main" href={to("read", c.id)}>{c.finished ? t("Read again") : c.place ? t("Continue reading") : t("Read")}</a>}
+            {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>{t("Read from beginning")}</a>}
+            {c.state === "failed" && me.fix && <button class="button" onClick={() => send("process", "POST")}>{t("Try again")}</button>}
+            {waits && !c.finding && me.fix && <button class="button" onClick={() => send("process", "POST")}>{t("Find panels")}</button>}
+            {c.state === "done" && !book && !c.missing && me.fix && <button class="button" onClick={() => { setPressed(true); void send("process", "POST"); }}>{t("Find panels again")}</button>}
+            {!c.finished && <button class="button" disabled={busy} onClick={() => finish(true)}>{t("Mark as finished")}</button>}
+            {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>{t("Mark as unread")}</button>}
+            {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>{t("Show on Home")}</button>}
+            {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>{t("Edit details")}</a>}
+            {me.download && !c.missing && <button class="button" ref={loader} aria-haspopup="dialog" onClick={() => setLoading(true)}>{t("Download")}</button>}
           </div>
         )}
         {loading && (
-          <MenuWindow title="Download" label="Download" onClose={() => setLoading(false)}>
-            <a class="button" href={`/api/comics/${c.id}/file`} download onClick={() => setLoading(false)}>The file as it is</a>
-            <button type="button" class="button" onClick={() => { setLoading(false); void carry(); }}>With details</button>
-            <p>With details, you get a copy that has the title, series and the rest as they are here, for other apps.</p>
+          <MenuWindow title={t("Download")} label={t("Download")} onClose={() => setLoading(false)}>
+            <a class="button" href={`/api/comics/${c.id}/file`} download onClick={() => setLoading(false)}>{t("The file as it is")}</a>
+            <button type="button" class="button" onClick={() => { setLoading(false); void carry(); }}>{t("With details")}</button>
+            <p>{t("With details, you get a copy that has the title, series and the rest as they are here, for other apps.")}</p>
           </MenuWindow>
         )}
         <div class="pickers">
           <Collect comics={[c.id]} />
           {me.admin && <TagPicker comics={[c]} onChange={reload} />}
           {me.admin && <AgePicker comics={[c]} onChange={reload} />}
-          {me.admin && !c.missing && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
+          {me.admin && !c.missing && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>{t("Delete")}</button>}
         </div>
         {deleting && (
           <div class="collect"><Doom comics={[c]} onClose={() => setDeleting(false)} onDone={(refused) => {
@@ -203,7 +204,7 @@ export function ComicPage({ id }: { id: string }) {
           <dl>
             <Fact name="Progress">
               {c.finished ? `Finished ${DAY.format(c.finished * 1000)}`
-                : c.place ? book ? <InBook place={c} at={within?.now} of={within?.entries} /> : `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : "Not started"}
+                : c.place ? book ? <InBook place={c} at={within?.now} of={within?.entries} /> : `${Math.round(progress({ ...c, page_count: pages }) * 100)}%, page ${c.place.page + 1} of ${pages}` : t("Not started")}
             </Fact>
             <Fact name="Rating"><Rate comic={c} onChange={reload} /></Fact>
             {published && <Fact name="Published">{published}</Fact>}
@@ -220,13 +221,13 @@ export function ComicPage({ id }: { id: string }) {
             {book ? (within?.entries ?? 0) > 1 && <Fact name="Chapters">{within!.entries}</Fact> : !!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
             {waits && (
               <Fact name="Panels">
-                {before ? (c.finding ? "Being found again." : "Not found again yet.") : !c.finding ? "Not found yet." : c.state === "queued" ? "Waiting to be found." : `Being found, ${c.pages_done} of ${pages} pages.`}
+                {before ? (c.finding ? t("Being found again.") : t("Not found again yet.")) : !c.finding ? t("Not found yet.") : c.state === "queued" ? t("Waiting to be found.") : `Being found, ${c.pages_done} of ${pages} pages.`}
                 {before ? " The ones from before are used meanwhile." : " You can read full pages meanwhile."}
                 {!c.finding && c.finder_problem && <span class="problem"> The panel finder did not start: {c.finder_problem.replace(/\.$/, "")}.</span>}
               </Fact>
             )}
             {!book && <Fact name="Reads">{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
-              : c.direction === "rtl" ? "Right to left" : "Left to right"}</Fact>}
+              : c.direction === "rtl" ? t("Right to left") : t("Left to right")}</Fact>}
             {readable && book && me.edit && <BookContents book={c} onChange={() => void again()} />}
             {readable && <Fact name="Offline"><Keep comic={c} /></Fact>}
           </dl>

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl } from "./api";
@@ -131,7 +132,7 @@ export function Fan({ name, note, href, comics, volumes, photo }: { name: string
       </span>
       <span class="name">{name}</span>
       <small>{note ?? [...new Set(comics.flatMap((c) => c.authors))].slice(0, 3).join(", ")}</small>
-      {!!of && <small class="read-of">{state === "finished" ? "Finished" : `${read} of ${of} read`}</small>}
+      {!!of && <small class="read-of">{state === "finished" ? t("Finished") : `${read} of ${of} read`}</small>}
     </a></div>
   );
 }
@@ -148,7 +149,7 @@ export function Choose<T extends string>({ label, value, choices, onChange }: Ch
 }
 
 export const Direction = ({ value, onChange }: { value: Reads | null; onChange: (value: Reads) => void }) =>
-  <Choose label="Reading direction" value={value} onChange={onChange} choices={{ ltr: "Left to right", rtl: "Right to left" }} />;
+  <Choose label={t("Reading direction")} value={value} onChange={onChange} choices={{ ltr: "Left to right", rtl: "Right to left" }} />;
 
 export function Notice({ title, children }: { title: string; children?: ComponentChildren }) {
   return <div class="notice"><h2>{title}</h2>{children}</div>;
@@ -156,7 +157,7 @@ export function Notice({ title, children }: { title: string; children?: Componen
 
 /** Until a screen has what it shows, or why it does not have it. */
 export const Unready = ({ title, error }: { title: string; error: string }) =>
-  (error ? <Notice title={title}><p>{error}</p></Notice> : <p class="loading" role="status">Loading</p>);
+  (error ? <Notice title={title}><p>{error}</p></Notice> : <p class="loading" role="status">{t("Loading")}</p>);
 
 let shut: (() => void) | null = null;
 /** Whether something beside others like it is open. Opening one closes the other. */
@@ -212,7 +213,7 @@ export function Asking({ button, what, sure, children, onYes }: { button: string
     <div class="asking">
       <span>{children}</span>
       <button type="button" class="button" onClick={yes}>{sure}</button>
-      <button type="button" class="button" ref={focused} onClick={() => setAsking(false)}>Cancel</button>
+      <button type="button" class="button" ref={focused} onClick={() => setAsking(false)}>{t("Cancel")}</button>
       {problem && <p class="problem" role="alert">{problem}</p>}
     </div>
   );
@@ -244,17 +245,17 @@ export function Empty() {
   const { me } = useMe();
   if (me.admin && !me.libraries.length) {
     return (
-      <Notice title="No libraries yet">
-        <p>Each folder in the comics folder can be a library, such as Manga with all its comics. Put your comics in one, then add it.</p>
-        <a class="button" href="#/settings/libraries">Add a library</a>
+      <Notice title={t("No libraries yet")}>
+        <p>{t("Each folder in the comics folder can be a library, such as Manga with all its comics. Put your comics in one, then add it.")}</p>
+        <a class="button" href="#/settings/libraries">{t("Add a library")}</a>
       </Notice>
     );
   }
   return me.admin ? (
-    <Notice title="No comics yet">
-      <p>Put CBZ, CBR or EPUB files in the folder of this library, then press Rescan in Settings, Libraries.</p>
-      <a class="button" href="#/settings/panels">Open the panel finder</a>
-      <a class="button" href="#/upload">Upload</a>
+    <Notice title={t("No comics yet")}>
+      <p>{t("Put CBZ, CBR or EPUB files in the folder of this library, then press Rescan in Settings, Libraries.")}</p>
+      <a class="button" href="#/settings/panels">{t("Open the panel finder")}</a>
+      <a class="button" href="#/upload">{t("Upload")}</a>
     </Notice>
-  ) : <Notice title="No comics for you yet"><p>Ask the admin which comics you can read.</p>{me.upload && <a class="button" href="#/upload">Upload</a>}</Notice>;
+  ) : <Notice title={t("No comics for you yet")}><p>{t("Ask the admin which comics you can read.")}</p>{me.upload && <a class="button" href="#/upload">{t("Upload")}</a>}</Notice>;
 }

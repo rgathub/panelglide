@@ -1,4 +1,5 @@
 /** Correcting the details of one comic. Several at once are in grid.tsx. */
+import { t } from "../i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
@@ -88,8 +89,8 @@ export function EditComic({ id, ...shown }: { id: string } & Shown) {
     // Not from the last visit: the form must start from what is saved now
     if (me.edit) api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => { setDetails(d); shown.onTitle(d.values.title); }, (e: Error) => setError(e.message));
   }, [id, loaded]);
-  if (!me.edit) return <p class="problem">Only the admin can give you the right to edit details.</p>;
-  if (error) return <p class="problem" role="alert">{/^No such|not available|missing/i.test(error) ? "This comic is not available any more." : error}</p>;
+  if (!me.edit) return <p class="problem">{t("Only the admin can give you the right to edit details.")}</p>;
+  if (error) return <p class="problem" role="alert">{/^No such|not available|missing/i.test(error) ? t("This comic is not available any more.") : error}</p>;
   // What is in use stays as it was, and so does what was typed
   const again = () => api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => setDetails((old) => old && { ...old, found: d.found }), () => {});
   return details && <OneForm key={loaded} id={id} details={details} saved={loaded > 0} onDeleted={again} onSaved={() => { setDetails(null); setLoaded((n) => n + 1); }} {...shown} />;
@@ -154,8 +155,8 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
         {children}
         {both.some((f) => corrected.includes(f)) && (
           <p class="was">
-            <small title="Scans keep your correction">Corrected. Found: {(Array.isArray(found) ? found.join(", ") : field === "language" && found ? named(String(found)) : String(found ?? "")) || "nothing"}</small>
-            <button type="button" class="button" aria-label={`Use the found ${NAMES[field].toLowerCase()}`} onClick={() => useFound(both)}>Use what was found</button>
+            <small title={t("Scans keep your correction")}>Corrected. Found: {(Array.isArray(found) ? found.join(", ") : field === "language" && found ? named(String(found)) : String(found ?? "")) || "nothing"}</small>
+            <button type="button" class="button" aria-label={`Use the found ${NAMES[field].toLowerCase()}`} onClick={() => useFound(both)}>{t("Use what was found")}</button>
           </p>
         )}
         {problem?.field === field && <Said problem={problem} />}
@@ -189,15 +190,15 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
         {people && row("arcs", names("arcs", "a story arc"))}
         <div class="beside">
           {row("language", (
-            <select class="field" aria-label="Language" value={draft.language} onChange={(e) => set("language", e.currentTarget.value)}>
-              <option value="">Not known</option>
+            <select class="field" aria-label={t("Language")} value={draft.language} onChange={(e) => set("language", e.currentTarget.value)}>
+              <option value="">{t("Not known")}</option>
               {languages([...options.language, draft.language]).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
             </select>
           ))}
           {text("isbn")}
         </div>
         {details.epub && <KindPicker id={id} kind={details.kind} changed={any} onChange={onSaved} />}
-        {row("description", <textarea class="field" aria-label="Description" rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
+        {row("description", <textarea class="field" aria-label={t("Description")} rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
       </div>
       <div hidden={tab !== "cover"}>
         <CoverPicker id={id} details={details} cover={cover} onCover={(next) => { setCover(next); setProblem(null); }}
@@ -218,11 +219,11 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
       {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
       <Leaving changed={any} />
       <div class="actions saving">
-        <button class="button main" disabled={saving}>{problem ? "Try again" : "Save"}</button>
-        <button class="button" data-close="yes" disabled={saving}>Save and close</button>
-        {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>Use all found details</button>}
-        <span class="saved" role="status">{saved && !any && !saving && !problem ? "Saved" : ""}</span>
-        {tab !== "files" && <small class="untouched">Your files aren't changed.</small>}
+        <button class="button main" disabled={saving}>{problem ? t("Try again") : t("Save")}</button>
+        <button class="button" data-close="yes" disabled={saving}>{t("Save and close")}</button>
+        {(!!corrected.length || cover !== null) && <button type="button" class="button" onClick={() => { useFound(corrected); setCover(null); }}>{t("Use all found details")}</button>}
+        <span class="saved" role="status">{saved && !any && !saving && !problem ? t("Saved") : ""}</span>
+        {tab !== "files" && <small class="untouched">{t("Your files aren't changed.")}</small>}
       </div>
     </form>
   );
@@ -244,14 +245,14 @@ function KindPicker({ id, kind, changed, onChange }: { id: string; kind: Comic["
     }
   };
   return (
-    <div class="detail" role="group" aria-label="Kind">
-      <h2>Kind</h2>
-      <p>{kind === "book" ? "A book, which opens as text." : "A comic, whose panels are found."}</p>
-      {!asking ? <button type="button" class="button" disabled={changed} title={changed ? "Save your changes first" : undefined} onClick={() => setAsking(true)}>This is a {other}</button> : (
+    <div class="detail" role="group" aria-label={t("Kind")}>
+      <h2>{t("Kind")}</h2>
+      <p>{kind === "book" ? t("A book, which opens as text.") : t("A comic, whose panels are found.")}</p>
+      {!asking ? <button type="button" class="button" disabled={changed} title={changed ? t("Save your changes first") : undefined} onClick={() => setAsking(true)}>This is a {other}</button> : (
         <p class="asking">
           <span>{other === "book" ? "It then opens as text." : "Its pictures are then its pages, and its panels are found."} Everyone’s place and bookmarks in it start anew.</span>
           <button type="button" class="button" disabled={busy} onClick={change}>Make it a {other}</button>
-          <button type="button" class="button" onClick={() => setAsking(false)}>Keep it</button>
+          <button type="button" class="button" onClick={() => setAsking(false)}>{t("Keep it")}</button>
         </p>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
@@ -308,27 +309,27 @@ function CoverPicker({ id, details, cover, onCover, words, onMaking }: Picking) 
   const shown = cover instanceof File ? preview : cover === "own" ? own : cover === null ? found : page(cover);
   const first = details.own_cover ? "own" : details.cover_page;
   return (
-    <div class="detail covered" role="group" aria-label="Cover">
-      <div class="now">{shown && <img key={shown} src={shown} alt={cover === first ? "The cover now" : "The new cover"} onError={(e) => { e.currentTarget.hidden = true; }} />}</div>
+    <div class="detail covered" role="group" aria-label={t("Cover")}>
+      <div class="now">{shown && <img key={shown} src={shown} alt={cover === first ? t("The cover now") : t("The new cover")} onError={(e) => { e.currentTarget.hidden = true; }} />}</div>
       <div>
-      <h2>Cover</h2>
-      <p>{cover === null ? "The one that was found." : cover === "own" ? "Your own picture." : cover instanceof File ? cover.name === "picture.jpg" ? "A picture from a link." : cover.name === "made.jpg" ? "A cover you made." : `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
+      <h2>{t("Cover")}</h2>
+      <p>{cover === null ? t("The one that was found.") : cover === "own" ? t("Your own picture.") : cover instanceof File ? cover.name === "picture.jpg" ? t("A picture from a link.") : cover.name === "made.jpg" ? t("A cover you made.") : `Your picture ${cover.name}.` : `Page ${cover + 1}.`}</p>
       <div class="actions">
-        {details.pages > 0 && <button type="button" class="button" aria-expanded={open} onClick={() => setOpen(!open)}>Choose a page</button>}
-        <input ref={input} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Cover picture" onChange={(e) => {
+        {details.pages > 0 && <button type="button" class="button" aria-expanded={open} onClick={() => setOpen(!open)}>{t("Choose a page")}</button>}
+        <input ref={input} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label={t("Cover picture")} onChange={(e) => {
           const file = e.currentTarget.files?.[0];
           if (file) onCover(file);
           e.currentTarget.value = "";
         }} />
-        <button type="button" class="button" onClick={() => input.current!.click()}>Upload a picture</button>
-        <button ref={maker} type="button" class="button" aria-expanded={making} onClick={() => { setMade(true); make(!making); }}>Make a cover</button>
-        {cover !== null && !open && <button type="button" class="button" onClick={() => onCover(null)}>Use the found cover</button>}
+        <button type="button" class="button" onClick={() => input.current!.click()}>{t("Upload a picture")}</button>
+        <button ref={maker} type="button" class="button" aria-expanded={making} onClick={() => { setMade(true); make(!making); }}>{t("Make a cover")}</button>
+        {cover !== null && !open && <button type="button" class="button" onClick={() => onCover(null)}>{t("Use the found cover")}</button>}
       </div>
       <div class="adding">
-        <input class="field" type="url" aria-label="Picture from a link" placeholder="Picture from a link" value={link} maxLength={2000}
+        <input class="field" type="url" aria-label={t("Picture from a link")} placeholder={t("Picture from a link")} value={link} maxLength={2000}
           onInput={(e) => { setLink(e.currentTarget.value); setRefused(""); }}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (link.trim()) void fromLink(); } }} />
-        <button type="button" class="button" disabled={!link.trim() || fetching} onClick={fromLink}>{fetching ? "Fetching…" : "Use the link"}</button>
+        <button type="button" class="button" disabled={!link.trim() || fetching} onClick={fromLink}>{fetching ? t("Fetching…") : t("Use the link")}</button>
       </div>
       {refused && <p class="problem" role="alert">{refused}</p>}
       </div>

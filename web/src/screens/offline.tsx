@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useState } from "preact/hooks";
 import { Cover, Notice } from "../cards";
 import { forget, keep, openKept, POSSIBLE, useKept } from "../kept";
@@ -16,13 +17,13 @@ export function Keep({ comic }: { comic: OpenComic }) {
     <span class="keep">
       {now ? (
         <>
-          <span>{now.of ? `${now.done} of ${now.of} ${comic.kind === "book" ? "files" : "pictures"}` : "Starting"}</span>
-          <progress max={now.of || 1} value={now.done} aria-label="Keeping on this device" />
-          <button class="button" onClick={now.stop}>Cancel</button>
+          <span>{now.of ? `${now.done} of ${now.of} ${comic.kind === "book" ? "files" : "pictures"}` : t("Starting")}</span>
+          <progress max={now.of || 1} value={now.done} aria-label={t("Keeping on this device")} />
+          <button class="button" onClick={now.stop}>{t("Cancel")}</button>
         </>
       ) : kept ? (
-        <><span>Kept, {size(kept.bytes)}</span><button class="button" onClick={() => forget(comic.id)}>Remove from this device</button></>
-      ) : <button class="button" onClick={() => keep(comic.id, me)}>Keep on this device</button>}
+        <><span>Kept, {size(kept.bytes)}</span><button class="button" onClick={() => forget(comic.id)}>{t("Remove from this device")}</button></>
+      ) : <button class="button" onClick={() => keep(comic.id, me)}>{t("Keep on this device")}</button>}
       {problem && !now && <span class="problem" role="alert">{problem}</span>}
     </span>
   );
@@ -39,15 +40,15 @@ export function KeptList() {
   const { comics } = useKept();
   return (
     <section>
-      <h2>On this device</h2>
-      {!POSSIBLE ? <p>To keep comics and books here and read them without a connection, open PanelGlide at an address that starts with https.</p>
-        : !comics.length ? <p>Nothing is kept yet. Choose “Keep on this device” on the page of a comic or a book to read it without a connection.</p>
+      <h2>{t("On this device")}</h2>
+      {!POSSIBLE ? <p>{t("To keep comics and books here and read them without a connection, open PanelGlide at an address that starts with https.")}</p>
+        : !comics.length ? <p>{t("Nothing is kept yet. Choose “Keep on this device” on the page of a comic or a book to read it without a connection.")}</p>
         : <p>{counted(comics)}, {size(comics.reduce((n, c) => n + c.bytes, 0))}. You can read them without a connection. Signing out removes them.</p>}
       {!!comics.length && (
         <ul class="rows">{comics.map((c) => (
           <li key={c.id}>
             <span><a href={to("comic", c.id)}>{c.title}</a><small>{size(c.bytes)}</small></span>
-            <button class="button" aria-label={`Remove ${c.title} from this device`} onClick={() => forget(c.id)}>Remove</button>
+            <button class="button" aria-label={`Remove ${c.title} from this device`} onClick={() => forget(c.id)}>{t("Remove")}</button>
           </li>
         ))}</ul>
       )}
@@ -61,9 +62,9 @@ export function Away({ onRetry }: { onRetry: () => Promise<unknown> }) {
   useEffect(() => { openKept().then(setComics, () => setComics([])); }, []);
   return (
     <main class="away">
-      <Notice title="No connection">
-        <p>PanelGlide cannot reach its server. You can read the comics and books kept on this device; what you read is sent once the server is back.</p>
-        <button class="button" disabled={busy} onClick={async () => { setBusy(true); await onRetry(); setBusy(false); }}>Try again</button>
+      <Notice title={t("No connection")}>
+        <p>{t("PanelGlide cannot reach its server. You can read the comics and books kept on this device; what you read is sent once the server is back.")}</p>
+        <button class="button" disabled={busy} onClick={async () => { setBusy(true); await onRetry(); setBusy(false); }}>{t("Try again")}</button>
       </Notice>
       <div class="grid">
         {comics?.map((c) => (

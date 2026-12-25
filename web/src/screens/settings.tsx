@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
@@ -71,8 +72,8 @@ export function SettingsPage({ section, value }: { section: string; value: strin
   );
   return (
     <div ref={box} class={section ? "sections" : "sections listed"}>
-      <nav aria-label="Settings">
-        <h2>Settings</h2>
+      <nav aria-label={t("Settings")}>
+        <h2>{t("Settings")}</h2>
         {links(seen.filter((s) => !s.admin && !(me.admin && s.edit)))}
         {me.admin && links(seen.filter((s) => s.admin || s.edit))}
         <Version />
@@ -80,7 +81,7 @@ export function SettingsPage({ section, value }: { section: string; value: strin
       {/* Not the section before, with what was typed into it */}
       {(section || !phone) && (
         <div key={shown.id} ref={page} role="region" aria-label={shown.name} tabIndex={-1}>
-          {!(asked?.id === "users" && value) && <a class="back up" href="#/settings" onClick={up}>Settings</a>}
+          {!(asked?.id === "users" && value) && <a class="back up" href="#/settings" onClick={up}>{t("Settings")}</a>}
           {shown.page(asked ? value : "")}
         </div>
       )}
@@ -101,11 +102,10 @@ function Sureness({ library: l, act }: { library: Finder; act: (path: string, me
   };
   return (
     <div class="splitting">
-      <label class="sureness">How sure the finder must be
-        <span><input type="range" min={70} max={90} step={5} value={now} aria-valuetext={`${now}%`} aria-label={`How sure the finder must be in ${l.name}`}
+      <label class="sureness">{t("How sure the finder must be")}<span><input type="range" min={70} max={90} step={5} value={now} aria-valuetext={`${now}%`} aria-label={`How sure the finder must be in ${l.name}`}
           onInput={(e) => { const sure = Number(e.currentTarget.value); setMine(sure === l.sure ? null : sure); }} onChange={(e) => save(Number(e.currentTarget.value))} /><b aria-hidden="true">{now}%</b></span>
       </label>
-      <small>Lower goes panel to panel on more pages, higher shows more pages whole. This is the finder’s own estimate, not the share of pages that come out right.</small>
+      <small>{t("Lower goes panel to panel on more pages, higher shows more pages whole. This is the finder’s own estimate, not the share of pages that come out right.")}</small>
       {!!l.older && <small>{l.older.toLocaleString()} older {one ? "comic does" : "comics do"} not follow this yet. {l.running ? `Rescan finds ${one ? "its" : "their"} panels again.`
         : `Switch on Find panels in new comics, then press Rescan to find ${one ? "its" : "their"} panels again.`}</small>}
     </div>
@@ -145,12 +145,12 @@ function PanelFinder() {
     s.current && s.pages_per_minute && `${Math.round(s.pages_per_minute)} pages a minute`].filter(Boolean).join(", ");
   return (
     <div class="settings">
-      <h1>Panel finder</h1>
+      <h1>{t("Panel finder")}</h1>
       <section>
       {facts && <p>{facts}</p>}
       {s?.worker?.warning && <p class="problem">{s.worker.warning}</p>}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
-      {s && !s.libraries.length && <p>There is no library yet. <a href="#/settings/libraries">Add one</a>, then switch on finding panels in it here.</p>}
+      {s && !s.libraries.length && <p>There is no library yet. <a href="#/settings/libraries">{t("Add one")}</a>, then switch on finding panels in it here.</p>}
       <ul class="rows finder">
         {s?.libraries.map((l) => {
           const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, left = total - done - (l.counts.failed ?? 0), current = s.current?.library === l.id ? s.current : null;
@@ -168,17 +168,17 @@ function PanelFinder() {
                 {l.error && <small><span class="problem">{sentence(l.error)}</span> <a href={to("settings", "libraries", l.id)}>See {l.name} in Libraries</a></small>}
               </span>
               <div>
-                <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />Find panels in new comics</label>
-                <button type="button" class="button" aria-label={`Rescan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? "Scanning" : "Rescan"}</button>
+                <label class="switch"><input type="checkbox" role="switch" aria-label={`Find panels in new comics of ${l.name}`} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />{t("Find panels in new comics")}</label>
+                <button type="button" class="button" aria-label={`Rescan ${l.name}`} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.scanning ? t("Scanning") : t("Rescan")}</button>
               </div>
               {!books && <Sureness library={l} act={act} />}
               {!!failed.length && (
                 <div class="failed">
-                  <h2>Failed comics</h2>
+                  <h2>{t("Failed comics")}</h2>
                   <ul class="rows">{failed.map((c) => (
                     <li key={c.id}>
                       <span><a href={to("comic", c.id)}>{c.title}</a><small>{c.error}</small></span>
-                      <button type="button" class="button" aria-label={`Try ${c.title} again`} onClick={() => act(`comics/${c.id}/process`)}>Try again</button>
+                      <button type="button" class="button" aria-label={`Try ${c.title} again`} onClick={() => act(`comics/${c.id}/process`)}>{t("Try again")}</button>
                     </li>
                   ))}</ul>
                 </div>
@@ -207,14 +207,14 @@ function MatchProviders() {
   };
   return (
     <div class="settings">
-      <h1>Match</h1>
+      <h1>{t("Match")}</h1>
       <section>
-      <p>Where Edit details can look for a comic’s details. Keys and passwords go in the container’s settings.</p>
+      <p>{t("Where Edit details can look for a comic’s details. Keys and passwords go in the container’s settings.")}</p>
       <ul class="rows">
         {(data ?? []).map((p) => (
           <li key={p.id}>
-            <span>{p.name}<small>{p.ready ? "Ready" : `Needs ${p.needs.join(" and ")}`}</small></span>
-            <label class="switch"><input type="checkbox" aria-label={`Use ${p.name}`} checked={p.ready && p.on} disabled={!p.ready} onChange={(e) => turn(p, e.currentTarget.checked)} />{p.ready && p.on ? "On" : "Off"}</label>
+            <span>{p.name}<small>{p.ready ? t("Ready") : `Needs ${p.needs.join(" and ")}`}</small></span>
+            <label class="switch"><input type="checkbox" aria-label={`Use ${p.name}`} checked={p.ready && p.on} disabled={!p.ready} onChange={(e) => turn(p, e.currentTarget.checked)} />{p.ready && p.on ? t("On") : t("Off")}</label>
           </li>
         ))}
       </ul>
@@ -245,45 +245,45 @@ function Reading() {
   };
   return (
     <div class="settings">
-      <h1>Reading</h1>
+      <h1>{t("Reading")}</h1>
       <section>
-        <h2>Pages</h2>
-        <p>How a comic opens.</p>
+        <h2>{t("Pages")}</h2>
+        <p>{t("How a comic opens.")}</p>
         <div class="opening">
-          <b>Comics</b>
-          <Choose label="Open comics in" value={settings.view} choices={OPENINGS} onChange={(view) => change({ view })} />
-          <small>Panels goes from panel to panel. Two pages are side by side, as in the printed comic; an upright phone or a narrow window shows one. Scroll has the pages below each other.</small>
+          <b>{t("Comics")}</b>
+          <Choose label={t("Open comics in")} value={settings.view} choices={OPENINGS} onChange={(view) => change({ view })} />
+          <small>{t("Panels goes from panel to panel. Two pages are side by side, as in the printed comic; an upright phone or a narrow window shows one. Scroll has the pages below each other.")}</small>
         </div>
         <div class="opening">
-          <b>Strips</b>
-          <Choose label="Open strips in" value={openStrips()} choices={{ panels: "Panels", scroll: "Scroll" }} onChange={(strips) => change({ strips })} />
-          <small>Comics with mostly wide, low pages, as in a newspaper. They are recognized by themselves and open in this view instead.</small>
+          <b>{t("Strips")}</b>
+          <Choose label={t("Open strips in")} value={openStrips()} choices={{ panels: "Panels", scroll: "Scroll" }} onChange={(strips) => change({ strips })} />
+          <small>{t("Comics with mostly wide, low pages, as in a newspaper. They are recognized by themselves and open in this view instead.")}</small>
         </div>
       </section>
       <section>
-        <h2>While reading</h2>
+        <h2>{t("While reading")}</h2>
         <div class="boxes">
-          <label><input type="checkbox" checked={mine.whole_page} onChange={(e) => prefer({ whole_page: e.currentTarget.checked })} />Show the whole page after its last panel</label>
-          <label><input type="checkbox" checked={mine.near_end} onChange={(e) => prefer({ near_end: e.currentTarget.checked })} />Finish a comic when I close it near the end</label>
-          <label><input type="checkbox" checked={settings.ask} onChange={(e) => change({ ask: e.currentTarget.checked })} />Ask whether to start over when I come back after 30 days</label>
+          <label><input type="checkbox" checked={mine.whole_page} onChange={(e) => prefer({ whole_page: e.currentTarget.checked })} />{t("Show the whole page after its last panel")}</label>
+          <label><input type="checkbox" checked={mine.near_end} onChange={(e) => prefer({ near_end: e.currentTarget.checked })} />{t("Finish a comic when I close it near the end")}</label>
+          <label><input type="checkbox" checked={settings.ask} onChange={(e) => change({ ask: e.currentTarget.checked })} />{t("Ask whether to start over when I come back after 30 days")}</label>
         </div>
-        <p><small>Near the end is the last tenth of a comic, with 5 pages or fewer left. The comic’s page then lets you keep your place.</small></p>
+        <p><small>{t("Near the end is the last tenth of a comic, with 5 pages or fewer left. The comic’s page then lets you keep your place.")}</small></p>
         {unsaved && <p class="problem" role="alert">{unsaved}</p>}
       </section>
       <section>
-        <h2>Look</h2>
-        <p>The colors of the app. Around the pages of a comic it stays dark.</p>
+        <h2>{t("Look")}</h2>
+        <p>{t("The colors of the app. Around the pages of a comic it stays dark.")}</p>
         <Looks />
       </section>
       <section>
-        <h2>On your devices</h2>
+        <h2>{t("On your devices")}</h2>
         <div class="boxes"><label><input type="checkbox" checked={settings.apart} onChange={async (e) => {
           setApart(e.currentTarget.checked);
           redraw(settings);
           await refresh();
           redraw(settings);
-        }} />Use other settings on this device</label></div>
-        <p><small>How comics open, the look, and how books look are the same wherever you sign in. A device with other settings, such as an e-reader, keeps its own. The size of covers and of a book’s text is always set on each device.</small></p>
+        }} />{t("Use other settings on this device")}</label></div>
+        <p><small>{t("How comics open, the look, and how books look are the same wherever you sign in. A device with other settings, such as an e-reader, keeps its own. The size of covers and of a book’s text is always set on each device.")}</small></p>
       </section>
       <KeptList />
     </div>
@@ -299,12 +299,12 @@ function ToCopy({ label, button, value, fresh }: { label: string; button: string
     field.current!.select();
     // Browsers have no clipboard on plain http
     const done = navigator.clipboard ? await navigator.clipboard.writeText(value).then(() => true, () => false) : document.execCommand("copy");
-    setSaid(done ? "Copied" : "Select it, and copy it yourself");
+    setSaid(done ? t("Copied") : t("Select it, and copy it yourself"));
   };
   return (
     <div class="to-copy">
       <label>{label}<input ref={field} class="field" readOnly value={value} spellcheck={false} onFocus={(e) => e.currentTarget.select()} /></label>
-      <button type="button" class="button" aria-label={button} onClick={copy}>Copy</button>
+      <button type="button" class="button" aria-label={button} onClick={copy}>{t("Copy")}</button>
       <small role="status">{said}</small>
     </div>
   );
@@ -330,37 +330,37 @@ function OtherApps() {
   };
   return (
     <section class="other-apps">
-      <h2>Other apps</h2>
-      <p>Read your library in an e-reader or comic app that knows OPDS, such as KOReader, Panels or Chunky. Give it this address, your name, and a key from below as the password. It sees what you see, and cannot change the library.</p>
-      <ToCopy label="Catalog (OPDS)" button="Copy the catalog's address" value={`${location.origin}/opds`} />
-      <ToCopy label="KOReader progress sync" button="Copy the sync address" value={`${location.origin}/koreader`} />
-      <p><small>In KOReader, set this as the custom sync server, and log in with your name and a key. Then books and comics open where you stopped, here and there.</small></p>
-      {!me.download && <p><small>You may not download, so the catalog only has comics, to read page by page. Ask the admin if you want the files.</small></p>}
+      <h2>{t("Other apps")}</h2>
+      <p>{t("Read your library in an e-reader or comic app that knows OPDS, such as KOReader, Panels or Chunky. Give it this address, your name, and a key from below as the password. It sees what you see, and cannot change the library.")}</p>
+      <ToCopy label={t("Catalog (OPDS)")} button={t("Copy the catalog's address")} value={`${location.origin}/opds`} />
+      <ToCopy label={t("KOReader progress sync")} button={t("Copy the sync address")} value={`${location.origin}/koreader`} />
+      <p><small>{t("In KOReader, set this as the custom sync server, and log in with your name and a key. Then books and comics open where you stopped, here and there.")}</small></p>
+      {!me.download && <p><small>{t("You may not download, so the catalog only has comics, to read page by page. Ask the admin if you want the files.")}</small></p>}
       {error && <p class="problem" role="alert">{error}</p>}
       <ul class="rows keys">{keys?.map((k) => (
         <li key={k.id}>
-          <span>{k.name}<small>{k.used === null ? "Not used yet" : `Last used ${dayName(k.used)}`}.{k.expires !== null && (k.expires * 1000 < Date.now() ? " It has stopped working" : ` Stops ${dayName(k.expires)}`)}</small></span>
-          <div><Asking button="Remove" what={`Remove ${k.name}`} sure="Remove this key" onYes={async () => {
+          <span>{k.name}<small>{k.used === null ? t("Not used yet") : `Last used ${dayName(k.used)}`}.{k.expires !== null && (k.expires * 1000 < Date.now() ? " It has stopped working" : ` Stops ${dayName(k.expires)}`)}</small></span>
+          <div><Asking button={t("Remove")} what={`Remove ${k.name}`} sure={t("Remove this key")} onYes={async () => {
             await api(`me/keys/${k.id}`, { method: "DELETE" });
             await reload();
           }}>Apps that use {k.name} can no longer sign in.</Asking></div>
         </li>
       ))}</ul>
       {made ? <div class="new-key">
-        <ToCopy label="Your new key" button="Copy the key" value={made} fresh />
-        <p>Put it into the app now. It is not shown again, but you can always make another.</p>
-        <button type="button" class="button main" onClick={() => { setMade(""); focusTitle(); void reload(); }}>Done</button>
+        <ToCopy label={t("Your new key")} button={t("Copy the key")} value={made} fresh />
+        <p>{t("Put it into the app now. It is not shown again, but you can always make another.")}</p>
+        <button type="button" class="button main" onClick={() => { setMade(""); focusTitle(); void reload(); }}>{t("Done")}</button>
       </div> : making ? <form ref={form} class="password" onSubmit={make}>
         <input name="username" autocomplete="username" value={me.name} readOnly hidden />
-        <label>What is it for?<input ref={first} class="field" name="name" placeholder="Kobo" maxLength={100} autocomplete="off" required /></label>
-        <label>Stops working<select class="field" name="days">
-          <option value="">Never</option><option value="30">After 30 days</option><option value="90">After 90 days</option><option value="365">After a year</option>
+        <label>{t("What is it for?")}<input ref={first} class="field" name="name" placeholder={t("Kobo")} maxLength={100} autocomplete="off" required /></label>
+        <label>{t("Stops working")}<select class="field" name="days">
+          <option value="">{t("Never")}</option><option value="30">{t("After 30 days")}</option><option value="90">{t("After 90 days")}</option><option value="365">{t("After a year")}</option>
         </select></label>
-        <label>Your own password<input class="field" type="password" name="password" autocomplete="current-password" required /></label>
-        <p><small>Changing your password removes all keys.</small></p>
-        <button class="button main">Make the key</button> <button type="button" class="button" onClick={() => { setMaking(false); setProblem(""); }}>Cancel</button>
+        <label>{t("Your own password")}<input class="field" type="password" name="password" autocomplete="current-password" required /></label>
+        <p><small>{t("Changing your password removes all keys.")}</small></p>
+        <button class="button main">{t("Make the key")}</button> <button type="button" class="button" onClick={() => { setMaking(false); setProblem(""); }}>{t("Cancel")}</button>
         <p class="problem" role="alert">{problem}</p>
-      </form> : <button type="button" class="button" onClick={() => setMaking(true)}>New key</button>}
+      </form> : <button type="button" class="button" onClick={() => setMaking(true)}>{t("New key")}</button>}
     </section>
   );
 }
@@ -393,32 +393,32 @@ function Account() {
   };
   return (
     <div class="settings">
-      <h1>Account</h1>
+      <h1>{t("Account")}</h1>
       <section>
         <p>You are signed in as {me.name}.</p>
         {problem && <p class="problem" role="alert">{problem}</p>}
-        <button class="button" onClick={signOut}>Sign out</button>
+        <button class="button" onClick={signOut}>{t("Sign out")}</button>
         <details onToggle={() => setChanged(false)}>
-          <summary>Change password</summary>
+          <summary>{t("Change password")}</summary>
           <PasswordForm name={me.name} onDone={() => { setChanged(true); void reload(); }} />
-          <p role="status">{changed && "Your password is changed. Other devices have to sign in again, and other apps need a new key."}</p>
+          <p role="status">{changed && t("Your password is changed. Other devices have to sign in again, and other apps need a new key.")}</p>
         </details>
       </section>
       <OtherApps key={String(changed)} />
       <section>
-        <h2>Signed-in devices</h2>
+        <h2>{t("Signed-in devices")}</h2>
         {error && <p class="problem" role="alert">{error}</p>}
         <ul class="rows devices">{devices?.map((d) => (
           <li key={d.id}>
-            <span>{d.device || "Unknown device"}<small>{d.current ? "This device" : d.used === null ? "Not used since the last update" : `Last used ${dayName(d.used)}`}</small></span>
-            {!d.current && <button class="button" aria-label={`Sign out ${d.device || "unknown device"}`} onClick={() => end(`/${d.id}`)}>Sign out</button>}
+            <span>{d.device || t("Unknown device")}<small>{d.current ? t("This device") : d.used === null ? t("Not used since the last update") : `Last used ${dayName(d.used)}`}</small></span>
+            {!d.current && <button class="button" aria-label={`Sign out ${d.device || "unknown device"}`} onClick={() => end(`/${d.id}`)}>{t("Sign out")}</button>}
           </li>
         ))}</ul>
-        {!!others.length && <p><small>A device you sign out also loses the comics kept on it, once it connects again.</small></p>}
-        {others.length > 1 && <Asking button="Sign out all other devices" sure={`Sign out ${others.length} devices`} onYes={async () => {
+        {!!others.length && <p><small>{t("A device you sign out also loses the comics kept on it, once it connects again.")}</small></p>}
+        {others.length > 1 && <Asking button={t("Sign out all other devices")} sure={`Sign out ${others.length} devices`} onYes={async () => {
           await api("me/sessions", { method: "DELETE" });
           await reload();
-        }}>This signs you out everywhere but here.</Asking>}
+        }}>{t("This signs you out everywhere but here.")}</Asking>}
       </section>
     </div>
   );

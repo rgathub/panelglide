@@ -1,4 +1,5 @@
 /** Stars: one's own, and those of the files. */
+import { t } from "./i18n";
 import { useEffect, useState } from "preact/hooks";
 import { api } from "./api";
 import { enter, useOnly } from "./cards";
@@ -31,10 +32,10 @@ export function Rate({ comic, onChange }: { comic: Rated; onChange?: (own: numbe
   };
   return (
     <span class="rate">
-      <span role="group" aria-label="Your rating">
+      <span role="group" aria-label={t("Your rating")}>
         {ALL.map((n) => (
           <button type="button" key={n} class={own !== null && n <= own ? "full" : ""} aria-label={named(n)} aria-pressed={n === own}
-            title={n === own ? "Remove your rating" : named(n)} onClick={() => press(n)}>★</button>
+            title={n === own ? t("Remove your rating") : named(n)} onClick={() => press(n)}>★</button>
         ))}
       </span>
       {own === null && !!comic.stars_file && <small>From the file <Stars value={comic.stars_file} /></small>}
@@ -62,9 +63,9 @@ export function StarPicker({ comics, onChange }: { comics: Rated[]; onChange: ()
       <button type="button" class="button" aria-expanded={open} disabled={!first} onClick={() => setOpen(!open)}>
         Your rating{same && first.stars !== null && `: ${named(first.stars)}`}</button>
       {open && !!first && (
-        <fieldset ref={enter} class="ages" aria-label="Your rating">
+        <fieldset ref={enter} class="ages" aria-label={t("Your rating")}>
           {[...ALL, null].map((n) => (
-            <button type="button" key={n} class="button" aria-pressed={same && first.stars === n} onClick={() => { if (!same || first.stars !== n) put(n); }}>{n === null ? "Not rated" : named(n)}</button>
+            <button type="button" key={n} class="button" aria-pressed={same && first.stars === n} onClick={() => { if (!same || first.stars !== n) put(n); }}>{n === null ? t("Not rated") : named(n)}</button>
           ))}
           {problem && <p class="problem" role="alert">{problem}</p>}
         </fieldset>

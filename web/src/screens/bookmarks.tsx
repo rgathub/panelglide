@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, coverUrl, pageUrl, useLoad } from "../api";
 import { type Named, percent, type Whereabouts } from "../book";
@@ -30,9 +31,9 @@ export function NoteForm({ note, onSave, onCancel }: { note: string; onSave: (no
   return (
     <form class="note-form" onSubmit={(e) => { e.preventDefault(); onSave(field.current!.value.trim()); }}
       onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } e.stopPropagation(); }}>
-      <input ref={(el) => { if (el && field.current !== el) el.focus(); field.current = el; }} class="field" aria-label="Note" placeholder="Note" maxLength={500} defaultValue={note} />
-      <button class="button">Save note</button>
-      <button type="button" class="button" onClick={onCancel}>Cancel</button>
+      <input ref={(el) => { if (el && field.current !== el) el.focus(); field.current = el; }} class="field" aria-label={t("Note")} placeholder={t("Note")} maxLength={500} defaultValue={note} />
+      <button class="button">{t("Save note")}</button>
+      <button type="button" class="button" onClick={onCancel}>{t("Cancel")}</button>
     </form>
   );
 }
@@ -60,8 +61,8 @@ function Row({ comic, m, stop, at, named, onChange }: { comic: Comic; m: Mark; s
       </a>
       {writing ? <NoteForm note={m.note} onSave={set} onCancel={() => { setWriting(false); setTimeout(() => button.current?.focus()); }} /> : (
         <div>
-          <button class="button" ref={button} aria-label={`${m.note ? "Change" : "Add"} the note of ${name}`} onClick={() => setWriting(true)}>{m.note ? "Change note" : "Add note"}</button>
-          <button class="button" aria-label={`Remove the bookmark of ${name}`} onClick={() => set(null)}>Remove</button>
+          <button class="button" ref={button} aria-label={`${m.note ? "Change" : "Add"} the note of ${name}`} onClick={() => setWriting(true)}>{m.note ? t("Change note") : t("Add note")}</button>
+          <button class="button" aria-label={`Remove the bookmark of ${name}`} onClick={() => set(null)}>{t("Remove")}</button>
         </div>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
@@ -70,7 +71,7 @@ function Row({ comic, m, stop, at, named, onChange }: { comic: Comic; m: Mark; s
 }
 
 /** Saves the highlights and the notes as a text file: of one title, or of all in a library. */
-const Export = ({ path }: { path: string }) => <a class="button" href={`/api/${path}`} download title="Save the highlights and notes as a text file">Export</a>;
+const Export = ({ path }: { path: string }) => <a class="button" href={`/api/${path}`} download title={t("Save the highlights and notes as a text file")}>{t("Export")}</a>;
 
 /** One highlight. `named` shows which book it is in. */
 function LightRow({ book, light: h, named, onChange }: { book: Comic; light: Light; named?: boolean; onChange: () => Promise<unknown> }) {
@@ -94,8 +95,8 @@ function LightRow({ book, light: h, named, onChange }: { book: Comic; light: Lig
       </a>
       {writing ? <NoteForm note={h.note} onSave={(note) => set({ ...h, note })} onCancel={() => { setWriting(false); setTimeout(() => button.current?.focus()); }} /> : (
         <div>
-          <button class="button" ref={button} aria-label={`${h.note ? "Change" : "Add"} the note of ${name}`} onClick={() => setWriting(true)}>{h.note ? "Change note" : "Add note"}</button>
-          <button class="button" aria-label={`Remove the highlight ${name}`} onClick={() => set(null)}>Remove</button>
+          <button class="button" ref={button} aria-label={`${h.note ? "Change" : "Add"} the note of ${name}`} onClick={() => setWriting(true)}>{h.note ? t("Change note") : t("Add note")}</button>
+          <button class="button" aria-label={`Remove the highlight ${name}`} onClick={() => set(null)}>{t("Remove")}</button>
         </div>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
@@ -106,8 +107,8 @@ function LightRow({ book, light: h, named, onChange }: { book: Comic; light: Lig
 export function BookLights({ book, onChange }: { book: OpenComic; onChange: () => Promise<unknown> }) {
   if (!book.highlights.length) return null;
   return (
-    <section class="marks" aria-label="Highlights">
-      <div class="titled"><h2>Highlights</h2><Export path={`comics/${encodeURIComponent(book.id)}/notes`} /></div>
+    <section class="marks" aria-label={t("Highlights")}>
+      <div class="titled"><h2>{t("Highlights")}</h2><Export path={`comics/${encodeURIComponent(book.id)}/notes`} /></div>
       <ul class="rows">{book.highlights.map((h) => <LightRow key={h.id} book={book} light={h} onChange={onChange} />)}</ul>
     </section>
   );
@@ -116,8 +117,8 @@ export function BookLights({ book, onChange }: { book: OpenComic; onChange: () =
 export function ComicMarks({ comic: c, names, onChange }: { comic: OpenComic; names?: Whereabouts["marks"]; onChange: () => Promise<unknown> }) {
   if (!c.bookmarks.length || !c.pages.length) return null;
   return (
-    <section class="marks" aria-label="Bookmarks">
-      <div class="titled"><h2>Bookmarks</h2>{!c.highlights.length && c.bookmarks.some((m) => m.note) && <Export path={`comics/${encodeURIComponent(c.id)}/notes`} />}</div>
+    <section class="marks" aria-label={t("Bookmarks")}>
+      <div class="titled"><h2>{t("Bookmarks")}</h2>{!c.highlights.length && c.bookmarks.some((m) => m.note) && <Export path={`comics/${encodeURIComponent(c.id)}/notes`} />}</div>
       <ul class="rows">{c.bookmarks.map((m) => {
         const page = Math.min(m.page, c.pages.length - 1), p = c.pages[page]!, box = page === m.page ? stops(p)[m.panel] : undefined;
         return <Row key={`${m.page}/${m.panel}`} comic={c} m={m} at={names?.[`${m.page}/${m.panel}`]} stop={{ page, width: p.width ?? null, height: p.height ?? null, box: box ?? null }} onChange={onChange} />;
@@ -143,14 +144,14 @@ export function Bookmarks() {
     return () => { over = true; };
   }, [books.join()]);
   useScroll(!!data && !!lights.data);
-  if (!data || !lights.data) return <Unready title="The bookmarks did not load" error={error || lights.error} />;
-  if (!data.length && !lights.data.length) return <><div class="bar"><h1>Bookmarks</h1></div><Notice title="No bookmarks yet"><p>While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again. Select text in a book to highlight it.</p></Notice></>;
+  if (!data || !lights.data) return <Unready title={t("The bookmarks did not load")} error={error || lights.error} />;
+  if (!data.length && !lights.data.length) return <><div class="bar"><h1>{t("Bookmarks")}</h1></div><Notice title={t("No bookmarks yet")}><p>{t("While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again. Select text in a book to highlight it.")}</p></Notice></>;
   return (
     <>
       <div class="bar"><h1>{many(data.length, "bookmark")}</h1>{(!!lights.data.length || data.some((m) => m.note)) && <Export path={within("notes", library)} />}</div>
       {!!data.length && <section class="marks all"><ul class="rows">{data.map((m) => <Row key={`${m.comic.id}/${m.page}/${m.panel}`} named comic={m.comic} m={m} at={names[m.comic.id]?.[`${m.page}/${m.panel}`]} stop={m.stop} onChange={reload} />)}</ul></section>}
       {!!lights.data.length && (
-        <section class="marks all" aria-label="Highlights">
+        <section class="marks all" aria-label={t("Highlights")}>
           <h2>{many(lights.data.length, "highlight")}</h2>
           <ul class="rows">{lights.data.map((h) => <LightRow key={h.id} named book={h.comic} light={h} onChange={lights.reload} />)}</ul>
         </section>

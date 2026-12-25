@@ -51,3 +51,7 @@ describe("a file of a language", () => {
   it("says what is missing, unknown, or lost a value", () => expect(check("de", { Home: "", "Delete {{name}}": "Löschen", Old: "Alt" }, english)).toEqual(
     { missing: ["Home", "{{count}} titles_one", "{{count}} titles_other"], unknown: ["Old"], wrong: ["Delete {{name}}"] }));
 });
+
+it("notices a link that was lost in a translation", () => {
+  expect(check("de", { "Open <a>Settings</a>": "Einstellungen" }, { "Open <a>Settings</a>": "Open <a>Settings</a>" }).wrong).toEqual(["Open <a>Settings</a>"]);
+});

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Card, enter, Fan, focused, NameForm, Notice, Unready, useOnly, useReturn } from "../cards";
@@ -17,7 +18,7 @@ export function Collections() {
   const { data, error, reload } = useLoad<Collection[]>("collections"), { data: comics } = useLoad<Comic[]>("comics");
   const [list, setList] = useState<ReadList | null>(null), [problem, setProblem] = useState(""), file = useRef<HTMLInputElement>(null);
   useScroll(!!data && !!comics);
-  if (!data || !comics) return <Unready title="The collections did not load" error={error} />;
+  if (!data || !comics) return <Unready title={t("The collections did not load")} error={error} />;
   if (list) return <Importing list={list} comics={comics} onClose={() => setList(null)} onSaved={reload} />;
   const open = async (chosen: File | undefined) => {
     if (!chosen) return;
@@ -33,20 +34,20 @@ export function Collections() {
     <>
       <div class="bar">
         <h1>{many(data.length, "collection")}</h1>
-        <NameForm label="New collection" button="Create" onName={async (name) => {
+        <NameForm label={t("New collection")} button={t("Create")} onName={async (name) => {
           const { id } = await create(name);
           await reload();       // or its own screen would not know it yet
           location.hash = to("collections", id);
         }} />
-        <button type="button" class="button" title="A reading list of another app (.cbl)" onClick={() => file.current?.click()}>Import a list</button>
-        <input ref={file} type="file" accept=".cbl,.xml" hidden aria-label="Reading list" onChange={(e) => { const box = e.currentTarget, chosen = box.files?.[0]; void open(chosen).then(() => { box.value = ""; }); }} />
+        <button type="button" class="button" title={t("A reading list of another app (.cbl)")} onClick={() => file.current?.click()}>{t("Import a list")}</button>
+        <input ref={file} type="file" accept=".cbl,.xml" hidden aria-label={t("Reading list")} onChange={(e) => { const box = e.currentTarget, chosen = box.files?.[0]; void open(chosen).then(() => { box.value = ""; }); }} />
       </div>
       {problem && <p class="problem" role="alert">{problem}</p>}
-      {!data.length && <Notice title="No collections yet"><p>Create one here, then add comics and books to it from their own pages.</p></Notice>}
+      {!data.length && <Notice title={t("No collections yet")}><p>{t("Create one here, then add comics and books to it from their own pages.")}</p></Notice>}
       <div class="grid wide">
         {data.map((c) => {
           const found = c.comics.flatMap((id) => known.get(id) ?? []);
-          return <Fan key={c.id} name={c.name} href={to("collections", c.id)} comics={found} note={c.owner !== null ? `Shared by ${c.owner}` : c.shared ? "Shared" : found.length ? undefined : "Empty"} />;
+          return <Fan key={c.id} name={c.name} href={to("collections", c.id)} comics={found} note={c.owner !== null ? `Shared by ${c.owner}` : c.shared ? t("Shared") : found.length ? undefined : t("Empty")} />;
         })}
       </div>
     </>
@@ -60,9 +61,9 @@ export function OneCollection({ id }: { id: string }) {
   const [problem, setProblem] = useState(""), [over, setOver] = useState(""), held = useRef("");
   const saves = useRef(Promise.resolve()), remover = useReturn(doing === "delete");
   useScroll(!!data && !!comics);
-  if (!data || !comics) return <Unready title="The collection did not load" error={error} />;
+  if (!data || !comics) return <Unready title={t("The collection did not load")} error={error} />;
   const one = data.find((c) => c.id === id);
-  if (!one) return <Notice title="There is no such collection"><a class="button" href="#/collections">All collections</a></Notice>;
+  if (!one) return <Notice title={t("There is no such collection")}><a class="button" href="#/collections">{t("All collections")}</a></Notice>;
   const known = new Map(comics.map((c) => [c.id, c]));
   const ids = (order ?? one.comics).filter((c) => known.has(c));
   listed(ids);      // for the edit window
@@ -97,23 +98,23 @@ export function OneCollection({ id }: { id: string }) {
       <div class="bar">
         <h1>{one.name}, {ids.length} {ids.length === 1 ? "comic" : "comics"}</h1>
         {!mine && <span>Shared by {one.owner}</span>}
-        {next && <a class="button main" href={to("read", next.id)} title={next.title}>{next.place || waiting.some((c) => c.finished) ? "Continue" : "Start reading"}</a>}
+        {next && <a class="button main" href={to("read", next.id)} title={next.title}>{next.place || waiting.some((c) => c.finished) ? t("Continue") : t("Start reading")}</a>}
         {mine && <>
-          <button class="button" aria-pressed={arranging} onClick={() => { toggle("arrange")(); if (arranging) void saves.current.then(reload).then(() => setOrder(null)); }} disabled={!ids.length}>Arrange</button>
-          <button class="button" aria-pressed={doing === "rename"} onClick={toggle("rename")}>Rename</button>
-          {(me.share || one.shared) && <button class="button" aria-pressed={one.shared} title={one.shared ? "Everyone sees it, with the titles they may see" : "Let everyone see it, with the titles they may see"}
-            onClick={async () => { await send("", "PUT", { shared: !one.shared }); await reload(); }}>{one.shared ? "Shared" : "Share"}</button>}
-          <button class="button" ref={remover} aria-pressed={doing === "delete"} onClick={toggle("delete")}>Delete</button>
+          <button class="button" aria-pressed={arranging} onClick={() => { toggle("arrange")(); if (arranging) void saves.current.then(reload).then(() => setOrder(null)); }} disabled={!ids.length}>{t("Arrange")}</button>
+          <button class="button" aria-pressed={doing === "rename"} onClick={toggle("rename")}>{t("Rename")}</button>
+          {(me.share || one.shared) && <button class="button" aria-pressed={one.shared} title={one.shared ? t("Everyone sees it, with the titles they may see") : t("Let everyone see it, with the titles they may see")}
+            onClick={async () => { await send("", "PUT", { shared: !one.shared }); await reload(); }}>{one.shared ? t("Shared") : t("Share")}</button>}
+          <button class="button" ref={remover} aria-pressed={doing === "delete"} onClick={toggle("delete")}>{t("Delete")}</button>
         </>}
-        <a class="button" href={`/api/collections/${id}/file`} download title="As a reading list for other apps (.cbl)">Export</a>
-        {doing === "rename" && <NameForm label="Name" name={one.name} button="Save" onName={async (name) => {
+        <a class="button" href={`/api/collections/${id}/file`} download title={t("As a reading list for other apps (.cbl)")}>{t("Export")}</a>
+        {doing === "rename" && <NameForm label={t("Name")} name={one.name} button={t("Save")} onName={async (name) => {
           await api(`collections/${id}`, { method: "PUT", body: { name } });
           await reload();
           setDoing("");
         }} />}
         {doing === "delete" && (
           <p class="asking">
-            <span>This deletes the collection, not its comics.</span>
+            <span>{t("This deletes the collection, not its comics.")}</span>
             <button class="button" onClick={async () => {
               try {
                 await api(`collections/${id}`, { method: "DELETE" });
@@ -121,19 +122,19 @@ export function OneCollection({ id }: { id: string }) {
               } catch (e) {
                 setProblem((e as Error).message);
               }
-            }}>Delete collection</button>
-            <button class="button" ref={focused} onClick={() => setDoing("")}>Keep it</button>
+            }}>{t("Delete collection")}</button>
+            <button class="button" ref={focused} onClick={() => setDoing("")}>{t("Keep it")}</button>
           </p>
         )}
       </div>
       {problem && <p class="problem" role="alert">{problem}</p>}
-      {!ids.length && !one.gaps.length && <Notice title="Nothing here yet"><p>Open a comic and use Collections to add it.</p><a class="button" href="#/library">Library</a></Notice>}
+      {!ids.length && !one.gaps.length && <Notice title={t("Nothing here yet")}><p>{t("Open a comic and use Collections to add it.")}</p><a class="button" href="#/library">{t("Library")}</a></Notice>}
       <div class="grid">
         {withGaps(ids, arranging || order ? [] : one.gaps).map((key) => {
           if (typeof key !== "string") return (
             <div key={`gap ${key.id}`} class="gap" role="group" aria-label={calledIn(key)}>
-              <b>{calledIn(key)}</b><small>Not in the library</small>
-              <button type="button" class="button" aria-label={`Remove ${calledIn(key)}`} onClick={async () => { await send(`/gaps/${key.id}`, "DELETE"); await reload(); }}>Remove</button>
+              <b>{calledIn(key)}</b><small>{t("Not in the library")}</small>
+              <button type="button" class="button" aria-label={`Remove ${calledIn(key)}`} onClick={async () => { await send(`/gaps/${key.id}`, "DELETE"); await reload(); }}>{t("Remove")}</button>
             </div>
           );
           const comic = known.get(key)!, i = ids.indexOf(key);
@@ -146,9 +147,9 @@ export function OneCollection({ id }: { id: string }) {
               onDrop={(e) => { e.preventDefault(); put(held.current, i); held.current = ""; setOver(""); }}>
               <div inert><Card comic={comic} text plain /></div>
               <div class="arrange" role="group" aria-label={comic.title}>
-                <button class="button" disabled={!i} onClick={() => put(key, i - 1)}>Earlier</button>
-                <button class="button" disabled={i === ids.length - 1} onClick={() => put(key, i + 1)}>Later</button>
-                <button class="button" aria-label={`Remove ${comic.title}`} onClick={() => remove(key)}>Remove</button>
+                <button class="button" disabled={!i} onClick={() => put(key, i - 1)}>{t("Earlier")}</button>
+                <button class="button" disabled={i === ids.length - 1} onClick={() => put(key, i + 1)}>{t("Later")}</button>
+                <button class="button" aria-label={`Remove ${comic.title}`} onClick={() => remove(key)}>{t("Remove")}</button>
               </div>
             </div>
           );
@@ -180,7 +181,7 @@ export function Collect({ comics, onChange }: { comics: string[]; onChange?: () 
     <div class="collect">
       <button type="button" class="button" aria-expanded={open} disabled={!comics.length} onClick={() => setOpen(!open)}>Collections{!!within.length && ` (${within.length})`}</button>
       {open && !!comics.length && (
-        <fieldset ref={enter} aria-label="Collections">
+        <fieldset ref={enter} aria-label={t("Collections")}>
           {data.map((c) => {
             const those = having(c), n = those.length;
             return (
@@ -198,7 +199,7 @@ export function Collect({ comics, onChange }: { comics: string[]; onChange?: () 
               </label>
             );
           })}
-          <NameForm label="New collection" button="Create and add" onName={async (name) => put((await create(name)).id, comics, true)} />
+          <NameForm label={t("New collection")} button={t("Create and add")} onName={async (name) => put((await create(name)).id, comics, true)} />
           {problem && <p class="problem" role="alert">{problem}</p>}
         </fieldset>
       )}

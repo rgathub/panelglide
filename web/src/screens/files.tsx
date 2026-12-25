@@ -1,4 +1,5 @@
 /** All files of a comic in its folder. The admin can delete those that only support it. */
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { Asking } from "../cards";
@@ -40,27 +41,27 @@ export function FilesTab({ id, onDeleted }: { id: string; onDeleted: () => void 
   const pictures = !!found?.files.some((f) => f.picture);     // then all names line up
   return (
     <div>
-      <div class="detail files" role="group" aria-label="Files">
-        <h2 ref={heading} tabIndex={-1}>Files</h2>
+      <div class="detail files" role="group" aria-label={t("Files")}>
+        <h2 ref={heading} tabIndex={-1}>{t("Files")}</h2>
         {error && <p class="problem" role="alert">{error}</p>}
         {found && !error && (
           <>
-            <p>{found.folder ? <>In the folder <b>{found.folder}</b>.</> : "In the library’s own folder."}{found.shared && " Other comics are there too, so only files with this comic’s name are listed."}</p>
+            <p>{found.folder ? <>In the folder <b>{found.folder}</b>.</> : t("In the library’s own folder.")}{found.shared && " Other comics are there too, so only files with this comic’s name are listed."}</p>
             <ul>
               {found.files.map((f) => (
                 <li key={f.name}>
                   {pictures && (f.picture ? <Small key={f.modified} from={`/api/${here}/${encodeURIComponent(f.name)}/picture?${f.size}-${f.modified}`} /> : <i />)}
                   <span><b>{f.name}</b><small>{[KINDS[f.kind], size(f.size), DAY.format(f.modified)].filter(Boolean).join(", ")}</small></span>
                   {me.admin && f.kind === "other" && !found.problem && (
-                    <Asking button="Delete" what={`Delete ${f.name}`} sure="Delete the file" onYes={() => remove(f)}>
+                    <Asking button={t("Delete")} what={`Delete ${f.name}`} sure={t("Delete the file")} onYes={() => remove(f)}>
                       This deletes {f.name} from the folder. {LOST[f.name.toLowerCase()]} It cannot be undone.
                     </Asking>
                   )}
                 </li>
               ))}
             </ul>
-            {!found.files.length && <p>There are no files here now.</p>}
-            {me.admin && <p><small>{found.problem ? `${found.problem}.` : "The comic, and other files that could be books, can’t be deleted here."}</small></p>}
+            {!found.files.length && <p>{t("There are no files here now.")}</p>}
+            {me.admin && <p><small>{found.problem ? `${found.problem}.` : t("The comic, and other files that could be books, can’t be deleted here.")}</small></p>}
           </>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { LEAD, near, pageAt, panelAt, type Row, rows, WIDEST } from "../scrolling";
@@ -25,7 +26,7 @@ function Sheet({ comic, page, number, row, width, cut, onSize, onCut }: { cut: B
     <div class="sheet-of" data-page={number} style={{ top: `${row.top}px`, height: `${row.height}px`, width: `${width}px` }}>
       {picture.state === "failed" ? (
         <div class="lost" role="alert"><p>Page {number + 1} did not load</p>
-          <button class="button" onClick={(e) => { e.stopPropagation(); picture.load(); }}>Try again</button></div>
+          <button class="button" onClick={(e) => { e.stopPropagation(); picture.load(); }}>{t("Try again")}</button></div>
       ) : <Picture of={picture} />}
     </div>
   );
@@ -114,7 +115,7 @@ export function Roll({ comic, pages, sizes, at, handle, cut, onSize, onCut, onMo
     <div class="roll" ref={box} onScroll={scrolled} onPointerDown={() => { pressed.current = true; }} onClick={click}>
       <div class="rolled" style={{ height: `${height}px`, width: `${width}px` }}>
         {shown}
-        <p class="onward" style={{ top: `${last.top + last.height}px` }}>Scroll on to finish</p>
+        <p class="onward" style={{ top: `${last.top + last.height}px` }}>{t("Scroll on to finish")}</p>
       </div>
     </div>
   );

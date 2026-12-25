@@ -1,4 +1,5 @@
 /** More like this, on a title's page. It loads after the rest, and is not there when nothing is alike. */
+import { t } from "../i18n";
 import { useLoad } from "../api";
 import { Card } from "../cards";
 import { listed } from "../opened";
@@ -8,8 +9,8 @@ export function MoreLike({ comic }: { comic: Comic }) {
   const { data } = useLoad<Comic[]>(`comics/${encodeURIComponent(comic.id)}/like`);
   if (!data?.length) return null;
   return (
-    <section class="alike" aria-label="More like this">
-      <h2>More like this</h2>
+    <section class="alike" aria-label={t("More like this")}>
+      <h2>{t("More like this")}</h2>
       <div onClickCapture={() => listed(data.map((c) => c.id))}>{data.map((c) => <Card key={c.id} comic={c} text plain />)}</div>
     </section>
   );

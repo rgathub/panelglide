@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, coverUrl, signIn, useLoad } from "./api";
@@ -73,13 +74,13 @@ function Search() {
   const listing = open && !!text.trim();
   return (
     <div class="search" ref={box}>
-      <input type="search" placeholder="Search titles, series, authors" aria-label="Search" value={text} role="combobox" list={undefined}
+      <input type="search" placeholder={t("Search titles, series, authors")} aria-label={t("Search")} value={text} role="combobox" list={undefined}
         aria-expanded={listing} aria-controls="found" aria-autocomplete="list" autocomplete="off"
         aria-activedescendant={listing && chosen >= 0 ? `found-${chosen}` : undefined} onKeyDown={key} onFocus={() => { want(true); setOpen(true); }}
         onInput={(e) => { setText(e.currentTarget.value); setChosen(-1); setOpen(true); }} />
       {listing && (
-        <div id="found" role="listbox" aria-label="Results">
-          {!all.length && <p>{list ? "Nothing found" : error || "Loading"}</p>}
+        <div id="found" role="listbox" aria-label={t("Results")}>
+          {!all.length && <p>{list ? t("Nothing found") : error || t("Loading")}</p>}
           {groups.map(([name, items]) => !!items.length && (
             <div role="group" aria-label={name} key={name}>
               <p>{name}</p>
@@ -105,9 +106,9 @@ function Switcher({ place }: { place: string }) {
   const { me, library, pick, locked } = useMe();
   if (!me.libraries.length || place === "edit") return null;     // what is edited belongs to one library
   const mark = <Icon path={PLACES[1][2]} />;
-  if (me.libraries.length === 1) return <span class="shelf-pick" title="Library">{mark}<span>{me.libraries[0]!.name}</span></span>;
+  if (me.libraries.length === 1) return <span class="shelf-pick" title={t("Library")}>{mark}<span>{me.libraries[0]!.name}</span></span>;
   return (
-    <label class="shelf-pick">{mark}<select aria-label="Library" value={library} disabled={locked} title={locked ? "Comics are being uploaded to this library" : undefined} onChange={(e) => {
+    <label class="shelf-pick">{mark}<select aria-label={t("Library")} value={library} disabled={locked} title={locked ? t("Comics are being uploaded to this library") : undefined} onChange={(e) => {
       pick(e.currentTarget.value);
       // Settings are the same for every library, and a form may be half filled. Uploads go to the one just chosen
       if (place === "settings" || place === "upload") return;
@@ -126,7 +127,7 @@ function Tools({ place, section }: { place: string; section: string }) {
     <a class={`you-${key}`} href={key === "account" ? "#/settings/account" : to(key)} aria-label={text ? `${name} of ${text}` : name} title={name} aria-current={on ? "page" : undefined}>{text && <span>{text}</span>}<Icon path={path} /></a>
   );
   return (
-    <nav class="you" aria-label="You and this server">
+    <nav class="you" aria-label={t("You and this server")}>
       {link("stats", "Stats", STATS, place === "stats")}
       {(me.upload || me.admin) && link("upload", "Upload", UPLOAD, place === "upload")}
       {link("settings", "Settings", GEAR, place === "settings" && !account)}
@@ -143,7 +144,7 @@ export function Version() {
   return (
     <p class="version">
       <a href={`${RELEASES}/tag/v${version}`} target="_blank" rel="noreferrer" aria-label={`Version ${version}, on GitHub`}>v{version}</a>
-      {update && <a class="newer" href={update.url} target="_blank" rel="noreferrer" title={`Version ${update.version} is out`} aria-label={`Update: version ${update.version} is out, on GitHub`}>Update</a>}
+      {update && <a class="newer" href={update.url} target="_blank" rel="noreferrer" title={`Version ${update.version} is out`} aria-label={`Update: version ${update.version} is out, on GitHub`}>{t("Update")}</a>}
     </p>
   );
 }
@@ -153,12 +154,12 @@ export function Frame({ place, section, children }: { place: string; section: st
   return (
     <>
       <header class="top">
-        <a class="brand" href="#/" aria-label="PanelGlide, home"><img src={icon} alt="" /><b>PanelGlide</b></a>
+        <a class="brand" href="#/" aria-label={t("PanelGlide, home")}><img src={icon} alt="" /><b>{t("PanelGlide")}</b></a>
         <Switcher place={place} />
         <Search />
         <Tools place={place} section={section} />
       </header>
-      <nav class="rail" aria-label="Main">
+      <nav class="rail" aria-label={t("Main")}>
         {PLACES.map(([key, name, path]) => (
           <a key={key} class={key} href={to(key)} title={name} aria-current={here === key || (key === "more" && UNDER_MORE.includes(here)) ? "page" : undefined}><Icon path={path} />{name}</a>
         ))}
@@ -188,12 +189,12 @@ export function SignIn() {
     }
   };
   return (
-    <div class="sign-in" role="dialog" aria-modal="true" aria-label="Sign in">
+    <div class="sign-in" role="dialog" aria-modal="true" aria-label={t("Sign in")}>
       <form ref={form} onSubmit={submit}>
-        <h1><img src={icon} alt="" /> PanelGlide</h1>
-        <label>Name<input ref={name} name="username" autocomplete="username" autocapitalize="none" defaultValue={settings.name} required /></label>
-        <label>Password<input ref={field} type="password" name="password" autocomplete="current-password" required /></label>
-        <button class="button main" disabled={busy}>Sign in</button>
+        <h1><img src={icon} alt="" />{" "}{t("PanelGlide")}</h1>
+        <label>{t("Name")}<input ref={name} name="username" autocomplete="username" autocapitalize="none" defaultValue={settings.name} required /></label>
+        <label>{t("Password")}<input ref={field} type="password" name="password" autocomplete="current-password" required /></label>
+        <button class="button main" disabled={busy}>{t("Sign in")}</button>
         <p role="alert">{error}</p>
       </form>
     </div>
@@ -206,7 +207,7 @@ export function PasswordForm({ name, forced, onDone }: { name: string; forced?: 
   const submit = async (e: Event) => {
     e.preventDefault();
     const given = new FormData(form.current!), password = given.get("password");
-    if (password !== given.get("again")) return setProblem("The two new passwords are not the same");
+    if (password !== given.get("again")) return setProblem(t("The two new passwords are not the same"));
     try {
       await api("me/password", { method: "PUT", body: { old: given.get("old") ?? "", password } });
       form.current?.reset();
@@ -219,10 +220,10 @@ export function PasswordForm({ name, forced, onDone }: { name: string; forced?: 
   return (
     <form ref={form} class="password" onSubmit={submit}>
       <input name="username" autocomplete="username" value={name} readOnly hidden />
-      {!forced && <label>Current password<input class="field" type="password" name="old" autocomplete="current-password" required /></label>}
-      <label>New password<input ref={(el) => { if (el && forced && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" type="password" name="password" autocomplete="new-password" minLength={8} required /></label>
-      <label>New password again<input class="field" type="password" name="again" autocomplete="new-password" required /></label>
-      <button class={forced ? "button main" : "button"}>{forced ? "Save and start" : "Change password"}</button>
+      {!forced && <label>{t("Current password")}<input class="field" type="password" name="old" autocomplete="current-password" required /></label>}
+      <label>{t("New password")}<input ref={(el) => { if (el && forced && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" type="password" name="password" autocomplete="new-password" minLength={8} required /></label>
+      <label>{t("New password again")}<input class="field" type="password" name="again" autocomplete="new-password" required /></label>
+      <button class={forced ? "button main" : "button"}>{forced ? t("Save and start") : t("Change password")}</button>
       <p class="problem" role="alert">{problem}</p>
     </form>
   );
@@ -231,9 +232,9 @@ export function PasswordForm({ name, forced, onDone }: { name: string; forced?: 
 export const FirstPassword = ({ name, onDone }: { name: string; onDone: () => unknown }) => (
   <div class="sign-in">
     <div>
-      <h1><img src={icon} alt="" /> PanelGlide</h1>
-      <h2>Choose a new password</h2>
-      <p>You signed in with the standard password, which everyone knows. PanelGlide opens once it is replaced.</p>
+      <h1><img src={icon} alt="" />{" "}{t("PanelGlide")}</h1>
+      <h2>{t("Choose a new password")}</h2>
+      <p>{t("You signed in with the standard password, which everyone knows. PanelGlide opens once it is replaced.")}</p>
       <PasswordForm name={name} forced onDone={onDone} />
     </div>
   </div>

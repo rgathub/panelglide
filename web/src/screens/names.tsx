@@ -1,4 +1,5 @@
 /** Settings, Names: another name for an author, a series or a publisher, in all titles. The files stay as they are. */
+import { t } from "../i18n";
 import { useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { focused, Unready, useReturn } from "../cards";
@@ -33,11 +34,11 @@ function NameRow({ one, kind, all, where, onSaved }: { one: Named; kind: NameKin
     <li>
       <span><b>{name}</b><small>{[many(one.comics, "title"), where].filter(Boolean).join(", ")}</small></span>
       <div>
-        {!open ? <button type="button" class="button" ref={opener} aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>Rename</button> : into ? (
+        {!open ? <button type="button" class="button" ref={opener} aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>{t("Rename")}</button> : into ? (
           <div class="asking">
             <span>{into.name} is there already, with {many(into.comics, "title")}. The two become one.</span>
             <button type="button" class="button" onClick={() => save(into.name)}>Merge into {into.name}</button>
-            <button type="button" class="button" ref={focused} onClick={() => setInto(null)}>Cancel</button>
+            <button type="button" class="button" ref={focused} onClick={() => setInto(null)}>{t("Cancel")}</button>
           </div>
         ) : (
           <form onSubmit={(e) => {
@@ -49,8 +50,8 @@ function NameRow({ one, kind, all, where, onSaved }: { one: Named; kind: NameKin
             else void save(next);
           }}>
             <input ref={(el) => { if (el && !field.current) el.focus(); field.current = el; }} class="field" aria-label={`New name for ${name}`} defaultValue={name} maxLength={500} required />
-            <button class="button">Save</button>
-            <button type="button" class="button" onClick={close}>Cancel</button>
+            <button class="button">{t("Save")}</button>
+            <button type="button" class="button" onClick={close}>{t("Cancel")}</button>
             {problem && <p class="problem" role="alert">{problem}</p>}
           </form>
         )}
@@ -69,22 +70,21 @@ export function NamesPage() {
   const saved = () => Promise.all([reload(), again()]);
   return (
     <div class="settings names">
-      <h1>Names</h1>
-      <p>Give an author, a series or a publisher another name in all titles, also in those that are added later. A name that is there already becomes one with it. Your files stay as they are.</p>
+      <h1>{t("Names")}</h1>
+      <p>{t("Give an author, a series or a publisher another name in all titles, also in those that are added later. A name that is there already becomes one with it. Your files stay as they are.")}</p>
       <div class="finding-names">
-        <label>Kind
-          <select class="field" value={kind} onChange={(e) => { setKind(e.currentTarget.value as NameKind); setWords(""); setSaid(""); }}>
+        <label>{t("Kind")}<select class="field" value={kind} onChange={(e) => { setKind(e.currentTarget.value as NameKind); setWords(""); setSaid(""); }}>
             {Object.entries(KINDS).map(([id, k]) => <option key={id} value={id}>{k.title}</option>)}
           </select>
         </label>
         <label>{find}<input class="field" type="search" value={words} onInput={(e) => setWords(e.currentTarget.value)} /></label>
       </div>
-      {!data ? <Unready title="The names did not load" error={error} /> : (
+      {!data ? <Unready title={t("The names did not load")} error={error} /> : (
         <>
           {!!(data.changed.length || said) && (
             <section aria-labelledby="changed-names">
-              <h2 id="changed-names">Changed names</h2>
-              <p>Undo brings back what the files say, once they are scanned.</p>
+              <h2 id="changed-names">{t("Changed names")}</h2>
+              <p>{t("Undo brings back what the files say, once they are scanned.")}</p>
               <ul class="rows" aria-labelledby="changed-names">
                 {data.changed.map(({ name, now, library }) => (
                   <li key={library + name}>
@@ -97,7 +97,7 @@ export function NamesPage() {
                         setSaid((e as Error).message);
                       }
                       await saved();
-                    }}>Undo</button></div>
+                    }}>{t("Undo")}</button></div>
                   </li>
                 ))}
               </ul>
@@ -106,7 +106,7 @@ export function NamesPage() {
           )}
           <section aria-labelledby="all-names">
             <h2 id="all-names">{title}</h2>
-            {!found.length && <p>{words ? "No name has these words." : "There are none yet."}</p>}
+            {!found.length && <p>{words ? t("No name has these words.") : t("There are none yet.")}</p>}
             <ul class="rows" aria-labelledby="all-names">
               {some.map((n) => <NameRow key={kind + n.library + n.name} one={n} kind={kind} all={data.names} where={where(n.library)} onSaved={saved} />)}
             </ul>
@@ -136,7 +136,7 @@ export function SpelledRow({ one: { kind, library, names }, busy, act }: { one: 
       </fieldset>
       <div>
         <button type="button" class="button" disabled={busy} onClick={() => act(use)}>Use {right}</button>
-        <button type="button" class="button" disabled={busy} onClick={() => act(() => api("checkup/apart", { method: "PUT", body: { kind, library, names: names.map((n) => n.name) } }))}>Keep them apart</button>
+        <button type="button" class="button" disabled={busy} onClick={() => act(() => api("checkup/apart", { method: "PUT", body: { kind, library, names: names.map((n) => n.name) } }))}>{t("Keep them apart")}</button>
       </div>
     </li>
   );

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Covering } from "./covering";
@@ -22,7 +23,7 @@ export function Home() {
   const [gone, setGone] = useState<Hiding | null>(null), [problem, setProblem] = useState(""), undo = useRef<HTMLButtonElement>(null);
   useScroll(!!data);
   useEffect(() => { setGone(null); setProblem(""); }, [library]);
-  if (!data) return <Unready title="Home did not load" error={error} />;
+  if (!data) return <Unready title={t("Home did not load")} error={error} />;
   if (!data.length) return <Empty />;
   const on = (c: Comic, ...names: string[]) => data.some((s) => names.includes(s.name) && s.comics.some((o) => o.id === c.id));
   const change = async (what: Hiding, hidden: boolean) => {
@@ -46,16 +47,16 @@ export function Home() {
     );
   };
   const note = (gone || problem) && (
-    <div class="selecting hid" role="group" aria-label="Hidden from Home">
+    <div class="selecting hid" role="group" aria-label={t("Hidden from Home")}>
       {problem ? <p class="problem" role="alert">{problem}</p>
         : <p role="status">{gone!.series ? gone!.comic.series : gone!.comic.title} is hidden until you read it again.</p>}
-      {gone && <button type="button" class="button" ref={undo} onClick={() => change(gone, false)}>Undo</button>}
-      <button type="button" class="button" onClick={() => { setGone(null); setProblem(""); focusTitle(); }}>Close</button>
+      {gone && <button type="button" class="button" ref={undo} onClick={() => change(gone, false)}>{t("Undo")}</button>}
+      <button type="button" class="button" onClick={() => { setGone(null); setProblem(""); focusTitle(); }}>{t("Close")}</button>
     </div>
   );
   return (
     <Covering comics={[...data, ...own].flatMap((s) => s.comics)} reload={reload} extra={extra} note={note}>
-      <h1 class="unseen">Home</h1>
+      <h1 class="unseen">{t("Home")}</h1>
       <div class="shelves">{data.map((s) => <ShelfRow key={s.name} shelf={s} />)}{own.map((s) => <ShelfRow key={s.id} shelf={s} href={to("library", "saved", s.id)} />)}</div>
     </Covering>
   );

@@ -1,4 +1,5 @@
 /** Settings, Check-up: what in the libraries needs a look. Nothing changes until the admin says so. */
+import { t } from "../i18n";
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { api, useLoad } from "../api";
@@ -45,7 +46,7 @@ function OneCopy({ copy: c, ticked, last, onTick }: { copy: Copy; ticked: boolea
       <div>
         <b>{c.title}</b>
         <dl>{facts.filter(([, value]) => value).map(([name, value]) => <><dt>{name}</dt><dd>{value}</dd></>)}</dl>
-        <label><input type="checkbox" checked={ticked} disabled={last} onChange={(e) => onTick(e.currentTarget.checked)} />{last ? "One copy has to stay" : "Delete this copy"}</label>
+        <label><input type="checkbox" checked={ticked} disabled={last} onChange={(e) => onTick(e.currentTarget.checked)} />{last ? t("One copy has to stay") : t("Delete this copy")}</label>
       </div>
     </li>
   );
@@ -60,16 +61,16 @@ function Twice({ group, act, busy }: { group: Copy[]; act: Act; busy: boolean })
   return (
     <li>
       <span><b>{title}{numbered(group)}</b><small>{[authors.join(", "), many(group.length, "copy", "copies")].filter(Boolean).join(", ")}</small></span>
-      <div><button type="button" class="button" aria-expanded={open} aria-label={`Compare the copies of ${title}${numbered(group)}`} onClick={() => setOpen(!open)}>Compare</button></div>
+      <div><button type="button" class="button" aria-expanded={open} aria-label={`Compare the copies of ${title}${numbered(group)}`} onClick={() => setOpen(!open)}>{t("Compare")}</button></div>
       {open && (
         <div class="compared">
           <ul class="copies" aria-label={`Copies of ${title}`}>
             {group.map((c) => <OneCopy key={c.id} copy={c} ticked={ticks.has(c.id)} last={!ticks.has(c.id) && gone.length === group.length - 1}
               onTick={(on) => { const next = new Set(gone); if (on) next.add(c.id); else next.delete(c.id); setTicks(next); }} />)}
           </ul>
-          <button type="button" class="button" disabled={busy || !gone.length} onClick={() => act(() => trash(gone))}>{gone.length ? `Move ${gone.length} to the trash` : "Move to the trash"}</button>
-          <button type="button" class="button" disabled={busy} onClick={() => act(() => api("checkup/kept", { method: "PUT", body: { comics: group.map((c) => c.id) } }))}>Keep all</button>
-          <small>Keep all takes this title off the list, until there is another copy of it.</small>
+          <button type="button" class="button" disabled={busy || !gone.length} onClick={() => act(() => trash(gone))}>{gone.length ? `Move ${gone.length} to the trash` : t("Move to the trash")}</button>
+          <button type="button" class="button" disabled={busy} onClick={() => act(() => api("checkup/kept", { method: "PUT", body: { comics: group.map((c) => c.id) } }))}>{t("Keep all")}</button>
+          <small>{t("Keep all takes this title off the list, until there is another copy of it.")}</small>
         </div>
       )}
     </li>
@@ -85,13 +86,11 @@ function Gone({ gone, act, busy }: { gone: CheckUp["gone"]; act: Act; busy: bool
   return (
     <>
       {gone.length > 1 && (
-        <Asking button={`Clear all ${gone.length.toLocaleString()}`} sure="Clear them" onYes={() => act(() => clear(gone.map((c) => c.id)))}>
-          These titles leave the library. What was read stays, and comes back with the same file.
-        </Asking>
+        <Asking button={`Clear all ${gone.length.toLocaleString()}`} sure={t("Clear them")} onYes={() => act(() => clear(gone.map((c) => c.id)))}>{t("These titles leave the library. What was read stays, and comes back with the same file.")}</Asking>
       )}
       <ul class="rows">
         {some.map((c) => <li key={c.id}><span><b>{c.title}</b><small>{c.path}</small></span>
-          <div><button type="button" class="button" disabled={busy} aria-label={`Clear ${c.title}`} onClick={() => act(() => clear([c.id]))}>Clear</button></div></li>)}
+          <div><button type="button" class="button" disabled={busy} aria-label={`Clear ${c.title}`} onClick={() => act(() => clear([c.id]))}>{t("Clear")}</button></div></li>)}
       </ul>
       {end}
     </>
@@ -118,53 +117,52 @@ export function CheckUpPage() {
   const lacks = me.libraries.map((l) => ({ ...l, names: Object.keys(WITHOUT).filter((name) => d?.lacks[l.id]?.[name]) })).filter((l) => l.names.length);
   return (
     <section class="settings checkup">
-      <h1>Check-up</h1>
-      <p>What in your libraries needs a look, as of the last scan. Nothing changes by itself.</p>
+      <h1>{t("Check-up")}</h1>
+      <p>{t("What in your libraries needs a look, as of the last scan. Nothing changes by itself.")}</p>
       {me.libraries.length > 1 && (
-        <label class="look-in">Look in
-          <select class="field" value={library} onChange={(e) => setLibrary(e.currentTarget.value)}>
-            <option value="">All libraries</option>
+        <label class="look-in">{t("Look in")}<select class="field" value={library} onChange={(e) => setLibrary(e.currentTarget.value)}>
+            <option value="">{t("All libraries")}</option>
             {me.libraries.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         </label>
       )}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
-      {d && !d.twice.length && !d.gone.length && !d.broken.length && !d.failed.length && !d.spelled.length && !lacks.length && <p>Nothing needs a look.</p>}
+      {d && !d.twice.length && !d.gone.length && !d.broken.length && !d.failed.length && !d.spelled.length && !lacks.length && <p>{t("Nothing needs a look.")}</p>}
       {!!d?.twice.length && (
-        <Part name="More than once" count={d.twice.length} note="The same title and authors, or the very same file. Compare the copies, and choose which to keep.">
+        <Part name="More than once" count={d.twice.length} note={t("The same title and authors, or the very same file. Compare the copies, and choose which to keep.")}>
           <ul class="rows">{twice.some.map((group) => <Twice key={JSON.stringify([group[0]!.kind, group[0]!.title, group[0]!.authors, group[0]!.series_index])} group={group} act={act} busy={busy} />)}</ul>
           {twice.end}
         </Part>
       )}
       {!!d?.gone.length && (
-        <Part name="File is gone" count={d.gone.length} note="These titles are in the library, but their files are not in the folder any more.">
+        <Part name="File is gone" count={d.gone.length} note={t("These titles are in the library, but their files are not in the folder any more.")}>
           <Gone key={library} gone={d.gone} act={act} busy={busy} />
         </Part>
       )}
       {!!(d?.broken.length || d?.failed.length) && (
-        <Part name="Cannot be read" count={d.broken.length + d.failed.length} note="These files are damaged, or are not what their name says.">
+        <Part name="Cannot be read" count={d.broken.length + d.failed.length} note={t("These files are damaged, or are not what their name says.")}>
           <ul class="rows">
             {failed.some.map((c) => <li key={c.id}><span><b><a href={to("comic", c.id)}>{c.title}</a></b><small>{c.error}</small></span>
               <div>
-                <button type="button" class="button" disabled={busy} aria-label={`Try ${c.title} again`} onClick={() => act(() => api(`comics/${c.id}/process`, { method: "POST" }))}>Try again</button>
-                <button type="button" class="button" disabled={busy} aria-label={`Move ${c.title} to the trash`} onClick={() => act(() => trash([c.id]))}>Move to the trash</button>
+                <button type="button" class="button" disabled={busy} aria-label={`Try ${c.title} again`} onClick={() => act(() => api(`comics/${c.id}/process`, { method: "POST" }))}>{t("Try again")}</button>
+                <button type="button" class="button" disabled={busy} aria-label={`Move ${c.title} to the trash`} onClick={() => act(() => trash([c.id]))}>{t("Move to the trash")}</button>
               </div></li>)}
             {broken.some.map((f) => <li key={f.library + f.path}><span><b>{f.path}</b><small>{size(f.size)}</small></span>
-              <div><button type="button" class="button" disabled={busy} aria-label={`Move ${f.path} to the trash`} onClick={() => act(() => trash([], [{ library: f.library, path: f.path }]))}>Move to the trash</button></div></li>)}
+              <div><button type="button" class="button" disabled={busy} aria-label={`Move ${f.path} to the trash`} onClick={() => act(() => trash([], [{ library: f.library, path: f.path }]))}>{t("Move to the trash")}</button></div></li>)}
           </ul>
           {failed.end}{broken.end}
         </Part>
       )}
       {!!d?.spelled.length && (
-        <Part name="Spelled in different ways" count={d.spelled.length} note="These names differ only in capitals, accents, spaces or punctuation. The one you choose counts in all titles, and can be undone in Settings, Names.">
+        <Part name="Spelled in different ways" count={d.spelled.length} note={t("These names differ only in capitals, accents, spaces or punctuation. The one you choose counts in all titles, and can be undone in Settings, Names.")}>
           <ul class="rows">{spelled.some.map((one) => <SpelledRow key={JSON.stringify(one)} one={one} busy={busy} act={act} />)}</ul>
           {spelled.end}
         </Part>
       )}
       {!!lacks.length && (
-        <div class="review" role="group" aria-label="Missing details">
-          <h2>Missing details</h2>
-          <p>Each opens the library with only these titles, to edit one or many. A title without a cover file shows its first page, or the picture in the book.</p>
+        <div class="review" role="group" aria-label={t("Missing details")}>
+          <h2>{t("Missing details")}</h2>
+          <p>{t("Each opens the library with only these titles, to edit one or many. A title without a cover file shows its first page, or the picture in the book.")}</p>
           {lacks.map((l) => (
             <div key={l.id}>
               {me.libraries.length > 1 && <h3>{l.name}</h3>}

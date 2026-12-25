@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useMemo, useState } from "preact/hooks";
 import { listed } from "../opened";
 import { api, useLoad } from "../api";
@@ -38,7 +39,7 @@ const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
     case "direction": return value === "ltr" ? "Left to right" : "Right to left";
     case "age": return value ? ageName(Number(value)) : "No rating";
     case "stars": return STARS[value];
-    case "tag": return value ? tags.find((t) => t.id === value)?.name ?? "Tag" : "No tag";
+    case "tag": return value ? tags.find((x) => x.id === value)?.name ?? "Tag" : "No tag";
     case "lacks": return LACKS[value];
     case "decade": return `${value}s`;
     case "language": return value ? named(value) : "No language";
@@ -92,7 +93,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
   const groups = useMemo(() => (group ? groupsOf(shown, sort, descending) : null), [group, shown, sort, descending]);
   const inOrder = useMemo(() => (groups ? groups.flatMap((g) => g.comics) : shown), [groups, shown]);
   const { some, end } = useMore<Comic | Group>(groups ?? shown, `${library} ${group} ${sort} ${descending} ${seed} ${JSON.stringify(filters)}`);
-  if (!data) return <Unready title="The library did not load" error={error} />;
+  if (!data) return <Unready title={t("The library did not load")} error={error} />;
   if (!data.length) return <Empty />;
   const setFilters = (next: Filter[]) => {
     if (!next.length || kind) closeFilter();
@@ -144,31 +145,31 @@ function Listed({ kind, value }: { kind: string; value: string }) {
     <Covering comics={inOrder} reload={reload}>
       <div class="bar of-library">
         <h1>{heading}</h1>
-        {kind === "search" && <a class="button" href="#/library">Clear search</a>}
-        {(me.upload || me.admin) && <a class="button by-title" href="#/upload">Upload</a>}
+        {kind === "search" && <a class="button" href="#/library">{t("Clear search")}</a>}
+        {(me.upload || me.admin) && <a class="button by-title" href="#/upload">{t("Upload")}</a>}
         <SelectButton />
-        <button type="button" class="button" aria-label="Group series" aria-pressed={group} onClick={() => change({ group: !group })}>Group<span class="roomy">&nbsp;series</span></button>
-        <select aria-label="Show" value="" onChange={(e) => { const picked = e.currentTarget.value; e.currentTarget.value = ""; pickFilter(picked); }}>
-          <option value="">{filters.length ? "Add a filter" : `All ${kindsOf(data).toLowerCase()}`}</option>
-          {!!saved.length && <optgroup label="Saved">{saved.map((f) => <option key={f.id} value={`saved:${f.id}`}>{f.name}</option>)}</optgroup>}
-          {(mixed || filters.some((f) => f.kind === "kind")) && <optgroup label="Kind"><option value="kind:comic">Comics</option><option value="kind:book">Books</option></optgroup>}
-          <optgroup label="Show">{SHOWS.map((s) => <option key={s} value={`show:${s}`}>{sentence(s)}</option>)}</optgroup>
-          <optgroup label="Reads">
-            <option value="direction:ltr">Left to right</option>
-            <option value="direction:rtl">Right to left</option>
+        <button type="button" class="button" aria-label={t("Group series")} aria-pressed={group} onClick={() => change({ group: !group })}>{t("Group")}<span class="roomy">{t("&nbsp;series")}</span></button>
+        <select aria-label={t("Show")} value="" onChange={(e) => { const picked = e.currentTarget.value; e.currentTarget.value = ""; pickFilter(picked); }}>
+          <option value="">{filters.length ? t("Add a filter") : `All ${kindsOf(data).toLowerCase()}`}</option>
+          {!!saved.length && <optgroup label={t("Saved")}>{saved.map((f) => <option key={f.id} value={`saved:${f.id}`}>{f.name}</option>)}</optgroup>}
+          {(mixed || filters.some((f) => f.kind === "kind")) && <optgroup label={t("Kind")}><option value="kind:comic">{t("Comics")}</option><option value="kind:book">{t("Books")}</option></optgroup>}
+          <optgroup label={t("Show")}>{SHOWS.map((s) => <option key={s} value={`show:${s}`}>{sentence(s)}</option>)}</optgroup>
+          <optgroup label={t("Reads")}>
+            <option value="direction:ltr">{t("Left to right")}</option>
+            <option value="direction:rtl">{t("Right to left")}</option>
           </optgroup>
-          <optgroup label="Last read">{Object.entries(READ).map(([k, name]) => <option key={k} value={`read:${k}`}>{name}</option>)}</optgroup>
-          <optgroup label="Rating">{(["5", "4", "3", ""] as const).map((n) => <option key={n} value={`stars:${n}`}>{STARS[n]}</option>)}</optgroup>
-          <optgroup label="Age rating">
+          <optgroup label={t("Last read")}>{Object.entries(READ).map(([k, name]) => <option key={k} value={`read:${k}`}>{name}</option>)}</optgroup>
+          <optgroup label={t("Rating")}>{(["5", "4", "3", ""] as const).map((n) => <option key={n} value={`stars:${n}`}>{STARS[n]}</option>)}</optgroup>
+          <optgroup label={t("Age rating")}>
             {AGES.map(([age, name]) => <option key={age} value={`age:${age}`}>{name}</option>)}
-            <option value="age:">No rating</option>
+            <option value="age:">{t("No rating")}</option>
           </optgroup>
-          {!!options.lacks.length && <optgroup label="Missing details">{options.lacks.map((l) => <option key={l} value={`lacks:${l}`}>{LACKS[l]}</option>)}</optgroup>}
-          {!!options.decade.length && <optgroup label="Year"><option value="find:years">From… to…</option>{options.decade.map((d) => <option key={d} value={`decade:${d}`}>{d}s</option>)}</optgroup>}
+          {!!options.lacks.length && <optgroup label={t("Missing details")}>{options.lacks.map((l) => <option key={l} value={`lacks:${l}`}>{LACKS[l]}</option>)}</optgroup>}
+          {!!options.decade.length && <optgroup label={t("Year")}><option value="find:years">{t("From… to…")}</option>{options.decade.map((d) => <option key={d} value={`decade:${d}`}>{d}s</option>)}</optgroup>}
           {!!options.language.length && (
-            <optgroup label="Language">
+            <optgroup label={t("Language")}>
               {options.language.map(([code, name]) => <option key={code} value={`language:${code}`}>{name}</option>)}
-              <option value="language:">No language</option>
+              <option value="language:">{t("No language")}</option>
             </optgroup>
           )}
           {options.own.map(([column, values]) => (
@@ -177,34 +178,34 @@ function Listed({ kind, value }: { kind: string; value: string }) {
             </optgroup>
           ))}
           {me.admin && (
-            <optgroup label="Tag">
-              {tags.map((t) => <option key={t.id} value={`tag:${t.id}`}>{t.name}</option>)}
-              <option value="tag:">No tag</option>
+            <optgroup label={t("Tag")}>
+              {tags.map((x) => <option key={x.id} value={`tag:${x.id}`}>{x.name}</option>)}
+              <option value="tag:">{t("No tag")}</option>
             </optgroup>
           )}
-          {!!long.length && <optgroup label="By name">{long.map((k) => <option key={k} value={`find:${k}`}>{sentence(KINDS[k] ?? k)}…</option>)}</optgroup>}
+          {!!long.length && <optgroup label={t("By name")}>{long.map((k) => <option key={k} value={`find:${k}`}>{sentence(KINDS[k] ?? k)}…</option>)}</optgroup>}
           {NAMES.filter((k) => options[k].length && !long.includes(k)).map((k) => (
             <optgroup key={k} label={sentence(KINDS[k] ?? k)}>{options[k].map((v) => <option key={v} value={`${k}:${v}`}>{v}</option>)}</optgroup>
           ))}
         </select>
-        <select aria-label="Sort by" value={sort} onChange={(e) => {
+        <select aria-label={t("Sort by")} value={sort} onChange={(e) => {
           const by = e.currentTarget.value as Sort;
           change({ sort: by, descending: !["title", "author", "surname"].includes(by), ...(by === "random" && { seed: Date.now() % 2 ** 31 }) });
         }}>
           {Object.entries(SORTS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
         </select>
-        {sort === "random" ? <button type="button" class="button" onClick={() => change({ seed: Date.now() % 2 ** 31 })}>Shuffle</button> : <button type="button" class="button icon" aria-label={descending ? "Sorted high to low" : "Sorted low to high"}
-          title="Reverse the order" onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>}
-        <button type="button" class="button icon to-file" aria-label={me.admin ? "Export" : "Export list"} title={me.admin ? "Export" : "Save this list for a spreadsheet"} onClick={me.admin ? () => setAsking(true) : exportList}>⤓</button>
+        {sort === "random" ? <button type="button" class="button" onClick={() => change({ seed: Date.now() % 2 ** 31 })}>{t("Shuffle")}</button> : <button type="button" class="button icon" aria-label={descending ? t("Sorted high to low") : t("Sorted low to high")}
+          title={t("Reverse the order")} onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>}
+        <button type="button" class="button icon to-file" aria-label={me.admin ? t("Export") : t("Export list")} title={me.admin ? t("Export") : t("Save this list for a spreadsheet")} onClick={me.admin ? () => setAsking(true) : exportList}>⤓</button>
         {asking && (
-          <MenuWindow title="Export" label="Export" onClose={() => setAsking(false)}>
+          <MenuWindow title={t("Export")} label={t("Export")} onClose={() => setAsking(false)}>
             <p>{many(inOrder.length, "title")}, as they are shown now.</p>
-            <button type="button" class="button" disabled={exporting} onClick={exportList}>A list for a spreadsheet</button>
-            <button type="button" class="button" disabled={exporting} onClick={() => save("details/export", " details.zip")}>Details for other apps</button>
+            <button type="button" class="button" disabled={exporting} onClick={exportList}>{t("A list for a spreadsheet")}</button>
+            <button type="button" class="button" disabled={exporting} onClick={() => save("details/export", " details.zip")}>{t("Details for other apps")}</button>
             <p>The details come as a metadata.opf for each title, in the folders of the library, with the covers you chose. Calibre and others read them.{exporting && " Making the file…"}</p>
           </MenuWindow>
         )}
-        <span class="sizes" role="group" aria-label="Cover size">
+        <span class="sizes" role="group" aria-label={t("Cover size")}>
           {([["Smaller covers", "−", -1], ["Larger covers", "+", 1]] as const).map(([name, sign, by]) => (
             <button key={sign} type="button" class="button icon" aria-label={name} title={name} disabled={!COVER_SIZES[covers + by]}
               onClick={() => { change({ covers: covers + by }); sizeCovers(); }}>{sign}</button>
@@ -213,7 +214,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         {naming === "years" && <Years onPick={(years) => pickFilter(`years:${years}`)} onClose={() => setNaming(null)} />}
         {naming && naming !== "years" && <Naming key={naming} kind={KINDS[naming] ?? naming.replace(/^own /, "")} names={names(naming)} onPick={(name) => pickFilter(picking(naming, name))} onClose={() => setNaming(null)} />}
         {!!missing.length && (
-          <Asking button="Clear missing comics" sure={`Clear ${missing.length}`} onYes={async () => {
+          <Asking button={t("Clear missing comics")} sure={`Clear ${missing.length}`} onYes={async () => {
             const { cleared } = await api<{ cleared: number }>("comics/clear", { method: "POST", body: { comics: missing.map((c) => c.id) } });
             await reload();
             if (cleared < missing.length) throw new Error(`${missing.length - cleared} are not cleared, as their files are back. To show them, press Rescan in Settings, Libraries.`);
@@ -223,17 +224,17 @@ function Listed({ kind, value }: { kind: string; value: string }) {
       {fault && <p class="problem" role="alert">The list was not saved: {fault}</p>}
       {!!filters.length && (
         <div class="narrowed">
-        <ul class="filters" aria-label="Filters">
+        <ul class="filters" aria-label={t("Filters")}>
           {filters.map((f) => {
             const name = nameOf(f, tags);
             return <li key={`${f.kind} ${f.value}`}>{name}<button type="button" aria-label={`Remove filter ${name}`} onClick={() => { setFilters(filters.filter((other) => !same(other, f))); focusTitle(); }}>×</button></li>;
           })}
-          {filters.length > 1 && <li class="all"><button type="button" onClick={() => { setFilters([]); focusTitle(); }}>Clear all</button></li>}
+          {filters.length > 1 && <li class="all"><button type="button" onClick={() => { setFilters([]); focusTitle(); }}>{t("Clear all")}</button></li>}
         </ul>
         {kind !== "search" && <Saving all={saved} view={{ filters, sort, descending, group }} linked={!!kind} onChange={resaved} />}
         </div>
       )}
-      {!shown.length ? <Notice title="Nothing matches"><button class="button" onClick={() => pickFilter("")}>Show all</button></Notice> : (
+      {!shown.length ? <Notice title={t("Nothing matches")}><button class="button" onClick={() => pickFilter("")}>{t("Show all")}</button></Notice> : (
         <div class={group ? "grid grouped" : "grid"}>
           {some.map((one) => ("comics" in one ? one : { key: "", name: one.title, comics: [one] })).map(({ key, name, comics }) => {
             if (!key) return <Card key={comics[0]!.id} comic={comics[0]!} text stars={starred} />;

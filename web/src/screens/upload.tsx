@@ -1,4 +1,5 @@
 /** Adding comics and books from this device: choose, check the details, then upload. */
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Notice } from "../cards";
@@ -19,7 +20,7 @@ type Card = Group & { key: number; /** An EPUB that opens as text. */ book: bool
 
 export function Upload() {
   const { me, library } = useMe();
-  if (!library || (!me.upload && !me.admin)) return <Notice title="You cannot upload comics"><p>{me.admin ? "Add a library first, under Settings, Libraries." : "Only the admin can change this."}</p><a class="button" href="#/library">Library</a></Notice>;
+  if (!library || (!me.upload && !me.admin)) return <Notice title={t("You cannot upload comics")}><p>{me.admin ? t("Add a library first, under Settings, Libraries.") : t("Only the admin can change this.")}</p><a class="button" href="#/library">{t("Library")}</a></Notice>;
   return <Uploading />;
 }
 
@@ -81,14 +82,14 @@ function Cover({ file, book, name, choose }: { file: File | null; book: boolean;
   return (
     <div class="card-cover">
       {src && !broken ? <img src={src} alt={`Cover of ${name}`} onError={() => setBroken(true)} />
-        : <span class="empty"><small>{broken ? "This picture cannot be shown" : book ? "The book’s own cover will be used" : "The first page will be the cover"}</small></span>}
+        : <span class="empty"><small>{broken ? t("This picture cannot be shown") : book ? t("The book’s own cover will be used") : t("The first page will be the cover")}</small></span>}
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label={`Cover picture of ${name}`} onChange={(e) => {
         const chosen = e.currentTarget.files?.[0];
         e.currentTarget.value = "";
         if (chosen) choose(chosen);
       }} />
-      <button type="button" class="button" onClick={() => input.current!.click()}>{file ? "Change cover" : "Choose a cover"}</button>
-      {file && <button type="button" class="button" onClick={() => choose(null)}>No cover</button>}
+      <button type="button" class="button" onClick={() => input.current!.click()}>{file ? t("Change cover") : t("Choose a cover")}</button>
+      {file && <button type="button" class="button" onClick={() => choose(null)}>{t("No cover")}</button>}
     </div>
   );
 }
@@ -97,8 +98,8 @@ function Waiting({ card: c, lookUp, change, remove }: { card: Card; lookUp: (() 
   return (
     <>
       <div class="card-head">
-        <small>{c.book ? "Book: " : "Comic: "}{c.file.name}, {size(c.file.size)}{c.opf && `, with ${c.opf.name}`}</small>
-        <button type="button" class="button" aria-label={`Remove ${c.file.name}`} onClick={remove}>Remove</button>
+        <small>{c.book ? t("Book: ") : t("Comic: ")}{c.file.name}, {size(c.file.size)}{c.opf && `, with ${c.opf.name}`}</small>
+        <button type="button" class="button" aria-label={`Remove ${c.file.name}`} onClick={remove}>{t("Remove")}</button>
       </div>
       <div class="card-body">
       <Cover file={c.cover} book={c.book} name={c.file.name} choose={(cover) => change(cover && !isPicture(cover) ? { problem: "The cover must be a JPEG, PNG or WebP picture" } : { cover, problem: "" })} />
@@ -111,7 +112,7 @@ function Waiting({ card: c, lookUp, change, remove }: { card: Card; lookUp: (() 
       </div>
       <p><small>Goes to {place(c.fields)}</small></p>
       {c.problem && <p class="problem" role="alert">{c.problem}</p>}
-      {lookUp && <button type="button" class="button" disabled={c.busy || !c.fields.title.trim()} onClick={lookUp}>{c.busy ? "Looking up…" : "Look up"}</button>}
+      {lookUp && <button type="button" class="button" disabled={c.busy || !c.fields.title.trim()} onClick={lookUp}>{c.busy ? t("Looking up…") : t("Look up")}</button>}
       </div>
       </div>
     </>
@@ -125,14 +126,14 @@ function Sending({ item: i, book, title, queue, remove }: { item: Item; book: bo
       <div class="card-head">
         <span>{answer?.id ? <a href={to("comic", answer.id)}>{title}</a> : title}</span>
         <div class="actions">
-          {i.again && <button type="button" class="button" aria-label={`Try ${i.file.name} again`} onClick={() => queue.retry(i.key)}>Try again</button>}
-          {i.state !== "done" && i.state !== "checking" && <button type="button" class="button" aria-label={`Remove ${i.file.name}`} onClick={remove}>Remove</button>}
+          {i.again && <button type="button" class="button" aria-label={`Try ${i.file.name} again`} onClick={() => queue.retry(i.key)}>{t("Try again")}</button>}
+          {i.state !== "done" && i.state !== "checking" && <button type="button" class="button" aria-label={`Remove ${i.file.name}`} onClick={remove}>{t("Remove")}</button>}
         </div>
       </div>
       {i.state === "waiting" && <small>Waiting, {size(i.file.size)}</small>}
       {i.state === "sending" && <small>{size(i.sent)} of {size(i.file.size)}</small>}
-      {i.state === "checking" && <small>Checking</small>}
-      {i.state === "done" && <small>{answer!.known ? `You already have this ${book ? "book" : "comic"}, so it was not added again` : answer!.id ? `Added${answer!.place ? ` to ${answer!.place}` : ""}` : "Added. You will see it once the admin has tagged it"}</small>}
+      {i.state === "checking" && <small>{t("Checking")}</small>}
+      {i.state === "done" && <small>{answer!.known ? `You already have this ${book ? "book" : "comic"}, so it was not added again` : answer!.id ? `Added${answer!.place ? ` to ${answer!.place}` : ""}` : t("Added. You will see it once the admin has tagged it")}</small>}
       {i.state === "failed" && <small class="problem">{i.problem}</small>}
       {i.state === "sending" && <progress max={i.file.size || 1} value={i.sent} aria-label={`Sent of ${i.file.name}`} />}
       {!answer?.known && i.notes.map((n) => <p key={n}><small class="problem">{n}</small></p>)}
@@ -211,7 +212,7 @@ function Uploading() {
     if (!here.current) return;
     setCards((all) => [...all, ...made]);
     setUnused((all) => [...all, ...extra.map((r) => r.folder + r.file.name)]);
-    if (!found.length) setProblem("There are no files in it");
+    if (!found.length) setProblem(t("There are no files in it"));
     if (auto) made.filter((c) => !c.opf).forEach((c) => lookUp(c, false));
   };
   const chosen = (e: { currentTarget: HTMLInputElement }) => {
@@ -222,7 +223,7 @@ function Uploading() {
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
-    if (e.dataTransfer) dropped(e.dataTransfer).then(take, () => setProblem("Some of these files could not be read, so nothing was added"));
+    if (e.dataTransfer) dropped(e.dataTransfer).then(take, () => setProblem(t("Some of these files could not be read, so nothing was added")));
   };
   const remove = (card: Card) => {
     removed.current.add(card.key);
@@ -247,7 +248,7 @@ function Uploading() {
   };
   return (
     <div class="settings uploading">
-      <a class="back" href="#/library">Library</a>
+      <a class="back" href="#/library">{t("Library")}</a>
       <h1>Upload to {home.name}</h1>
       {closed ? (
         <section>
@@ -256,25 +257,25 @@ function Uploading() {
         </section>
       ) : !left && (
         <section class={over ? "drop over" : "drop"} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
-          <p>CBZ, CBR and EPUB files, up to 4 GB each, with a cover picture (JPEG, PNG or WebP) and metadata.opf if you have them. <span class="mouse">You can also drop files or folders here.</span></p>
+          <p>{t("CBZ, CBR and EPUB files, up to 4 GB each, with a cover picture (JPEG, PNG or WebP) and metadata.opf if you have them.")}{" "}<span class="mouse">{t("You can also drop files or folders here.")}</span></p>
           {/* Without `accept`: phones do not know these kinds of files, and would not let them be chosen */}
-          <input ref={files} type="file" multiple hidden aria-label="Files" onChange={chosen} />
-          <input ref={folder} type="file" {...{ webkitdirectory: true }} multiple hidden aria-label="Folder" onChange={chosen} />
+          <input ref={files} type="file" multiple hidden aria-label={t("Files")} onChange={chosen} />
+          <input ref={folder} type="file" {...{ webkitdirectory: true }} multiple hidden aria-label={t("Folder")} onChange={chosen} />
           <div class="choices">
-            <button type="button" class={waiting.length ? "button" : "button main"} onClick={() => files.current!.click()}>Choose files</button>
-            <button type="button" class="button mouse" onClick={() => folder.current!.click()}>Choose a folder</button>
+            <button type="button" class={waiting.length ? "button" : "button main"} onClick={() => files.current!.click()}>{t("Choose files")}</button>
+            <button type="button" class="button mouse" onClick={() => folder.current!.click()}>{t("Choose a folder")}</button>
           </div>
           {problem && <p class="problem" role="alert">{problem}.</p>}
           {chosenOne && (
             <div class="lookup">
-              <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} /> Look up details</label>
+              <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} />{" "}{t("Look up details")}</label>
               {usable.length > 1 ? (
-                <select aria-label="Provider" value={chosenOne.id} onChange={(e) => setPicked(e.currentTarget.value)}>{usable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                <select aria-label={t("Provider")} value={chosenOne.id} onChange={(e) => setPicked(e.currentTarget.value)}>{usable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
               ) : <small>In {chosenOne.name}</small>}
             </div>
           )}
-          {about?.hidden && <p><small>You see only certain comics, so what you add may not show up for you until the admin has tagged or rated it.</small></p>}
-          {about?.paused && <p><small>Finding panels is off. You can read full pages until {me.admin ? <a href="#/settings/panels">you switch it on</a> : "the admin switches it on"}.</small></p>}
+          {about?.hidden && <p><small>{t("You see only certain comics, so what you add may not show up for you until the admin has tagged or rated it.")}</small></p>}
+          {about?.paused && <p><small>Finding panels is off. You can read full pages until {me.admin ? <a href="#/settings/panels">{t("you switch it on")}</a> : "the admin switches it on"}.</small></p>}
         </section>
       )}
       {!!(cards.length || unused.length) && (
@@ -283,14 +284,14 @@ function Uploading() {
             <div role="status"><h2>{left ? `${items.filter((i) => i.state === "done").length} of ${items.length} done`
               : waiting.length || !items.length ? called(waiting.map((c) => ({ kind: c.book ? "book" : "comic" })))
               : [`${added.length} added`, failed && `${failed} failed`].filter(Boolean).join(", ")}</h2></div>
-            {!left && <button type="button" class="button" onClick={reset}>{waiting.length || !items.length ? "Reset" : "Upload more"}</button>}
+            {!left && <button type="button" class="button" onClick={reset}>{waiting.length || !items.length ? t("Reset") : t("Upload more")}</button>}
           </div>
-          {left && <p>Keep this page open until they are done.</p>}
+          {left && <p>{t("Keep this page open until they are done.")}</p>}
           {!!unused.length && !left && (
             <details open={unused.length <= 5}>
               <summary>Not used: {unused.length} {unused.length === 1 ? "file" : "files"}</summary>
               <ul>{unused.map((name, i) => <li key={i}><small>{name}</small></li>)}</ul>
-              <p><small>Only CBZ, CBR and EPUB files can be added. A cover and a metadata.opf go with the one comic or book in their folder.</small></p>
+              <p><small>{t("Only CBZ, CBR and EPUB files can be added. A cover and a metadata.opf go with the one comic or book in their folder.")}</small></p>
             </details>
           )}
           {cards.map((c) => {
@@ -303,17 +304,17 @@ function Uploading() {
             );
           })}
           <div class="actions">
-            {!left && !!waiting.length && <button type="button" class="button main" disabled={waiting.some((c) => c.busy)} onClick={upload}>Upload</button>}
+            {!left && !!waiting.length && <button type="button" class="button main" disabled={waiting.some((c) => c.busy)} onClick={upload}>{t("Upload")}</button>}
             {!held && !!seen.length && (
               <>
-                {me.edit && <button type="button" class="button main" onClick={() => seen.length === 1 ? openEdit(seen[0]!, "#/library") : choose(seen, "#/library")}>Edit details</button>}
-                <a class="button" href="#/library">Show in the library</a>
+                {me.edit && <button type="button" class="button main" onClick={() => seen.length === 1 ? openEdit(seen[0]!, "#/library") : choose(seen, "#/library")}>{t("Edit details")}</button>}
+                <a class="button" href="#/library">{t("Show in the library")}</a>
               </>
             )}
           </div>
         </section>
       )}
-      <Leaving changed={held} label={left ? "Stop the uploads?" : "Leave without uploading?"} stay="Stay here" go="Leave"
+      <Leaving changed={held} label={left ? t("Stop the uploads?") : t("Leave without uploading?")} stay={t("Stay here")} go={t("Leave")}
         text={left ? "Uploads are still going. What is not done yet is lost." : "What you chose is not uploaded yet."} />
     </div>
   );

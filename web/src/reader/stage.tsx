@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, pageUrl } from "../api";
 import { marginsOf } from "../margins";
@@ -213,10 +214,10 @@ export function Stage({ comic, sheets, box, full, bars, onSize, onCut, onTap, on
         <div class="message" role="alert">
           <p>Page {failed.sheet!.number + 1} did not load</p>
           <div class="actions">
-            <button class="button main" onClick={failed.load}>Try again</button>
-            <button class="button" onClick={onSkip}>Skip</button>
-            <button class="button" onClick={onBack}>Back</button>
-            <button class="button" onClick={onClose}>Close</button>
+            <button class="button main" onClick={failed.load}>{t("Try again")}</button>
+            <button class="button" onClick={onSkip}>{t("Skip")}</button>
+            <button class="button" onClick={onBack}>{t("Back")}</button>
+            <button class="button" onClick={onClose}>{t("Close")}</button>
           </div>
         </div>
       )}

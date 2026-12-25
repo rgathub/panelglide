@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import type { Contents } from "../book";
@@ -9,12 +10,12 @@ export function FindChapters({ book, about, onChange }: { book: string; about: C
   const [busy, setBusy] = useState(false), [said, setSaid] = useState("");
   const change = async (method: "POST" | "DELETE") => {
     setBusy(true);
-    setSaid(method === "POST" ? "Looking for chapters" : "");
+    setSaid(method === "POST" ? t("Looking for chapters") : "");
     try {
       const next = await api<Contents | null>(`comics/${book}/contents`, { method }) ?? await api<Contents>(`comics/${book}/contents`);
       onChange(next);
       void saveContents(book, next).catch(() => {});
-      setSaid(method === "POST" && !next.made ? "No chapters were found in the text of this book." : "");
+      setSaid(method === "POST" && !next.made ? t("No chapters were found in the text of this book.") : "");
     } catch (e) {
       setSaid((e as Error).message);
     }
@@ -22,7 +23,7 @@ export function FindChapters({ book, about, onChange }: { book: string; about: C
   };
   return (
     <>
-      <button class="button" disabled={busy} onClick={() => change(about.made ? "DELETE" : "POST")}>{about.made ? "Remove this list" : "Find chapters"}</button>
+      <button class="button" disabled={busy} onClick={() => change(about.made ? "DELETE" : "POST")}>{about.made ? t("Remove this list") : t("Find chapters")}</button>
       <span class="quiet" role="status">{said}</span>
     </>
   );
@@ -34,8 +35,8 @@ export function BookContents({ book, onChange }: { book: Comic; onChange: () => 
   if (!data?.few) return null;
   return (
     <>
-      <dt>Contents</dt>
-      <dd class="keep"><span>{data.made ? `${data.contents.length} chapters, found by PanelGlide` : "None in the book, or a very short one"}</span><FindChapters book={book.id} about={data} onChange={() => { void reload(); onChange(); }} /></dd>
+      <dt>{t("Contents")}</dt>
+      <dd class="keep"><span>{data.made ? `${data.contents.length} chapters, found by PanelGlide` : t("None in the book, or a very short one")}</span><FindChapters book={book.id} about={data} onChange={() => { void reload(); onChange(); }} /></dd>
     </>
   );
 }

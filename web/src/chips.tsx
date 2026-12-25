@@ -1,4 +1,5 @@
 /** Names as chips, with a box that suggests names used before, and for authors what each did. */
+import { t } from "./i18n";
 import { useId, useRef, useState } from "preact/hooks";
 import { all, COMMAS, type ListField, type Names, ROLES, toggled } from "./edit";
 
@@ -68,7 +69,7 @@ export function Chips({ field, one, names, options, onNames, roles, onRoles }: P
           aria-activedescendant={active >= 0 && shown[active] ? `${id}-${active}` : undefined}
           onInput={(e) => { onNames({ ...names, text: e.currentTarget.value }); setActive(-1); }}
           onKeyDown={keys} />
-        <button type="button" class="button" disabled={!names.text.trim()} onClick={() => add()}>Add</button>
+        <button type="button" class="button" disabled={!names.text.trim()} onClick={() => add()}>{t("Add")}</button>
         {!!shown.length && (
           <ul class="suggested" role="listbox" id={id} aria-label={`Suggested ${field}`}>
             {shown.map((o, i) => (

@@ -1,4 +1,5 @@
 /** Users, tags and libraries: for the admin only. */
+import { t } from "../i18n";
 import { AGES, ageName } from "../ages";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
@@ -15,7 +16,7 @@ export const sentence = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
 const some = (n: number, one = "comic") => many(n, one);
 
 const access = (u: User, tags: Tag[]) => {
-  const names = tags.filter((t) => u.tags.includes(t.id)).map((t) => t.name).join(", ");
+  const names = tags.filter((item) => u.tags.includes(item.id)).map((item) => item.name).join(", ");
   const limit = u.age_limit === null ? "" : `, up to ${ageName(u.age_limit)}`;
   if (u.tag_access === "all") return `all comics${limit}`;
   return `${u.tag_access === "only" ? "only" : "all except"} ${names || "chosen tags, none chosen yet"}${limit}`;
@@ -24,24 +25,24 @@ const access = (u: User, tags: Tag[]) => {
 export function Users() {
   const { data, error } = useLoad<User[]>("users"), { data: tags = [] } = useLoad<Tag[]>("tags");
   useScroll(!!data);
-  if (!data) return <Unready title="The users did not load" error={error} />;
+  if (!data) return <Unready title={t("The users did not load")} error={error} />;
   const others = data.filter((u) => u.id !== "admin");
   return (
     <div class="settings">
-      <h1>Users</h1>
+      <h1>{t("Users")}</h1>
       <section>
-        <p>Everyone signs in with their own name, and has their own places, collections and reading time.</p>
+        <p>{t("Everyone signs in with their own name, and has their own places, collections and reading time.")}</p>
         <ul class="rows">
-          <li><span>admin<small>Sees everything</small></span></li>
+          <li><span>{t("admin")}<small>{t("Sees everything")}</small></span></li>
           {others.map((u) => (
             <li key={u.id}>
               <span><a href={to("settings", "users", u.id)}>{u.name}</a>
-                <small>{u.disabled ? "Cannot sign in" : `Sees ${access(u, tags)}: ${some(u.comics)}`}</small></span>
-              <a class="button" href={to("settings", "users", u.id)} aria-label={`Change ${u.name}`}>Change</a>
+                <small>{u.disabled ? t("Cannot sign in") : `Sees ${access(u, tags)}: ${some(u.comics)}`}</small></span>
+              <a class="button" href={to("settings", "users", u.id)} aria-label={`Change ${u.name}`}>{t("Change")}</a>
             </li>
           ))}
         </ul>
-        <div class="actions"><a class="button main" href={to("settings", "users", "new")}>Add a user</a></div>
+        <div class="actions"><a class="button main" href={to("settings", "users", "new")}>{t("Add a user")}</a></div>
       </section>
     </div>
   );
@@ -60,8 +61,8 @@ export function OneUser({ id }: { id: string }) {
   const { data: tags } = useLoad<Tag[]>("tags"), { data: folders } = useLoad<Libraries>("libraries");
   useScroll(!!users && !!tags && !!folders);
   const saved = isNew ? NEW : users?.find((u) => u.id === id);
-  if (!users || !tags || !folders) return <Unready title="The user did not load" error={error} />;
-  if (!saved || id === "admin") return <Notice title="There is no such user"><a class="button" href="#/settings/users">All users</a></Notice>;
+  if (!users || !tags || !folders) return <Unready title={t("The user did not load")} error={error} />;
+  if (!saved || id === "admin") return <Notice title={t("There is no such user")}><a class="button" href="#/settings/users">{t("All users")}</a></Notice>;
   return <UserForm key={id} saved={saved} isNew={isNew} tags={tags} libraries={folders.libraries} reload={reload} />;
 }
 
@@ -103,68 +104,67 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
       await reload();
       setPassword("");
       setProblem("");
-      setNote("Saved");
+      setNote(t("Saved"));
     } catch (x) {
       setProblem((x as Error).message);
     }
   };
   return (
     <div class="settings">
-      <a class="back" href="#/settings/users">Users</a>
-      <h1>{isNew ? "Add a user" : saved.name}</h1>
+      <a class="back" href="#/settings/users">{t("Users")}</a>
+      <h1>{isNew ? t("Add a user") : saved.name}</h1>
       {fresh && <p role="status">Added. {saved.name} can sign in now, with the password you typed.</p>}
       <form class="profile" onSubmit={submit}>
         <section>
-          <label>Name<input class="field" value={u.name} maxLength={100} required autocomplete="off" onInput={(e) => change({ name: e.currentTarget.value })} /></label>
+          <label>{t("Name")}<input class="field" value={u.name} maxLength={100} required autocomplete="off" onInput={(e) => change({ name: e.currentTarget.value })} /></label>
           {taken && <p class="problem" role="alert">{problem}</p>}
-          <label>{isNew ? "Password" : "New password"}
+          <label>{isNew ? t("Password") : t("New password")}
             <input class="field" type="password" value={password} minLength={8} required={isNew} autocomplete="new-password"
               onInput={(e) => { setPassword(e.currentTarget.value); setNote(""); }} /></label>
-          <p><small>{isNew ? "At least 8 characters. They can change it in their settings." : "Leave this empty to keep the password they have. A new one signs them out everywhere."}</small></p>
+          <p><small>{isNew ? t("At least 8 characters. They can change it in their settings.") : t("Leave this empty to keep the password they have. A new one signs them out everywhere.")}</small></p>
         </section>
         <section>
-          <h2>Comics</h2>
-          <Choose label="Comics they see" value={u.tag_access} onChange={(tag_access) => change({ tag_access })}
+          <h2>{t("Comics")}</h2>
+          <Choose label={t("Comics they see")} value={u.tag_access} onChange={(tag_access) => change({ tag_access })}
             choices={{ only: "Only these tags", except: "All except these tags", all: "All comics" }} />
           <p>{HINTS[u.tag_access]}</p>
-          {u.tag_access !== "all" && (tags.length ? <Boxes label="Tags" list={tags} chosen={u.tags} onChoose={(next) => change({ tags: next })} />
-            : <p>There are no tags yet. Make them under <a href="#/settings/tags">Tags</a>, or with Select in the library.</p>)}
-          {u.tag_access === "only" && !u.tags.length && <p class="problem">No tag is chosen, so they see nothing yet.</p>}
+          {u.tag_access !== "all" && (tags.length ? <Boxes label={t("Tags")} list={tags} chosen={u.tags} onChoose={(next) => change({ tags: next })} />
+            : <p>There are no tags yet. Make them under <a href="#/settings/tags">{t("Tags")}</a>, or with Select in the library.</p>)}
+          {u.tag_access === "only" && !u.tags.length && <p class="problem">{t("No tag is chosen, so they see nothing yet.")}</p>}
         </section>
         <section>
-          <h2>Age</h2>
-          <label>Age limit
-            <select class="field" value={u.age_limit ?? ""} onChange={(e) => change({ age_limit: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}>
-              <option value="">No limit</option>
+          <h2>{t("Age")}</h2>
+          <label>{t("Age limit")}<select class="field" value={u.age_limit ?? ""} onChange={(e) => change({ age_limit: e.currentTarget.value === "" ? null : Number(e.currentTarget.value) })}>
+              <option value="">{t("No limit")}</option>
               {AGES.filter(([age]) => age < 18).map(([age, name]) => <option key={age} value={age}>{name}</option>)}
             </select></label>
           {u.age_limit !== null && (
             <>
               <p>Of the comics above, they see only those rated {u.age_limit ? `${ageName(u.age_limit)} or younger` : "Everyone"}. Rate comics where you tag them.</p>
-              <div class="boxes"><label><input type="checkbox" checked={u.unrated} onChange={(e) => change({ unrated: e.currentTarget.checked })} />Also show comics without a rating</label></div>
-              {u.unrated && <p class="problem">They also see new comics, whatever is in them, until you rate those.</p>}
+              <div class="boxes"><label><input type="checkbox" checked={u.unrated} onChange={(e) => change({ unrated: e.currentTarget.checked })} />{t("Also show comics without a rating")}</label></div>
+              {u.unrated && <p class="problem">{t("They also see new comics, whatever is in them, until you rate those.")}</p>}
             </>
           )}
         </section>
         {(libraries.length > 1 || !u.all_libraries) && (
           <section>
-            <h2>Libraries</h2>
-            <Choose label="Libraries they see" value={u.all_libraries ? "all" : "some"} choices={{ all: "All libraries", some: "Only these" }}
+            <h2>{t("Libraries")}</h2>
+            <Choose label={t("Libraries they see")} value={u.all_libraries ? "all" : "some"} choices={{ all: "All libraries", some: "Only these" }}
               onChange={(which) => change({ all_libraries: which === "all" })} />
-            {!u.all_libraries && <Boxes label="Libraries" list={libraries} chosen={u.libraries} onChoose={(next) => change({ libraries: next })} />}
+            {!u.all_libraries && <Boxes label={t("Libraries")} list={libraries} chosen={u.libraries} onChoose={(next) => change({ libraries: next })} />}
           </section>
         )}
         <section class="boxes">
-          <h2>Rights</h2>
-          <label><input type="checkbox" checked={u.fix} onChange={(e) => change({ fix: e.currentTarget.checked })} />May find a comic’s panels again, fix them, and set the reading direction, for everyone</label>
-          <label><input type="checkbox" checked={u.edit} onChange={(e) => change({ edit: e.currentTarget.checked })} />May edit details, for everyone</label>
-          <label><input type="checkbox" checked={u.upload} onChange={(e) => change({ upload: e.currentTarget.checked })} />May upload comics, to the libraries they see</label>
-          <label><input type="checkbox" checked={u.download} onChange={(e) => change({ download: e.currentTarget.checked })} />May download comics they see, as files</label>
-          <label><input type="checkbox" checked={u.share} onChange={(e) => change({ share: e.currentTarget.checked })} />May share collections with everyone. Others see only the titles in them that they may see</label>
-          {!isNew && <label><input type="checkbox" checked={!u.disabled} onChange={(e) => change({ disabled: !e.currentTarget.checked })} />May sign in</label>}
+          <h2>{t("Rights")}</h2>
+          <label><input type="checkbox" checked={u.fix} onChange={(e) => change({ fix: e.currentTarget.checked })} />{t("May find a comic’s panels again, fix them, and set the reading direction, for everyone")}</label>
+          <label><input type="checkbox" checked={u.edit} onChange={(e) => change({ edit: e.currentTarget.checked })} />{t("May edit details, for everyone")}</label>
+          <label><input type="checkbox" checked={u.upload} onChange={(e) => change({ upload: e.currentTarget.checked })} />{t("May upload comics, to the libraries they see")}</label>
+          <label><input type="checkbox" checked={u.download} onChange={(e) => change({ download: e.currentTarget.checked })} />{t("May download comics they see, as files")}</label>
+          <label><input type="checkbox" checked={u.share} onChange={(e) => change({ share: e.currentTarget.checked })} />{t("May share collections with everyone. Others see only the titles in them that they may see")}</label>
+          {!isNew && <label><input type="checkbox" checked={!u.disabled} onChange={(e) => change({ disabled: !e.currentTarget.checked })} />{t("May sign in")}</label>}
         </section>
         <div class="actions">
-          <button class="button main">{isNew ? "Add user" : "Save"}</button>
+          <button class="button main">{isNew ? t("Add user") : t("Save")}</button>
           <p role="status">{note}</p>
         </div>
         {problem && !taken && <p class="problem" role="alert">{problem}</p>}
@@ -172,10 +172,10 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
       {!isNew && <Seen key={JSON.stringify(saved)} user={saved} />}
       {!isNew && (
         <section>
-          <Asking button="Delete user" sure={`Delete ${saved.name}`} onYes={async () => {
+          <Asking button={t("Delete user")} sure={`Delete ${saved.name}`} onYes={async () => {
             await api(`users/${saved.id}`, { method: "DELETE" });
             replace("#/settings/users");
-          }}>This also deletes their places, reading time and collections. It cannot be undone.</Asking>
+          }}>{t("This also deletes their places, reading time and collections. It cannot be undone.")}</Asking>
         </section>
       )}
     </div>
@@ -199,11 +199,11 @@ function Seen({ user }: { user: User }) {
 /** A name with its own form to change it. */
 function Renamed({ name, onName }: { name: string; onName: (name: string) => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
-  if (!open) return <button class="button" aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>Rename</button>;
+  if (!open) return <button class="button" aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>{t("Rename")}</button>;
   return (
     <>
-      <NameForm label="Name" name={name} button="Save" onName={async (next) => { await onName(next); setOpen(false); }} />
-      <button class="button" onClick={() => setOpen(false)}>Cancel</button>
+      <NameForm label={t("Name")} name={name} button={t("Save")} onName={async (next) => { await onName(next); setOpen(false); }} />
+      <button class="button" onClick={() => setOpen(false)}>{t("Cancel")}</button>
     </>
   );
 }
@@ -230,11 +230,11 @@ function GenreRow({ name, n, one, all, onChange }: { name: string; /** What it i
     <li>
       <span><a href={to("library", "genre", name)}>{name}</a><small>{some(n, one)}</small></span>
       <div>
-        {!open ? <button type="button" class="button" ref={opener} aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>Rename</button> : into ? (
+        {!open ? <button type="button" class="button" ref={opener} aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>{t("Rename")}</button> : into ? (
           <div class="asking">
             <span>There is already a genre {into}. The two become one.</span>
             <button type="button" class="button" onClick={() => save(into)}>Merge into {into}</button>
-            <button type="button" class="button" ref={focused} onClick={() => setInto("")}>Cancel</button>
+            <button type="button" class="button" ref={focused} onClick={() => setInto("")}>{t("Cancel")}</button>
           </div>
         ) : (
           <form onSubmit={(e) => {
@@ -245,12 +245,12 @@ function GenreRow({ name, n, one, all, onChange }: { name: string; /** What it i
             void save(next);
           }}>
             <input ref={(el) => { if (el && !field.current) el.focus(); field.current = el; }} class="field" aria-label={`New name for ${name}`} list="all-genres" defaultValue={name} maxLength={100} required />
-            <button class="button">Save</button>
-            <button type="button" class="button" onClick={close}>Cancel</button>
+            <button class="button">{t("Save")}</button>
+            <button type="button" class="button" onClick={close}>{t("Cancel")}</button>
             {problem && <p class="problem" role="alert">{problem}</p>}
           </form>
         )}
-        {!open && <Asking button="Remove" what={`Remove ${name}`} sure={`Remove ${name}`} onYes={() => put("")}>It is taken off all {one}s, also ones added later. You can undo it here.</Asking>}
+        {!open && <Asking button={t("Remove")} what={`Remove ${name}`} sure={`Remove ${name}`} onYes={() => put("")}>It is taken off all {one}s, also ones added later. You can undo it here.</Asking>}
       </div>
     </li>
   );
@@ -262,22 +262,22 @@ export function Tags() {
   const changed = () => Promise.all([again(), recount()]), one = comics?.some((c) => c.kind === "book") ? "title" : "comic";
   const genres = countGenres(comics ?? []), where = me.libraries.find((l) => l.id === library)?.name;
   useScroll(!!data && !!(comics || unread));
-  if (!data) return <Unready title="The tags did not load" error={error} />;
+  if (!data) return <Unready title={t("The tags did not load")} error={error} />;
   return (
     <div class="settings">
-      <h1>Tags</h1>
+      <h1>{t("Tags")}</h1>
       <section>
-        <p>Your own tags decide which comics a user sees. Only you see them. Put them on a title from its own page or that of its series, or with Select in the library.</p>
-        <NameForm label="New tag" button="Create" onName={async (name) => { await createTag(name); await reload(); }} />
+        <p>{t("Your own tags decide which comics a user sees. Only you see them. Put them on a title from its own page or that of its series, or with Select in the library.")}</p>
+        <NameForm label={t("New tag")} button={t("Create")} onName={async (name) => { await createTag(name); await reload(); }} />
         <ul class="rows">
-          {data.map((t) => (
-            <li key={t.id}>
-              <span><a href={to("library", "tag", t.id)}>{t.name}</a>
-                <small>{some(t.comics, one)}{!!t.users.length && `, decides what ${t.users.join(", ")} can see`}</small></span>
+          {data.map((item) => (
+            <li key={item.id}>
+              <span><a href={to("library", "tag", item.id)}>{item.name}</a>
+                <small>{some(item.comics, one)}{!!item.users.length && `, decides what ${item.users.join(", ")} can see`}</small></span>
               <div>
-                <Renamed name={t.name} onName={async (name) => { await api(`tags/${t.id}`, { method: "PUT", body: { name } }); await reload(); }} />
-                <Asking button="Delete" what={`Delete ${t.name}`} sure={`Delete ${t.name}`} onYes={async () => { await api(`tags/${t.id}`, { method: "DELETE" }); await reload(); }}>
-                  {t.users.length ? `This changes what ${t.users.join(", ")} can see. ` : ""}It is taken off {some(t.comics, one)}.
+                <Renamed name={item.name} onName={async (name) => { await api(`tags/${item.id}`, { method: "PUT", body: { name } }); await reload(); }} />
+                <Asking button={t("Delete")} what={`Delete ${item.name}`} sure={`Delete ${item.name}`} onYes={async () => { await api(`tags/${item.id}`, { method: "DELETE" }); await reload(); }}>
+                  {item.users.length ? `This changes what ${item.users.join(", ")} can see. ` : ""}It is taken off {some(item.comics, one)}.
                 </Asking>
               </div>
             </li>
@@ -286,7 +286,7 @@ export function Tags() {
       </section>
       {!!(genres.length || (unread && !comics)) && (
         <section aria-labelledby="from-genres">
-          <h2 id="from-genres">From genres</h2>
+          <h2 id="from-genres">{t("From genres")}</h2>
           {unread && !comics && <p class="problem" role="alert">The genres did not load: {unread}</p>}
           <p>The genres of the {one}s{where && ` in ${where}`} are tags too, to find related ones. They never decide what a user sees. A new name counts in every library, also for {one}s added later. Your files stay as they are.</p>
           <datalist id="all-genres">{known?.genres.map((g) => <option key={g} value={g} />)}</datalist>
@@ -297,12 +297,12 @@ export function Tags() {
       )}
       {!!(known?.changed.length || undoing) && (
         <section aria-labelledby="changed-genres">
-          <h2 id="changed-genres">Changed genres</h2>
-          <p>Undo brings back what the files say, once they are scanned. Genres typed by hand stay as they are now.</p>
+          <h2 id="changed-genres">{t("Changed genres")}</h2>
+          <p>{t("Undo brings back what the files say, once they are scanned. Genres typed by hand stay as they are now.")}</p>
           <ul class="rows">
             {known?.changed.map(({ genre, name }) => (
               <li key={genre}>
-                <span>{genre}<small>{name ? `Shown as ${name}` : "Left out"}</small></span>
+                <span>{genre}<small>{name ? `Shown as ${name}` : t("Left out")}</small></span>
                 <div><button type="button" class="button" aria-label={`Undo ${genre}`} onClick={async () => {
                   try {
                     await api("genres/undo", { method: "POST", body: { genre } });
@@ -311,7 +311,7 @@ export function Tags() {
                     setUndoing((e as Error).message);
                   }
                   await changed();
-                }}>Undo</button></div>
+                }}>{t("Undo")}</button></div>
               </li>
             ))}
           </ul>
@@ -371,26 +371,24 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
     }
     await reload();
   };
-  if (!data) return <Unready title="The libraries did not load" error={error} />;
+  if (!data) return <Unready title={t("The libraries did not load")} error={error} />;
   const place = (folder: string) => `Folder ${folder}`;
   return (
     <div class="settings">
-      <h1>Libraries</h1>
+      <h1>{t("Libraries")}</h1>
       {problem && <p class="problem" role="alert">{problem}</p>}
       <section>
         <ul class="rows">
           {data.libraries.map((l) => (
             <li key={l.id} tabIndex={-1} {...(l.id === asked ? { ref: row, class: "asked" } : {})}>
               <span>{l.name}<small>{l.folder.toLowerCase() !== l.name.toLowerCase() && `${place(l.folder)}, `}{l.comics || !l.books ? some(l.comics) : ""}{!!l.books && `${l.comics ? ", " : ""}${some(l.books, "book")}`}{l.upload && ", takes uploads"}{!!l.skipped && `, ${some(l.skipped, "folder")} skipped`}</small>
-                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && !l.scanning && <small class="problem">{sentence(l.error)}</small>}<small aria-live="polite">{l.scanning ? "Looking for new, changed and moved files." : asking.includes(l.id) && !l.error && !error && "Rescanned. New and changed files are in."}</small>
+                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{some(l.missing)} missing</a></small>}{l.error && !l.scanning && <small class="problem">{sentence(l.error)}</small>}<small aria-live="polite">{l.scanning ? t("Looking for new, changed and moved files.") : asking.includes(l.id) && !l.error && !error && t("Rescanned. New and changed files are in.")}</small>
                 {l.chapters && <small role="status">{l.chapters.active ? `Looking for chapters: ${l.chapters.done} of ${some(l.chapters.of, "book")}` : `Chapters found in ${some(l.chapters.made, "book")}`}{l.chapters.active && !!l.chapters.made && `, found in ${l.chapters.made}`}</small>}</span>
               <div>
-                <button type="button" class={l.error && !l.scanning ? "button main" : "button"} aria-label={`Rescan ${l.name}`} title="Looks for new, changed and moved files, and reads their details again. Where the panel finder is on, it also finds the panels again of comics from before version 1.4" disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.scanning ? "Scanning" : "Rescan"}</button>
-                {!!l.books && <button type="button" class="button" aria-label={`${l.chapters?.active ? "Stop finding" : "Find"} chapters in ${l.name}`} onClick={() => chapters(l.id, !l.chapters?.active)}>{l.chapters?.active ? "Stop" : "Find chapters"}</button>}
+                <button type="button" class={l.error && !l.scanning ? "button main" : "button"} aria-label={`Rescan ${l.name}`} title={t("Looks for new, changed and moved files, and reads their details again. Where the panel finder is on, it also finds the panels again of comics from before version 1.4")} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.scanning ? t("Scanning") : t("Rescan")}</button>
+                {!!l.books && <button type="button" class="button" aria-label={`${l.chapters?.active ? "Stop finding" : "Find"} chapters in ${l.name}`} onClick={() => chapters(l.id, !l.chapters?.active)}>{l.chapters?.active ? t("Stop") : t("Find chapters")}</button>}
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
-                <Asking button="Remove" what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>
-                  This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.
-                </Asking>
+                <Asking button={t("Remove")} what={`Remove ${l.name}`} sure={`Remove ${l.name}`} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>{t("This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.")}</Asking>
               </div>
               {!!l.columns.length && <Columns library={l} onChange={reload} />}
               {!!l.left_out && <LeftOutOf library={l} onChange={reload} />}
@@ -399,27 +397,26 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
         </ul>
       </section>
       <section>
-        <h2>Scans</h2>
-        <p>A scan finds new, changed and moved files, and reads changed details. Every library is also scanned when PanelGlide starts, and when you press Rescan.</p>
-        <label class="often">Scan all libraries
-          <select class="field" value={data.scan_hours} onChange={(e) => every(Number(e.currentTarget.value))}>
+        <h2>{t("Scans")}</h2>
+        <p>{t("A scan finds new, changed and moved files, and reads changed details. Every library is also scanned when PanelGlide starts, and when you press Rescan.")}</p>
+        <label class="often">{t("Scan all libraries")}<select class="field" value={data.scan_hours} onChange={(e) => every(Number(e.currentTarget.value))}>
             {OFTEN.map(([hours, name]) => <option key={hours} value={hours}>{name}</option>)}
           </select></label>
       </section>
       <AddLibrary data={data} onAdded={update} />
       <section>
-        <h2>EPUB files</h2>
-        <p>An EPUB can be a comic or a book. PanelGlide looks inside: one that is nearly all pictures is a comic, and gets its panels found like any other. The rest are books, and open as text. If one is taken for the wrong kind, change it in Edit details. Only files that cannot be opened are left out, and an EPUB of a comic that is there as CBZ or CBR too.</p>
-        <p>Find chapters looks through the books that have no contents table, or one with at most two entries, and makes one from their headings. The files stay as they are. A table that is wrong can be removed on the page of the book, or in the reader under Contents.</p>
+        <h2>{t("EPUB files")}</h2>
+        <p>{t("An EPUB can be a comic or a book. PanelGlide looks inside: one that is nearly all pictures is a comic, and gets its panels found like any other. The rest are books, and open as text. If one is taken for the wrong kind, change it in Edit details. Only files that cannot be opened are left out, and an EPUB of a comic that is there as CBZ or CBR too.")}</p>
+        <p>{t("Find chapters looks through the books that have no contents table, or one with at most two entries, and makes one from their headings. The files stay as they are. A table that is wrong can be removed on the page of the book, or in the reader under Contents.")}</p>
       </section>
       <section>
-        <h2>Skipping a folder</h2>
-        <p>Put a file named .ignore in a folder inside a library, and the next scan leaves out that folder with all that is in it. Take the file away to bring its comics back, with what was read.</p>
+        <h2>{t("Skipping a folder")}</h2>
+        <p>{t("Put a file named .ignore in a folder inside a library, and the next scan leaves out that folder with all that is in it. Take the file away to bring its comics back, with what was read.")}</p>
       </section>
       {!data.libraries.some((l) => l.upload) && (
         <section>
-          <h2>Uploads</h2>
-          <p>To add or delete comics from the browser, let the app write to the folder of a library: mount it without :ro, or as Read/Write on Unraid, and start the container again. The app never writes into files that are there, but the admin can then delete titles, which stay in the trash for 30 days.</p>
+          <h2>{t("Uploads")}</h2>
+          <p>{t("To add or delete comics from the browser, let the app write to the folder of a library: mount it without :ro, or as Read/Write on Unraid, and start the container again. The app never writes into files that are there, but the admin can then delete titles, which stay in the trash for 30 days.")}</p>
         </section>
       )}
     </div>
@@ -441,14 +438,14 @@ function Columns({ library: l, onChange }: { library: Libraries["libraries"][num
   return (
     <details class="columns">
       <summary>Calibre columns ({l.columns.length})</summary>
-      <p><small>These are filters in the library. Only you see them, until you let everyone.</small></p>
+      <p><small>{t("These are filters in the library. Only you see them, until you let everyone.")}</small></p>
       <ul>
         {l.columns.map((c) => (
           <li key={c.name}>
             <span>{c.name} <small>{c.yes === null ? `on ${some(c.comics, "title")}` : `yes on ${c.yes.toLocaleString()} of ${some(c.comics, "title")}`}</small></span>
-            <label><input type="checkbox" aria-label={`Everyone sees ${c.name}`} checked={c.open} onChange={(e) => open(c.name, e.currentTarget.checked)} /> Everyone</label>
+            <label><input type="checkbox" aria-label={`Everyone sees ${c.name}`} checked={c.open} onChange={(e) => open(c.name, e.currentTarget.checked)} />{" "}{t("Everyone")}</label>
             {!!c.yes && (
-              <Asking button={`Mark ${c.yes.toLocaleString()} as finished`} what={`Mark ${c.yes.toLocaleString()} as finished`} sure="Mark them" onYes={async () => {
+              <Asking button={`Mark ${c.yes.toLocaleString()} as finished`} what={`Mark ${c.yes.toLocaleString()} as finished`} sure={t("Mark them")} onYes={async () => {
                 const { marked } = await api<{ marked: number }>(`libraries/${l.id}/read`, { method: "POST", body: { name: c.name } });
                 setDone(`${some(marked, "title")} marked as finished`);
               }}>For you alone, where {c.name} is yes. What you started, finished or marked as unread here stays as it is.</Asking>
@@ -489,12 +486,12 @@ function LeftOutOf({ library: l, onChange }: { library: Libraries["libraries"][n
       {problem && <p class="problem" role="alert">{problem}</p>}
       {open && found && (
         <div class="left-out" role="group" aria-label={`Left out of ${l.name}`}>
-          <p>These files are still in the folder. Forget takes a file off this list for good, unless it changes. The file itself stays.</p>
+          <p>{t("These files are still in the folder. Forget takes a file off this list for good, unless it changes. The file itself stays.")}</p>
           <p><small>{(Object.keys(REASONS) as (keyof typeof REASONS)[]).filter((r) => found.counts[r]).map((r) => `${REASONS[r]}: ${found.counts[r]!.toLocaleString()}`).join(", ")}.</small></p>
           {!words && found.found > 1 && <button type="button" class="button" onClick={() => forget(null)}>Forget all {found.found.toLocaleString()}</button>}
-          <input class="field" type="search" aria-label="Find a file" placeholder="Find a file" value={words} onInput={(e) => setWords(e.currentTarget.value)} />
-          <ul>{found.files.map((f) => <li key={f.path}><span>{f.path}<small>{REASONS[f.reason]}, {size(f.size)}</small></span><button type="button" class="button" aria-label={`Forget ${f.path}`} onClick={() => forget(f.path)}>Forget</button></li>)}</ul>
-          {!found.files.length ? <p>Nothing matches.</p> : found.found > found.files.length && <p><small>These are the first {found.files.length} of {found.found.toLocaleString()}. Type a name to find others.</small></p>}
+          <input class="field" type="search" aria-label={t("Find a file")} placeholder={t("Find a file")} value={words} onInput={(e) => setWords(e.currentTarget.value)} />
+          <ul>{found.files.map((f) => <li key={f.path}><span>{f.path}<small>{REASONS[f.reason]}, {size(f.size)}</small></span><button type="button" class="button" aria-label={`Forget ${f.path}`} onClick={() => forget(f.path)}>{t("Forget")}</button></li>)}</ul>
+          {!found.files.length ? <p>{t("Nothing matches.")}</p> : found.found > found.files.length && <p><small>These are the first {found.files.length} of {found.found.toLocaleString()}. Type a name to find others.</small></p>}
         </div>
       )}
     </div>
@@ -516,8 +513,8 @@ function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise
   useEffect(() => { if (gone) { setFolder(null); setName(null); } }, [gone]);
   return (
     <section>
-      <h2>Add a library</h2>
-      <p>Each folder in the comics folder can be a library, with all its comics. Files beside the folders belong to no library.</p>
+      <h2>{t("Add a library")}</h2>
+      <p>{t("Each folder in the comics folder can be a library, with all its comics. Files beside the folders belong to no library.")}</p>
       <form class="add-library" onSubmit={async (e) => {
         e.preventDefault();
         const isNew = chosen === NEW_FOLDER, path = isNew ? made.trim() : chosen;
@@ -534,23 +531,21 @@ function AddLibrary({ data, onAdded }: { data: Libraries; onAdded: () => Promise
           setBusy(false);
         }
       }}>
-        <label>Folder
-          <select class="field" aria-label="Folder" value={chosen} onChange={(e) => setFolder(e.currentTarget.value)}>
+        <label>{t("Folder")}<select class="field" aria-label={t("Folder")} value={chosen} onChange={(e) => setFolder(e.currentTarget.value)}>
             {data.available.map((f) => <option key={f} value={f}>{f}</option>)}
-            <option value={NEW_FOLDER} disabled={!data.writable}>New folder…</option>
+            <option value={NEW_FOLDER} disabled={!data.writable}>{t("New folder…")}</option>
           </select>
         </label>
-        {!data.writable && <p>To make a new folder from here, let the app write to the comics folder: mount it without :ro, or as Read/Write on Unraid, and start the container again.</p>}
+        {!data.writable && <p>{t("To make a new folder from here, let the app write to the comics folder: mount it without :ro, or as Read/Write on Unraid, and start the container again.")}</p>}
         {chosen === NEW_FOLDER && data.writable && (
-          <label>Name of the new folder
-            <input class="field" value={made} maxLength={100} required onInput={(e) => setMade(e.currentTarget.value)} />
+          <label>{t("Name of the new folder")}<input class="field" value={made} maxLength={100} required onInput={(e) => setMade(e.currentTarget.value)} />
           </label>
         )}
-        <label>Name<input class="field" value={shownName} maxLength={100} required
+        <label>{t("Name")}<input class="field" value={shownName} maxLength={100} required
           onInput={(e) => setName(e.currentTarget.value)} /></label>
         {problem && <p class="problem" role="alert">{problem}</p>}
-        <button class="button" disabled={busy || (chosen === NEW_FOLDER && !data.writable)}>Add library</button>
-        <p role="status">{done}{done && <> Panels are not found in it until you switch that on under <a href="#/settings/panels">Panel finder</a>.</>}</p>
+        <button class="button" disabled={busy || (chosen === NEW_FOLDER && !data.writable)}>{t("Add library")}</button>
+        <p role="status">{done}{done && <> Panels are not found in it until you switch that on under <a href="#/settings/panels">{t("Panel finder")}</a>.</>}</p>
       </form>
     </section>
   );

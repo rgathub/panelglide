@@ -1,4 +1,5 @@
 /** Several comics at once, as a grid: a row each, and a value for a whole column. */
+import { t } from "../i18n";
 import { useMemo, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { Notice, Unready } from "../cards";
@@ -13,11 +14,11 @@ import { Leaving, useGoOn } from "./edit";
 export function EditSeveral() {
   const { me } = useMe(), { data, error } = useLoad<Comic[]>("comics");
   const [chosen] = useState(chosenComics);
-  if (!me.edit || !chosen?.ids.length) return <Notice title="Nothing is chosen"><p>Choose them with Select in the library, or open a series.</p><a class="button" href="#/library">Library</a></Notice>;
-  if (!data) return <Unready title="The comics did not load" error={error} />;
+  if (!me.edit || !chosen?.ids.length) return <Notice title={t("Nothing is chosen")}><p>{t("Choose them with Select in the library, or open a series.")}</p><a class="button" href="#/library">{t("Library")}</a></Notice>;
+  if (!data) return <Unready title={t("The comics did not load")} error={error} />;
   const known = new Map(data.map((c) => [c.id, c]));
   const comics = chosen.ids.flatMap((id) => known.get(id) ?? []);
-  if (!comics.length) return <Notice title="These comics are not available any more"><a class="button" href="#/library">Library</a></Notice>;
+  if (!comics.length) return <Notice title={t("These comics are not available any more")}><a class="button" href="#/library">{t("Library")}</a></Notice>;
   return <Grid comics={comics} from={chosen.from} />;
 }
 
@@ -60,9 +61,9 @@ function Grid({ comics, from }: { comics: Comic[]; from: string }) {
   const marked = (i: number, column: Column) => problem?.row === i && problem.field === column;
   return (
     <div class="settings editing grid-editing">
-      <a class="back" href={from}>Back</a>
+      <a class="back" href={from}>{t("Back")}</a>
       <h1>Edit details of {called(comics)}</h1>
-      <p>Change any cell, or give a whole column one value. Names are told apart by commas; one with a comma in it goes in quotes, like &quot;Moore, Alan&quot;.</p>
+      <p>{t("Change any cell, or give a whole column one value. Names are told apart by commas; one with a comma in it goes in quotes, like &quot;Moore, Alan&quot;.")}</p>
       <form onSubmit={submit}>
         <div class="grid-scroll">
           <table class="batch">
@@ -75,15 +76,15 @@ function Grid({ comics, from }: { comics: Comic[]; from: string }) {
                       <div class="all">
                         {LISTS.has(c) && (
                           <select aria-label={`How to change ${name.toLowerCase()}`} value={hows[c] ?? "replace"} onChange={(e) => setHows({ ...hows, [c]: e.currentTarget.value as How })}>
-                            <option value="add">Add</option><option value="replace">Replace</option><option value="remove">Remove</option>
+                            <option value="add">{t("Add")}</option><option value="replace">{t("Replace")}</option><option value="remove">{t("Remove")}</option>
                           </select>
                         )}
-                        <input class="field" aria-label={c === "series_index" ? "Number from" : `${name} for all`} placeholder={c === "series_index" ? "From" : "For all"}
+                        <input class="field" aria-label={c === "series_index" ? t("Number from") : `${name} for all`} placeholder={c === "series_index" ? t("From") : t("For all")}
                           value={all[c] ?? ""} inputMode={c === "year" || c === "series_index" ? "decimal" : undefined}
                           onInput={(e) => setAll({ ...all, [c]: e.currentTarget.value })}
                           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(c); } }} />
-                        <button type="button" class="button" aria-label={c === "series_index" ? "Number them in this order" : `Apply ${name.toLowerCase()} to all`}
-                          disabled={c === "series_index" && !(all[c] ?? "").trim()} onClick={() => apply(c)}>{c === "series_index" ? "Number" : "Apply"}</button>
+                        <button type="button" class="button" aria-label={c === "series_index" ? t("Number them in this order") : `Apply ${name.toLowerCase()} to all`}
+                          disabled={c === "series_index" && !(all[c] ?? "").trim()} onClick={() => apply(c)}>{c === "series_index" ? t("Number") : t("Apply")}</button>
                       </div>
                     )}
                   </td>
@@ -106,12 +107,12 @@ function Grid({ comics, from }: { comics: Comic[]; from: string }) {
             </tbody>
           </table>
         </div>
-        <p role="status">{saved.length ? `${called(altered)} change.` : "Nothing changes yet."}</p>
+        <p role="status">{saved.length ? `${called(altered)} change.` : t("Nothing changes yet.")}</p>
         {problem && <p class="problem" role="alert">{problem.row !== undefined && problem.row >= 0 ? `${before[problem.row]!.title}: ` : ""}{problem.text}</p>}
         <Leaving changed={!!saved.length} />
         <div class="actions saving">
-          <button class="button main" disabled={saving || !saved.length}>{problem ? "Try again" : `Save ${called(altered.length ? altered : comics)}`}</button>
-          <a class="button" href={from} onClick={(e) => { if (!saved.length) { e.preventDefault(); goTo(from); } }}>Cancel</a>
+          <button class="button main" disabled={saving || !saved.length}>{problem ? t("Try again") : `Save ${called(altered.length ? altered : comics)}`}</button>
+          <a class="button" href={from} onClick={(e) => { if (!saved.length) { e.preventDefault(); goTo(from); } }}>{t("Cancel")}</a>
         </div>
       </form>
     </div>
