@@ -9,7 +9,7 @@ import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from . import details, keys
+from . import details, keys, names
 from .access import rule
 from .accounts import ADMIN, STANDARD, hashed
 from .order import order
@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS hidden (user_id TEXT, library TEXT, series TEXT, comi
 CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER, panel INTEGER, note TEXT NOT NULL, created REAL NOT NULL,
   PRIMARY KEY (user_id, comic_id, page, panel));
 CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS name_rules (kind TEXT, library TEXT, key TEXT, old TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (kind, library, key));
 CREATE TABLE IF NOT EXISTS unread (user_id TEXT, comic_id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
 CREATE TABLE IF NOT EXISTS counted (user_id TEXT, id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, id));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL, id TEXT,
@@ -105,7 +106,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 """
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE key LIKE 'asked:%' AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 30    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 31    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -292,6 +293,10 @@ CREATE TABLE IF NOT EXISTS trash (key TEXT PRIMARY KEY, comic_id TEXT, library T
   deleted REAL NOT NULL, uploaded INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS not_twice (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);
 """
+# The new name of an author, a series or a publisher. `library` is empty but for a series
+TO_VERSION_31 = """
+CREATE TABLE IF NOT EXISTS name_rules (kind TEXT, library TEXT, key TEXT, old TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (kind, library, key));
+"""
 MOST_FILTERS = 50
 MOST_LOOKS = 20
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
@@ -342,7 +347,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -1180,6 +1185,19 @@ class Store:
         """The next scan brings back what the files say."""
         with self.db() as db:
             return db.execute("DELETE FROM genre_rules WHERE key=?", (folded(genre),)).rowcount == 1
+
+    def names(self, kind):
+        with self.db() as db:
+            return names.listed(db, kind)
+
+    def change_name(self, kind, name, now, library=""):
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            return names.change(db, kind, name, now, library)
+
+    def undo_name(self, kind, name, library=""):
+        with self.db() as db:
+            return names.undo(db, kind, name, library)
 
     def clear(self, comic_ids, gone):
         """Take the comics off the lists whose files are missing, if `gone` agrees. What was read stays, as for deleted ones."""

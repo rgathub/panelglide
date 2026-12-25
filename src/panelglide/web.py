@@ -25,7 +25,7 @@ from .archive import ArchiveError, why
 from . import api, apps, chapters, fetch, files, words
 from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
-from .checkup import checkup, keep
+from .checkup import checkup, keep, keep_apart
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, with_authors
 from .devices import device
@@ -310,6 +310,21 @@ class Genre(BaseModel):
 
 class GenreName(Genre):
     name: Annotated[str, _line("name", 100)]        # nothing to leave the genre out
+
+
+class OldName(BaseModel):
+    name: str = Field(max_length=1000)
+    library: str = Field("", max_length=100)       # only for a series
+
+
+class NewName(OldName):
+    now: Annotated[str, _line("name", 500, needed=True)]
+
+
+class Apart(BaseModel):
+    kind: Literal["authors", "series", "publishers"]
+    library: str = Field("", max_length=100)
+    names: list[Annotated[str, Field(max_length=1000)]] = Field(min_length=2, max_length=100)
 
 
 class NewLibrary(Named):
@@ -1003,6 +1018,34 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             raise HTTPException(404, "This genre is not changed any more")
         scanner.start()     # brings back what the files say
 
+    def of_names(kind: Literal["authors", "series", "publishers"], body: OldName):
+        if (kind == "series") != bool(body.library) or body.library and body.library not in {one["id"] for one in store.libraries()}:
+            raise HTTPException(404, "A series is one of a library")
+        return kind
+
+    @app.get("/api/names/{kind}", dependencies=admins)
+    def names(kind: Literal["authors", "series", "publishers"]):
+        return store.names(kind)
+
+    @app.put("/api/names/{kind}", status_code=204, dependencies=admins)
+    def change_name(kind: Literal["authors", "series", "publishers"], body: NewName):
+        """Another name in all titles, also in those that are added later. The files stay as they are."""
+        of_names(kind, body)
+        try:
+            changed = store.change_name(kind, body.name, body.now, body.library)
+        except ValueError as e:
+            raise HTTPException(409, f"{e} was changed to another name. Undo that first") from None
+        if not changed:
+            raise HTTPException(404, "No title has this name any more")
+        if kind == "authors":
+            people.copy(*changed)
+
+    @app.post("/api/names/{kind}/undo", status_code=204, dependencies=admins)
+    def undo_name(kind: Literal["authors", "series", "publishers"], body: OldName):
+        if not store.undo_name(kind, body.name, body.library):
+            raise HTTPException(404, "This name is not changed any more")
+        scanner.start()     # brings back what the files say
+
     @app.post("/api/comics/clear", dependencies=admins)
     def clear_missing(body: Comics):
         """Take those of these comics off the lists whose files are gone. Never a file."""
@@ -1462,6 +1505,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/checkup/kept", status_code=204, dependencies=admins)
     def keep_copies(body: Comics):
         keep(store, body.comics)
+
+    @app.put("/api/checkup/apart", status_code=204, dependencies=admins)
+    def names_apart(body: Apart):
+        keep_apart(store, body.kind, body.library, body.names)
 
     @app.get("/api/trash", dependencies=admins)
     def in_trash():

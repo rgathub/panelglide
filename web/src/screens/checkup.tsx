@@ -10,6 +10,7 @@ import { useMore } from "../more";
 import { to } from "../route";
 import { size } from "../time";
 import type { CheckUp, Copy } from "../types";
+import { SpelledRow } from "./names";
 import { toTrash } from "./trash";
 
 /** Does something, and says why it did not work. */
@@ -112,6 +113,7 @@ export function CheckUpPage() {
     if (document.activeElement === document.body) focusTitle();     // the button went with what it was for
   };
   const twice = useMore(d?.twice ?? [], `twice ${library}`), broken = useMore(d?.broken ?? [], `broken ${library}`), failed = useMore(d?.failed ?? [], `failed ${library}`);
+  const spelled = useMore(d?.spelled ?? [], `spelled ${library}`);
   const lacks = me.libraries.map((l) => ({ ...l, names: Object.keys(WITHOUT).filter((name) => d?.lacks[l.id]?.[name]) })).filter((l) => l.names.length);
   return (
     <section class="settings checkup">
@@ -126,7 +128,7 @@ export function CheckUpPage() {
         </label>
       )}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
-      {d && !d.twice.length && !d.gone.length && !d.broken.length && !d.failed.length && !lacks.length && <p>Nothing needs a look.</p>}
+      {d && !d.twice.length && !d.gone.length && !d.broken.length && !d.failed.length && !d.spelled.length && !lacks.length && <p>Nothing needs a look.</p>}
       {!!d?.twice.length && (
         <Part name="More than once" count={d.twice.length} note="The same title and authors, or the very same file. Compare the copies, and choose which to keep.">
           <ul class="rows">{twice.some.map((group) => <Twice key={JSON.stringify([group[0]!.kind, group[0]!.title, group[0]!.authors, group[0]!.series_index])} group={group} act={act} busy={busy} />)}</ul>
@@ -150,6 +152,12 @@ export function CheckUpPage() {
               <div><button type="button" class="button" disabled={busy} aria-label={`Move ${f.path} to the trash`} onClick={() => act(() => trash([], [{ library: f.library, path: f.path }]))}>Move to the trash</button></div></li>)}
           </ul>
           {failed.end}{broken.end}
+        </Part>
+      )}
+      {!!d?.spelled.length && (
+        <Part name="Spelled in different ways" count={d.spelled.length} note="These names differ only in capitals, accents, spaces or punctuation. The one you choose counts in all titles, and can be undone in Settings, Names.">
+          <ul class="rows">{spelled.some.map((one) => <SpelledRow key={JSON.stringify(one)} one={one} busy={busy} act={act} />)}</ul>
+          {spelled.end}
         </Part>
       )}
       {!!lacks.length && (

@@ -92,7 +92,12 @@ export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", num
 export type Copy = Comic & { path: string; isbn: string; published: string; language: string };
 type Place = { id: string; title: string; library: string; path: string };
 /** `lacks`: how many titles are without each detail, by library. */
-export type CheckUp = { twice: Copy[][]; gone: Place[]; broken: { library: string; path: string; size: number }[]; failed: (Place & { error: string })[]; lacks: Record<string, Record<string, number>> };
+export type CheckUp = { twice: Copy[][]; gone: Place[]; broken: { library: string; path: string; size: number }[]; failed: (Place & { error: string })[]; lacks: Record<string, Record<string, number>>; spelled: Spelled[] };
+export type NameKind = "authors" | "series" | "publishers";
+/** One name in several spellings, the most used first. `library`: only for a series, as in `Names`. */
+export type Spelled = { kind: NameKind; library: string; names: { name: string; comics: number }[] };
+/** All names of a kind, and those the admin gave another one. */
+export type Names = { names: { name: string; library: string; comics: number }[]; changed: { name: string; now: string; library: string }[] };
 
 /** What would go to the trash. `problem`: why this one cannot. */
 export type ToTrash = { titles: { id: string | null; title: string; files: { name: string; size: number }[]; problem: string | null }[]; size: number; calibre: boolean };

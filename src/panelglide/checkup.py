@@ -6,8 +6,9 @@ import uuid
 from collections import Counter
 
 from .accounts import ADMIN
-from .shelves import entries
+from .shelves import entries, series_name
 
+APART = "names_apart"     # the setting with the names that are meant to differ: [kind, library, names]
 LACKS = ("author", "publisher", "year", "genre", "description", "cover")
 MARKS = range(0x300, 0x370)      # accents. The marks of other scripts make other letters
 
@@ -53,6 +54,23 @@ def _same(rows):
     return [some for some in found.values() if len(some) > 1]
 
 
+def _spelled(store, rows):
+    """Names of authors, series and publishers that differ only in capitals, accents, spaces or punctuation."""
+    groups, apart = {}, store.get(APART, [])
+    for r in rows:
+        for kind, library, some in (("authors", "", r["authors"]), ("series", r["library"], [series_name(r["series"])]), ("publishers", "", [r["publisher"]])):
+            for name in filter(None, some):
+                groups.setdefault((kind, library, bare(name)), Counter())[name] += 1
+    return [{"kind": kind, "library": library, "names": [{"name": name, "comics": n} for name, n in sorted(names.items(), key=lambda i: (-i[1], i[0]))]}
+            for (kind, library, _), names in groups.items()
+            if len(names) > 1 and not any((kind, library) == (k, at) and names.keys() <= set(kept) for k, at, kept in apart)]
+
+
+def keep_apart(store, kind, library, names):
+    """These names are meant to differ, so they are not shown again until there is another one like them."""
+    store.set(APART, [*(one for one in store.get(APART, []) if one[:2] != [kind, library] or not set(one[2]) <= set(names)), [kind, library, sorted(names)]])
+
+
 def checkup(store, library=None):
     rows = store.library({"id": ADMIN}, library)
     here = [r for r in rows if not r["missing"]]
@@ -69,7 +87,8 @@ def checkup(store, library=None):
         lacks.setdefault(entry["library"], Counter()).update(name for name in entry["lacks"] if name in LACKS)
     return {"twice": twice, "gone": [{k: r[k] for k in ("id", "title", "library", "path")} for r in rows if r["missing"]],
             "broken": [{k: r[k] for k in ("library", "path", "size")} for r in store.left_out(library) if r["reason"] == "broken"],
-            "failed": [{k: r[k] for k in ("id", "title", "library", "path", "error")} for r in here if r["state"] == "failed"], "lacks": lacks}
+            "failed": [{k: r[k] for k in ("id", "title", "library", "path", "error")} for r in here if r["state"] == "failed"], "lacks": lacks,
+            "spelled": _spelled(store, here)}
 
 
 def keep(store, comics):

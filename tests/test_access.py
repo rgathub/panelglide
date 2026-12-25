@@ -52,6 +52,7 @@ WHO = {
     "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,
     "PUT /api/tags/{tag_id}/comics": ADMIN, "PUT /api/ages": ADMIN,
     "PUT /api/stars": EVERYONE,
+    "GET /api/names/{kind}": ADMIN, "PUT /api/names/{kind}": ADMIN, "POST /api/names/{kind}/undo": ADMIN, "PUT /api/checkup/apart": ADMIN,
     "GET /api/genres": ADMIN, "PUT /api/genres": ADMIN, "POST /api/genres/undo": ADMIN, "POST /api/comics/clear": ADMIN,
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
@@ -77,7 +78,8 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
-    "PUT /api/checkup/kept": {"comics": []},
+    "PUT /api/checkup/kept": {"comics": []}, "PUT /api/checkup/apart": {"kind": "authors", "names": ["A", "a"]},
+    "PUT /api/names/{kind}": {"name": "A", "now": "B"}, "POST /api/names/{kind}/undo": {"name": "A"},
     "POST /api/list": {"comics": []},
     "POST /api/trash": {"comics": []}, "POST /api/trash/look": {"comics": []}, "POST /api/trash/back": {"keys": []}, "POST /api/trash/empty": {"keys": []},
     "PUT /api/authors/lookup": {"on": False}, "PUT /api/author": {"text": "", "years": ""},
@@ -128,7 +130,7 @@ def titles(c, library=None):
 
 def ask(c, name, comic, collection="none", kept="x", look="x"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, key_id="x", filter_id=kept, library="main", document="0" * 32)
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, kind="authors", key_id="x", filter_id=kept, library="main", document="0" * 32)
     return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good", "word": "good"}, json=BODY.get(name))
 
 

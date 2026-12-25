@@ -614,7 +614,7 @@ def test_the_panel_finder_when_every_file_is_missing(page, server):
     page.problems.clear()       # Home was still asking for their covers
 
 
-ALL = {"Reading": "reading", "Account": "account", "Libraries": "libraries", "Panel finder": "panels", "Match": "match", "Users": "users", "Tags": "tags", "Check-up": "checkup", "Trash": "trash"}
+ALL = {"Reading": "reading", "Account": "account", "Libraries": "libraries", "Panel finder": "panels", "Match": "match", "Users": "users", "Tags": "tags", "Names": "names", "Check-up": "checkup", "Trash": "trash"}
 
 
 def test_the_settings_menu(page, server):
