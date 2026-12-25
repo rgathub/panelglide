@@ -17,13 +17,13 @@ def test_make_fill_reorder_and_delete_a_collection(client, store, library):
     assert client.put(f"/api/collections/{key}/comics/{one}").status_code == 204
     assert client.put(f"/api/collections/{key}/comics/{two}").status_code == 204
     assert client.put(f"/api/collections/{key}/comics/{one}").status_code == 204     # already there
-    assert client.get("/api/collections").json() == [{"id": key, "name": "Best", "comics": [one, two]}]
+    assert client.get("/api/collections").json() == [{"id": key, "name": "Best", "comics": [one, two], "shared": False, "owner": None, "gaps": []}]
     # a comic the browser did not know of stays, at the end
     assert client.put(f"/api/collections/{key}", json={"comics": [two, "unknown", two]}).status_code == 204
     assert client.get("/api/collections").json()[0]["comics"] == [two, one]
     assert client.put(f"/api/collections/{key}", json={"name": "Better"}).status_code == 204
     assert client.delete(f"/api/collections/{key}/comics/{two}").status_code == 204
-    assert client.get("/api/collections").json() == [{"id": key, "name": "Better", "comics": [one]}]
+    assert client.get("/api/collections").json() == [{"id": key, "name": "Better", "comics": [one], "shared": False, "owner": None, "gaps": []}]
     assert client.delete(f"/api/collections/{key}").status_code == 204
     assert client.get("/api/collections").json() == []
 

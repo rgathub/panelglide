@@ -47,7 +47,7 @@ export function Users() {
   );
 }
 
-const NEW: User = { id: "", name: "", disabled: false, fix: false, edit: false, upload: false, download: false, all_libraries: true, libraries: [], tag_access: "only", tags: [], comics: 0, age_limit: null, unrated: false, without_rating: 0 };
+const NEW: User = { id: "", name: "", disabled: false, fix: false, edit: false, upload: false, download: false, share: false, all_libraries: true, libraries: [], tag_access: "only", tags: [], comics: 0, age_limit: null, unrated: false, without_rating: 0 };
 const HINTS = {
   all: "Everything in their libraries, and every comic added later.",
   only: "Comics with at least one of the tags below. Anything without one stays hidden, also new comics. Best for a child.",
@@ -90,8 +90,8 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
   const taken = problem.startsWith("There is already");
   const submit = async (e: Event) => {
     e.preventDefault();
-    const { name, disabled, fix, edit, upload, download, all_libraries, tag_access, unrated } = u;
-    const body = { name, disabled, fix, edit, upload, download, all_libraries, tag_access, unrated, age_limit: u.age_limit ?? "none", tags: u.tags, libraries: u.libraries, ...(password && { password }) };
+    const { name, disabled, fix, edit, upload, download, share, all_libraries, tag_access, unrated } = u;
+    const body = { name, disabled, fix, edit, upload, download, share, all_libraries, tag_access, unrated, age_limit: u.age_limit ?? "none", tags: u.tags, libraries: u.libraries, ...(password && { password }) };
     try {
       if (isNew) {
         const made = await api<{ id: string }>("users", { method: "POST", body });
@@ -160,6 +160,7 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
           <label><input type="checkbox" checked={u.edit} onChange={(e) => change({ edit: e.currentTarget.checked })} />May edit details, for everyone</label>
           <label><input type="checkbox" checked={u.upload} onChange={(e) => change({ upload: e.currentTarget.checked })} />May upload comics, to the libraries they see</label>
           <label><input type="checkbox" checked={u.download} onChange={(e) => change({ download: e.currentTarget.checked })} />May download comics they see, as files</label>
+          <label><input type="checkbox" checked={u.share} onChange={(e) => change({ share: e.currentTarget.checked })} />May share collections with everyone. Others see only the titles in them that they may see</label>
           {!isNew && <label><input type="checkbox" checked={!u.disabled} onChange={(e) => change({ disabled: !e.currentTarget.checked })} />May sign in</label>}
         </section>
         <div class="actions">

@@ -156,6 +156,8 @@ def test_upgrade_from_30(tmp_path):
     Store(tmp_path)
     db = sqlite3.connect(tmp_path / "panelglide.db")
     db.execute("DROP TABLE name_rules")
+    db.execute("ALTER TABLE users DROP COLUMN share")
+    db.execute("ALTER TABLE collections DROP COLUMN shared")
     db.execute("PRAGMA user_version=30")
     db.commit()
     db.close()

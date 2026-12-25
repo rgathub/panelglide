@@ -24,7 +24,7 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-NEWER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("language", "isbn", "published", "sorts", "own", "more"))
+NEWER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("language", "isbn", "published", "sorts", "own", "more")) + ("ALTER TABLE users DROP COLUMN share", "ALTER TABLE collections DROP COLUMN shared")
 TWENTYTHREE = (*NEWER, "ALTER TABLE comics DROP COLUMN stars", "ALTER TABLE comics DROP COLUMN splits",)
 TWENTYTWO = (*TWENTYTHREE, "ALTER TABLE progress DROP COLUMN share", "ALTER TABLE progress DROP COLUMN upto")
 TWENTYONE = (*TWENTYTWO, "DROP INDEX same_file", "ALTER TABLE comics DROP COLUMN kind")

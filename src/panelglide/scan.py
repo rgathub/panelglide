@@ -18,6 +18,7 @@ from .accounts import ADMIN
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, no_author, write
 from .libraries import MAIN, MARKER, Folders
+from .lists import fill
 from .shelves import composed
 from .xmls import parsed
 
@@ -815,6 +816,7 @@ def scan(store, folders, library=MAIN):
         if held:
             names = " and ".join(db.execute("SELECT name FROM libraries WHERE id=?", (k,)).fetchone()[0] for k in dict.fromkeys(held))
     store.set(f"skipped:{key}", len(skipped))
+    fill(store)
     if held:
         raise LibraryUnavailable(f"{len(held)} files were not added: they belong to {names}, whose folder is empty or not there. "
                                  f"If you moved them here, remove {names} and they come over with all they had")

@@ -3,21 +3,39 @@ import { Cover } from "../cards";
 import { isAway, openComic } from "../kept";
 import { replace, to } from "../route";
 import { Rate } from "../stars";
-import type { OpenComic } from "../types";
+import { api } from "../api";
+import { listFor, nextIn } from "../lists";
+import type { Collection, OpenComic } from "../types";
 
 export function End({ comic, onRate, onNext, onBack, onClose }: { /** Before the next one opens. */ onNext: () => void; comic: OpenComic; onRate: (stars: number | null) => void; onBack: () => void; onClose: () => void }) {
   const [following, setFollowing] = useState<OpenComic | null>(null);
-  const button = useRef<HTMLAnchorElement>(null);
+  const button = useRef<HTMLAnchorElement>(null), [list, setList] = useState("");
   useEffect(() => {
-    if (comic.next) openComic(comic.next).then(setFollowing, () => {});
-  }, [comic.next]);
+    let here = true;
+    const show = (c: OpenComic) => { if (here) setFollowing(c); };
+    const usual = () => { if (comic.next) openComic(comic.next).then(show, () => {}); };
+    const from = listFor();
+    if (!from || isAway()) usual();
+    else {
+      void (async () => {
+        const inside = nextIn(await api<Collection[]>("collections"), from, comic.id);
+        if (!inside) return usual();
+        if (here) setList(inside.name);
+        for (const id of inside.next) {       // the first whose file is there
+          const c = await openComic(id);
+          if (!c.missing) return show(c);
+        }
+      })().catch(usual);
+    }
+    return () => { here = false; };
+  }, [comic.id, comic.next]);
   useEffect(() => button.current?.focus(), [following]);
   return (
     <div class="message" role="dialog" aria-label="Finished">
       <p>You finished {comic.title}</p>
       {!isAway() && <Rate comic={comic} onChange={onRate} />}
       {following && <Cover comic={following} />}
-      {following && <h2>Next: {following.title}</h2>}
+      {following && <h2>{list ? `Next in ${list}` : "Next"}: {following.title}</h2>}
       <div class="actions">
         {/* Replaces this comic in the history, so that Close still leaves the reader */}
         {following && (

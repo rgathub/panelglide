@@ -111,6 +111,8 @@ def test_the_upgrade_from_27(store):
     with store.db() as db:
         for table in ("own_settings", "looks", "views"):
             db.execute(f"DROP TABLE {table}")
+        db.execute("ALTER TABLE users DROP COLUMN share")
+        db.execute("ALTER TABLE collections DROP COLUMN shared")
         db.execute("PRAGMA user_version=27")
         before = db.execute("SELECT count(*) FROM comics").fetchone()[0]
     again = Store(store.data)

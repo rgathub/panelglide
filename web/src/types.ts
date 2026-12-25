@@ -60,9 +60,9 @@ export type AuthorCredit = { by: string; license: string; license_link: string; 
 export type AuthorInfo = { text: string; years: string; photo: string; source: string; link: string; credit: AuthorCredit | null; edited: boolean; lookup: boolean };
 /** `names`: one of the titles that is named there. */
 export type AuthorFound = { provider: "wikipedia" | "openlibrary"; id: string; name: string; description: string; years: string; text: string; link: string; photo: (AuthorCredit & { url: string }) | null; names: string | null };
-export type Me = { /** What goes with the account, see travel.ts. */ settings: Traveled; looks: (Look & { id: string })[];  id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** Closing a comic on its last pages finishes it. */ near_end: boolean; download: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; version: string; /** For the admin: the release that is newer. */ update: { version: string; url: string } | null; libraries: { id: string; name: string; upload: boolean }[] };
+export type Me = { /** What goes with the account, see travel.ts. */ settings: Traveled; looks: (Look & { id: string })[];  id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** Closing a comic on its last pages finishes it. */ near_end: boolean; download: boolean; /** Collections, with the other users. */ share: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; version: string; /** For the admin: the release that is newer. */ update: { version: string; url: string } | null; libraries: { id: string; name: string; upload: boolean }[] };
 export type User = {
-  id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; download: boolean; all_libraries: boolean; libraries: string[];
+  id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; download: boolean; share: boolean; all_libraries: boolean; libraries: string[];
   tag_access: "all" | "only" | "except"; tags: string[]; /** How many they can see. */ comics: number;
   /** The oldest rating they see. */ age_limit: number | null; /** Also what has no rating. */ unrated: boolean; /** Hidden only because it has none. */ without_rating: number;
 };
@@ -108,7 +108,12 @@ export type ToTrash = { titles: { id: string | null; title: string; files: { nam
 /** `left`: its days, or null for one that is not deleted by itself. */
 export type InTrash = { titles: { key: string; title: string; library: string; size: number; deleted: number; files: string[]; left: number | null; problem: string | null }[]; size: number };
 
-export type Collection = { id: string; name: string; comics: string[] };
+/** A title of a reading list that is not in the library. `at`: how many titles come before it. */
+export type Gap = { id: number; series: string; number: string; volume: string; year: string; at: number };
+/** `owner`: whose it is, or null for one's own. `gaps` are only told to the owner. */
+export type Collection = { id: string; name: string; comics: string[]; shared: boolean; owner: string | null; gaps: Gap[] };
+/** A reading list from a file. `comics`: the titles each entry can be, the most likely first. */
+export type ReadList = { name: string; entries: { series: string; number: string; volume: string; year: string; state: "sure" | "unsure" | "missing"; comics: string[] }[] };
 export type Day = { day: string; seconds: number; pages: number };
 /** When one title was read, the last first. `marked`: a column of Calibre said that it was read, but not when. */
 export type TitlePast = { started: string | null; finishes: number[]; marked: boolean; days: Day[] };

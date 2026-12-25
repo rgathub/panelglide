@@ -23,7 +23,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError, why
-from . import api, apps, carry, chapters, fetch, files, words
+from . import api, apps, carry, chapters, fetch, files, lists, words
 from .contents import Finder, look, whereabouts
 from .lookup import FIELDS as LOOKED_FOR, TAKEN, Lookup
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
@@ -266,11 +266,28 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 
 class Collection(BaseModel):
     name: Name | None = None
+    shared: bool | None = None
     comics: list[str] | None = Field(None, max_length=100_000)
 
 
 class Named(BaseModel):
     name: Name
+
+
+ListText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=lists.LONGEST)]
+
+
+class ListEntry(BaseModel):
+    comic: str | None = Field(None, max_length=100)
+    series: ListText = ""
+    number: ListText = ""
+    volume: ListText = ""
+    year: ListText = ""
+
+
+class Imported(BaseModel):
+    name: Name
+    entries: list[ListEntry] = Field(max_length=lists.MOST)
 
 
 class Tagging(BaseModel):
@@ -361,6 +378,7 @@ class ChangedUser(BaseModel):
     edit: bool | None = None
     upload: bool | None = None
     download: bool | None = None
+    share: bool | None = None
     all_libraries: bool | None = None
     libraries: list[str] | None = Field(None, max_length=10_000)
     tag_access: Literal["all", "only", "except"] | None = None
@@ -845,7 +863,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             mine = [one for one in mine if one["id"] in shown | into]
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]), "near_end": bool(me["near_end"]),
-                "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]),
+                "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]), "share": me["id"] == ADMIN or bool(me["share"]),
                 "must_change": bool(me["must_change"]), "version": updates.version,
                 "update": updates.newer() if me["id"] == ADMIN else None,       # nobody else can update it
                 "settings": None if me["must_change"] else store.own_settings(me["id"]), "looks": [] if me["must_change"] else store.looks(me["id"]),
@@ -968,7 +986,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/users", dependencies=admins)
     def users():
-        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "download", "all_libraries", "whole_page", "near_end", "unrated")}} for u in store.users()]
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "download", "share", "all_libraries", "whole_page", "near_end", "unrated")}} for u in store.users()]
 
     @app.post("/api/users", dependencies=admins)
     def add_user(body: NewUser):
@@ -1806,7 +1824,41 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/collections")
     def collections(me=Depends(user)):
-        return store.collections(me)
+        """This user's own, then those that others share."""
+        return store.collections(me, others=True)
+
+    @app.post("/api/collections/read")
+    async def read_list(request: Request, me=Depends(user)):
+        """What is in this .cbl file, and which titles that is. Nothing is saved."""
+        data = await received(request, lists.MAX_FILE, "This file is larger than 5 MB")
+
+        def found():
+            name, entries = lists.read(data)
+            with store.db() as db:
+                titles = lists.Titles(db, me)
+            return {"name": name, "entries": [{**e, "state": state, "comics": ids} for e in entries for state, ids in [titles.find(e)]]}
+        try:
+            return await run_in_threadpool(found)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/api/collections/import")
+    def import_list(body: Imported, me=Depends(user)):
+        key = store.import_collection(me, body.name, [e.model_dump() for e in body.entries])
+        if key is False:
+            raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
+        return {"id": saved(key, "collection")}
+
+    @app.get("/api/collections/{collection_id}/file")
+    def export_list(collection_id: str, me=Depends(user)):
+        """As a .cbl file for other apps. Of one that is shared, what this user sees of it."""
+        if not (one := next((c for c in store.collections(me, others=True) if c["id"] == collection_id), None)):
+            raise HTTPException(404, "No such collection")
+        return attached(lists.export(store, me, one), f"{one['name']}.cbl", "application/xml")
+
+    @app.delete("/api/collections/{collection_id}/gaps/{gap}", status_code=204, dependencies=private)
+    def remove_gap(gap: int, key=Depends(collection)):
+        store.remove_gap(key, gap)
 
     @app.post("/api/collections")
     def add_collection(body: Named, me=Depends(user)):
@@ -1814,10 +1866,14 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/collections/{collection_id}", status_code=204)
     def change_collection(body: Collection, key=Depends(collection), me=Depends(user)):
+        if body.shared and me["id"] != ADMIN and not me["share"]:
+            raise HTTPException(403, "You cannot share collections. Ask the admin")
         if body.name is not None:
             saved(store.name_collection(me["id"], body.name, key), "collection")
         if body.comics is not None:
             store.order_collection(key, body.comics)
+        if body.shared is not None:
+            store.share_collection(key, body.shared)
 
     @app.delete("/api/collections/{collection_id}", status_code=204, dependencies=private)
     def delete_collection(key=Depends(collection)):

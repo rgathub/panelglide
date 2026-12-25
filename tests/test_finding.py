@@ -269,7 +269,7 @@ def test_upgrade_from_26_reads_the_files_again(store, library):
     assert listed(now, "Night")["characters"] == ["Moon Knight", "Echo"] and listed(now, "Good, Vol. 1")["own"]["Read"] is True
 
 
-OLDER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("language", "isbn", "published", "sorts", "own", "more")) + tuple(
+OLDER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("language", "isbn", "published", "sorts", "own", "more")) + ("ALTER TABLE users DROP COLUMN share", "ALTER TABLE collections DROP COLUMN shared") + tuple(
     f"DROP TABLE {name}" for name in ("comic_characters", "comic_teams", "comic_arcs", "saved_filters"))
 
 

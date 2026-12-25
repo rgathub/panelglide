@@ -12,7 +12,8 @@ import "@fontsource/opendyslexic/700.css";
 import "@fontsource/opendyslexic/700-italic.css";
 import "./style.css";
 import { render } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { moved } from "./lists";
 import { actAs, api, onSignedOutElsewhere, onSignIn, unreachable } from "./api";
 import { Notice } from "./cards";
 import { FirstPassword, Frame, SignIn } from "./frame";
@@ -96,6 +97,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) void
 
 function App() {
   const route = useRoute();
+  useLayoutEffect(() => moved(route), [route]);
   useEffect(() => { void fresh.moved(); }, [route]);
   const [signedOut, setSignedOut] = useState(false), [problem, setProblem] = useState("");
   const [me, setMe] = useState<Me | null>(null), [library, setLibrary] = useState(settings.library), [locked, lock] = useState(false), [away, setAwayNow] = useState(false), was = useRef<boolean | null>(null);
@@ -136,7 +138,7 @@ function App() {
         {!me ? problem && !signedOut && <Notice title="PanelGlide did not load"><p>{problem}</p><button class="button" onClick={refresh}>Try again</button></Notice>
           : me.must_change ? <FirstPassword name={me.name} onDone={refresh} />
           : (
-            <Session.Provider value={{ me: away ? { ...me, admin: false, fix: false, edit: false, upload: false, download: false } : me, library: shown!, pick, locked, lock, refresh }}>
+            <Session.Provider value={{ me: away ? { ...me, admin: false, fix: false, edit: false, upload: false, download: false, share: false } : me, library: shown!, pick, locked, lock, refresh }}>
               {route[0] === "read" && route[1] ? <Reader key={route[1]} id={route[1]} fromStart={route[2] === "start"} mark={markOf(route)} />
                 : away ? <Away onRetry={refresh} />
                 : <Frame place={route[0] ?? ""} section={route[1] ?? ""}><Screen route={route} />{me.admin && <JustTrashed />}</Frame>}
