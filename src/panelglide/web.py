@@ -35,6 +35,7 @@ from .stats import history, in_year, of_title, stats
 from .store import USED_SECONDS, Replaced
 from .people import LONGEST as LONGEST_TEXT
 from .people import People
+from .trash import Trash
 from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
@@ -281,6 +282,21 @@ class Stars(BaseModel):
 
 class Comics(BaseModel):
     comics: list[str] = Field(max_length=100_000)
+
+
+class LeftOutFile(BaseModel):
+    library: str = Field(max_length=100)
+    path: str = Field(max_length=5000)
+
+
+class Doomed(BaseModel):
+    """What to move to the trash: titles, and EPUBs that are in no list."""
+    comics: list[str] = Field([], max_length=100)
+    left_out: list[LeftOutFile] = Field([], max_length=100)
+
+
+class InTrash(BaseModel):
+    keys: list[str] = Field(max_length=100_000)
 
 
 class Genre(BaseModel):
@@ -539,6 +555,18 @@ class Scanner:
                 self.doing = set()
                 self.lock.release()
 
+    @contextlib.contextmanager
+    def paused(self, wait=-1):
+        """No scan goes on meanwhile. Those that are asked for are done after it. `wait` is how many seconds one that goes on may take."""
+        if not self.lock.acquire(timeout=wait):
+            raise Problem(409, "The libraries are being looked through at the moment. Try again when that is done")
+        try:
+            yield
+        finally:
+            self.lock.release()
+            if self.wanted:
+                threading.Thread(target=self._go, daemon=True).start()
+
     def waits(self, library):
         """Whether a scan of this library was asked for and is not done yet."""
         return bool((self.wanted | self.doing) & {library, None})
@@ -600,9 +628,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     scanner = scanner or Scanner(store, folders)
     uploads = Uploads(store, folders)
     uploads.open()
+    trash = Trash(store, folders, scanner, uploads.finishing)
+    trash.tidy()
     finder = Finder(store, folders)
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.library = folders.mount
+    app.state.library, app.state.trash = folders.mount, trash
     failures, failures_lock = {}, threading.Lock()
 
     def session_key(token):
@@ -1152,9 +1182,6 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 found["box"] = {k: saved["panels"][panel][k] for k in "xywh"}
         return found
 
-    def deletable(comic):
-        return bool(comic["uploaded"])
-
     @app.get("/api/comics/{comic_id}")
     def open_comic(comic=Depends(readable), me=Depends(user)):
         """Opening a comic that is still waiting moves it to the front of the queue."""
@@ -1184,7 +1211,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             stopped = "the admin can see why" if stopped and me["fix"] else None
         more = json.loads(comic["more"]) if comic["more"] else {}
         return {**entry, **more, "isbn": comic["isbn"], "finding": bool(store.finding(comic["library"]) or store.asked(comic["id"])),
-                "finder_problem": stopped, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
+                "finder_problem": stopped, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": bool(comic["uploaded"]), "pages": pages,
                 "bookmarks": store.bookmarks(me["id"], comic["id"]), "highlights": store.highlights(me["id"], comic["id"]),
                 "next": following(everything, comic["id"])}
 
@@ -1418,11 +1445,28 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         except fetch.FetchError as e:
             raise HTTPException(422, str(e)) from e
 
-    @app.delete("/api/comics/{comic_id}/file", status_code=204, dependencies=admins)
-    def delete_file(comic=Depends(wanted)):
-        if not deletable(comic):
-            raise HTTPException(409, "Only comics that were uploaded here can be deleted")
-        uploads.delete(comic)
+    @app.get("/api/trash", dependencies=admins)
+    def in_trash():
+        return trash.all()
+
+    @app.post("/api/trash/look", dependencies=admins)
+    def before_trash(body: Doomed, me=Depends(user)):
+        """Which files would go with these titles, and why some cannot. Changes nothing."""
+        return trash.look(body.comics, me, [f.model_dump() for f in body.left_out])
+
+    @app.post("/api/trash", dependencies=admins)
+    def to_trash(body: Doomed, me=Depends(user)):
+        moved, refused = trash.move(body.comics, me, [f.model_dump() for f in body.left_out])
+        return {"moved": moved, "refused": refused}
+
+    @app.post("/api/trash/back", dependencies=admins)
+    def from_trash(body: InTrash):
+        return trash.back(body.keys)
+
+    @app.post("/api/trash/empty", dependencies=admins)
+    def empty_trash(body: InTrash):
+        """Deletes the files of these for good."""
+        return trash.empty(body.keys)
 
     @app.get("/api/comics/{comic_id}/files", dependencies=editors)
     def comic_files(comic=Depends(wanted), me=Depends(user)):

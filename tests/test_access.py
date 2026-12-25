@@ -42,7 +42,7 @@ WHO = {
     "PUT /api/comics/{comic_id}/direction": FIXER, "PUT /api/series/direction": FIXER,
     "PUT /api/comics/{comic_id}/pages/{number}/panels": FIXER, "DELETE /api/comics/{comic_id}/pages/{number}/panels": FIXER,
     "GET /api/comics/{comic_id}/details": EDITOR, "PUT /api/comics/{comic_id}/details": EDITOR, "PUT /api/details": EDITOR, "GET /api/comics/{comic_id}/files": EDITOR, "DELETE /api/comics/{comic_id}/files/{name}": ADMIN, "GET /api/comics/{comic_id}/files/{name}/picture": EDITOR,
-    "PUT /api/comics/{comic_id}/cover": EDITOR, "POST /api/pictures": EDITOR, "PUT /api/details/rows": EDITOR, "GET /api/match/providers": EDITOR, "GET /api/match/search": EDITOR, "GET /api/match/results/{provider}/{key}": EDITOR, "PUT /api/match/providers/{provider}": ADMIN, "GET /api/comics/{comic_id}/match": EDITOR, "GET /api/comics/{comic_id}/match/{provider}/{key}": EDITOR, "DELETE /api/comics/{comic_id}/file": ADMIN,
+    "PUT /api/comics/{comic_id}/cover": EDITOR, "POST /api/pictures": EDITOR, "PUT /api/details/rows": EDITOR, "GET /api/match/providers": EDITOR, "GET /api/match/search": EDITOR, "GET /api/match/results/{provider}/{key}": EDITOR, "PUT /api/match/providers/{provider}": ADMIN, "GET /api/comics/{comic_id}/match": EDITOR, "GET /api/comics/{comic_id}/match/{provider}/{key}": EDITOR, 
     "GET /api/uploads": UPLOADER, "POST /api/uploads": UPLOADER, "PUT /api/uploads/{upload_id}": UPLOADER,
     "PUT /api/uploads/{upload_id}/files/{name}": UPLOADER,
     "POST /api/uploads/{upload_id}/finish": UPLOADER, "DELETE /api/uploads/{upload_id}": UPLOADER,
@@ -56,6 +56,7 @@ WHO = {
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
     "GET /api/words": EVERYONE,
+    "GET /api/trash": ADMIN, "POST /api/trash": ADMIN, "POST /api/trash/look": ADMIN, "POST /api/trash/back": ADMIN, "POST /api/trash/empty": ADMIN,
     "GET /api/history": EVERYONE, "GET /api/comics/{comic_id}/history": EVERYONE,
     "PUT /api/me/settings": EVERYONE, "POST /api/me/looks": EVERYONE, "PUT /api/me/looks/{look_id}": EVERYONE, "DELETE /api/me/looks/{look_id}": EVERYONE,
     "PUT /api/comics/{comic_id}/view": EVERYONE,
@@ -73,6 +74,7 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
+    "POST /api/trash": {"comics": []}, "POST /api/trash/look": {"comics": []}, "POST /api/trash/back": {"keys": []}, "POST /api/trash/empty": {"keys": []},
     "PUT /api/authors/lookup": {"on": False}, "PUT /api/author": {"text": "", "years": ""},
     "PUT /api/me/settings": {'shelves': 'wood', 'follow': False, 'day': 'daylight', 'night': 'slate', 'view': 'panels', 'strips': None, 'book': {'font': 'serif', 'align': 'start', 'lines': 'normal', 'margins': 'normal', 'paper': 'dark', 'flow': 'pages'}},
     "POST /api/me/looks": {'name': 'Mine', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/me/looks/{look_id}": {'name': 'Changed', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/comics/{comic_id}/view": {"view": "full"},

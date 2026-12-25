@@ -481,23 +481,6 @@ class Uploads:
             except OSError:     # someone else uses it by now
                 return
 
-    def _clear(self, comic):
-        """After a comic was deleted: what was uploaded beside it, if that is all there is, and folders that are empty then."""
-        root, folder = self._root(comic), self.folders.path(comic).parent
-        with self.store.db() as db:
-            sums = dict(db.execute("SELECT name, sum FROM beside WHERE comic_id=?", (comic["id"],)).fetchall())
-        try:
-            if folder != root and all(p.name in sums or p.is_dir() for p in folder.iterdir()):      # its title can be a series too
-                for name, known in sums.items():
-                    file = folder / name
-                    if file.is_file() and hashlib.sha256(file.read_bytes()).hexdigest() == known:
-                        file.unlink()
-            while folder != root:
-                folder.rmdir()
-                folder = folder.parent
-        except OSError:     # not empty, or not there
-            pass
-
     def _same(self, user, size, mark):
         """This very file, if it is in a library where the user can see it."""
         allowed, values = rule(user)
@@ -543,23 +526,3 @@ class Uploads:
             except OSError:
                 target.unlink(missing_ok=True)
                 raise
-
-    def delete(self, comic):
-        """Delete a comic's file for good: only one that was uploaded, and is still the same file."""
-        file = self.folders.path(comic)
-        try:
-            if not file.exists():
-                if not self.folders.there(comic["folder"]):
-                    raise Problem(409, "The folder of this library is not there now, so nothing was deleted")
-            else:
-                stat = file.stat()
-                if comic["missing"] or (comic["size"], comic["mtime"], comic["fingerprint"]) != (
-                        stat.st_size, int(stat.st_mtime), fingerprint(file, stat.st_size)):
-                    raise Problem(409, "This file is not the one that was uploaded, so it was not deleted")
-            file.unlink(missing_ok=True)
-        except OSError as e:
-            print(f"cannot delete {comic['path']}: {e}", flush=True)
-            raise Problem(409, "The file could not be deleted. It may be in use; try again in a moment") from e
-        with self.finishing:        # not while an upload makes its folder there
-            self._clear(comic)
-        self.store.delete_comic(comic["id"])
