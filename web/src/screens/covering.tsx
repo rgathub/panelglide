@@ -13,6 +13,7 @@ import { to } from "../route";
 import { StarPicker } from "../stars";
 import type { Comic } from "../types";
 import { Collect } from "./collections";
+import { LookUpThem } from "./lookup";
 import { AgePicker, TagPicker } from "./tags";
 import { DeleteThem } from "./trash";
 
@@ -76,7 +77,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
 }
 
 /** A small window with buttons. */
-export function MenuWindow({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+export function MenuWindow({ title, label = `More for ${title}`, onClose, children }: { title: string; label?: string; onClose: () => void; children: ComponentChildren }) {
   const box = useRef<HTMLElement>(null), close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {       // before a key can be pressed
@@ -91,7 +92,7 @@ export function MenuWindow({ title, onClose, children }: { title: string; onClos
   }, []);
   return (
     <div class="shade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={`More for ${title}`}>
+      <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={label}>
         <header><h2>{title}</h2><button type="button" class="button icon" aria-label="Close" onClick={onClose}>×</button></header>
         {children}
       </section>
@@ -182,6 +183,7 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           <button type="button" class="button" disabled={!unique.length} onClick={() => setPicked(new Set(chosen.length < unique.length ? unique.map((c) => c.id) : []))}>
             {chosen.length < unique.length ? `Select all ${unique.length.toLocaleString()}` : "Select none"}</button>
           {me.edit && <button type="button" class="button" disabled={!chosen.length} onClick={() => choose(chosen.map((c) => c.id))}>Edit details</button>}
+          {me.edit && <LookUpThem comics={chosen.map((c) => c.id)} />}
           {me.admin && <TagPicker comics={chosen} onChange={reload} />}
           {me.admin && <AgePicker comics={chosen} onChange={reload} />}
           <StarPicker comics={chosen} onChange={reload} />

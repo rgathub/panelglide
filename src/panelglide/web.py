@@ -9,6 +9,7 @@ import threading
 import time
 from collections import Counter
 from datetime import date
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -16,19 +17,21 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, HTTPException, Path as PathParameter, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints, model_validator
 
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError, why
-from . import api, apps, chapters, fetch, files, words
+from . import api, apps, carry, chapters, fetch, files, lists, words
 from .contents import Finder, look, whereabouts
+from .lookup import FIELDS as LOOKED_FOR, TAKEN, Lookup
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
-from .checkup import checkup, keep
+from .checkup import checkup, keep, keep_apart
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, with_authors
 from .devices import device
+from .epub import opened
 from .exports import catalog, notes
 from .libraries import Folders, NameTooLong
 from .like import like
@@ -263,11 +266,28 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 
 class Collection(BaseModel):
     name: Name | None = None
+    shared: bool | None = None
     comics: list[str] | None = Field(None, max_length=100_000)
 
 
 class Named(BaseModel):
     name: Name
+
+
+ListText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=lists.LONGEST)]
+
+
+class ListEntry(BaseModel):
+    comic: str | None = Field(None, max_length=100)
+    series: ListText = ""
+    number: ListText = ""
+    volume: ListText = ""
+    year: ListText = ""
+
+
+class Imported(BaseModel):
+    name: Name
+    entries: list[ListEntry] = Field(max_length=lists.MOST)
 
 
 class Tagging(BaseModel):
@@ -312,6 +332,39 @@ class GenreName(Genre):
     name: Annotated[str, _line("name", 100)]        # nothing to leave the genre out
 
 
+class OldName(BaseModel):
+    name: str = Field(max_length=1000)
+    library: str = Field("", max_length=100)       # only for a series
+
+
+class NewName(OldName):
+    now: Annotated[str, _line("name", 500, needed=True)]
+
+
+class Apart(BaseModel):
+    kind: Literal["authors", "series", "publishers"]
+    library: str = Field("", max_length=100)
+    names: list[Annotated[str, Field(max_length=1000)]] = Field(min_length=2, max_length=100)
+
+
+class LookUp(BaseModel):
+    comics: list[Annotated[str, Field(max_length=100)]] = Field([], max_length=100_000)
+    library: str = Field("", max_length=100)       # all of it, instead of some comics
+    fields: list[Literal[LOOKED_FOR]] = Field(min_length=1, max_length=20)
+    again: bool = False     # also those that were looked up before
+
+
+class Accepted(BaseModel):
+    id: str = Field(max_length=100)
+    result: int = Field(ge=0, le=100)
+    fields: list[Literal[(*TAKEN, "cover")]] = Field(max_length=20)
+
+
+class Acceptance(BaseModel):
+    titles: list[Accepted] = Field([], max_length=1000)
+    sure: bool = False      # all sure ones, with the details that are missing
+
+
 class NewLibrary(Named):
     folder: str = Field(max_length=1000)
     new: bool = False       # make the folder first
@@ -325,6 +378,7 @@ class ChangedUser(BaseModel):
     edit: bool | None = None
     upload: bool | None = None
     download: bool | None = None
+    share: bool | None = None
     all_libraries: bool | None = None
     libraries: list[str] | None = Field(None, max_length=10_000)
     tag_access: Literal["all", "only", "except"] | None = None
@@ -809,7 +863,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             mine = [one for one in mine if one["id"] in shown | into]
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]), "near_end": bool(me["near_end"]),
-                "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]),
+                "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]), "share": me["id"] == ADMIN or bool(me["share"]),
                 "must_change": bool(me["must_change"]), "version": updates.version,
                 "update": updates.newer() if me["id"] == ADMIN else None,       # nobody else can update it
                 "settings": None if me["must_change"] else store.own_settings(me["id"]), "looks": [] if me["must_change"] else store.looks(me["id"]),
@@ -932,7 +986,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/users", dependencies=admins)
     def users():
-        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "download", "all_libraries", "whole_page", "near_end", "unrated")}} for u in store.users()]
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "download", "share", "all_libraries", "whole_page", "near_end", "unrated")}} for u in store.users()]
 
     @app.post("/api/users", dependencies=admins)
     def add_user(body: NewUser):
@@ -1001,6 +1055,34 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def undo_genre(body: Genre):
         if not store.undo_genre(body.genre):
             raise HTTPException(404, "This genre is not changed any more")
+        scanner.start()     # brings back what the files say
+
+    def of_names(kind: Literal["authors", "series", "publishers"], body: OldName):
+        if (kind == "series") != bool(body.library) or body.library and body.library not in {one["id"] for one in store.libraries()}:
+            raise HTTPException(404, "A series is one of a library")
+        return kind
+
+    @app.get("/api/names/{kind}", dependencies=admins)
+    def names(kind: Literal["authors", "series", "publishers"]):
+        return store.names(kind)
+
+    @app.put("/api/names/{kind}", status_code=204, dependencies=admins)
+    def change_name(kind: Literal["authors", "series", "publishers"], body: NewName):
+        """Another name in all titles, also in those that are added later. The files stay as they are."""
+        of_names(kind, body)
+        try:
+            changed = store.change_name(kind, body.name, body.now, body.library)
+        except ValueError as e:
+            raise HTTPException(409, f"{e} was changed to another name. Undo that first") from None
+        if not changed:
+            raise HTTPException(404, "No title has this name any more")
+        if kind == "authors":
+            people.copy(*changed)
+
+    @app.post("/api/names/{kind}/undo", status_code=204, dependencies=admins)
+    def undo_name(kind: Literal["authors", "series", "publishers"], body: OldName):
+        if not store.undo_name(kind, body.name, body.library):
+            raise HTTPException(404, "This name is not changed any more")
         scanner.start()     # brings back what the files say
 
     @app.post("/api/comics/clear", dependencies=admins)
@@ -1353,6 +1435,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         await run_in_threadpool(store.set_own_cover, comic["id"], data)
 
     providers = match or Providers()
+    lookup = app.state.lookup = Lookup(store, providers)
+    lookup.open()
 
     @app.get("/api/match/providers", dependencies=editors)
     def match_providers():
@@ -1391,6 +1475,49 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.get("/api/match/results/{provider}/{key}", dependencies=editors)
     def match_new_one(provider: str, key: str):
         return matched(lambda: providers.one(store, provider, key))
+
+    @app.get("/api/lookup")
+    def lookup_status(me=Depends(editor)):
+        return lookup.status(me)
+
+    @app.post("/api/lookup")
+    def look_up(body: LookUp, me=Depends(editor)):
+        """Look up what these titles lack, in the background."""
+        if bool(body.comics) == bool(body.library):
+            raise HTTPException(422, "Say which comics, or which library")
+        if body.library and body.library not in {one["id"] for one in store.libraries(me)}:
+            raise HTTPException(404, "No such library")
+        added = matched(lambda: lookup.add(me, body.comics, body.fields, body.again, body.library))
+        if added is None:
+            raise HTTPException(404, "One of these comics is not available any more")
+        return {"added": added}
+
+    @app.delete("/api/lookup", status_code=204)
+    def stop_lookup(me=Depends(editor)):
+        lookup.stop(me)
+
+    @app.get("/api/lookup/suggestions")
+    def suggestions(me=Depends(editor)):
+        return {"titles": lookup.suggestions(me)}
+
+    @app.post("/api/lookup/accept")
+    def accept(body: Acceptance, me=Depends(editor)):
+        """Save what was found. `no_cover`: the titles whose picture did not come."""
+        covers = matched(lambda: lookup.accept(me, [t.model_dump() for t in body.titles], body.sure))
+        if covers is None:
+            raise HTTPException(404, "One of these suggestions is not there any more, so nothing was saved")
+        failed = []
+        for comic_id, address in covers:
+            try:
+                store.set_own_cover(comic_id, picture(fetch.picture(address)))
+            except (fetch.FetchError, ArchiveError):
+                failed.append(comic_id)
+        return {"no_cover": failed}
+
+    @app.post("/api/lookup/refuse", status_code=204)
+    def refuse(body: Comics, me=Depends(editor)):
+        if not lookup.refuse(me, body.comics):
+            raise HTTPException(404, "One of these suggestions is not there any more")
 
     def known(name: Annotated[str, Query(max_length=500)], me=Depends(user)):
         """An author, for whoever sees one of the titles."""
@@ -1462,6 +1589,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/checkup/kept", status_code=204, dependencies=admins)
     def keep_copies(body: Comics):
         keep(store, body.comics)
+
+    @app.put("/api/checkup/apart", status_code=204, dependencies=admins)
+    def names_apart(body: Apart):
+        keep_apart(store, body.kind, body.library, body.names)
 
     @app.get("/api/trash", dependencies=admins)
     def in_trash():
@@ -1572,10 +1703,24 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         store.set_finished(me["id"], comic["id"], body.finished, body.age)
 
     @app.get("/api/comics/{comic_id}/file", dependencies=[Depends(downloader)])
-    def download(comic=Depends(readable)):
-        """The file itself, as it is in the library."""
+    def download(details: bool = False, look: bool = False, comic=Depends(readable), me=Depends(user)):
+        """The file itself, as it is in the library, or with `details` a copy that has the details in it. With `look` only whether that works."""
         if not (path := folders.real(comic)):
             raise HTTPException(404, "The comic's file is missing from the library")
+        if details:
+            try:
+                if comic["kind"] == "book":
+                    with opened(path):
+                        pass
+                else:
+                    page_names(path, comic)
+            except (ArchiveError, OSError) as e:
+                raise HTTPException(422, f"Cannot read this file: {why(e, path)}") from e
+            if look:
+                return Response(status_code=204)
+            cover = store.own_cover(comic)
+            name, size, pieces = carry.copy(Path(path), now_of(store.library(me, only=[comic["id"]])[0]), cover if cover and cover.is_file() else None, me["id"] == ADMIN)
+            return streamed(pieces, name, "application/octet-stream", size)
         return FileResponse(path, filename=Path(comic["path"]).name, media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
 
     @app.put("/api/comics/{comic_id}/hidden", status_code=204)
@@ -1597,6 +1742,24 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def attached(text, name, kind):
         return Response(text, media_type=f"{kind}; charset=utf-8", headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(re.sub(UNSAFE, '-', name), safe='')}",
                                                                             "Cache-Control": "private, no-store"})
+
+    def now_of(row):
+        """The details of a title to take along, with those that are only shown."""
+        return {**store.details(row["id"])[0], **{k: row[k] for k in ("published", "own", "stars")}}
+
+    def streamed(pieces, name, kind, size=None):
+        return StreamingResponse(pieces, media_type=kind, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}", "Cache-Control": "private, no-store",
+                                                                   **({"Content-Length": str(size)} if size is not None else {})})
+
+    @app.post("/api/details/export", dependencies=admins)
+    def export_details(body: Comics, me=Depends(user)):
+        """A metadata.opf for each of these titles, in the folders of the library, as a ZIP."""
+        rows = {r["id"]: r for r in store.library(me)}
+        wanted = [rows[key] for key in dict.fromkeys(body.comics) if key in rows]
+        names = {one["id"]: re.sub(UNSAFE, "-", one["name"]) for one in store.libraries()}
+        several = len({r["library"] for r in wanted}) > 1
+        titles = [(f"{names[r['library']]}/{r['path']}" if several else r["path"], folders.path(store.comic(r["id"])), partial(now_of, r), store.own_cover(r)) for r in wanted]
+        return streamed(carry.library(titles), "Details.zip", "application/zip")
 
     @app.get("/api/notes")
     def all_notes(library: str | None = None, me=Depends(user)):
@@ -1661,7 +1824,41 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/collections")
     def collections(me=Depends(user)):
-        return store.collections(me)
+        """This user's own, then those that others share."""
+        return store.collections(me, others=True)
+
+    @app.post("/api/collections/read")
+    async def read_list(request: Request, me=Depends(user)):
+        """What is in this .cbl file, and which titles that is. Nothing is saved."""
+        data = await received(request, lists.MAX_FILE, "This file is larger than 5 MB")
+
+        def found():
+            name, entries = lists.read(data)
+            with store.db() as db:
+                titles = lists.Titles(db, me)
+            return {"name": name, "entries": [{**e, "state": state, "comics": ids} for e in entries for state, ids in [titles.find(e)]]}
+        try:
+            return await run_in_threadpool(found)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/api/collections/import")
+    def import_list(body: Imported, me=Depends(user)):
+        key = store.import_collection(me, body.name, [e.model_dump() for e in body.entries])
+        if key is False:
+            raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
+        return {"id": saved(key, "collection")}
+
+    @app.get("/api/collections/{collection_id}/file")
+    def export_list(collection_id: str, me=Depends(user)):
+        """As a .cbl file for other apps. Of one that is shared, what this user sees of it."""
+        if not (one := next((c for c in store.collections(me, others=True) if c["id"] == collection_id), None)):
+            raise HTTPException(404, "No such collection")
+        return attached(lists.export(store, me, one), f"{one['name']}.cbl", "application/xml")
+
+    @app.delete("/api/collections/{collection_id}/gaps/{gap}", status_code=204, dependencies=private)
+    def remove_gap(gap: int, key=Depends(collection)):
+        store.remove_gap(key, gap)
 
     @app.post("/api/collections")
     def add_collection(body: Named, me=Depends(user)):
@@ -1669,10 +1866,14 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/collections/{collection_id}", status_code=204)
     def change_collection(body: Collection, key=Depends(collection), me=Depends(user)):
+        if body.shared and me["id"] != ADMIN and not me["share"]:
+            raise HTTPException(403, "You cannot share collections. Ask the admin")
         if body.name is not None:
             saved(store.name_collection(me["id"], body.name, key), "collection")
         if body.comics is not None:
-            store.order_collection(key, body.comics)
+            store.order_collection(key, body.comics, me)
+        if body.shared is not None:
+            store.share_collection(key, body.shared)
 
     @app.delete("/api/collections/{collection_id}", status_code=204, dependencies=private)
     def delete_collection(key=Depends(collection)):

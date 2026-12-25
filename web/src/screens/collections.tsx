@@ -4,15 +4,30 @@ import { Card, enter, Fan, focused, NameForm, Notice, Unready, useOnly, useRetur
 import { many } from "../library";
 import { replace, to, useScroll } from "../route";
 import { listed } from "../opened";
-import type { Collection, Comic } from "../types";
+import { calledIn, withGaps } from "../lists";
+import { useMe } from "../me";
+import { readable } from "../picking";
+import type { Collection, Comic, ReadList } from "../types";
 import { Covering } from "./covering";
+import { Importing } from "./importing";
 
 const create = (name: string) => api<{ id: string }>("collections", { method: "POST", body: { name } });
 
 export function Collections() {
   const { data, error, reload } = useLoad<Collection[]>("collections"), { data: comics } = useLoad<Comic[]>("comics");
+  const [list, setList] = useState<ReadList | null>(null), [problem, setProblem] = useState(""), file = useRef<HTMLInputElement>(null);
   useScroll(!!data && !!comics);
   if (!data || !comics) return <Unready title="The collections did not load" error={error} />;
+  if (list) return <Importing list={list} comics={comics} onClose={() => setList(null)} onSaved={reload} />;
+  const open = async (chosen: File | undefined) => {
+    if (!chosen) return;
+    try {
+      setList(await api<ReadList>("collections/read", { method: "POST", file: chosen }));
+      setProblem("");
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  };
   const known = new Map(comics.map((c) => [c.id, c]));
   return (
     <>
@@ -23,12 +38,15 @@ export function Collections() {
           await reload();       // or its own screen would not know it yet
           location.hash = to("collections", id);
         }} />
+        <button type="button" class="button" title="A reading list of another app (.cbl)" onClick={() => file.current?.click()}>Import a list</button>
+        <input ref={file} type="file" accept=".cbl,.xml" hidden aria-label="Reading list" onChange={(e) => { const box = e.currentTarget, chosen = box.files?.[0]; void open(chosen).then(() => { box.value = ""; }); }} />
       </div>
+      {problem && <p class="problem" role="alert">{problem}</p>}
       {!data.length && <Notice title="No collections yet"><p>Create one here, then add comics and books to it from their own pages.</p></Notice>}
       <div class="grid wide">
         {data.map((c) => {
           const found = c.comics.flatMap((id) => known.get(id) ?? []);
-          return <Fan key={c.id} name={c.name} href={to("collections", c.id)} comics={found} note={found.length ? undefined : "Empty"} />;
+          return <Fan key={c.id} name={c.name} href={to("collections", c.id)} comics={found} note={c.owner !== null ? `Shared by ${c.owner}` : c.shared ? "Shared" : found.length ? undefined : "Empty"} />;
         })}
       </div>
     </>
@@ -37,7 +55,7 @@ export function Collections() {
 
 export function OneCollection({ id }: { id: string }) {
   const { data, error, reload } = useLoad<Collection[]>("collections"), { data: comics, reload: again } = useLoad<Comic[]>("comics");
-  const [doing, setDoing] = useState<"" | "rename" | "arrange" | "delete">("");
+  const { me } = useMe(), [doing, setDoing] = useState<"" | "rename" | "arrange" | "delete">("");
   const [order, setOrder] = useState<string[] | null>(null);      // until the server has the new order
   const [problem, setProblem] = useState(""), [over, setOver] = useState(""), held = useRef("");
   const saves = useRef(Promise.resolve()), remover = useReturn(doing === "delete");
@@ -48,6 +66,7 @@ export function OneCollection({ id }: { id: string }) {
   const known = new Map(comics.map((c) => [c.id, c]));
   const ids = (order ?? one.comics).filter((c) => known.has(c));
   listed(ids);      // for the edit window
+  const mine = one.owner === null, waiting = ids.map((c) => known.get(c)!).filter(readable), next = waiting.find((c) => !c.finished);
 
   const send = async (path: string, method: "PUT" | "DELETE", body?: unknown) => {
     try {
@@ -77,9 +96,16 @@ export function OneCollection({ id }: { id: string }) {
     <Covering comics={arranging ? [] : ids.map((c) => known.get(c)!)} reload={async () => { await Promise.all([reload(), again()]); setOrder(null); }}>
       <div class="bar">
         <h1>{one.name}, {ids.length} {ids.length === 1 ? "comic" : "comics"}</h1>
-        <button class="button" aria-pressed={arranging} onClick={toggle("arrange")} disabled={!ids.length}>Arrange</button>
-        <button class="button" aria-pressed={doing === "rename"} onClick={toggle("rename")}>Rename</button>
-        <button class="button" ref={remover} aria-pressed={doing === "delete"} onClick={toggle("delete")}>Delete</button>
+        {!mine && <span>Shared by {one.owner}</span>}
+        {next && <a class="button main" href={to("read", next.id)} title={next.title}>{next.place || waiting.some((c) => c.finished) ? "Continue" : "Start reading"}</a>}
+        {mine && <>
+          <button class="button" aria-pressed={arranging} onClick={() => { toggle("arrange")(); if (arranging) void saves.current.then(reload).then(() => setOrder(null)); }} disabled={!ids.length}>Arrange</button>
+          <button class="button" aria-pressed={doing === "rename"} onClick={toggle("rename")}>Rename</button>
+          {(me.share || one.shared) && <button class="button" aria-pressed={one.shared} title={one.shared ? "Everyone sees it, with the titles they may see" : "Let everyone see it, with the titles they may see"}
+            onClick={async () => { await send("", "PUT", { shared: !one.shared }); await reload(); }}>{one.shared ? "Shared" : "Share"}</button>}
+          <button class="button" ref={remover} aria-pressed={doing === "delete"} onClick={toggle("delete")}>Delete</button>
+        </>}
+        <a class="button" href={`/api/collections/${id}/file`} download title="As a reading list for other apps (.cbl)">Export</a>
         {doing === "rename" && <NameForm label="Name" name={one.name} button="Save" onName={async (name) => {
           await api(`collections/${id}`, { method: "PUT", body: { name } });
           await reload();
@@ -101,10 +127,16 @@ export function OneCollection({ id }: { id: string }) {
         )}
       </div>
       {problem && <p class="problem" role="alert">{problem}</p>}
-      {!ids.length && <Notice title="Nothing here yet"><p>Open a comic and use Collections to add it.</p><a class="button" href="#/library">Library</a></Notice>}
+      {!ids.length && !one.gaps.length && <Notice title="Nothing here yet"><p>Open a comic and use Collections to add it.</p><a class="button" href="#/library">Library</a></Notice>}
       <div class="grid">
-        {ids.map((key, i) => {
-          const comic = known.get(key)!;
+        {withGaps(ids, arranging || order ? [] : one.gaps).map((key) => {
+          if (typeof key !== "string") return (
+            <div key={`gap ${key.id}`} class="gap" role="group" aria-label={calledIn(key)}>
+              <b>{calledIn(key)}</b><small>Not in the library</small>
+              <button type="button" class="button" aria-label={`Remove ${calledIn(key)}`} onClick={async () => { await send(`/gaps/${key.id}`, "DELETE"); await reload(); }}>Remove</button>
+            </div>
+          );
+          const comic = known.get(key)!, i = ids.indexOf(key);
           if (!arranging) return <Card key={key} comic={comic} text />;
           return (
             <div key={key} class={over === key ? "movable over" : "movable"} draggable
@@ -128,7 +160,7 @@ export function OneCollection({ id }: { id: string }) {
 
 /** Which collections these comics are in. A box is half ticked when only some of them are in it. */
 export function Collect({ comics, onChange }: { comics: string[]; onChange?: () => Promise<void> }) {
-  const { data = [], reload } = useLoad<Collection[]>("collections");
+  const { data: all = [], reload } = useLoad<Collection[]>("collections"), data = all.filter((c) => c.owner === null);
   const [open, setOpen] = useOnly(), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   useEffect(() => { if (!comics.length) setOpen(false); }, [!comics.length]);
   const having = (c: Collection) => comics.filter((id) => c.comics.includes(id));

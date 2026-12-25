@@ -38,7 +38,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`pages.py`**: resized pages, cached in `/data/cache`.
 - **`fetch.py`**, **`match.py`**: fetching from the internet, never from private addresses, and details from Google Books, Comic Vine and Metron.
 - **`shelves.py`**, **`stats.py`**, **`uploads.py`**, **`files.py`**: Home shelves and series, figures, uploads in pieces, and the files beside a comic.
-- **`trash.py`**: deleted titles, which can be put back for 30 days. **`checkup.py`**: copies, missing files and missing details. **`like.py`**: More like this. **`exports.py`**: highlights and notes as text, and a list of titles as CSV.
+- **`trash.py`**: deleted titles, which can be put back for 30 days. **`checkup.py`**: copies, missing files and missing details. **`like.py`**: More like this. **`exports.py`**: highlights and notes as text, and a list of titles as CSV. **`carry.py`**: details in a copy of a file, or as `metadata.opf` files.
+- **`names.py`**: one name for an author, a series or a publisher in all titles. **`lookup.py`**: details for many titles, saved only when accepted. **`lists.py`**: reading lists in `.cbl` files, and their gaps.
 - **`people.py`**: the photo and text of authors, and looking them up in Wikipedia and Open Library, which are sent only the name. **`words.py`**: the dictionary for books, a database that `tools/dictionary.py` makes and the image build downloads.
 
 ## Rules

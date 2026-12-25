@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import threading
 import time
 import unicodedata
@@ -167,6 +168,18 @@ class People:
         finally:
             temporary.unlink(missing_ok=True)
         return photo
+
+    def copy(self, names, now):
+        """What is known about one of these names is also about this one, unless something is known about it."""
+        with self._saving:
+            for name in names:
+                there, one = self.one(now), self.one(name)
+                if name == now or there["text"] or there["photo"] or not (one["text"] or one["photo"]):
+                    continue
+                if one["photo"] and self._file(name, one["photo"]).is_file():
+                    shutil.copyfile(self._file(name, one["photo"]), self._file(now, one["photo"]))
+                with self.store.db() as db:
+                    db.execute("INSERT OR REPLACE INTO authors SELECT ?, text, years, photo, source, link, credit, edited, state, looked FROM authors WHERE name=?", (now, name))
 
     def set_photo(self, name, data):
         """A person's own photo."""

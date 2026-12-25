@@ -18,6 +18,7 @@ from .accounts import ADMIN
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, no_author, write
 from .libraries import MAIN, MARKER, Folders
+from .lists import fill
 from .shelves import composed
 from .xmls import parsed
 
@@ -589,7 +590,7 @@ def _place(store, library, entry, before, stale=None, after=lambda db, comic_id:
             return there["id"], False
         if there and there["id"] != comic_id:   # one that is gone leaves its name to this one
             db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE id=?", (there["id"],))
-        entry = keep(db, comic_id, entry)
+        entry = keep(db, comic_id, entry, library)
         values = {**_values(entry), "id": comic_id, "library": library, "uploaded": stale is not None}
         if before and before["library"] != library:     # who could see it in a library that was removed may see its new one
             db.execute("INSERT OR IGNORE INTO user_libraries SELECT u.user_id, ? FROM user_libraries u JOIN libraries l "
@@ -647,6 +648,7 @@ def add(store, folders, library, relative, user, stale=(), named=None, sent=None
     comic_id = _place(store, library, entry, before, stale, after)[0]
     if named:
         _keep_sent(store, comic_id, described(store, path, relative, same[1]), entry)
+    fill(store)
     return comic_id
 
 
@@ -815,6 +817,7 @@ def scan(store, folders, library=MAIN):
         if held:
             names = " and ".join(db.execute("SELECT name FROM libraries WHERE id=?", (k,)).fetchone()[0] for k in dict.fromkeys(held))
     store.set(f"skipped:{key}", len(skipped))
+    fill(store)
     if held:
         raise LibraryUnavailable(f"{len(held)} files were not added: they belong to {names}, whose folder is empty or not there. "
                                  f"If you moved them here, remove {names} and they come over with all they had")

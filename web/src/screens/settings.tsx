@@ -15,17 +15,21 @@ import { KeptList } from "./offline";
 import { dayName } from "../time";
 import { LibrariesPage, OneUser, sentence, Tags, Users } from "./admin";
 import { CheckUpPage } from "./checkup";
+import { LookupPage } from "./lookup";
+import { NamesPage } from "./names";
 import { TrashPage } from "./trash";
 
-type Section = { id: string; name: string; admin?: boolean; page: (value: string) => JSX.Element };
+type Section = { id: string; name: string; admin?: boolean; /** Also for those who may edit details. */ edit?: boolean; page: (value: string) => JSX.Element };
 const SECTIONS: Section[] = [
   { id: "reading", name: "Reading", page: () => <Reading /> },
   { id: "account", name: "Account", page: () => <Account /> },
   { id: "libraries", name: "Libraries", admin: true, page: (value) => <LibrariesPage asked={value} /> },
   { id: "panels", name: "Panel finder", admin: true, page: () => <PanelFinder /> },
   { id: "match", name: "Match", admin: true, page: () => <MatchProviders /> },
+  { id: "lookup", name: "Look-up", edit: true, page: () => <LookupPage /> },
   { id: "users", name: "Users", admin: true, page: (value) => (value ? <OneUser key={value} id={value} /> : <Users />) },
   { id: "tags", name: "Tags", admin: true, page: () => <Tags /> },
+  { id: "names", name: "Names", admin: true, page: () => <NamesPage /> },
   { id: "checkup", name: "Check-up", admin: true, page: () => <CheckUpPage /> },
   { id: "trash", name: "Trash", admin: true, page: () => <TrashPage /> },
 ];
@@ -44,7 +48,7 @@ function usePhone() {
 /** The menu, and beside it one section. On a phone the menu is a screen of its own. */
 export function SettingsPage({ section, value }: { section: string; value: string }) {
   const { me } = useMe();
-  const seen = SECTIONS.filter((s) => me.admin || !s.admin), asked = seen.find((s) => s.id === section);
+  const seen = SECTIONS.filter((s) => me.admin || !s.admin && (!s.edit || me.edit)), asked = seen.find((s) => s.id === section);
   const shown = asked ?? seen.find((s) => s.id === (me.admin ? "panels" : "reading"))!;
   const phone = usePhone(), box = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null);
   const here = to("settings", section, value), visit = useRef({ here, section, fromMenu: false });
@@ -69,8 +73,8 @@ export function SettingsPage({ section, value }: { section: string; value: strin
     <div ref={box} class={section ? "sections" : "sections listed"}>
       <nav aria-label="Settings">
         <h2>Settings</h2>
-        {links(seen.filter((s) => !s.admin))}
-        {me.admin && links(seen.filter((s) => s.admin))}
+        {links(seen.filter((s) => !s.admin && !(me.admin && s.edit)))}
+        {me.admin && links(seen.filter((s) => s.admin || s.edit))}
         <Version />
       </nav>
       {/* Not the section before, with what was typed into it */}

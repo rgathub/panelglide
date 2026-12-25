@@ -4,13 +4,15 @@ The details in use are with the comic, so everything shows them. For a corrected
 scan found, to go back to."""
 import json
 
-from .shelves import composed, folded, series_name
+from .shelves import composed, folded, series_key, series_name
 
 COLUMNS = ("title", "series", "series_index", "publisher", "year", "description", "language", "isbn")
 NAMED = ("characters", "teams", "arcs")     # story arcs
 LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag"), **{name: (f"comic_{name}", "name") for name in NAMED}}
 CREATORS = ("Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor")
 FIELDS = (*COLUMNS, *LISTS, "roles")    # roles: [name, role] pairs, a role one of CREATORS
+# The names that the admin can change in all titles, and the field with them
+KINDS = {"authors": "authors", "series": "series", "publishers": "publisher"}
 SCANNED = {"authors": "creators", "genres": "tags"}     # what the scan calls them
 
 
@@ -98,13 +100,48 @@ def renamed(genres, rules):
     return list(once.values())
 
 
+def key_of(kind, name):
+    return series_key(name) if kind == "series" else folded(name)
+
+
+def rules(db, library):
+    """The new names by the old ones, for each kind that has any."""
+    found = {}
+    for r in db.execute("SELECT kind, key, now FROM name_rules WHERE library IN ('', ?)", (library,)):
+        found.setdefault(r["kind"], {})[r["key"]] = r["now"]
+    return found
+
+
+def fitted(values, rules, authors="authors"):
+    """These details with the names of the rules. `authors` is the field with the list of them."""
+    values = dict(values)
+    for kind, field in (("series", "series"), ("publishers", "publisher")):
+        if kind in rules and values.get(field):
+            values[field] = rules[kind].get(key_of(kind, values[field]), values[field])
+    if known := rules.get("authors"):
+        now = lambda name: known.get(folded(name), name)
+        if values.get(authors):
+            once = {}
+            for name in map(now, values[authors]):
+                once.setdefault(folded(name), name)
+            values[authors] = list(once.values())
+        if values.get("roles"):
+            values["roles"] = [list(p) for p in dict.fromkeys((now(name), role) for name, role in values["roles"])]
+        if values.get("sorts"):
+            sorts = json.loads(values["sorts"])
+            values["sorts"] = json.dumps({**{now(n): how for n, how in sorts.items() if now(n) == n or now(n) not in sorts}}, ensure_ascii=False)
+    return values
+
+
 def _same(field, a, b):
     return series_name(a) == series_name(b) if field == "series" else a == b
 
 
 def change(db, comic_id, values, back=()):
     """Correct these fields, and use the found value again for the ones in `back`. Needs a transaction."""
-    now, scanned = read(db, comic_id), found(db, comic_id)
+    now, scanned, typed = read(db, comic_id), found(db, comic_id), values
+    if known := rules(db, _library(db, comic_id)):
+        values = fitted(values, known)
     for field, value in values.items():
         if field == "cover_page":
             write(db, comic_id, field, value)
@@ -113,10 +150,42 @@ def change(db, comic_id, values, back=()):
         elif not _same(field, value, now[field]):
             write(db, comic_id, field, value)
             db.execute("INSERT OR IGNORE INTO corrected VALUES (?,?,?)", (comic_id, field, json.dumps(now[field])))
+            db.execute("DELETE FROM typed WHERE comic_id=? AND field=?", (comic_id, field))
+            if typed[field] != value:
+                note(db, comic_id, field, typed[field], value)
     for field in back:
         if field in scanned:
+            db.execute("DELETE FROM typed WHERE comic_id=? AND field=?", (comic_id, field))
             write(db, comic_id, field, scanned[field])
             db.execute("DELETE FROM corrected WHERE comic_id=? AND field=?", (comic_id, field))
+
+
+def _plain(field, value):
+    return json.dumps(sorted(map(list, value)) if field == "roles" else value)
+
+
+def note(db, comic_id, field, value, now):
+    """Remember a correction that a new name changes, as it was typed."""
+    before = db.execute("SELECT now FROM typed WHERE comic_id=? AND field=?", (comic_id, field)).fetchone()
+    if before and before[0] == _plain(field, value):       # changed once more
+        db.execute("UPDATE typed SET now=? WHERE comic_id=? AND field=?", (_plain(field, now), comic_id, field))
+    else:
+        db.execute("INSERT OR REPLACE INTO typed VALUES (?,?,?,?)", (comic_id, field, json.dumps(value), _plain(field, now)))
+
+
+def as_typed(db, fields):
+    """Corrections again as they were typed, but for the new names that are left."""
+    for r in db.execute(f"SELECT * FROM typed WHERE field IN ({','.join('?' * len(fields))})", fields).fetchall():
+        field, value = r["field"], json.loads(r["value"])
+        now = read(db, r["comic_id"])[field]
+        if _plain(field, now) == r["now"] and field in found(db, r["comic_id"]):
+            new = fitted({field: value}, rules(db, _library(db, r["comic_id"])))[field]
+            if new != now:
+                write(db, r["comic_id"], field, new)
+            if new != value:
+                db.execute("UPDATE typed SET now=? WHERE comic_id=? AND field=?", (_plain(field, new), r["comic_id"], field))
+                continue
+        db.execute("DELETE FROM typed WHERE comic_id=? AND field=?", (r["comic_id"], field))
 
 
 def no_author(entry):
@@ -124,13 +193,21 @@ def no_author(entry):
     return {**entry, "creators": [], "authors": "", "from_folder": False}
 
 
-def keep(db, comic_id, entry):
+def _library(db, comic_id):
+    row = db.execute("SELECT library FROM comics WHERE id=?", (comic_id,)).fetchone()
+    return row[0] if row else ""
+
+
+def keep(db, comic_id, entry, library=""):
     """What a scan should save: the entry it made, but with the corrections. Notes what it found beneath them."""
     row = db.execute("SELECT uploaded FROM comics WHERE id=?", (comic_id,)).fetchone()
     if row and row[0] and entry.get("from_folder"):
         entry = no_author(entry)
-    if rules := {r[0]: r[1] for r in db.execute("SELECT key, name FROM genre_rules")}:
-        entry = {**entry, "tags": renamed(entry["tags"], rules)}
+    if genres := {r[0]: r[1] for r in db.execute("SELECT key, name FROM genre_rules")}:
+        entry = {**entry, "tags": renamed(entry["tags"], genres)}
+    if known := rules(db, library or _library(db, comic_id)):
+        entry = fitted(entry, known, "creators")
+        entry["authors"] = ", ".join(entry["creators"]) or entry["authors"]
     corrected = found(db, comic_id)
     if not corrected:
         return entry

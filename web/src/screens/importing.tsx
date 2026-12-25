@@ -1,0 +1,64 @@
+/** What was found for a reading list from a file, to correct before it is saved. */
+import { useState } from "preact/hooks";
+import { api } from "../api";
+import { NameForm } from "../cards";
+import { many, search } from "../library";
+import { calledIn } from "../lists";
+import { useMore } from "../more";
+import { to } from "../route";
+import type { Comic, ReadList } from "../types";
+
+type Row = ReadList["entries"][number] & { at: number; comic: string | null };
+const PARTS = { unsure: "Unsure", missing: "Not in your library", sure: "Found" } as const;
+
+function Entry({ row, known, comics, onPick }: { row: Row; known: Map<string, Comic>; comics: Comic[]; onPick: (id: string | null) => void }) {
+  const [open, setOpen] = useState(false), [text, setText] = useState(""), called = calledIn(row), now = row.comic ? known.get(row.comic) : undefined;
+  const found = text.trim() ? search(comics, text).comics.slice(0, 8) : row.comics.flatMap((id) => known.get(id) ?? []);
+  const pick = (id: string | null) => { onPick(id); setOpen(false); };
+  return (
+    <li>
+      <span><b>{called}</b><small>{now ? `Is ${now.title}` : row.state === "unsure" && row.comics.length ? "Could be one of yours. Stays a gap until you choose" : "Stays a gap until it is added"}</small></span>
+      <div>
+        <button type="button" class="button" aria-expanded={open} aria-label={`Choose for ${called}`} onClick={() => setOpen(!open)}>Choose</button>
+        {now && <button type="button" class="button" aria-label={`Not this one for ${called}`} onClick={() => pick(null)}>Not this one</button>}
+      </div>
+      {open && (
+        <div class="found choosing" role="group" aria-label={`Titles for ${called}`}>
+          <input class="field" type="search" placeholder="Search your titles" aria-label="Search your titles" value={text} onInput={(e) => setText(e.currentTarget.value)} />
+          {found.map((c) => <button key={c.id} type="button" class="button" onClick={() => pick(c.id)}>{c.title}{c.year ? ` (${c.year})` : ""}</button>)}
+          {!found.length && <p>{text.trim() ? "Nothing found." : "Type a title to look for it."}</p>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function Importing({ list, comics, onClose, onSaved }: { list: ReadList; comics: Comic[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const known = new Map(comics.map((c) => [c.id, c]));
+  const [rows, setRows] = useState<Row[]>(() => list.entries.map((e, at) => ({ ...e, at, comic: e.state === "sure" ? e.comics[0] ?? null : null })));
+  const order = (Object.keys(PARTS) as (keyof typeof PARTS)[]).flatMap((state) => rows.filter((r) => r.state === state)), { some, end } = useMore(order, "import");
+  const gaps = rows.filter((r) => !r.comic).length;
+  return (
+    <div class="settings importing">
+      <h1>Import a list</h1>
+      <p>{many(rows.length - gaps, "title")} found, {gaps.toLocaleString()} not. What is not found stays in the list as a gap that only you see, and fills itself when the title is added.</p>
+      <NameForm label="Name" name={list.name.slice(0, 100)} button="Save the list" onName={async (name) => {
+        const entries = rows.map(({ comic, series, number, volume, year }) => ({ comic, series, number, volume, year }));
+        const { id } = await api<{ id: string }>("collections/import", { method: "POST", body: { name, entries } });
+        await onSaved();
+        location.hash = to("collections", id);
+      }} />
+      <button type="button" class="button" onClick={onClose}>Cancel</button>
+      {(Object.keys(PARTS) as (keyof typeof PARTS)[]).map((state) => {
+        const here = some.filter((r) => r.state === state);
+        return !!here.length && (
+          <section key={state} aria-label={PARTS[state]}>
+            <h2>{PARTS[state]}, {rows.filter((r) => r.state === state).length.toLocaleString()}</h2>
+            <ul class="rows">{here.map((r) => <Entry key={r.at} row={r} known={known} comics={comics} onPick={(comic) => setRows((all) => all.map((x) => (x.at === r.at ? { ...x, comic } : x)))} />)}</ul>
+          </section>
+        );
+      })}
+      {end}
+    </div>
+  );
+}

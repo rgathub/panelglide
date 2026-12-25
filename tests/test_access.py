@@ -35,6 +35,7 @@ WHO = {
     "PUT /api/comics/{comic_id}/hidden": EVERYONE, "PUT /api/series/hidden": EVERYONE,
     "GET /sw.js": OPEN, "GET /api/bookmarks": EVERYONE, "GET /api/stats/year": EVERYONE,
     "PUT /api/comics/{comic_id}/bookmarks/{page}/{panel}": EVERYONE, "DELETE /api/comics/{comic_id}/bookmarks/{page}/{panel}": EVERYONE,
+    "POST /api/collections/read": EVERYONE, "POST /api/collections/import": EVERYONE, "GET /api/collections/{collection_id}/file": EVERYONE, "DELETE /api/collections/{collection_id}/gaps/{gap}": EVERYONE,
     "GET /api/collections": EVERYONE, "POST /api/collections": EVERYONE,
     "PUT /api/collections/{collection_id}": EVERYONE,
     "PUT /api/collections/{collection_id}/comics/{comic_id}": EVERYONE,
@@ -52,12 +53,15 @@ WHO = {
     "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,
     "PUT /api/tags/{tag_id}/comics": ADMIN, "PUT /api/ages": ADMIN,
     "PUT /api/stars": EVERYONE,
+    "GET /api/lookup": EDITOR, "POST /api/lookup": EDITOR, "DELETE /api/lookup": EDITOR, "GET /api/lookup/suggestions": EDITOR,
+    "POST /api/lookup/accept": EDITOR, "POST /api/lookup/refuse": EDITOR,
+    "GET /api/names/{kind}": ADMIN, "PUT /api/names/{kind}": ADMIN, "POST /api/names/{kind}/undo": ADMIN, "PUT /api/checkup/apart": ADMIN,
     "GET /api/genres": ADMIN, "PUT /api/genres": ADMIN, "POST /api/genres/undo": ADMIN, "POST /api/comics/clear": ADMIN,
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
     "GET /api/words": EVERYONE,
     "GET /api/comics/{comic_id}/like": EVERYONE,
-    "GET /api/comics/{comic_id}/notes": EVERYONE, "GET /api/notes": EVERYONE, "POST /api/list": EVERYONE,
+    "POST /api/details/export": ADMIN,     "GET /api/comics/{comic_id}/notes": EVERYONE, "GET /api/notes": EVERYONE, "POST /api/list": EVERYONE,
     "GET /api/checkup": ADMIN, "PUT /api/checkup/kept": ADMIN,
     "GET /api/trash": ADMIN, "POST /api/trash": ADMIN, "POST /api/trash/look": ADMIN, "POST /api/trash/back": ADMIN, "POST /api/trash/empty": ADMIN,
     "GET /api/history": EVERYONE, "GET /api/comics/{comic_id}/history": EVERYONE,
@@ -75,10 +79,13 @@ WHO = {
         "GET /api/v1/me", "GET /api/v1/libraries", "GET /api/v1/libraries/{library_id}", "GET /api/v1/comics", "GET /api/v1/comics/{comic_id}", "GET /api/v1/comics/{comic_id}/cover",
         "GET /api/v1/comics/{comic_id}/pages/{number}", "GET /api/v1/comics/{comic_id}/file", "GET /api/v1/comics/{comic_id}/progress", "PUT /api/v1/comics/{comic_id}/progress", "DELETE /api/v1/comics/{comic_id}/progress"), KEY),
 }
+LIST = b"<ReadingList><Books><Book Series='Other' Number='1'/></Books></ReadingList>"
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
-    "PUT /api/checkup/kept": {"comics": []},
-    "POST /api/list": {"comics": []},
+    "PUT /api/checkup/kept": {"comics": []}, "PUT /api/checkup/apart": {"kind": "authors", "names": ["A", "a"]},
+    "POST /api/lookup": {"comics": ["x"], "fields": ["year"]}, "POST /api/lookup/accept": {}, "POST /api/lookup/refuse": {"comics": []},
+    "PUT /api/names/{kind}": {"name": "A", "now": "B"}, "POST /api/names/{kind}/undo": {"name": "A"},
+    "POST /api/list": {"comics": []},  "POST /api/details/export": {"comics": []},
     "POST /api/trash": {"comics": []}, "POST /api/trash/look": {"comics": []}, "POST /api/trash/back": {"keys": []}, "POST /api/trash/empty": {"keys": []},
     "PUT /api/authors/lookup": {"on": False}, "PUT /api/author": {"text": "", "years": ""},
     "PUT /api/me/settings": {'shelves': 'wood', 'follow': False, 'day': 'daylight', 'night': 'slate', 'view': 'panels', 'strips': None, 'book': {'font': 'serif', 'align': 'start', 'lines': 'normal', 'margins': 'normal', 'paper': 'dark', 'flow': 'pages'}},
@@ -95,6 +102,7 @@ BODY = {
     "PUT /api/comics/{comic_id}/hidden": {"hidden": True}, "PUT /api/series/hidden": {"library": "main", "key": "good", "hidden": True},
     "PUT /api/comics/{comic_id}/bookmarks/{page}/{panel}": {"note": "Good one"},
     "PUT /api/comics/{comic_id}/highlights/{key}": {"chapter": 0, "panel": 0, "start": 0, "end": 4, "text": "Good", "color": "blue", "note": ""},
+    "POST /api/collections/import": {"name": "New", "entries": []},
     "POST /api/collections": {"name": "Another"}, "PUT /api/collections/{collection_id}": {"name": "Mine"},
     "PUT /api/comics/{comic_id}/direction": {"direction": "rtl"},
     "PUT /api/series/direction": {"library": "main", "key": "good", "direction": "rtl"},
@@ -128,8 +136,8 @@ def titles(c, library=None):
 
 def ask(c, name, comic, collection="none", kept="x", look="x"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, key_id="x", filter_id=kept, library="main", document="0" * 32)
-    return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good", "word": "good"}, json=BODY.get(name))
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, kind="authors", key_id="x", gap=0, filter_id=kept, library="main", document="0" * 32)
+    return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good", "word": "good"}, json=BODY.get(name), content=LIST if path.endswith("collections/read") else None)
 
 
 def test_the_list_of_addresses_is_complete(client):

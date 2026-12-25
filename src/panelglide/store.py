@@ -9,7 +9,7 @@ import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from . import details, keys
+from . import details, keys, names
 from .access import rule
 from .accounts import ADMIN, STANDARD, hashed
 from .order import order
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, passw
   must_change INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, fix INTEGER NOT NULL DEFAULT 0,
   all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only', edit INTEGER NOT NULL DEFAULT 0,
   whole_page INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0, age_limit INTEGER, unrated INTEGER NOT NULL DEFAULT 0,
-  download INTEGER NOT NULL DEFAULT 0, near_end INTEGER NOT NULL DEFAULT 1);
+  download INTEGER NOT NULL DEFAULT 0, near_end INTEGER NOT NULL DEFAULT 1, share INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
   removed INTEGER NOT NULL DEFAULT 0, finding INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -52,7 +52,9 @@ CREATE TABLE IF NOT EXISTS comic_authors (comic_id TEXT, position INTEGER, name 
 CREATE TABLE IF NOT EXISTS corrected (comic_id TEXT, field TEXT, found TEXT NOT NULL, PRIMARY KEY (comic_id, field));
 CREATE TABLE IF NOT EXISTS reading (user_id TEXT, comic_id TEXT, day TEXT, seconds REAL NOT NULL, pages INTEGER NOT NULL,
   PRIMARY KEY (user_id, comic_id, day));
-CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, created REAL NOT NULL, shared INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS collection_gaps (id INTEGER PRIMARY KEY, collection_id TEXT NOT NULL, position INTEGER NOT NULL,
+  series TEXT NOT NULL, number TEXT NOT NULL, volume TEXT NOT NULL, year TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS collection_comics (collection_id TEXT, comic_id TEXT, position INTEGER NOT NULL,
   PRIMARY KEY (collection_id, comic_id));
 CREATE TABLE IF NOT EXISTS finishes (user_id TEXT, comic_id TEXT, finished REAL NOT NULL,
@@ -65,6 +67,9 @@ CREATE TABLE IF NOT EXISTS hidden (user_id TEXT, library TEXT, series TEXT, comi
 CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER, panel INTEGER, note TEXT NOT NULL, created REAL NOT NULL,
   PRIMARY KEY (user_id, comic_id, page, panel));
 CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS name_rules (kind TEXT, library TEXT, key TEXT, old TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (kind, library, key));
+CREATE TABLE IF NOT EXISTS typed (comic_id TEXT, field TEXT, value TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (comic_id, field));
+CREATE TABLE IF NOT EXISTS lookups (comic_id TEXT PRIMARY KEY, state TEXT NOT NULL, wanted TEXT NOT NULL, results TEXT NOT NULL, tries INTEGER NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS unread (user_id TEXT, comic_id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
 CREATE TABLE IF NOT EXISTS counted (user_id TEXT, id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, id));
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires REAL NOT NULL, id TEXT,
@@ -105,7 +110,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 """
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE key LIKE 'asked:%' AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 30    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 31    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -292,6 +297,16 @@ CREATE TABLE IF NOT EXISTS trash (key TEXT PRIMARY KEY, comic_id TEXT, library T
   deleted REAL NOT NULL, uploaded INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS not_twice (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);
 """
+# The new name of an author, a series or a publisher. `library` is empty but for a series. `typed`: a correction as it was before a new name changed it to `now`
+TO_VERSION_31 = """
+CREATE TABLE IF NOT EXISTS name_rules (kind TEXT, library TEXT, key TEXT, old TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (kind, library, key));
+CREATE TABLE IF NOT EXISTS typed (comic_id TEXT, field TEXT, value TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (comic_id, field));
+CREATE TABLE IF NOT EXISTS lookups (comic_id TEXT PRIMARY KEY, state TEXT NOT NULL, wanted TEXT NOT NULL, results TEXT NOT NULL, tries INTEGER NOT NULL, at REAL NOT NULL);
+ALTER TABLE users ADD COLUMN share INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE collections ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS collection_gaps (id INTEGER PRIMARY KEY, collection_id TEXT NOT NULL, position INTEGER NOT NULL,
+  series TEXT NOT NULL, number TEXT NOT NULL, volume TEXT NOT NULL, year TEXT NOT NULL);
+"""
 MOST_FILTERS = 50
 MOST_LOOKS = 20
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
@@ -342,7 +357,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -866,16 +881,64 @@ class Store:
 
     # --- collections ---
 
-    def collections(self, user):
+    def collections(self, user, others=False):
+        """This user's own. With `others` also those that others share, as far as this user may see what is in them, and never that there is more.
+
+        `owner` is the name of the one whose it is, or None for one's own. `gaps` are only told to the owner: `at` is how many titles come before it."""
         allowed, values = rule(user)
         with self.db() as db:
-            found = {r["id"]: {"id": r["id"], "name": r["name"], "comics": []}
+            found = {r["id"]: {"id": r["id"], "name": r["name"], "comics": [], "shared": bool(r["shared"]), "owner": None, "gaps": []}
                      for r in db.execute("SELECT * FROM collections WHERE user_id=?", (user["id"],))}
-            for r in db.execute("SELECT l.collection_id, l.comic_id FROM collection_comics l "
+            mine = set(found)
+            if others:
+                found |= {r["id"]: {"id": r["id"], "name": r["name"], "comics": [], "shared": True, "owner": r["owner"], "gaps": []}
+                          for r in db.execute("SELECT l.*, u.name AS owner FROM collections l JOIN users u ON u.id=l.user_id "
+                                              "WHERE l.shared=1 AND l.user_id<>? AND (u.id=? OR u.share=1)", (user["id"], ADMIN))}
+            gaps = {}
+            for r in db.execute("SELECT g.* FROM collection_gaps g JOIN collections l ON l.id=g.collection_id WHERE l.user_id=? ORDER BY g.position, g.id", (user["id"],)):
+                gaps.setdefault(r["collection_id"], []).append(r)
+            for r in db.execute("SELECT l.collection_id, l.comic_id, l.position FROM collection_comics l "
                                 f"JOIN comics c ON c.id=l.comic_id WHERE {allowed} ORDER BY l.position", values):
-                if r[0] in found:
-                    found[r[0]]["comics"].append(r[1])
-        return sorted(found.values(), key=lambda c: c["name"].casefold())
+                if one := found.get(r[0]):
+                    self._gaps(one, gaps.get(r[0]), r[2])
+                    one["comics"].append(r[1])
+            for key in mine:
+                self._gaps(found[key], gaps.get(key))
+        return sorted((c for key, c in found.items() if key in mine or c["comics"]), key=lambda c: (c["owner"] is not None, c["name"].casefold()))
+
+    @staticmethod
+    def _gaps(one, waiting, before=None):
+        """Moves the gaps that come before this position to the collection."""
+        while waiting and (before is None or waiting[0]["position"] < before):
+            gap = waiting.pop(0)
+            one["gaps"].append({**{k: gap[k] for k in ("id", "series", "number", "volume", "year")}, "at": len(one["comics"])})
+
+    def import_collection(self, user, name, entries):
+        """Makes a collection of `entries`: a title each, or what a title that is not here is called. Returns its key, None if the name is taken, or False if the user cannot see a title."""
+        allowed, values = rule(user)
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if self._taken(db, "collections", name, None, " WHERE user_id=?", (user["id"],)):
+                return None
+            seen = {r[0] for r in db.execute(f"SELECT c.id FROM comics c WHERE {allowed}", values)}
+            if not seen.issuperset(e["comic"] for e in entries if e["comic"]):
+                return False
+            key = uuid.uuid4().hex
+            db.execute("INSERT INTO collections (id, user_id, name, created) VALUES (?,?,?,?)", (key, user["id"], name, time.time()))
+            for i, e in enumerate(entries):
+                if e["comic"]:
+                    db.execute("INSERT OR IGNORE INTO collection_comics VALUES (?,?,?)", (key, e["comic"], i))
+                elif e["series"]:
+                    db.execute("INSERT INTO collection_gaps (collection_id, position, series, number, volume, year) VALUES (?,?,?,?,?,?)", (key, i, e["series"], e["number"], e["volume"], e["year"]))
+            return key
+
+    def share_collection(self, key, shared):
+        with self.db() as db:
+            db.execute("UPDATE collections SET shared=? WHERE id=?", (shared, key))
+
+    def remove_gap(self, key, gap):
+        with self.db() as db:
+            db.execute("DELETE FROM collection_gaps WHERE collection_id=? AND id=?", (key, gap))
 
     def name_collection(self, user_id, name, key=None):
         """Make a collection, or rename the one with this key. Returns its key, or None if the name is taken."""
@@ -887,7 +950,7 @@ class Store:
                 db.execute("UPDATE collections SET name=? WHERE id=?", (name, key))
                 return key
             key = uuid.uuid4().hex
-            db.execute("INSERT INTO collections VALUES (?,?,?,?)", (key, user_id, name, time.time()))
+            db.execute("INSERT INTO collections (id, user_id, name, created) VALUES (?,?,?,?)", (key, user_id, name, time.time()))
             return key
 
     @staticmethod
@@ -902,26 +965,36 @@ class Store:
 
     def delete_collection(self, key):
         with self.db() as db:
-            db.execute("DELETE FROM collection_comics WHERE collection_id=?", (key,))
+            for table in ("collection_comics", "collection_gaps"):
+                db.execute(f"DELETE FROM {table} WHERE collection_id=?", (key,))
             db.execute("DELETE FROM collections WHERE id=?", (key,))
 
     def collect(self, key, comic_id, wanted):
         with self.db() as db:
             if wanted:
-                db.execute("INSERT OR IGNORE INTO collection_comics SELECT ?, ?, coalesce(max(position), 0)+1 "
-                           "FROM collection_comics WHERE collection_id=?", (key, comic_id, key))
+                db.execute("INSERT OR IGNORE INTO collection_comics SELECT ?, ?, coalesce(max(position), 0)+1 FROM "
+                           "(SELECT position FROM collection_comics WHERE collection_id=? UNION ALL SELECT position FROM collection_gaps WHERE collection_id=?)", (key, comic_id, key, key))
             else:
                 db.execute("DELETE FROM collection_comics WHERE collection_id=? AND comic_id=?", (key, comic_id))
 
-    def order_collection(self, key, comic_ids):
-        """Comics that are not in the given order, such as one added from another screen, go last."""
+    def order_collection(self, key, comic_ids, user=None):
+        """Comics that are not in the given order, such as one added from another screen, go last. A gap stays after the comic before it, and so does a comic that this user does not see."""
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            there = [r[0] for r in db.execute(
-                "SELECT comic_id FROM collection_comics WHERE collection_id=? ORDER BY position", (key,))]
-            wanted = [c for c in dict.fromkeys(comic_ids) if c in there]
-            db.executemany("UPDATE collection_comics SET position=? WHERE collection_id=? AND comic_id=?",
-                           [(i, key, c) for i, c in enumerate(wanted + [c for c in there if c not in wanted])])
+            now = [tuple(r) for r in db.execute("SELECT position, comic_id, NULL FROM collection_comics WHERE collection_id=? "
+                                                "UNION ALL SELECT position, NULL, id FROM collection_gaps WHERE collection_id=? ORDER BY 1, 3", (key, key))]
+            allowed, values = rule(user) if user else ("1", ())
+            here = [r[0] for r in db.execute(f"SELECT l.comic_id FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? AND {allowed} ORDER BY l.position", (key, *values))]
+            wanted = dict.fromkeys([*(c for c in comic_ids if c in here), *here])
+            after, last = {None: [], **{c: [] for c in wanted}}, None
+            for _, comic, gap in now:
+                if comic in wanted:
+                    last = comic
+                else:
+                    after[last].append((comic, gap))
+            every = [*after[None], *(each for c in wanted for each in [(c, None), *after[c]])]
+            db.executemany("UPDATE collection_comics SET position=? WHERE collection_id=? AND comic_id=?", [(i, key, c) for i, (c, _) in enumerate(every) if c])
+            db.executemany("UPDATE collection_gaps SET position=? WHERE id=?", [(i, gap) for i, (_, gap) in enumerate(every) if gap])
 
     # --- users ---
 
@@ -989,7 +1062,7 @@ class Store:
                 db.execute("INSERT INTO users (id, name) VALUES (?,?)", (key, name))
             if name is not None:
                 db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
-            for flag in ("disabled", "fix", "edit", "upload", "download", "all_libraries", "tag_access", "unrated"):
+            for flag in ("disabled", "fix", "edit", "upload", "download", "share", "all_libraries", "tag_access", "unrated"):
                 if flags.get(flag) is not None:
                     db.execute(f"UPDATE users SET {flag}=? WHERE id=?", (flags[flag], key))
             if (limit := flags.get("age_limit")) is not None:
@@ -1078,7 +1151,8 @@ class Store:
     def delete_user(self, key):
         with self.db() as db:
             self._end(db, key)
-            db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
+            for table in ("collection_comics", "collection_gaps"):
+                db.execute(f"DELETE FROM {table} WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
             for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "keys", "synced", "saved_filters", "own_settings", "looks", "views", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             db.execute("DELETE FROM users WHERE id=?", (key,))
@@ -1180,6 +1254,20 @@ class Store:
         """The next scan brings back what the files say."""
         with self.db() as db:
             return db.execute("DELETE FROM genre_rules WHERE key=?", (folded(genre),)).rowcount == 1
+
+    def names(self, kind):
+        with self.db() as db:
+            return names.listed(db, kind)
+
+    def change_name(self, kind, name, now, library=""):
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            return names.change(db, kind, name, now, library)
+
+    def undo_name(self, kind, name, library=""):
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            return names.undo(db, kind, name, library)
 
     def clear(self, comic_ids, gone):
         """Take the comics off the lists whose files are missing, if `gone` agrees. What was read stays, as for deleted ones."""

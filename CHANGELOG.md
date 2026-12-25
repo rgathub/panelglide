@@ -1,14 +1,21 @@
 # Changelog
 
-## [Unreleased]
+## [1.8.0] - 2026-12-25
 
-Coming from 1.7, your data is kept, nobody has to sign in again, and a copy of the old database is saved in `/data` first, as `panelglide-before-v30.db`.
+Put a large library in order, and use collections as reading lists. Coming from 1.7, your data is kept, nobody has to sign in again, and a copy of the
+old database is saved in `/data` first, as `panelglide-before-v31.db`.
 
 - The admin can delete any title, not only uploaded ones. It goes to a trash with its files, can be put back, and is deleted for good after 30 days.
   What the app deleted before was gone at once. The folder must be mounted so that the app can write to it.
 - Settings, Check-up: titles that are there twice or more, files that are gone or broken, and missing covers and details.
 - More like this, on a title's page.
 - Export saves your highlights and notes as a text file, and ⤓ in the library saves the list that is shown for a spreadsheet.
+- Collections are reading lists: the end of a title leads to the next one in the collection, and Continue opens the first that is not finished.
+  They can be shared with the other users, who see only the titles they may see. A profile says who may share.
+- Collections can be made from the `.cbl` files of other apps, and saved as one. What is not in the library stays as a gap, and fills itself when it is added.
+- Settings, Names changes the name of an author, a series or a publisher in all titles, also those added later. Check-up shows names that are spelled in different ways.
+- Look up missing details for many titles at once, with Select in the library or from Check-up. Nothing is saved until you accept it in Settings, Look-up.
+- Download, then With details, gives a copy of a title that has the details in it. The admin can save those of a whole library as `metadata.opf` files.
 
 ## [1.7.0] - 2026-12-25
 

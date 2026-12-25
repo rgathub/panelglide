@@ -1,0 +1,143 @@
+/** Settings, Names: another name for an author, a series or a publisher, in all titles. The files stay as they are. */
+import { useRef, useState } from "preact/hooks";
+import { api, useLoad } from "../api";
+import { focused, Unready, useReturn } from "../cards";
+import { many } from "../library";
+import { useComics, useMe } from "../me";
+import { useMore } from "../more";
+import type { Names, NameKind, Spelled } from "../types";
+
+const KINDS: Record<NameKind, { title: string; find: string }> = { authors: { title: "Authors", find: "Find an author" },
+  series: { title: "Series", find: "Find a series" }, publishers: { title: "Publishers", find: "Find a publisher" } };
+const plain = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+/** The server compares names like this. */
+const same = (a: string, b: string) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
+type Named = Names["names"][number];
+
+/** Says first when the name becomes one with another. */
+function NameRow({ one, kind, all, where, onSaved }: { one: Named; kind: NameKind; all: Named[]; /** The library, when there are several. */ where?: string; onSaved: () => Promise<unknown> }) {
+  const [open, setOpen] = useState(false), [into, setInto] = useState<Named | null>(null), [problem, setProblem] = useState("");
+  const field = useRef<HTMLInputElement>(null), opener = useReturn(open), { name, library } = one;
+  const close = () => { setOpen(false); setInto(null); setProblem(""); };
+  const save = async (now: string) => {
+    try {
+      await api(`names/${kind}`, { method: "PUT", body: { name, now, library } });
+      close();
+      await onSaved();
+    } catch (e) {
+      setInto(null);
+      setProblem((e as Error).message);
+    }
+  };
+  return (
+    <li>
+      <span><b>{name}</b><small>{[many(one.comics, "title"), where].filter(Boolean).join(", ")}</small></span>
+      <div>
+        {!open ? <button type="button" class="button" ref={opener} aria-label={`Rename ${name}`} onClick={() => setOpen(true)}>Rename</button> : into ? (
+          <div class="asking">
+            <span>{into.name} is there already, with {many(into.comics, "title")}. The two become one.</span>
+            <button type="button" class="button" onClick={() => save(into.name)}>Merge into {into.name}</button>
+            <button type="button" class="button" ref={focused} onClick={() => setInto(null)}>Cancel</button>
+          </div>
+        ) : (
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const next = field.current!.value.trim().replace(/\s+/g, " ");
+            if (!next || next === name) return close();
+            const there = same(next, name) ? undefined : all.find((n) => n.library === library && same(n.name, next));
+            if (there) setInto(there);
+            else void save(next);
+          }}>
+            <input ref={(el) => { if (el && !field.current) el.focus(); field.current = el; }} class="field" aria-label={`New name for ${name}`} defaultValue={name} maxLength={500} required />
+            <button class="button">Save</button>
+            <button type="button" class="button" onClick={close}>Cancel</button>
+            {problem && <p class="problem" role="alert">{problem}</p>}
+          </form>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export function NamesPage() {
+  const [kind, setKind] = useState<NameKind>("authors"), [words, setWords] = useState(""), [said, setSaid] = useState("");
+  const { data, error, reload } = useLoad<Names>(`names/${kind}`), { reload: again } = useComics(), { me } = useMe();
+  const { title, find } = KINDS[kind], asked = plain(words).split(/\s+/).filter(Boolean);
+  const found = (data?.names ?? []).filter((n) => { const text = plain(n.name); return asked.every((w) => text.includes(w)); });
+  const { some, end } = useMore(found, `${kind} ${words}`);
+  const where = (id: string) => (id && me.libraries.length > 1 ? me.libraries.find((l) => l.id === id)?.name : undefined);
+  const saved = () => Promise.all([reload(), again()]);
+  return (
+    <div class="settings names">
+      <h1>Names</h1>
+      <p>Give an author, a series or a publisher another name in all titles, also in those that are added later. A name that is there already becomes one with it. Your files stay as they are.</p>
+      <div class="finding-names">
+        <label>Kind
+          <select class="field" value={kind} onChange={(e) => { setKind(e.currentTarget.value as NameKind); setWords(""); setSaid(""); }}>
+            {Object.entries(KINDS).map(([id, k]) => <option key={id} value={id}>{k.title}</option>)}
+          </select>
+        </label>
+        <label>{find}<input class="field" type="search" value={words} onInput={(e) => setWords(e.currentTarget.value)} /></label>
+      </div>
+      {!data ? <Unready title="The names did not load" error={error} /> : (
+        <>
+          {!!(data.changed.length || said) && (
+            <section aria-labelledby="changed-names">
+              <h2 id="changed-names">Changed names</h2>
+              <p>Undo brings back what the files say, once they are scanned.</p>
+              <ul class="rows" aria-labelledby="changed-names">
+                {data.changed.map(({ name, now, library }) => (
+                  <li key={library + name}>
+                    <span>{name}<small>{[`Shown as ${now}`, where(library)].filter(Boolean).join(", ")}</small></span>
+                    <div><button type="button" class="button" aria-label={`Undo ${name}`} onClick={async () => {
+                      try {
+                        await api(`names/${kind}/undo`, { method: "POST", body: { name, library } });
+                        setSaid(`${name} comes back as the files are scanned.`);
+                      } catch (e) {
+                        setSaid((e as Error).message);
+                      }
+                      await saved();
+                    }}>Undo</button></div>
+                  </li>
+                ))}
+              </ul>
+              <p role="status">{said}</p>
+            </section>
+          )}
+          <section aria-labelledby="all-names">
+            <h2 id="all-names">{title}</h2>
+            {!found.length && <p>{words ? "No name has these words." : "There are none yet."}</p>}
+            <ul class="rows" aria-labelledby="all-names">
+              {some.map((n) => <NameRow key={kind + n.library + n.name} one={n} kind={kind} all={data.names} where={where(n.library)} onSaved={saved} />)}
+            </ul>
+            {end}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** In Check-up: one name in several spellings, to choose the right one. */
+export function SpelledRow({ one: { kind, library, names }, busy, act }: { one: Spelled; busy: boolean; act: (does: () => Promise<unknown>) => Promise<void> }) {
+  const [right, setRight] = useState(names[0]!.name), { reload } = useComics();
+  const what = { authors: "Author", series: "Series", publishers: "Publisher" }[kind];
+  const use = async () => {
+    for (const { name } of names) if (name !== right) await api(`names/${kind}`, { method: "PUT", body: { name, now: right, library } });
+    await reload();
+  };
+  return (
+    <li>
+      <fieldset class="spellings">
+        <legend>{what}</legend>
+        {names.map(({ name, comics }) => (
+          <label key={name}><input type="radio" name={`${kind} ${library} ${names[0]!.name}`} checked={right === name} onChange={() => setRight(name)} /><span>{name}<small>{many(comics, "title")}</small></span></label>
+        ))}
+      </fieldset>
+      <div>
+        <button type="button" class="button" disabled={busy} onClick={() => act(use)}>Use {right}</button>
+        <button type="button" class="button" disabled={busy} onClick={() => act(() => api("checkup/apart", { method: "PUT", body: { kind, library, names: names.map((n) => n.name) } }))}>Keep them apart</button>
+      </div>
+    </li>
+  );
+}

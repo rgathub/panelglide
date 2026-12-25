@@ -5,6 +5,11 @@ from xml.parsers import expat
 MAX_NAMESPACE = 100
 
 
+def legal(text):
+    """This text without the letters that XML cannot have."""
+    return "".join(c for c in text if c in "\t\n\r" or c >= " " and not 0xd800 <= ord(c) <= 0xdfff and ord(c) not in (0xfffe, 0xffff))
+
+
 def parsed(data, doctype=False):
     """The root of this XML. ValueError if it is broken, or has a DOCTYPE
     or a long namespace: with these a small file can use up the memory.
