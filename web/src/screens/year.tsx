@@ -1,16 +1,17 @@
+import { t, locale } from "../i18n";
 import { useState } from "preact/hooks";
 import { coverUrl, useLoad } from "../api";
 import { to } from "../route";
 import { duration, FULL_MONTH } from "../time";
 import type { Comic, Year } from "../types";
 
-const NUMBER = new Intl.NumberFormat(), MONTH = new Intl.DateTimeFormat(undefined, { month: "short" }), LONG = new Intl.DateTimeFormat(undefined, { month: "long" });
+const NUMBER = new Intl.NumberFormat(locale()), MONTH = new Intl.DateTimeFormat(locale(), { month: "short" }), LONG = new Intl.DateTimeFormat(locale(), { month: "long" });
 const month = (n: number, format = MONTH) => format.format(new Date(2024, n, 1));
 
 function figuresOf(y: Year): [string, string][] {
   const most = Math.max(...y.months);
-  return [["Finished", NUMBER.format(y.finished)], ["Reading time", duration(y.seconds)], ["Pages", NUMBER.format(y.pages)], ["Days read", NUMBER.format(y.days)],
-    ["Most days in a row", NUMBER.format(y.run)], ["Busiest month", most ? month(y.months.indexOf(most), LONG) : "None"]];
+  return [[t("Finished"), NUMBER.format(y.finished)], [t("Reading time"), duration(y.seconds)], [t("Pages"), NUMBER.format(y.pages)], [t("Days read"), NUMBER.format(y.days)],
+    [t("Most days in a row"), NUMBER.format(y.run)], [t("Busiest month"), most ? month(y.months.indexOf(most), LONG) : t("None")]];
 }
 
 const picture = (src: string) => new Promise<HTMLImageElement | null>((done) => {
@@ -34,7 +35,7 @@ async function draw(y: Year) {
   };
   const TEXT = "#eeebe3", SOFT = "#a9b1bf", ACCENT = "#8fd0ea";
   c.fillStyle = "#262b34"; c.fillRect(0, 0, W, H);
-  write(`My ${y.year} in PanelGlide`, SIDE, 140, 76, TEXT, true);
+  write(t("My {{year}} in PanelGlide", { year: String(y.year) }), SIDE, 140, 76, TEXT, true);
   figuresOf(y).forEach(([name, value], i) => {
     const x = SIDE + (i % 3) * 320, top = 240 + Math.floor(i / 3) * 140;
     write(value, x, top, 54, TEXT, true, 300);
@@ -47,7 +48,7 @@ async function draw(y: Year) {
     write(month(i), SIDE + i * step + 14, 726, 24, SOFT, false, step);
   });
   c.fillStyle = "#3d4654"; c.fillRect(SIDE, 690, W - 2 * SIDE, 2);
-  ([["Top series", y.top_series], ["Top authors", y.top_authors]] as const).forEach(([name, list], i) => {
+  ([[t("Top series"), y.top_series], [t("Top authors"), y.top_authors]] as const).forEach(([name, list], i) => {
     const x = SIDE + i * 480;
     if (list.length) write(name, x, 810, 30, SOFT);
     list.slice(0, 3).forEach(([value], n) => write(value, x, 856 + n * 44, 34, TEXT, n === 0, 440));
@@ -58,7 +59,7 @@ async function draw(y: Year) {
     c.drawImage(image, (image.naturalWidth - cut[0]) / 2, (image.naturalHeight - cut[1]) / 2, cut[0], cut[1], x, 1010, w, h);
   });
   write("PanelGlide", SIDE, 1296, 28, SOFT);
-  return new Promise<Blob>((done, no) => canvas.toBlob((b) => (b ? done(b) : no(new Error("The picture could not be made"))), "image/png"));
+  return new Promise<Blob>((done, no) => canvas.toBlob((b) => (b ? done(b) : no(new Error(t("The picture could not be made")))), "image/png"));
 }
 
 export function YourYear() {
@@ -68,9 +69,9 @@ export function YourYear() {
   // The year before stays until the other one is here
   if (data && data !== shown) setShown(data);
   const y = data ?? shown;
-  if (!y) return error ? <section><h2>Your year</h2><p class="problem">{error}</p></section> : null;
+  if (!y) return error ? <section><h2>{t("Your year")}</h2><p class="problem">{error}</p></section> : null;
   const most = Math.max(...y.months), busiest = y.months.indexOf(most), some = !!(y.seconds || y.finished || y.rated.length);
-  const tell = (seconds: number, i: number) => `${month(i, LONG)}: ${seconds ? duration(seconds) : "no reading"}`;
+  const tell = (seconds: number, i: number) => t("{{when}}: {{what}}", { when: month(i, LONG), what: seconds ? duration(seconds) : t("no reading") });
   const share = async () => {
     setBusy(true);
     try {
@@ -91,14 +92,14 @@ export function YourYear() {
     ))}</ol></section>
   );
   return (
-    <section class="your-year" aria-label="Your year">
+    <section class="your-year" aria-label={t("Your year")}>
       <div class="year-head">
-        <h2>Your year</h2>
-        <select aria-label="Year" value={y.year} onChange={(e) => choose(Number(e.currentTarget.value))}>{y.years.map((n) => <option key={n} value={n}>{n}</option>)}</select>
-        {some && <button class="button" disabled={busy} onClick={share}>Save as picture</button>}
+        <h2>{t("Your year")}</h2>
+        <select aria-label={t("Year")} value={y.year} onChange={(e) => choose(Number(e.currentTarget.value))}>{y.years.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+        {some && <button class="button" disabled={busy} onClick={share}>{t("Save as picture")}</button>}
       </div>
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
-      {!some ? <p>No reading in {y.year} yet.</p> : (
+      {!some ? <p>{t("No reading in {{year}} yet.", { year: String(y.year) })}</p> : (
         <>
           <dl class="figures">{figuresOf(y).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
           {!!most && (
@@ -113,13 +114,13 @@ export function YourYear() {
             </div>
           )}
           <div class="tops">
-            <Top name="Top series" list={y.top_series} />
-            <Top name="Top authors" list={y.top_authors} href={(a) => to("authors", a)} />
-            <Top name="Top genres" list={y.top_genres} href={(g) => to("library", "genre", g)} />
-            {!!y.rated.length && <section><h3>Rated highest</h3><ol>{y.rated.map((c) => <li key={c.id}><a href={to("comic", c.id)}>{c.title}<span aria-label={`${c.stars} of 5 stars`}>★ {c.stars}</span></a></li>)}</ol></section>}
+            <Top name={t("Top series")} list={y.top_series} />
+            <Top name={t("Top authors")} list={y.top_authors} href={(a) => to("authors", a)} />
+            <Top name={t("Top genres")} list={y.top_genres} href={(g) => to("library", "genre", g)} />
+            {!!y.rated.length && <section><h3>{t("Rated highest")}</h3><ol>{y.rated.map((c) => <li key={c.id}><a href={to("comic", c.id)}>{c.title}<span aria-label={t("{{stars}} of 5 stars", { stars: c.stars })}>★ {c.stars}</span></a></li>)}</ol></section>}
           </div>
           {!!y.covers.length && (
-            <><h3>Finished in {y.year}</h3><div class="done">{y.covers.map((c) => (
+            <><h3>{t("Finished in {{year}}", { year: String(y.year) })}</h3><div class="done">{y.covers.map((c) => (
               <a key={c.id} href={to("comic", c.id)} title={c.title}><img alt={c.title} loading="lazy" src={coverUrl(c as Comic, 200)} /></a>
             ))}</div></>
           )}

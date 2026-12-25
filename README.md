@@ -4,7 +4,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rgathub/panelglide/badge)](https://scorecard.dev/viewer/?uri=github.com/rgathub/panelglide)
 [![Open Source Helpers](https://codetriage.com/rgathub/panelglide/badges/users.svg)](https://codetriage.com/rgathub/panelglide)
 
-A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ, CBR or EPUB comic and saves them as JSON, beside its own database. It never writes into a comic file. Files move or go only when the admin deletes a title, and those stay in a trash for 30 days. Mount your comics read-only and the app cannot touch them at all: see [What happens to your files](#what-happens-to-your-files).
+A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ, CBR or EPUB comic and saves them as JSON, beside its own database. It never writes into a comic file. Files move or go only when the admin deletes them: a title stays in a trash for 30 days first, a supporting file goes at once. Mount your comics read-only and the app cannot touch them at all: see [What happens to your files](#what-happens-to-your-files).
 
 > **Testers wanted:** especially with different GPUs, phones and kinds of comics. See [issue #22](https://github.com/rgathub/panelglide/issues/22) for what to test and how to report.
 
@@ -137,7 +137,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
 
-These are the newest release. A release such as `v1.8.0` also has `1.8.0`, `1.8` and, for NVIDIA, `1.8.0-cuda` and `1.8-cuda`.
+These are the newest release. A release such as `v1.9.0` also has `1.9.0`, `1.9` and, for NVIDIA, `1.9.0-cuda` and `1.9-cuda`.
 
 To build them yourself:
 
@@ -149,8 +149,8 @@ docker build -t panelglide .
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:1.8.0
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.8.0
+image=ghcr.io/rgathub/panelglide:1.9.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.9.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -228,6 +228,18 @@ Set these as environment variables of the container:
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
 The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS.
+
+## Languages
+
+The app is in English, German, French, Spanish and Hindi. It opens in the language of the browser, until you choose one in Settings, Reading. That choice goes with your account. A machine made the translations, and corrections are very welcome.
+
+Yours is not there, or something is wrong in it? The admin can add or change a language in Settings, Languages:
+
+1. Choose the language and press **Download the texts**. The file has every English text, with what is translated already after it.
+2. Write the translations into it with any text editor. What you leave empty stays English. Values such as `{{name}}` and marks such as `<a>…</a>` stay as they are.
+3. Press **Add the file**. It works at once for everyone on your server, and stays when you update.
+
+To give it to everyone, [send that file to PanelGlide](CONTRIBUTING.md#languages). The titles and descriptions of your comics are not translated, nor is the dictionary for books, which is English.
 
 ## Users and tags
 
@@ -427,7 +439,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.8.0`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.9.0`. The published images are exactly the ones that were checked.
 
 ## License
 

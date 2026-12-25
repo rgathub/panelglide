@@ -1,4 +1,5 @@
 /** Comics and books kept on this device, to read without a connection. The service worker, sw.ts, answers with their pages. */
+import { t } from "./i18n";
 import { useEffect, useState } from "preact/hooks";
 import { api, coverUrl, pageUrl, Refused, track, unreachable } from "./api";
 import { type Job, overlay, Queue, dayOf } from "./queue";
@@ -84,7 +85,7 @@ export async function bookPart<T>(book: OpenComic, what: string): Promise<T> {
   } catch (e) {
     const has = unreachable(e) ? await saved() : undefined;
     if (has) return has;
-    throw entry && unreachable(e) ? new Error("This part could not be read when the book was kept") : e;
+    throw entry && unreachable(e) ? new Error(t("This part could not be read when the book was kept")) : e;
   }
 }
 /** The contents of a kept book are others now. */
@@ -118,7 +119,7 @@ export async function keep(id: string, me: Me) {
           if (what.startsWith("chapters/")) for (const [address, name] of picturesIn((await response.clone().json() as { html: string }).html)) pictures.set(address, name);
           await store.put(at(id, apart + what), response);
           stored.add(at(id, what));
-        } else if (response.status !== 422 && !(book && what === "cover")) throw new Refused(`The server answered ${response.status}`, response.status);     // 422 is a page that cannot be read anywhere
+        } else if (response.status !== 422 && !(book && what === "cover")) throw new Refused(t("The server answered {{status}}", { status: String(response.status) }), response.status);     // 422 is a page that cannot be read anywhere
         state.done++;
         changed();
       }
@@ -146,7 +147,7 @@ export async function keep(id: string, me: Me) {
     const stopped = abort.signal.aborted;
     abort.abort();
     await (isKept(id) ? drop(id, undefined, "new/") : drop(id)).catch(() => {});
-    if (!stopped) problems.set(id, (e as Error).name === "QuotaExceededError" ? "There is not enough space on this device" : e instanceof Refused ? e.message : "The download stopped. Check the connection and try again");
+    if (!stopped) problems.set(id, (e as Error).name === "QuotaExceededError" ? t("There is not enough space on this device") : e instanceof Refused ? e.message : t("The download stopped. Check the connection and try again"));
   } finally {
     doing.delete(id);
     changed();
@@ -260,7 +261,7 @@ export async function renew(id: string) {
 export async function openComic(id: string) {
   const has = isKept(id);
   if (!has) {
-    return api<OpenComic>(pathOf(id)).catch((e) => { throw unreachable(e) ? new Error("PanelGlide cannot be reached, and this is not kept on this device") : e; });
+    return api<OpenComic>(pathOf(id)).catch((e) => { throw unreachable(e) ? new Error(t("PanelGlide cannot be reached, and this is not kept on this device")) : e; });
   }
   if (!away) {
     try {
@@ -275,7 +276,7 @@ export async function openComic(id: string) {
     }
   }
   const saved = await readKept(id);
-  if (!saved) throw new Error("This comic is not on this device any more");
+  if (!saved) throw new Error(t("This comic is not on this device any more"));
   return overlay(saved, queue.jobs(), true);
 }
 

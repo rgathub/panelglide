@@ -1,4 +1,5 @@
 /** Around a page with covers: which comics are selected, the bar for them, and the menu of one. */
+import { t } from "../i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { focused, focusTitle, useReturn } from "../cards";
@@ -31,7 +32,7 @@ async function mark(comics: Comic[], finished: boolean) {
       why = (e as Error).message;
     }
   }
-  return failed.length ? `${called(failed)} could not be marked: ${why}` : "";
+  return failed.length ? t("{{what}} could not be marked: {{why}}", { what: called(failed), why }) : "";
 }
 
 type Marking = { comics: Comic[]; reload: () => Promise<void>; onDone?: () => void; /** A whole series: asks before finishing too, and calls this afterwards. */ all?: () => void };
@@ -54,21 +55,21 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
   return (
     <>
       {(!one || !!open.length) && asking !== "finished" && (
-        <button type="button" class="button" ref={finish} disabled={busy || !open.length} onClick={() => (all ? setAsking("finished") : go(open, true))}>{all ? "Mark all as finished" : "Mark as finished"}</button>
+        <button type="button" class="button" ref={finish} disabled={busy || !open.length} onClick={() => (all ? setAsking("finished") : go(open, true))}>{all ? t("Mark all as finished") : t("Mark as finished")}</button>
       )}
       {asking === "finished" && !!open.length && (
         <p class="asking">
-          <span>{called(open)} will count as finished today in Stats.</span>
-          <button type="button" class="button" onClick={() => go(open, true)}>Mark as finished</button>
-          <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>Cancel</button>
+          <span>{t("{{what}} will count as finished today in Stats.", { what: called(open) })}</span>
+          <button type="button" class="button" onClick={() => go(open, true)}>{t("Mark as finished")}</button>
+          <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>{t("Cancel")}</button>
         </p>
       )}
-      {(!one || !!started.length) && asking !== "unread" && <button type="button" class="button" ref={unread} disabled={busy || !started.length} onClick={() => setAsking("unread")}>{all ? "Mark all as unread" : "Mark as unread"}</button>}
+      {(!one || !!started.length) && asking !== "unread" && <button type="button" class="button" ref={unread} disabled={busy || !started.length} onClick={() => setAsking("unread")}>{all ? t("Mark all as unread") : t("Mark as unread")}</button>}
       {asking === "unread" && !!started.length && (
         <p class="asking">
-          <span>This forgets your place{one ? "" : ` in ${called(started)}`}.</span>
-          <button type="button" class="button" onClick={() => go(started, false)}>Mark as unread</button>
-          <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>Keep it</button>
+          <span>{one ? t("This forgets your place.") : t("This forgets your place in {{what}}.", { what: called(started) })}</span>
+          <button type="button" class="button" onClick={() => go(started, false)}>{t("Mark as unread")}</button>
+          <button type="button" class="button" ref={focused} onClick={() => setAsking("")}>{t("Keep it")}</button>
         </p>
       )}
       {problem && <p class="problem" role="alert">{problem}</p>}
@@ -77,7 +78,7 @@ export function Marks({ comics, reload, onDone, all }: Marking) {
 }
 
 /** A small window with buttons. */
-export function MenuWindow({ title, label = `More for ${title}`, onClose, children }: { title: string; label?: string; onClose: () => void; children: ComponentChildren }) {
+export function MenuWindow({ title, label = t("More for {{title}}", { title }), onClose, children }: { title: string; label?: string; onClose: () => void; children: ComponentChildren }) {
   const box = useRef<HTMLElement>(null), close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {       // before a key can be pressed
@@ -93,7 +94,7 @@ export function MenuWindow({ title, label = `More for ${title}`, onClose, childr
   return (
     <div class="shade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <section ref={box} class="cover-menu" role="dialog" aria-modal="true" tabIndex={-1} aria-label={label}>
-        <header><h2>{title}</h2><button type="button" class="button icon" aria-label="Close" onClick={onClose}>×</button></header>
+        <header><h2>{title}</h2><button type="button" class="button icon" aria-label={t("Close")} onClick={onClose}>×</button></header>
         {children}
       </section>
     </div>
@@ -105,14 +106,14 @@ function Menu({ comic: c, reload, onClose, onSelect, children }: MenuProps) {
   const { me } = useMe(), touch = touchOnly();
   return (
     <MenuWindow title={c.title} onClose={onClose}>
-        {touch && readable(c) && <a class="button" href={to("read", c.id)}>{c.finished ? "Read again" : c.place ? "Continue reading" : "Read"}</a>}
-        {readable(c) && !!c.place && !c.finished && <a class="button" href={to("read", c.id, "start")}>Read from beginning</a>}
-        {touch && me.edit && <button type="button" class="button" onClick={() => openEdit(c.id)}>Edit details</button>}
-        {touch && <button type="button" class="button" onClick={onSelect}>Select</button>}
+        {touch && readable(c) && <a class="button" href={to("read", c.id)}>{c.finished ? t("Read again") : c.place ? t("Continue reading") : t("Read")}</a>}
+        {readable(c) && !!c.place && !c.finished && <a class="button" href={to("read", c.id, "start")}>{t("Read from beginning")}</a>}
+        {touch && me.edit && <button type="button" class="button" onClick={() => openEdit(c.id)}>{t("Edit details")}</button>}
+        {touch && <button type="button" class="button" onClick={onSelect}>{t("Select")}</button>}
         <Marks comics={[c]} reload={reload} onDone={onClose} />
         {children}
         <StarPicker comics={[c]} onChange={reload} />
-        {me.edit && <button type="button" class="button" onClick={() => openEdit(c.id, undefined, "match")}>Match</button>}
+        {me.edit && <button type="button" class="button" onClick={() => openEdit(c.id, undefined, "match")}>{t("Match")}</button>}
         <Collect comics={[c.id]} onChange={reload} />
         {me.admin && <TagPicker comics={[c]} onChange={reload} />}
         {me.admin && <AgePicker comics={[c]} onChange={reload} />}
@@ -175,14 +176,14 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
       {children}
       {!picked && note}
       {picked && (
-        <div class="selecting" role="group" aria-label="Selected comics" onClickCapture={(e) => {
+        <div class="selecting" role="group" aria-label={t("Selected comics")} onClickCapture={(e) => {
           // One picker at a time
           if ((e.target as Element).closest("[aria-expanded=false]")) openPicker()?.click();
         }}>
-          <p role="status">{chosen.length.toLocaleString()} selected</p>
+          <p role="status">{t("{{count}} selected", { count: chosen.length })}</p>
           <button type="button" class="button" disabled={!unique.length} onClick={() => setPicked(new Set(chosen.length < unique.length ? unique.map((c) => c.id) : []))}>
-            {chosen.length < unique.length ? `Select all ${unique.length.toLocaleString()}` : "Select none"}</button>
-          {me.edit && <button type="button" class="button" disabled={!chosen.length} onClick={() => choose(chosen.map((c) => c.id))}>Edit details</button>}
+            {chosen.length < unique.length ? t("Select all {{count}}", { count: unique.length }) : t("Select none")}</button>
+          {me.edit && <button type="button" class="button" disabled={!chosen.length} onClick={() => choose(chosen.map((c) => c.id))}>{t("Edit details")}</button>}
           {me.edit && <LookUpThem comics={chosen.map((c) => c.id)} />}
           {me.admin && <TagPicker comics={chosen} onChange={reload} />}
           {me.admin && <AgePicker comics={chosen} onChange={reload} />}
@@ -190,7 +191,7 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           <Collect comics={chosen.map((c) => c.id)} onChange={reload} />
           <Marks comics={chosen} reload={reload} />
           {me.admin && <DeleteThem comics={chosen} onChange={reload} />}
-          <button type="button" class="button" ref={done} onClick={() => select(false)}>Done</button>
+          <button type="button" class="button" ref={done} onClick={() => select(false)}>{t("Done")}</button>
         </div>
       )}
       {more && <Menu key={more.id} comic={more} reload={reload} onClose={close} onSelect={() => { setMenu(null); setPicked(new Set([more.id])); }}>{extra?.(more, close)}</Menu>}

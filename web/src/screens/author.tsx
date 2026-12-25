@@ -1,9 +1,12 @@
 /** What an author's page says about them, and the window to change that or look it up. */
+import { t } from "../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { keepFocus } from "../focus";
+import { heard } from "../heard";
 import { useMe } from "../me";
 import { dropGuard, useGuard } from "../route";
+import { Say } from "../say";
 import type { AuthorFound, AuthorInfo } from "../types";
 import { usePicture } from "./match";
 
@@ -24,19 +27,45 @@ export function About({ name, count }: { name: string; count: string }) {
       <div>
         <div class="bar">
           <h1>{name}, {count}</h1>
-          {me.edit && data && <button type="button" class="button" ref={button} aria-label="Edit author" onClick={() => setEditing(true)}>Edit</button>}
+          {me.edit && data && <button type="button" class="button" ref={button} aria-label={t("Edit author")} onClick={() => setEditing(true)}>{t("Edit")}</button>}
         </div>
         {!!data?.years && <p class="years">{data.years}</p>}
         {!!data?.text && <p class="words">{data.text}</p>}
         {(!!data?.source && !!data.text || credit) && (
           <p class="credits">
-            {!!data?.source && !!data.text && <span>From <a href={data.link} target="_blank" rel="noreferrer">{data.source}</a>{data.source === "Wikipedia" && <>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a></>}{data.edited && ", changed"}</span>}
-            {credit && <span><a href={credit.link} target="_blank" rel="noreferrer">Photo{credit.by && ` by ${credit.by}`}</a>, {credit.license_link ? <a href={credit.license_link} target="_blank" rel="noreferrer">{credit.license}</a> : credit.license}</span>}
+            {!!data?.source && !!data.text && <Source data={data} />}
+            {credit && <Credit credit={credit} />}
           </p>
         )}
       </div>
       {editing && data && <AuthorWindow name={name} now={data} onClose={close} onSaved={async () => { await reload(); close(); }} />}
     </header>
+  );
+}
+
+const out = (href: string) => (inside: string) => <a href={href} target="_blank" rel="noreferrer">{inside}</a>;
+
+/** Where the text is from. */
+function Source({ data }: { data: AuthorInfo }) {
+  const a = out(data.link), l = out("https://creativecommons.org/licenses/by-sa/4.0/"), values = { source: data.source };
+  return (
+    <span>
+      {data.source === "Wikipedia"
+        ? (data.edited ? <Say text="From <a>{{source}}</a>, <l>CC BY-SA</l>, changed" values={values} a={a} l={l} /> : <Say text="From <a>{{source}}</a>, <l>CC BY-SA</l>" values={values} a={a} l={l} />)
+        : (data.edited ? <Say text="From <a>{{source}}</a>, changed" values={values} a={a} /> : <Say text="From <a>{{source}}</a>" values={values} a={a} />)}
+    </span>
+  );
+}
+
+/** Who the photo is by, and under which license. */
+function Credit({ credit }: { credit: NonNullable<AuthorInfo["credit"]> }) {
+  const a = out(credit.link), l = credit.license_link ? out(credit.license_link) : undefined, values = { name: credit.by ?? "", license: credit.license };
+  return (
+    <span>
+      {credit.by
+        ? (l ? <Say text="<a>Photo by {{name}}</a>, <l>{{license}}</l>" values={values} a={a} l={l} /> : <Say text="<a>Photo by {{name}}</a>, {{license}}" values={values} a={a} />)
+        : (l ? <Say text="<a>Photo</a>, <l>{{license}}</l>" values={values} a={a} l={l} /> : <Say text="<a>Photo</a>, {{license}}" values={values} a={a} />)}
+    </span>
   );
 }
 
@@ -113,57 +142,56 @@ function AuthorWindow({ name, now, onClose, onSaved }: { name: string; now: Auth
       <section ref={box} class="edit-window author-window" role="dialog" aria-modal="true" aria-labelledby="author-heading"
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); if (leaving) stay(); else close(); } else keepFocus(e, box.current!); }}>
         <header>
-          <div><h1 id="author-heading">Edit author</h1><p class="which">{name}</p></div>
-          <button type="button" class="button step" aria-label="Close the window" onClick={close}>×</button>
+          <div><h1 id="author-heading">{t("Edit author")}</h1><p class="which">{name}</p></div>
+          <button type="button" class="button step" aria-label={t("Close the window")} onClick={close}>×</button>
         </header>
         <div class="pane">
           {now.lookup ? (
             <div class="matching">
               <div class="adding" role="search">
-                <input class="field" aria-label="Name to look up" value={asked} maxLength={200} onInput={(e) => setAsked(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") void lookUp(); }} />
-                <button type="button" class="button" disabled={looking || !asked.trim()} onClick={lookUp}>{looking ? "Looking…" : "Look up"}</button>
+                <input class="field" aria-label={t("Name to look up")} value={asked} maxLength={200} onInput={(e) => setAsked(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") void lookUp(); }} />
+                <button type="button" class="button" disabled={looking || !asked.trim()} onClick={lookUp}>{looking ? t("Looking…") : t("Look up")}</button>
               </div>
-              {results && !results.length && <p role="status">Nobody with this name was found in Wikipedia or Open Library.</p>}
+              {results && !results.length && <p role="status">{t("Nobody with this name was found in Wikipedia or Open Library.")}</p>}
               {!!results?.length && <ul class="results people">{results.map((r) => <Person key={r.provider + r.id} who={r} chosen={r === found} onUse={() => use(r)} />)}</ul>}
             </div>
-          ) : <p>Looking up authors is off. {me.admin ? <a href="#/settings/match">Turn it on in Settings</a> : "The admin can turn it on in Settings."}</p>}
+          ) : <p>{t("Looking up authors is off.")} {me.admin ? <a href="#/settings/match">{t("Turn it on in Settings")}</a> : t("The admin can turn it on in Settings.")}</p>}
           <div class="writing">
             <div class="photo">
-              {shown ? <img src={shown} alt="The photo" /> : <span class="no-cover">No photo</span>}
-              <input ref={file} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Photo of the author" onChange={(e) => {
+              {shown ? <img src={shown} alt={t("The photo")} /> : <span class="no-cover">{t("No photo")}</span>}
+              <input ref={file} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label={t("Photo of the author")} onChange={(e) => {
                 const one = e.currentTarget.files?.[0];
                 if (one) setPhoto(one);
                 e.currentTarget.value = "";
               }} />
-              <button type="button" class="button" onClick={() => file.current!.click()}>Upload a photo</button>
-              {photo !== "none" && (photo !== "keep" || !!now.photo) && <button type="button" class="button" onClick={() => setPhoto(now.photo ? "none" : "keep")}>Remove the photo</button>}
+              <button type="button" class="button" onClick={() => file.current!.click()}>{t("Upload a photo")}</button>
+              {photo !== "none" && (photo !== "keep" || !!now.photo) && <button type="button" class="button" onClick={() => setPhoto(now.photo ? "none" : "keep")}>{t("Remove the photo")}</button>}
             </div>
             <div class="words">
-              <label>About the author
-                <textarea class="field" rows={9} maxLength={5000} value={text} onInput={(e) => { setText(e.currentTarget.value); setMine(true); if (!e.currentTarget.value.trim()) setFrom(null); }} />
+              <label>{t("About the author")}<textarea class="field" rows={9} maxLength={5000} value={text} onInput={(e) => { setText(e.currentTarget.value); setMine(true); if (!e.currentTarget.value.trim()) setFrom(null); }} />
               </label>
               {found && mine && !!text.trim() && text !== found.text && !!found.text && (
-                <p class="asking" role="status"><span>Your words stay.</span><button type="button" class="button" onClick={() => take(found)}>Take the found text</button></p>
+                <p class="asking" role="status"><span>{t("Your words stay.")}</span><button type="button" class="button" onClick={() => take(found)}>{t("Take the found text")}</button></p>
               )}
-              <label>Years<input class="field" value={years} maxLength={40} placeholder="1948–2015" onInput={(e) => setYears(e.currentTarget.value)} /></label>
+              <label>{t("Years")}<input class="field" value={years} maxLength={40} placeholder="1948–2015" onInput={(e) => setYears(e.currentTarget.value)} /></label>
               <div class="adding">
-                <input class="field" type="url" aria-label="Photo from a link" placeholder="Photo from a link" value={link} maxLength={2000} onInput={(e) => setLink(e.currentTarget.value)}
+                <input class="field" type="url" aria-label={t("Photo from a link")} placeholder={t("Photo from a link")} value={link} maxLength={2000} onInput={(e) => setLink(e.currentTarget.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && link.trim()) void fromLink(); }} />
-                <button type="button" class="button" disabled={!link.trim() || fetching} onClick={fromLink}>{fetching ? "Fetching…" : "Use the link"}</button>
+                <button type="button" class="button" disabled={!link.trim() || fetching} onClick={fromLink}>{fetching ? t("Fetching…") : t("Use the link")}</button>
               </div>
             </div>
           </div>
         </div>
         <footer>
           {problem && <p class="problem" role="alert">{problem}</p>}
-          <button type="button" class="button" onClick={close}>Cancel</button>
-          <button type="button" class="button main" disabled={busy || !changed} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+          <button type="button" class="button" onClick={close}>{t("Cancel")}</button>
+          <button type="button" class="button main" disabled={busy || !changed} onClick={save}>{busy ? t("Saving…") : t("Save")}</button>
         </footer>
         {leaving && (
-          <div class="asking leaving" role="alertdialog" aria-label="Leave without saving?">
-            <span>Your changes are not saved.</span>
-            <button type="button" class="button" ref={keep} onClick={stay}>Keep editing</button>
-            <button type="button" class="button" onClick={() => { dropGuard(); onClose(); }}>Leave without saving</button>
+          <div class="asking leaving" role="alertdialog" aria-label={t("Leave without saving?")}>
+            <span>{t("Your changes are not saved.")}</span>
+            <button type="button" class="button" ref={keep} onClick={stay}>{t("Keep editing")}</button>
+            <button type="button" class="button" onClick={() => { dropGuard(); onClose(); }}>{t("Leave without saving")}</button>
           </div>
         )}
       </section>
@@ -175,15 +203,15 @@ function Person({ who, chosen, onUse }: { who: AuthorFound; chosen: boolean; onU
   const { src } = usePicture(who.photo?.url ?? null);
   return (
     <li>
-      <button type="button" aria-label={`Use ${who.name}`} aria-pressed={chosen} onClick={onUse}>
+      <button type="button" aria-label={t("Use {{name}}", { name: who.name })} aria-pressed={chosen} onClick={onUse}>
         {src ? <img src={src} alt="" /> : <span class="no-cover" aria-hidden="true" />}
         <span>
           <strong>{who.name}</strong>
           <small>{[who.description, who.years].filter(Boolean).join(", ")}</small>
-          {who.names && <small class="sign">Their {who.provider === "wikipedia" ? "article" : "list of works"} names {who.names}</small>}
+          {who.names && <small class="sign">{who.provider === "wikipedia" ? t("Their article names {{names}}", { names: who.names }) : t("Their list of works names {{names}}", { names: who.names })}</small>}
         </span>
       </button>
-      <a href={who.link} target="_blank" rel="noreferrer" aria-label={`${who.name} in ${who.provider === "wikipedia" ? "Wikipedia" : "Open Library"}`}>{who.provider === "wikipedia" ? "Wikipedia" : "Open Library"}</a>
+      <a href={who.link} target="_blank" rel="noreferrer" aria-label={who.provider === "wikipedia" ? t("{{name}} in Wikipedia", { name: who.name }) : t("{{name}} in Open Library", { name: who.name })}>{who.provider === "wikipedia" ? t("Wikipedia") : t("Open Library")}</a>
     </li>
   );
 }
@@ -211,20 +239,22 @@ export function LookUpAuthors() {
   const left = s.of - s.looked;
   return (
     <section aria-labelledby="authors-heading" class="lookup">
-      <h2 id="authors-heading">Authors</h2>
-      <p>Photos and a short text for the pages of authors, from Wikipedia and Open Library. Only the author’s name is sent to them, never your titles.</p>
-      <label class="switch"><input type="checkbox" role="switch" checked={s.on} onChange={(e) => act("PUT", { on: e.currentTarget.checked })} />Look up authors</label>
+      <h2 id="authors-heading">{t("Authors")}</h2>
+      <p>{t("Photos and a short text for the pages of authors, from Wikipedia and Open Library. Only the author’s name is sent to them, never your titles.")}</p>
+      <label class="switch"><input type="checkbox" role="switch" checked={s.on} onChange={(e) => act("PUT", { on: e.currentTarget.checked })} />{t("Look up authors")}</label>
       {s.on && (
         <>
-          <p>{s.running ? <button type="button" class="button" onClick={() => act("DELETE")}>Stop</button>
-            : <button type="button" class="button" disabled={!s.of} onClick={() => act("POST")}>{!left && s.of ? "Look up those not found again" : s.looked ? "Look up the others" : "Look up all authors"}</button>}</p>
-          <p role="status">{s.looked.toLocaleString()} of {s.of.toLocaleString()} looked up{!!s.looked && `: ${s.found.toLocaleString()} found, ${s.unsure.toLocaleString()} to check, ${s.none.toLocaleString()} not found${s.own ? `, ${s.own.toLocaleString()} saved by hand` : ""}`}.</p>
-          {!s.looked && <p><small>This covers the authors of all libraries. It goes slowly, as Wikipedia allows about ten requests a minute: thousands of authors take a day or more. You can stop it and go on later.</small></p>}
-          {s.running && s.problem && <p><small>{s.problem}. Waiting before the next try.</small></p>}
+          <p>{s.running ? <button type="button" class="button" onClick={() => act("DELETE")}>{t("Stop")}</button>
+            : <button type="button" class="button" disabled={!s.of} onClick={() => act("POST")}>{!left && s.of ? t("Look up those not found again") : s.looked ? t("Look up the others") : t("Look up all authors")}</button>}</p>
+          <p role="status">{!s.looked ? t("{{looked}} of {{of}} looked up.", { looked: s.looked, of: s.of })
+            : s.own ? t("{{looked}} of {{of}} looked up: {{found}} found, {{unsure}} to check, {{none}} not found, {{own}} saved by hand.", { looked: s.looked, of: s.of, found: s.found, unsure: s.unsure, none: s.none, own: s.own })
+              : t("{{looked}} of {{of}} looked up: {{found}} found, {{unsure}} to check, {{none}} not found.", { looked: s.looked, of: s.of, found: s.found, unsure: s.unsure, none: s.none })}</p>
+          {!s.looked && <p><small>{t("This covers the authors of all libraries. It goes slowly, as Wikipedia allows about ten requests a minute: thousands of authors take a day or more. You can stop it and go on later.")}</small></p>}
+          {s.running && s.problem && <p><small>{t("{{problem}}. Waiting before the next try.", { problem: heard(s.problem) })}</small></p>}
           {!!s.check.length && (
             <details open={!s.running}>
-              <summary>{s.unsure.toLocaleString()} to check</summary>
-              <p><small>Several people have the name, or the article names none of your titles. Open one and choose Edit, Look up.</small></p>
+              <summary>{t("{{count}} to check", { count: s.unsure })}</summary>
+              <p><small>{t("Several people have the name, or the article names none of your titles. Open one and choose Edit, Look up.")}</small></p>
               <ul class="names">{s.check.map((name) => <li key={name}><a href={`#/authors/${encodeURIComponent(name)}`}>{name}</a></li>)}</ul>
             </details>
           )}

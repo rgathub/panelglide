@@ -1,3 +1,5 @@
+import { t } from "../i18n";
+import { heard } from "../heard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { stale } from "../again";
 import { api, isAnswering, pageUrl, Refused, settled } from "../api";
@@ -37,7 +39,7 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
   const [problem, setProblem] = useState(""), [gone, setGone] = useState(false);
   // What was read just before may be on its way to the server still
   const load = () => settled().then(() => openComic(id)).then((c) => {
-    if (!c.pages.length) throw new Error(c.error || "This comic has no pages");
+    if (!c.pages.length) throw new Error(c.error ? heard(c.error) : t("This comic has no pages"));
     setComic(c);
     return c;
   }).catch((e) => { if (e instanceof Refused && e.status === 404) setGone(true); throw e; });
@@ -52,22 +54,22 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
   }, [going]);
   if (gone) {
     return (
-      <div class="reader"><Notice title="This comic is no longer available">
-        <a class="button main" href="#/" onClick={(e) => { e.preventDefault(); replace("#/"); }}>Home</a>
+      <div class="reader"><Notice title={t("This comic is no longer available")}>
+        <a class="button main" href="#/" onClick={(e) => { e.preventDefault(); replace("#/"); }}>{t("Home")}</a>
       </Notice></div>
     );
   }
   if (problem) {
     return (
-      <div class="reader"><Notice title="This comic did not open">
-        <p>{problem}</p><button class="button main" onClick={start}>Try again</button>
-        <button class="button" onClick={() => leave("#/")}>Close</button>
+      <div class="reader"><Notice title={t("This comic did not open")}>
+        <p>{problem}</p><button class="button main" onClick={start}>{t("Try again")}</button>
+        <button class="button" onClick={() => leave("#/")}>{t("Close")}</button>
       </Notice></div>
     );
   }
   const rate = (stars: number | null) => setComic((c) => c && { ...c, stars });
   if (comic?.kind === "book") return <BookReading comic={comic} unsaving={unsaving} anew={anew} marked={marked} onRate={rate} onGone={() => setGone(true)} />;
-  return comic ? <Reading comic={comic} unsaving={unsaving} anew={anew} marked={marked} reload={load} onRate={rate} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">Opening</p></div>;
+  return comic ? <Reading comic={comic} unsaving={unsaving} anew={anew} marked={marked} reload={load} onRate={rate} onGone={() => setGone(true)} /> : <div class="reader"><p class="message quiet" role="status">{t("Opening")}</p></div>;
 }
 
 function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /** Nothing is saved, as in the one before. */ unsaving: boolean; onRate: (stars: number | null) => void; comic: OpenComic; /** From the beginning. */ anew: boolean; /** Open there. The place is saved from the next step on. */ marked: Spot | null; reload: () => Promise<OpenComic>; onGone: () => void }) {
@@ -135,7 +137,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
     } catch (e) {
       setMarks(before);
       setWriting(false);
-      setProblem(`The bookmark was not saved: ${(e as Error).message}`);
+      setProblem(t("The bookmark was not saved: {{why}}", { why: (e as Error).message }));
       setMenu(true);
     }
   };
@@ -271,7 +273,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       setProblem("");
     } catch (e) {
       setOpens(before);
-      setProblem(`The view was not saved: ${(e as Error).message}`);
+      setProblem(t("The view was not saved: {{why}}", { why: (e as Error).message }));
     }
   };
   /** To the first or the last page, to look at. */
@@ -326,15 +328,17 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   }, []);
 
   const whole = view === "full" || panel >= panels.length;      // also the step after the last panel
-  const part = view === "full" || !panels.length ? "" : whole ? ", whole page" : panels.length > 1 ? `, panel ${panel + 1} of ${panels.length}` : "";
-  const position = shown.length > 1 ? `Pages ${first + 1}–${last + 1} of ${pages.length}` : `Page ${at.page + 1} of ${pages.length}${part}`;
+  const numbers = { page: String(at.page + 1), total: String(pages.length) };
+  const position = shown.length > 1 ? t("Pages {{first}}–{{last}} of {{total}}", { first: String(first + 1), last: String(last + 1), total: String(pages.length) })
+    : view === "full" || !panels.length ? t("Page {{page}} of {{total}}", numbers) : whole ? t("Page {{page}} of {{total}}, whole page", numbers)
+    : panels.length > 1 ? t("Page {{page}} of {{total}}, panel {{panel}} of {{panels}}", { ...numbers, panel: String(panel + 1), panels: String(panels.length) }) : t("Page {{page}} of {{total}}", numbers);
   const sheets = (rtl ? [...shown].reverse() : shown).map((number) => ({ page: pages[number], number, cut: cutOf(number) }));
-  const choices = { ...(!none && { panels: "Panels" }), ...((!strips || none) && { full: "Full page" }), ...(!strips && broad && { two: "Two pages" }), scroll: "Scroll" } as Record<Opening, string>;
+  const choices = { ...(!none && { panels: t("Panels") }), ...((!strips || none) && { full: t("Full page") }), ...(!strips && broad && { two: t("Two pages") }), scroll: t("Scroll") } as Record<Opening, string>;
   const fixing = me.fix && comic.state === "done" && !ended ? shown.filter((n) => pages[n]?.width && pages[n]?.height) : [];
   return (
     <div class={menu ? "reader" : "reader hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}>
       <div inert={editing !== null || !!over}>
-      {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>Show controls</button>}
+      {!menu && <button class="button reveal" onClick={() => { toControls.current = true; setMenu(true); }}>{t("Show controls")}</button>}
       <p class="unseen" role="status">{position}</p>
       {scroll ? <Roll comic={comic} pages={leftPages} sizes={left} cut={cutOf} onCut={noteCut} at={spot} handle={roll} onSize={noteSize} onInput={active} onTap={toggle} tapped={tapped}
         onMove={(to) => { hush(); move(to, true, Math.max(1, to.page - at.page)); }} onEnd={() => { if (!ended) end(); }}
@@ -347,53 +351,53 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       {mine && !ended && menu && (
         <div class="note" onFocusIn={used} onPointerDown={used}>
           {writing ? <NoteForm note={mine.note} onSave={(note) => { setWriting(false); void setMark(mine, note); root.current?.focus(); }} onCancel={() => { setWriting(false); root.current?.focus(); }} />
-            : <><p>{mine.note || "Bookmarked"}</p><button class="button" onClick={() => setWriting(true)}>{mine.note ? "Change note" : "Add note"}</button></>}
+            : <><p>{mine.note || t("Bookmarked")}</p><button class="button" onClick={() => setWriting(true)}>{mine.note ? t("Change note") : t("Add note")}</button></>}
         </div>
       )}
-      {!saved && <p class="unsaved" role="status">Place not saved yet</p>}
+      {!saved && <p class="unsaved" role="status">{t("Place not saved yet")}</p>}
       <div class="controls upper" onFocusIn={used} onPointerDown={used} onClick={clicked}>
-        <button class="button" ref={closer} onClick={close}>Close</button>
+        <button class="button" ref={closer} onClick={close}>{t("Close")}</button>
         <h1>{comic.title}</h1>
-        {silent && <span class="unsaving">Not saving</span>}
+        {silent && <span class="unsaving">{t("Not saving")}</span>}
         <span class="here" aria-hidden="true">{position}</span>
         {problem && <p class="problem" role="alert">{problem}</p>}
         {!!fixing.length && (
           <span class="fixing">
             {/* By place, not by page, so that the focus stays on it when the page is turned */}
             {fixing.map((n, i) => (
-              <button key={i} class="button" onClick={() => { setMore(false); setEditing(n); }}>{shown.length > 1 ? `Fix panels on page ${n + 1}` : "Fix panels"}</button>
+              <button key={i} class="button" onClick={() => { setMore(false); setEditing(n); }}>{shown.length > 1 ? t("Fix panels on page {{number}}", { number: String(n + 1) }) : t("Fix panels")}</button>
             ))}
           </span>
         )}
       </div>
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={clicked} style={{ direction: rtl ? "rtl" : "ltr" }}>
-        <button class="button turn" onClick={() => { step(false); setMenu(true); }} disabled={!first && (two || scroll || !panel)}><Turn name="Back" left={!rtl} /></button>
-        <button class="button turn" onClick={() => { step(true); setMenu(true); }}><Turn name="Next" left={rtl} /></button>
-        <span class="slide"><input type="range" min={0} max={pages.length - 1} value={at.page} aria-label="Page" aria-valuetext={`Page ${at.page + 1}`}
+        <button class="button turn" onClick={() => { step(false); setMenu(true); }} disabled={!first && (two || scroll || !panel)}><Turn name={t("Back")} left={!rtl} /></button>
+        <button class="button turn" onClick={() => { step(true); setMenu(true); }}><Turn name={t("Next")} left={rtl} /></button>
+        <span class="slide"><input type="range" min={0} max={pages.length - 1} value={at.page} aria-label={t("Page")} aria-valuetext={t("Page {{number}}", { number: String(at.page + 1) })}
           onInput={(e) => { setEnded(false); show({ page: Number(e.currentTarget.value), panel: 0 }, false); }}
           onPointerUp={() => root.current?.focus()} />
           {[...new Set(marks.map((m) => Math.min(m.page, pages.length - 1)))].map((p) => <i key={p} style={{ "--at": pages.length > 1 ? p / (pages.length - 1) : 0 }} />)}
         </span>
         <span class="where" dir="ltr">{position}</span>
-        {none && <small class="no-panels" dir="ltr">{waiting(comic) ? "Panels not found yet" : "No panels found"}</small>}
-        <span dir="ltr"><Choose label="View" value={viewed} choices={choices} onChange={change} /></span>
+        {none && <small class="no-panels" dir="ltr">{waiting(comic) ? t("Panels not found yet") : t("No panels found")}</small>}
+        <span dir="ltr"><Choose label={t("View")} value={viewed} choices={choices} onChange={change} /></span>
         {!ended && (
           // The note has the focus next, not the page
           <button class="button to-mark" dir="ltr" aria-pressed={!!mine} onClick={(e) => { e.stopPropagation(); bookmark(); }}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg><span>Bookmark</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg><span>{t("Bookmark")}</span>
           </button>
         )}
         <span class="further" dir="ltr">
-          <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => { setMenu(true); setMore(!more); }}><Dots /></button>
+          <button class="button icon" ref={opener} aria-label={t("More")} title={t("More")} aria-expanded={more} onClick={() => { setMenu(true); setMore(!more); }}><Dots /></button>
           {more && (
-            <span class={rtl ? "further-menu left" : "further-menu"} role="group" aria-label="More">
-              <label class="always"><input type="checkbox" checked={!!opens && (opens === chosen || opens === viewed)} onChange={(e) => always(e.currentTarget.checked)} />Always this view for this {comic.series_key ? "series" : "comic"}</label>
+            <span class={rtl ? "further-menu left" : "further-menu"} role="group" aria-label={t("More")}>
+              <label class="always"><input type="checkbox" checked={!!opens && (opens === chosen || opens === viewed)} onChange={(e) => always(e.currentTarget.checked)} />{comic.series_key ? t("Always this view for this series") : t("Always this view for this comic")}</label>
               {two && <button class="button" onClick={() => {
                 const starts = shift(sizes, shifted, first);
                 setShifted(starts);
                 rememberShifted(comic.id, starts);
-              }}>Shift pages by one</button>}
-              {viewed !== "panels" && <label class="always"><input type="checkbox" checked={trim} onChange={(e) => { remember({ trim: e.currentTarget.checked }); setTrim(e.currentTarget.checked); }} />Trim white margins</label>}
+              }}>{t("Shift pages by one")}</button>}
+              {viewed !== "panels" && <label class="always"><input type="checkbox" checked={trim} onChange={(e) => { remember({ trim: e.currentTarget.checked }); setTrim(e.currentTarget.checked); }} />{t("Trim white margins")}</label>}
               <Comforts dim={dim} onDim={setDim} silent={silent} onSilent={setSilent} onKeys={() => { setMore(false); setKeys(true); }} />
               {me.fix && <Direction value={comic.direction} onChange={turn} />}
             </span>

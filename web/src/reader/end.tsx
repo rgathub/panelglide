@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Cover } from "../cards";
 import { isAway, openComic } from "../kept";
@@ -32,20 +33,20 @@ export function End({ comic, onRate, onNext, onBack, onClose }: { /** Before the
   }, [comic.id, comic.next]);
   useEffect(() => button.current?.focus(), [following]);
   return (
-    <div class="message" role="dialog" aria-label="Finished">
-      <p>You finished {comic.title}</p>
+    <div class="message" role="dialog" aria-label={t("Finished")}>
+      <p>{t("You finished {{title}}", { title: comic.title })}</p>
       {!isAway() && <Rate comic={comic} onChange={onRate} />}
       {following && <Cover comic={following} />}
-      {following && <h2>{list ? `Next in ${list}` : "Next"}: {following.title}</h2>}
+      {following && <h2>{list ? t("Next in {{list}}: {{title}}", { list, title: following.title }) : t("Next: {{title}}", { title: following.title })}</h2>}
       <div class="actions">
         {/* Replaces this comic in the history, so that Close still leaves the reader */}
         {following && (
           <a ref={button} class="button main" href={to("read", following.id)}
-            onClick={(e) => { e.preventDefault(); onNext(); replace(to("read", following.id)); }}>Read next</a>
+            onClick={(e) => { e.preventDefault(); onNext(); replace(to("read", following.id)); }}>{t("Read next")}</a>
         )}
-        <button class="button" onClick={onBack}>Back</button>
-        <button class="button" onClick={onClose}>Close</button>
-        {!following && <a class="button" href="#/">Home</a>}
+        <button class="button" onClick={onBack}>{t("Back")}</button>
+        <button class="button" onClick={onClose}>{t("Close")}</button>
+        {!following && <a class="button" href="#/">{t("Home")}</a>}
       </div>
     </div>
   );

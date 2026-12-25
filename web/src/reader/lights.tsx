@@ -1,4 +1,5 @@
 /** The highlights in the text of a book. They are drawn over it by the browser, so the text itself stays as it is. */
+import { t } from "../i18n";
 import { useState } from "preact/hooks";
 import { NoteForm } from "../screens/bookmarks";
 import { placeOf, rangeOf } from "../text";
@@ -30,10 +31,15 @@ export function draw(root: HTMLElement | null, lights: Light[], found: { start: 
 export const litAt = (lit: Lit[], x: number, y: number) =>
   lit.findLast(({ range }) => [...range.getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top - 2 && y <= r.bottom + 2))?.id;
 
+/** What each is called, and what picking it does. */
+const NAMES: Record<Color, [name: string, pick: string]> = {
+  yellow: [t("Yellow"), t("Highlight in yellow")], green: [t("Green"), t("Highlight in green")], blue: [t("Blue"), t("Highlight in blue")], pink: [t("Pink"), t("Highlight in pink")],
+};
+
 export function Colors({ now, onPick }: { now?: Color; onPick: (color: Color) => void }) {
   return (
-    <span class="colors" role="group" aria-label="Color">
-      {COLORS.map((c) => <button key={c} class={`color ${c}`} aria-label={`${now ? "" : "Highlight in "}${now ? c[0]!.toUpperCase() + c.slice(1) : c}`} aria-pressed={now ? now === c : undefined} onClick={() => onPick(c)} />)}
+    <span class="colors" role="group" aria-label={t("Color")}>
+      {COLORS.map((c) => <button key={c} class={`color ${c}`} aria-label={NAMES[c][now ? 0 : 1]} aria-pressed={now ? now === c : undefined} onClick={() => onPick(c)} />)}
     </span>
   );
 }
@@ -42,14 +48,14 @@ export function Colors({ now, onPick }: { now?: Color; onPick: (color: Color) =>
 export function LightBox({ light, high, onChange, onClose }: { light: Light; /** At the top of the screen. */ high: boolean; onChange: (light: Light | null) => void; onClose: () => void }) {
   const [writing, setWriting] = useState(false);
   return (
-    <div class={high ? "note lit-note" : "note lit-note low"} role="dialog" aria-label="Highlight">
+    <div class={high ? "note lit-note" : "note lit-note low"} role="dialog" aria-label={t("Highlight")}>
       {writing ? <NoteForm note={light.note} onSave={(note) => { setWriting(false); onChange({ ...light, note }); }} onCancel={() => setWriting(false)} /> : (
         <>
           {light.note && <p>{light.note}</p>}
           <Colors now={light.color} onPick={(color) => onChange({ ...light, color })} />
-          <button class="button" onClick={() => setWriting(true)}>{light.note ? "Change note" : "Add note"}</button>
-          <button class="button" onClick={() => onChange(null)}>Remove</button>
-          <button class="button" onClick={onClose}>Done</button>
+          <button class="button" onClick={() => setWriting(true)}>{light.note ? t("Change note") : t("Add note")}</button>
+          <button class="button" onClick={() => onChange(null)}>{t("Remove")}</button>
+          <button class="button" onClick={onClose}>{t("Done")}</button>
         </>
       )}
     </div>

@@ -1,15 +1,16 @@
 /** What was found for a reading list from a file, to correct before it is saved. */
+import { t } from "../i18n";
 import { useState } from "preact/hooks";
 import { api } from "../api";
 import { NameForm } from "../cards";
-import { many, search } from "../library";
+import { search } from "../library";
 import { calledIn } from "../lists";
 import { useMore } from "../more";
 import { to } from "../route";
 import type { Comic, ReadList } from "../types";
 
 type Row = ReadList["entries"][number] & { at: number; comic: string | null };
-const PARTS = { unsure: "Unsure", missing: "Not in your library", sure: "Found" } as const;
+const PARTS = { unsure: t("Unsure"), missing: t("Not in your library"), sure: t("Found") } as const;
 
 function Entry({ row, known, comics, onPick }: { row: Row; known: Map<string, Comic>; comics: Comic[]; onPick: (id: string | null) => void }) {
   const [open, setOpen] = useState(false), [text, setText] = useState(""), called = calledIn(row), now = row.comic ? known.get(row.comic) : undefined;
@@ -17,16 +18,16 @@ function Entry({ row, known, comics, onPick }: { row: Row; known: Map<string, Co
   const pick = (id: string | null) => { onPick(id); setOpen(false); };
   return (
     <li>
-      <span><b>{called}</b><small>{now ? `Is ${now.title}` : row.state === "unsure" && row.comics.length ? "Could be one of yours. Stays a gap until you choose" : "Stays a gap until it is added"}</small></span>
+      <span><b>{called}</b><small>{now ? t("Is {{title}}", { title: now.title }) : row.state === "unsure" && row.comics.length ? t("Could be one of yours. Stays a gap until you choose") : t("Stays a gap until it is added")}</small></span>
       <div>
-        <button type="button" class="button" aria-expanded={open} aria-label={`Choose for ${called}`} onClick={() => setOpen(!open)}>Choose</button>
-        {now && <button type="button" class="button" aria-label={`Not this one for ${called}`} onClick={() => pick(null)}>Not this one</button>}
+        <button type="button" class="button" aria-expanded={open} aria-label={t("Choose for {{title}}", { title: called })} onClick={() => setOpen(!open)}>{t("Choose")}</button>
+        {now && <button type="button" class="button" aria-label={t("Not this one for {{title}}", { title: called })} onClick={() => pick(null)}>{t("Not this one")}</button>}
       </div>
       {open && (
-        <div class="found choosing" role="group" aria-label={`Titles for ${called}`}>
-          <input class="field" type="search" placeholder="Search your titles" aria-label="Search your titles" value={text} onInput={(e) => setText(e.currentTarget.value)} />
+        <div class="found choosing" role="group" aria-label={t("Titles for {{title}}", { title: called })}>
+          <input class="field" type="search" placeholder={t("Search your titles")} aria-label={t("Search your titles")} value={text} onInput={(e) => setText(e.currentTarget.value)} />
           {found.map((c) => <button key={c.id} type="button" class="button" onClick={() => pick(c.id)}>{c.title}{c.year ? ` (${c.year})` : ""}</button>)}
-          {!found.length && <p>{text.trim() ? "Nothing found." : "Type a title to look for it."}</p>}
+          {!found.length && <p>{text.trim() ? t("Nothing found.") : t("Type a title to look for it.")}</p>}
         </div>
       )}
     </li>
@@ -40,15 +41,15 @@ export function Importing({ list, comics, onClose, onSaved }: { list: ReadList; 
   const gaps = rows.filter((r) => !r.comic).length;
   return (
     <div class="settings importing">
-      <h1>Import a list</h1>
-      <p>{many(rows.length - gaps, "title")} found, {gaps.toLocaleString()} not. What is not found stays in the list as a gap that only you see, and fills itself when the title is added.</p>
-      <NameForm label="Name" name={list.name.slice(0, 100)} button="Save the list" onName={async (name) => {
+      <h1>{t("Import a list")}</h1>
+      <p>{t("{{titles}} found, {{gaps}} not. What is not found stays in the list as a gap that only you see, and fills itself when the title is added.", { titles: t("{{count}} titles", { count: rows.length - gaps }), gaps })}</p>
+      <NameForm label={t("Name")} name={list.name.slice(0, 100)} button={t("Save the list")} onName={async (name) => {
         const entries = rows.map(({ comic, series, number, volume, year }) => ({ comic, series, number, volume, year }));
         const { id } = await api<{ id: string }>("collections/import", { method: "POST", body: { name, entries } });
         await onSaved();
         location.hash = to("collections", id);
       }} />
-      <button type="button" class="button" onClick={onClose}>Cancel</button>
+      <button type="button" class="button" onClick={onClose}>{t("Cancel")}</button>
       {(Object.keys(PARTS) as (keyof typeof PARTS)[]).map((state) => {
         const here = some.filter((r) => r.state === state);
         return !!here.length && (

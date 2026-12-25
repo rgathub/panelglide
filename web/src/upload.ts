@@ -1,4 +1,5 @@
 /** Sends chosen files one after another, in pieces, and goes on by itself after a short break in the connection. */
+import { t } from "./i18n";
 import { api, Refused } from "./api";
 import type { Sent } from "./gather";
 
@@ -111,7 +112,7 @@ export class Queue {
         }
       }
     } catch (e) {
-      const problem = e instanceof TypeError ? "The connection was lost" : (e as Error).message;
+      const problem = e instanceof TypeError ? t("The connection was lost") : (e as Error).message;
       if (final(e) || (e as Refused).status === 507) this.forget(key);      // else it can go on from here
       this.set(key, { state: "failed", problem, again: !final(e) || (e as Refused).status === 429 });
     }
@@ -135,7 +136,7 @@ export class Queue {
         } catch (e) {
           // The comic can do without. Not if the whole upload is gone, or the connection
           if (!(e instanceof Refused) || (e.status !== 413 && e.status !== 422)) throw e;
-          notes.push(`${each.file.name} was not used: ${e.message}`);
+          notes.push(t("{{file}} was not used: {{problem}}", { file: each.file.name, problem: e.message }));
         }
         if (!this.wanted(key)) return null;
       }

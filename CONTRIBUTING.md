@@ -58,9 +58,25 @@ The tests don't.
    sh tools/check_image.sh panelglide:check OpenVINOExecutionProvider
    ```
 
-5. Update `README.md` when you add or change a setting, and add a line to
+5. For new or changed texts, see [Languages](#languages).
+6. Update `README.md` when you add or change a setting, and add a line to
    `CHANGELOG.md`.
-6. Open a pull request against `main`. CI must pass before it can be merged.
+7. Open a pull request against `main`. CI must pass before it can be merged.
+
+## Languages
+
+You don't need to write code to add your language or to correct one.
+
+1. In your PanelGlide, open Settings, Languages, choose the language and press **Download the texts**. Without a PanelGlide of your own, take
+   [`en.json`](web/src/tongues/en.json) and replace the English after each colon.
+2. Translate what you can. A part is fine too: what is empty stays English. Add the file on the same page to see it in the app.
+3. Send it as a pull request, as `web/src/tongues/<code>.json` (such as `nl.json` or `pt-BR.json`), or attach it to an issue.
+
+Some rules, which CI checks for you: values such as `{{name}}` and marks such as `<a>…</a>` stay in the text. Texts that end in `_one`,
+`_other` and so on are for numbers. Each language has its own set, and the downloaded file has the right ones.
+
+When you write code: a text on the screen is `t("Delete {{name}}", { name })`, or `<Say>` when there is a link in it, always as one whole sentence.
+Afterwards run `python tools/texts.py` if the server says something new, then `npm run texts` in `web/`. This updates `en.json` and says what each language lacks.
 
 ## Guidelines
 

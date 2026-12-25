@@ -1,12 +1,13 @@
 /** Several comics as rows of a grid: what each cell holds, and what is sent. */
+import { t } from "./i18n";
 import type { Comic } from "./types";
 
 /** A row as typed: numbers stay text, names are told apart by commas. One with a comma in it is in quotes, as in CSV. */
 export type Row = { id: string; title: string; series: string; series_index: string; year: string; publisher: string; authors: string; genres: string; characters: string; teams: string; arcs: string; language: string };
 export type Column = Exclude<keyof Row, "id">;
-export const COLUMNS: [Column, string][] = [["title", "Title"], ["series", "Series"], ["series_index", "Number"], ["year", "Year"],
-  ["publisher", "Publisher"], ["authors", "Authors"], ["genres", "Genres"],
-  ["characters", "Characters"], ["teams", "Teams"], ["arcs", "Story arcs"], ["language", "Language"]];
+export const COLUMNS: [Column, string][] = [["title", t("Title")], ["series", t("Series", { count: 1 })], ["series_index", t("Number")], ["year", t("Year")],
+  ["publisher", t("Publisher")], ["authors", t("Authors")], ["genres", t("Genres")],
+  ["characters", t("Characters")], ["teams", t("Teams")], ["arcs", t("Story arcs")], ["language", t("Language")]];
 export const LISTS = new Set<Column>(["authors", "genres", "characters", "teams", "arcs"]);
 export type How = "replace" | "add" | "remove";
 

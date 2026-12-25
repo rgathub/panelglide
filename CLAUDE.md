@@ -41,9 +41,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`trash.py`**: deleted titles, which can be put back for 30 days. **`checkup.py`**: copies, missing files and missing details. **`like.py`**: More like this. **`exports.py`**: highlights and notes as text, and a list of titles as CSV. **`carry.py`**: details in a copy of a file, or as `metadata.opf` files.
 - **`names.py`**: one name for an author, a series or a publisher in all titles. **`lookup.py`**: details for many titles, saved only when accepted. **`lists.py`**: reading lists in `.cbl` files, and their gaps.
 - **`people.py`**: the photo and text of authors, and looking them up in Wikipedia and Open Library, which are sent only the name. **`words.py`**: the dictionary for books, a database that `tools/dictionary.py` makes and the image build downloads.
+- **`tongues.py`**: languages that the admin added, in `/data/languages`. In the web app `i18n.ts` (`t`), `say.tsx` (sentences with a link), `speaking.ts` (which language) and `heard.ts` (what the server says) translate, and `tongues/*.json` has the texts, with the English one as the key.
 
 ## Rules
 
+- Every text on the screen goes through `t` or `<Say>`, as a whole sentence written out. After changing texts run `python tools/texts.py` (texts of the server) and `npm run texts` in `web/`, and translate what it lists.
 - Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, new library folders, the app's own `.panelglide` files, moving a title to the trash (`.panelglide-trash` in its library) and back when the admin asks, emptying that trash when the admin asks or 30 days after a title was deleted, and the admin deleting a supporting file (never a comic or a book) in Edit details, Files.
 - The panel models are not in the repository or the images, and must never be added (their licenses forbid it).
 - Settings in the README's table must stay in step with the code.

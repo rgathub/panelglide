@@ -1,15 +1,18 @@
 /** Names as chips, with a box that suggests names used before, and for authors what each did. */
+import { t } from "./i18n";
 import { useId, useRef, useState } from "preact/hooks";
 import { all, COMMAS, type ListField, type Names, ROLES, toggled } from "./edit";
 
 type Props = {
-  field: ListField; /** "an author" */ one: string; names: Names; options: string[]; onNames: (names: Names) => void;
+  field: ListField; names: Names; options: string[]; onNames: (names: Names) => void;
   roles?: [string, string][]; onRoles?: (roles: [string, string][]) => void;
 };
 
 const fold = (s: string) => s.toLowerCase();
+const ADD: Record<ListField, string> = { authors: t("Add an author"), genres: t("Add a genre"), characters: t("Add a character"), teams: t("Add a team"), arcs: t("Add a story arc") };
+const SUGGESTED: Record<ListField, string> = { authors: t("Suggested authors"), genres: t("Suggested genres"), characters: t("Suggested characters"), teams: t("Suggested teams"), arcs: t("Suggested arcs") };
 
-export function Chips({ field, one, names, options, onNames, roles, onRoles }: Props) {
+export function Chips({ field, names, options, onNames, roles, onRoles }: Props) {
   const id = useId(), box = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState(-1), [open, setOpen] = useState<string | null>(null);
   const typed = fold(names.text.trim());
@@ -44,12 +47,12 @@ export function Chips({ field, one, names, options, onNames, roles, onRoles }: P
             <li key={n}>
               <span>{n}{roles && !!did(n).length && <small> {did(n).map(([, label]) => label).join(", ")}</small>}</span>
               {roles && onRoles && (
-                <button type="button" class="roled" aria-label={`Roles of ${n}`} aria-expanded={open === n} onClick={() => setOpen(open === n ? null : n)}>▾</button>
+                <button type="button" class="roled" aria-label={t("Roles of {{name}}", { name: n })} aria-expanded={open === n} onClick={() => setOpen(open === n ? null : n)}>▾</button>
               )}
-              <button type="button" data-remove aria-label={`Remove ${n}`} onClick={(e) => remove(n, e.currentTarget.parentElement!)}>×</button>
+              <button type="button" data-remove aria-label={t("Remove {{name}}", { name: n })} onClick={(e) => remove(n, e.currentTarget.parentElement!)}>×</button>
               {roles && onRoles && open === n && (
                 <fieldset class="roles">
-                  <legend>What {n} did</legend>
+                  <legend>{t("What {{name}} did", { name: n })}</legend>
                   {ROLES.map(([role, label]) => (
                     <label key={role}>
                       <input type="checkbox" checked={roles.some(([x, r]) => x === n && r === role)} onChange={() => onRoles(toggled(roles, n, role))} /> {label}
@@ -62,15 +65,15 @@ export function Chips({ field, one, names, options, onNames, roles, onRoles }: P
         </ul>
       )}
       <div class="adding">
-        <input ref={box} class="field" aria-label={`Add ${one}`} placeholder={`Add ${one}`} value={names.text} autocomplete="off"
+        <input ref={box} class="field" aria-label={ADD[field]} placeholder={ADD[field]} value={names.text} autocomplete="off"
           maxLength={COMMAS[field] ? 20_000 : 200 /* many can be pasted */}
           role="combobox" aria-expanded={!!shown.length} aria-controls={id} aria-autocomplete="list"
           aria-activedescendant={active >= 0 && shown[active] ? `${id}-${active}` : undefined}
           onInput={(e) => { onNames({ ...names, text: e.currentTarget.value }); setActive(-1); }}
           onKeyDown={keys} />
-        <button type="button" class="button" disabled={!names.text.trim()} onClick={() => add()}>Add</button>
+        <button type="button" class="button" disabled={!names.text.trim()} onClick={() => add()}>{t("Add")}</button>
         {!!shown.length && (
-          <ul class="suggested" role="listbox" id={id} aria-label={`Suggested ${field}`}>
+          <ul class="suggested" role="listbox" id={id} aria-label={SUGGESTED[field]}>
             {shown.map((o, i) => (
               <li key={o} id={`${id}-${i}`} role="option" aria-selected={i === active}
                 onMouseDown={(e) => { e.preventDefault(); add(o); box.current?.focus(); }}>{o}</li>

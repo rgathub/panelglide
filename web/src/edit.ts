@@ -1,4 +1,5 @@
 /** What the forms for details hold, and what they send. */
+import { t } from "./i18n";
 import type { Field, Values } from "./types";
 
 /** Names chosen so far, and what is still in the box. */
@@ -16,8 +17,8 @@ export type ListField = (typeof LISTS)[number];
 export const isList = (f: Field): f is ListField => (LISTS as readonly Field[]).includes(f);
 
 /** What an author can have done, as the server names it and as it is shown. */
-export const ROLES: [string, string][] = [["Writer", "Writer"], ["Penciller", "Pencils"], ["Inker", "Inks"], ["Colorist", "Colors"],
-  ["Letterer", "Letters"], ["CoverArtist", "Cover"], ["Editor", "Editor"]];
+export const ROLES: [string, string][] = [["Writer", t("Writer")], ["Penciller", t("Pencils")], ["Inker", t("Inks")], ["Colorist", t("Colors")],
+  ["Letterer", t("Letters")], ["CoverArtist", t("Cover")], ["Editor", t("Editor")]];
 const order = (role: string) => ROLES.findIndex(([r]) => r === role);
 
 /** The roles with this one ticked or unticked, in the order of ROLES. */

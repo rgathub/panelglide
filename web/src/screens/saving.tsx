@@ -1,4 +1,5 @@
 /** Filters that are kept under a name, and the years to filter by. */
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
 import { Asking, focusTitle, Unready } from "../cards";
@@ -30,7 +31,7 @@ export function OpenSaved({ id }: { id: string }) {
     }
     replace("#/library");
   }, [one, fresh]);
-  return error ? <Unready title="The filter did not load" error={error} /> : null;
+  return error ? <Unready title={t("The filter did not load")} error={error} /> : null;
 }
 
 /** Keeps the list that is shown, or changes the kept one that is open. */
@@ -59,24 +60,24 @@ export function Saving({ all, view, linked, onChange }: { all: SavedFilter[]; vi
   };
   if (naming) {
     return (
-      <form class="naming keeping" aria-label="Save filter" onSubmit={(e) => { e.preventDefault(); void run(save); }}
+      <form class="naming keeping" aria-label={t("Save filter")} onSubmit={(e) => { e.preventDefault(); void run(save); }}
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setNaming(false); setProblem(""); focusTitle(); } }}>
-        <input ref={(el) => { if (el && !name.current) el.focus(); name.current = el; }} class="field" aria-label="Name of the filter" placeholder="Name of the filter" defaultValue={one?.name ?? ""} maxLength={100} required />
-        <label><input ref={home} type="checkbox" defaultChecked={one?.home} /> Show on Home</label>
-        <button class="button main">Save</button>
-        <button type="button" class="button" onClick={() => { setNaming(false); setProblem(""); focusTitle(); }}>Cancel</button>
+        <input ref={(el) => { if (el && !name.current) el.focus(); name.current = el; }} class="field" aria-label={t("Name of the filter")} placeholder={t("Name of the filter")} defaultValue={one?.name ?? ""} maxLength={100} required />
+        <label><input ref={home} type="checkbox" defaultChecked={one?.home} />{" "}{t("Show on Home")}</label>
+        <button class="button main">{t("Save")}</button>
+        <button type="button" class="button" onClick={() => { setNaming(false); setProblem(""); focusTitle(); }}>{t("Cancel")}</button>
         {problem && <p class="problem" role="alert">{problem}</p>}
       </form>
     );
   }
-  if (!one) return <button type="button" class="button" onClick={() => setNaming(true)}>Save filter</button>;
+  if (!one) return <button type="button" class="button" onClick={() => setNaming(true)}>{t("Save filter")}</button>;
   const changed = JSON.stringify(sent(viewOf(one.view))) !== JSON.stringify(sent(view));
   return (
     <div class="kept">
       <strong>{one.name}</strong>
-      {changed && <button type="button" class="button main" onClick={() => run(() => change({ view: sent(view) }))}>Save changes</button>}
-      <button type="button" class="button" title="Its name, and whether it is on Home" onClick={() => setNaming(true)}>Rename</button>
-      <Asking button="Delete" sure="Delete the filter" onYes={async () => { await api(`filters/${one.id}`, { method: "DELETE" }); closeFilter(); await onChange(); }}>No comic is deleted.</Asking>
+      {changed && <button type="button" class="button main" onClick={() => run(() => change({ view: sent(view) }))}>{t("Save changes")}</button>}
+      <button type="button" class="button" title={t("Its name, and whether it is on Home")} onClick={() => setNaming(true)}>{t("Rename")}</button>
+      <Asking button={t("Delete")} sure={t("Delete the filter")} onYes={async () => { await api(`filters/${one.id}`, { method: "DELETE" }); closeFilter(); await onChange(); }}>{t("No comic is deleted.")}</Asking>
       {problem && <p class="problem" role="alert">{problem}</p>}
     </div>
   );
@@ -86,14 +87,14 @@ export function Saving({ all, view, linked, onChange }: { all: SavedFilter[]; vi
 export function Years({ onPick, onClose }: { onPick: (years: string) => void; onClose: () => void }) {
   const [from, setFrom] = useState(""), [to, setTo] = useState(""), value = yearsOf(from, to);
   const field = (label: string, now: string, set: (text: string) => void, first = false) => (
-    <input ref={(el) => { if (first && el && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" inputMode="numeric" maxLength={4} autocomplete="off" aria-label={`${label} year`} placeholder={`${label} year`} value={now} onInput={(e) => set(e.currentTarget.value)} />
+    <input ref={(el) => { if (first && el && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" inputMode="numeric" maxLength={4} autocomplete="off" aria-label={label} placeholder={label} value={now} onInput={(e) => set(e.currentTarget.value)} />
   );
   return (
-    <form class="naming years" aria-label="Filter by years" onSubmit={(e) => { e.preventDefault(); if (value) { onPick(value); focusTitle(); } }}
+    <form class="naming years" aria-label={t("Filter by years")} onSubmit={(e) => { e.preventDefault(); if (value) { onPick(value); focusTitle(); } }}
       onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); focusTitle(); } }}>
-      {field("From", from, setFrom, true)}{field("To", to, setTo)}
-      <button class="button main" disabled={!value}>Show</button>
-      <button type="button" class="button" onClick={() => { onClose(); focusTitle(); }}>Cancel</button>
+      {field(t("From year"), from, setFrom, true)}{field(t("To year"), to, setTo)}
+      <button class="button main" disabled={!value}>{t("Show")}</button>
+      <button type="button" class="button" onClick={() => { onClose(); focusTitle(); }}>{t("Cancel")}</button>
     </form>
   );
 }

@@ -1,4 +1,5 @@
 /** Sorts chosen or dropped files into comics, each with the cover and metadata.opf from its folder. */
+import { t } from "./i18n";
 import { namesAs, namesIn } from "./grid";
 
 /** A file and the folders it was in, such as "Alan Moore/Lost Girls (12)/". Empty for a single file. */
@@ -95,9 +96,9 @@ export const typed = (k: Known): Fields => ({ ...k, authors: namesAs(k.authors),
 
 /** What is wrong with the fields, if anything. */
 export function wrong(f: Fields): string {
-  if (!f.title.trim()) return "The title cannot be empty";
+  if (!f.title.trim()) return t("The title cannot be empty");
   const n = Number(f.series_index);
-  return f.series_index.trim() && !(n >= 0 && n <= 100_000) ? "The number must be between 0 and 100000" : "";
+  return f.series_index.trim() && !(n >= 0 && n <= 100_000) ? t("The number must be between 0 and 100000") : "";
 }
 
 /** For the server: what differs from what the files say was typed, the rest is guessed. */

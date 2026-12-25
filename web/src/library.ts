@@ -1,15 +1,16 @@
 /** Sorting, filtering, grouping and searching the comic list. */
+import { t, locale } from "./i18n";
 import type { Comic } from "./types";
 
-export const SORTS = { title: "Title", author: "Author", surname: "Author, last name", added: "Date added", year: "Year", rating: "Rating", progress: "Progress", updated: "Last read", started: "Date started",
-  finished: "Date finished", pages: "Page count", size: "File size", random: "Random" } as const;
+export const SORTS = { title: t("Title"), author: t("Author"), surname: t("Author, last name"), added: t("Date added"), year: t("Year"), rating: t("Rating"), progress: t("Progress"), updated: t("Last read"), started: t("Date started"),
+  finished: t("Date finished"), pages: t("Page count"), size: t("File size"), random: t("Random") } as const;
 export type Sort = keyof typeof SORTS;
 export const SHOWS = ["not started", "in progress", "finished", "shown whole", "not processed", "failed", "missing"] as const;
 /** What a comic can be without, as the server calls it, and the name to show. */
-export const LACKS = { series: "No series", number: "No number in its series", author: "No author", year: "No year", publisher: "No publisher", genre: "No genre", description: "No description", cover: "No cover file" } as const;
+export const LACKS = { series: t("No series"), number: t("No number in its series"), author: t("No author"), year: t("No year"), publisher: t("No publisher"), genre: t("No genre"), description: t("No description"), cover: t("No cover file") } as const;
 export type Lack = keyof typeof LACKS;
 /** When it was last read. */
-export const READ = { week: "Read in the last week", month: "Read in the last month", year: "Read in the last year", before: "Not read for a year", never: "Never read" } as const;
+export const READ = { week: t("Read in the last week"), month: t("Read in the last month"), year: t("Read in the last year"), before: t("Not read for a year"), never: t("Never read") } as const;
 export type Filter =
   | { kind: "lacks"; value: Lack }
   | { kind: "decade"; /** Its first year. */ value: string }
@@ -49,15 +50,13 @@ export function yearsOf(from: string, to: string): string {
 }
 export type Group = { key: string; name: string; comics: Comic[] };
 
-const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: "base" });
 export const compare = (a: string, b: string) => collator.compare(a, b);
 /** Without the signs it begins with, which do not decide its place. */
 const unsigned = (name: string) => name.replace(/^[^\p{L}\p{N}]+(?=[\p{L}\p{N}])/u, "");
 const bare = (title: string) => unsigned(title).replace(/^(the|an?)\s+(?=\S)/i, "");
 /** Names of people and series, in order. */
 export const byName = (a: string, b: string) => compare(unsigned(a), unsigned(b)) || compare(a, b);
-/** "1 comic", "21,255 comics" */
-export const many = (n: number, one: string, others = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : others}`;
 // Two vowels of Thai and Lao stay whole: their first half would go as an accent does
 const ALIKE: Record<string, string> = { ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ħ: "h", ŧ: "t", ı: "i" };
 export const plain = (text: string) => text.replace(/[^ำຳ]+/g, (t) => t.normalize("NFKD")).replace(/\p{M}/gu, "").toLowerCase().replace(/[ßæœøłđðþħŧı]/g, (c) => ALIKE[c]!);
@@ -191,18 +190,18 @@ export function groupsOf(sorted: Comic[], by: Sort, descending: boolean): Group[
 /** What to call this many of these: a library can have comics, books or both. */
 export function called(list: Pick<Comic, "kind">[], count = list.length): string {
   const books = list.some((c) => c.kind === "book"), comics = list.some((c) => c.kind === "comic");
-  return many(count, books && comics ? "title" : books ? "book" : "comic");
+  return books && comics ? t("{{count}} titles", { count }) : books ? t("{{count}} books", { count }) : t("{{count}} comics", { count });
 }
 /** The same without a number, for headings. */
 export const kindsOf = (list: Pick<Comic, "kind">[]) =>
-  (!list.some((c) => c.kind === "book") ? "Comics" : list.some((c) => c.kind === "comic") ? "Comics and books" : "Books");
+  (!list.some((c) => c.kind === "book") ? t("Comics") : list.some((c) => c.kind === "comic") ? t("Comics and books") : t("Books"));
 
 /** Where a name is found in a list by letter. */
 export function letterOf(name: string): string {
   const first = plain(unsigned(name))[0] ?? "";
-  return /[a-z]/.test(first) ? first.toUpperCase() : /\d/.test(first) ? "0–9" : "Others";
+  return /[a-z]/.test(first) ? first.toUpperCase() : /\d/.test(first) ? "0–9" : t("Others");
 }
-export const AUTHOR_SORTS = { name: "Name", surname: "Last name", titles: "Number of titles", added: "Last added" } as const;
+export const AUTHOR_SORTS = { name: t("Name"), surname: t("Last name"), titles: t("Number of titles"), added: t("Last added") } as const;
 export type AuthorSort = keyof typeof AUTHOR_SORTS;
 export type Author = [name: string, comics: Comic[]];
 /** `letter` is one that `letterOf` gives, or nothing for all. */
@@ -220,7 +219,7 @@ export function readOf(volumes: Comic[]): { read: number; of: number; state: "no
   return { read, of: here.length, state };
 }
 
-export const SERIES_SORTS = { name: "Name", added: "Last added", volumes: "Number of volumes", progress: "Progress" } as const;
+export const SERIES_SORTS = { name: t("Name"), added: t("Last added"), volumes: t("Number of volumes"), progress: t("Progress") } as const;
 export type SeriesSort = keyof typeof SERIES_SORTS;
 export const SERIES_SHOWS = ["not started", "in progress", "finished"] as const;
 export type SeriesShow = "" | (typeof SERIES_SHOWS)[number];

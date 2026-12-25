@@ -43,6 +43,7 @@ from .store import USED_SECONDS, Replaced
 from .people import LONGEST as LONGEST_TEXT
 from .people import People
 from .trash import Trash
+from .tongues import SIZE as TONGUE_SIZE, Tongues
 from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
@@ -188,6 +189,7 @@ class BookSettings(BaseModel, extra="forbid"):
 
 class OwnSettings(BaseModel, extra="forbid"):
     """What goes with the account, as `Travels` in the web app. Only what was sent changes."""
+    language: Annotated[str, Field(pattern="^([A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2})?$")] = Field(None)       # of the app, or nothing for that of the browser
     shelves: LookName = Field(None)
     follow: bool = Field(None)
     day: LookName = Field(None)
@@ -682,6 +684,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     store.first_password(password)
     updates = updates or Updates()
     people = people or People(store)
+    tongues = Tongues(store.data)
     folders = Folders.of(library)
     cache = PageCache(store.data / "cache", cache_bytes)
     scanner = scanner or Scanner(store, folders)
@@ -864,7 +867,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]), "near_end": bool(me["near_end"]),
                 "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]), "share": me["id"] == ADMIN or bool(me["share"]),
-                "must_change": bool(me["must_change"]), "version": updates.version,
+                "must_change": bool(me["must_change"]), "version": updates.version, "languages": tongues.all(),
                 "update": updates.newer() if me["id"] == ADMIN else None,       # nobody else can update it
                 "settings": None if me["must_change"] else store.own_settings(me["id"]), "looks": [] if me["must_change"] else store.looks(me["id"]),
                 "libraries": [{"id": one["id"], "name": one["name"], "upload": one["id"] in into} for one in mine]}
@@ -1891,6 +1894,31 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def statistics(library: str | None = None, me=Depends(user)):
         with store.db() as db:
             return stats(db, me, library, date.today(), series_key)
+
+    @app.get("/api/tongues/{code}", dependencies=[Depends(user)])
+    def added_language(code: str):
+        try:
+            texts = tongues.read(code)
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+        if texts is None:
+            raise HTTPException(404, "There is no such language")
+        return texts
+
+    @app.put("/api/tongues/{code}", status_code=204, dependencies=[Depends(admin)])
+    async def add_language(code: str, request: Request):
+        data = await received(request, TONGUE_SIZE, "This language file is too large")
+        try:
+            saved = await run_in_threadpool(tongues.save, code, data)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        if not saved:
+            raise HTTPException(422, "This language cannot be added")
+
+    @app.delete("/api/tongues/{code}", status_code=204, dependencies=[Depends(admin)])
+    def delete_language(code: str):
+        if not tongues.delete(code):
+            raise HTTPException(404, "There is no such language")
 
     @app.get("/api/words", dependencies=[Depends(user)])
     def meanings(word: str = Query(max_length=words.LONGEST)):

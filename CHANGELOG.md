@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.9.0] - 2026-12-25
+
+The app speaks more languages. Your data is kept, and nobody has to sign in again.
+
+- PanelGlide is in German, French, Spanish and Hindi. It opens in the language of the browser. Settings, Reading has the choice, which goes with your account.
+  A machine made these translations: corrections are welcome.
+- The admin can add any other language, or change a translation, with one file in Settings, Languages. It works at once, and the same file can go to
+  PanelGlide so that everyone gets it.
+- Dates, numbers and the names of languages follow the language too.
+
 ## [1.8.0] - 2026-12-25
 
 Put a large library in order, and use collections as reading lists. Coming from 1.7, your data is kept, nobody has to sign in again, and a copy of the

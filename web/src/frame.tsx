@@ -1,23 +1,24 @@
+import { t } from "./i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, coverUrl, signIn, useLoad } from "./api";
 import { condition } from "./cards";
 import icon from "./icon.svg";
-import { called, kindsOf, many, search } from "./library";
+import { called, kindsOf, search } from "./library";
 import { useMe, within } from "./me";
 import { to } from "./route";
 import { settings } from "./settings";
 import type { Comic } from "./types";
 
 const PLACES = [
-  ["", "Home", "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
-  ["library", "Library", "M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4z"],
-  ["series", "Series", "M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"],
-  ["collections", "Collections", "M4 8h16v11H4zM6 5h12M8 2h8"],
-  ["authors", "Authors", "M12 4a4 4 0 100 8 4 4 0 000-8zM4 20c0-4 3-6 8-6s8 2 8 6"],
-  ["bookmarks", "Bookmarks", "M6 3h12v18l-6-5-6 5z"],
-  ["stats", "Stats", "M4 20h16M6 20v-7h3v7M11 20V5h3v15M16 20v-10h3v10"],
-  ["more", "More", "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z"],
+  ["", t("Home"), "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
+  ["library", t("Library"), "M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4z"],
+  ["series", t("Series", { count: 2 }), "M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"],
+  ["collections", t("Collections"), "M4 8h16v11H4zM6 5h12M8 2h8"],
+  ["authors", t("Authors"), "M12 4a4 4 0 100 8 4 4 0 000-8zM4 20c0-4 3-6 8-6s8 2 8 6"],
+  ["bookmarks", t("Bookmarks"), "M6 3h12v18l-6-5-6 5z"],
+  ["stats", t("Stats"), "M4 20h16M6 20v-7h3v7M11 20V5h3v15M16 20v-10h3v10"],
+  ["more", t("More"), "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z"],
 ] as const;
 /** On a phone these are on the More screen. */
 export const UNDER_MORE = ["authors", "bookmarks", "stats", "settings"];
@@ -38,11 +39,11 @@ function Search() {
   const volumes = (key: string) => data.filter((c) => c.series_key === key).sort((a, b) => a.position - b.position);
   const groups: [string, Item[]][] = [
     [kindsOf(found.comics.slice(0, 5)), found.comics.slice(0, 5).map((c) => ({ text: c.title, note: condition(c) || c.authors.join(", "), href: to("comic", c.id), cover: c }))],
-    ["Series", found.series.slice(0, 5).map((s) => {
+    [t("Series", { count: 2 }), found.series.slice(0, 5).map((s) => {
       const all = volumes(s.key);
-      return { text: s.name, note: many(all.length, "volume"), href: to("series", s.key), cover: all[0] };
+      return { text: s.name, note: t("{{count}} volumes", { count: all.length }), href: to("series", s.key), cover: all[0] };
     })],
-    ["Authors", found.authors.slice(0, 5).map((a) => ({ text: a, note: called(data.filter((c) => c.authors.includes(a))), href: to("authors", a) }))],
+    [t("Authors"), found.authors.slice(0, 5).map((a) => ({ text: a, note: called(data.filter((c) => c.authors.includes(a))), href: to("authors", a) }))],
   ];
   const all = groups.flatMap(([, items]) => items);
   const go = (href: string) => {
@@ -73,13 +74,13 @@ function Search() {
   const listing = open && !!text.trim();
   return (
     <div class="search" ref={box}>
-      <input type="search" placeholder="Search titles, series, authors" aria-label="Search" value={text} role="combobox" list={undefined}
+      <input type="search" placeholder={t("Search titles, series, authors")} aria-label={t("Search")} value={text} role="combobox" list={undefined}
         aria-expanded={listing} aria-controls="found" aria-autocomplete="list" autocomplete="off"
         aria-activedescendant={listing && chosen >= 0 ? `found-${chosen}` : undefined} onKeyDown={key} onFocus={() => { want(true); setOpen(true); }}
         onInput={(e) => { setText(e.currentTarget.value); setChosen(-1); setOpen(true); }} />
       {listing && (
-        <div id="found" role="listbox" aria-label="Results">
-          {!all.length && <p>{list ? "Nothing found" : error || "Loading"}</p>}
+        <div id="found" role="listbox" aria-label={t("Results")}>
+          {!all.length && <p>{list ? t("Nothing found") : error || t("Loading")}</p>}
           {groups.map(([name, items]) => !!items.length && (
             <div role="group" aria-label={name} key={name}>
               <p>{name}</p>
@@ -105,9 +106,9 @@ function Switcher({ place }: { place: string }) {
   const { me, library, pick, locked } = useMe();
   if (!me.libraries.length || place === "edit") return null;     // what is edited belongs to one library
   const mark = <Icon path={PLACES[1][2]} />;
-  if (me.libraries.length === 1) return <span class="shelf-pick" title="Library">{mark}<span>{me.libraries[0]!.name}</span></span>;
+  if (me.libraries.length === 1) return <span class="shelf-pick" title={t("Library")}>{mark}<span>{me.libraries[0]!.name}</span></span>;
   return (
-    <label class="shelf-pick">{mark}<select aria-label="Library" value={library} disabled={locked} title={locked ? "Comics are being uploaded to this library" : undefined} onChange={(e) => {
+    <label class="shelf-pick">{mark}<select aria-label={t("Library")} value={library} disabled={locked} title={locked ? t("Comics are being uploaded to this library") : undefined} onChange={(e) => {
       pick(e.currentTarget.value);
       // Settings are the same for every library, and a form may be half filled. Uploads go to the one just chosen
       if (place === "settings" || place === "upload") return;
@@ -123,14 +124,14 @@ function Switcher({ place }: { place: string }) {
 function Tools({ place, section }: { place: string; section: string }) {
   const { me } = useMe(), account = place === "settings" && section === "account";
   const link = (key: string, name: string, path: string, on: boolean, text?: string) => (
-    <a class={`you-${key}`} href={key === "account" ? "#/settings/account" : to(key)} aria-label={text ? `${name} of ${text}` : name} title={name} aria-current={on ? "page" : undefined}>{text && <span>{text}</span>}<Icon path={path} /></a>
+    <a class={`you-${key}`} href={key === "account" ? "#/settings/account" : to(key)} aria-label={text ? t("{{place}} of {{name}}", { place: name, name: text }) : name} title={name} aria-current={on ? "page" : undefined}>{text && <span>{text}</span>}<Icon path={path} /></a>
   );
   return (
-    <nav class="you" aria-label="You and this server">
-      {link("stats", "Stats", STATS, place === "stats")}
-      {(me.upload || me.admin) && link("upload", "Upload", UPLOAD, place === "upload")}
-      {link("settings", "Settings", GEAR, place === "settings" && !account)}
-      {link("account", "Account", PERSON, account, me.name)}
+    <nav class="you" aria-label={t("You and this server")}>
+      {link("stats", t("Stats"), STATS, place === "stats")}
+      {(me.upload || me.admin) && link("upload", t("Upload"), UPLOAD, place === "upload")}
+      {link("settings", t("Settings"), GEAR, place === "settings" && !account)}
+      {link("account", t("Account"), PERSON, account, me.name)}
     </nav>
   );
 }
@@ -142,8 +143,8 @@ export function Version() {
   if (!version) return null;      // kept on this device by an older one
   return (
     <p class="version">
-      <a href={`${RELEASES}/tag/v${version}`} target="_blank" rel="noreferrer" aria-label={`Version ${version}, on GitHub`}>v{version}</a>
-      {update && <a class="newer" href={update.url} target="_blank" rel="noreferrer" title={`Version ${update.version} is out`} aria-label={`Update: version ${update.version} is out, on GitHub`}>Update</a>}
+      <a href={`${RELEASES}/tag/v${version}`} target="_blank" rel="noreferrer" aria-label={t("Version {{version}}, on GitHub", { version })}>v{version}</a>
+      {update && <a class="newer" href={update.url} target="_blank" rel="noreferrer" title={t("Version {{version}} is out", { version: update.version })} aria-label={t("Update: version {{version}} is out, on GitHub", { version: update.version })}>{t("Update")}</a>}
     </p>
   );
 }
@@ -153,12 +154,12 @@ export function Frame({ place, section, children }: { place: string; section: st
   return (
     <>
       <header class="top">
-        <a class="brand" href="#/" aria-label="PanelGlide, home"><img src={icon} alt="" /><b>PanelGlide</b></a>
+        <a class="brand" href="#/" aria-label={t("PanelGlide, home")}><img src={icon} alt="" /><b>PanelGlide</b></a>
         <Switcher place={place} />
         <Search />
         <Tools place={place} section={section} />
       </header>
-      <nav class="rail" aria-label="Main">
+      <nav class="rail" aria-label={t("Main")}>
         {PLACES.map(([key, name, path]) => (
           <a key={key} class={key} href={to(key)} title={name} aria-current={here === key || (key === "more" && UNDER_MORE.includes(here)) ? "page" : undefined}><Icon path={path} />{name}</a>
         ))}
@@ -188,12 +189,12 @@ export function SignIn() {
     }
   };
   return (
-    <div class="sign-in" role="dialog" aria-modal="true" aria-label="Sign in">
+    <div class="sign-in" role="dialog" aria-modal="true" aria-label={t("Sign in")}>
       <form ref={form} onSubmit={submit}>
-        <h1><img src={icon} alt="" /> PanelGlide</h1>
-        <label>Name<input ref={name} name="username" autocomplete="username" autocapitalize="none" defaultValue={settings.name} required /></label>
-        <label>Password<input ref={field} type="password" name="password" autocomplete="current-password" required /></label>
-        <button class="button main" disabled={busy}>Sign in</button>
+        <h1><img src={icon} alt="" />{" "}PanelGlide</h1>
+        <label>{t("Name")}<input ref={name} name="username" autocomplete="username" autocapitalize="none" defaultValue={settings.name} required /></label>
+        <label>{t("Password")}<input ref={field} type="password" name="password" autocomplete="current-password" required /></label>
+        <button class="button main" disabled={busy}>{t("Sign in")}</button>
         <p role="alert">{error}</p>
       </form>
     </div>
@@ -206,7 +207,7 @@ export function PasswordForm({ name, forced, onDone }: { name: string; forced?: 
   const submit = async (e: Event) => {
     e.preventDefault();
     const given = new FormData(form.current!), password = given.get("password");
-    if (password !== given.get("again")) return setProblem("The two new passwords are not the same");
+    if (password !== given.get("again")) return setProblem(t("The two new passwords are not the same"));
     try {
       await api("me/password", { method: "PUT", body: { old: given.get("old") ?? "", password } });
       form.current?.reset();
@@ -219,10 +220,10 @@ export function PasswordForm({ name, forced, onDone }: { name: string; forced?: 
   return (
     <form ref={form} class="password" onSubmit={submit}>
       <input name="username" autocomplete="username" value={name} readOnly hidden />
-      {!forced && <label>Current password<input class="field" type="password" name="old" autocomplete="current-password" required /></label>}
-      <label>New password<input ref={(el) => { if (el && forced && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" type="password" name="password" autocomplete="new-password" minLength={8} required /></label>
-      <label>New password again<input class="field" type="password" name="again" autocomplete="new-password" required /></label>
-      <button class={forced ? "button main" : "button"}>{forced ? "Save and start" : "Change password"}</button>
+      {!forced && <label>{t("Current password")}<input class="field" type="password" name="old" autocomplete="current-password" required /></label>}
+      <label>{t("New password")}<input ref={(el) => { if (el && forced && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" type="password" name="password" autocomplete="new-password" minLength={8} required /></label>
+      <label>{t("New password again")}<input class="field" type="password" name="again" autocomplete="new-password" required /></label>
+      <button class={forced ? "button main" : "button"}>{forced ? t("Save and start") : t("Change password")}</button>
       <p class="problem" role="alert">{problem}</p>
     </form>
   );
@@ -231,9 +232,9 @@ export function PasswordForm({ name, forced, onDone }: { name: string; forced?: 
 export const FirstPassword = ({ name, onDone }: { name: string; onDone: () => unknown }) => (
   <div class="sign-in">
     <div>
-      <h1><img src={icon} alt="" /> PanelGlide</h1>
-      <h2>Choose a new password</h2>
-      <p>You signed in with the standard password, which everyone knows. PanelGlide opens once it is replaced.</p>
+      <h1><img src={icon} alt="" />{" "}PanelGlide</h1>
+      <h2>{t("Choose a new password")}</h2>
+      <p>{t("You signed in with the standard password, which everyone knows. PanelGlide opens once it is replaced.")}</p>
       <PasswordForm name={name} forced onDone={onDone} />
     </div>
   </div>
