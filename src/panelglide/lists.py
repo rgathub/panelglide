@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 from .access import rule
 from .checkup import bare
 from .shelves import series_name
-from .xmls import parsed
+from .xmls import legal, parsed
 
 MOST, MAX_FILE, MAX_OPTIONS, LONGEST = 5000, 5 * 1024 ** 2, 8, 300
 PARTS = ("series", "number", "volume", "year")
@@ -38,18 +38,13 @@ def read(data):
 
 def written(name, entries):
     root = ET.Element("ReadingList")
-    ET.SubElement(root, "Name").text = _clean(name)
+    ET.SubElement(root, "Name").text = legal(name)
     ET.SubElement(root, "NumIssues").text = str(len(entries))
     books = ET.SubElement(root, "Books")
     for e in entries:
-        ET.SubElement(books, "Book", {part.capitalize(): _clean(e[part]) for part in PARTS})
+        ET.SubElement(books, "Book", {part.capitalize(): legal(e[part]) for part in PARTS})
     ET.indent(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
-
-
-def _clean(text):
-    """Without the letters that XML cannot have."""
-    return re.sub("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", "", text)
 
 
 def _number(text):
@@ -89,9 +84,10 @@ class Titles:
     def find(self, entry):
         """`sure`, `unsure` or `missing`, and the titles it can be, the most likely first."""
         key, number, year, volume = _key(entry["series"]), _number(entry["number"]), _year(entry["year"]), _year(entry["volume"])
+        found = self.issues.get((key, number), []) if number is not None or not entry["number"] else []
         if not entry["number"] and (alone := self.alone.get(key)):
+            alone = alone + [one[0] for one in found]
             return "sure" if len(alone) == 1 else "unsure", alone[:MAX_OPTIONS]
-        found = self.issues.get((key, number), []) if number is not None else []
 
         def fits(one):
             _, at, began = one
@@ -123,9 +119,10 @@ def fill(store):
                 continue
             db.execute("BEGIN IMMEDIATE")
             for gap, comic_id in found:
-                if db.execute("DELETE FROM collection_gaps WHERE id=?", (gap["id"],)).rowcount:      # not one that was removed or moved meanwhile
-                    db.execute("INSERT OR IGNORE INTO collection_comics SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM collections WHERE id=?)",
-                               (gap["collection_id"], comic_id, gap["position"], gap["collection_id"]))
+                if not (gap := db.execute("SELECT * FROM collection_gaps WHERE id=?", (gap["id"],)).fetchone()):      # the list can have been changed meanwhile
+                    continue
+                db.execute("DELETE FROM collection_gaps WHERE id=?", (gap["id"],))
+                db.execute("INSERT OR IGNORE INTO collection_comics VALUES (?,?,?)", (gap["collection_id"], comic_id, gap["position"]))
 
 
 def export(store, user, one):

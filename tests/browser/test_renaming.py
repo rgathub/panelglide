@@ -62,6 +62,19 @@ def test_several_spellings_in_the_check_up(page, mine):
     expect(page.get_by_role("list", name="Changed names")).to_contain_text("Shown as Brian K. Vaughan")
 
 
+def test_three_spellings_become_one(page, mine):
+    with mine.store.db() as db:
+        for folder, name in (("One", "D.C. Comics"), ("Two", "DC Comics"), ("Three", "DC comics")):
+            db.execute("UPDATE comics SET publisher=? WHERE title=?", (name, folder))
+    page.goto(mine.url + "/#/settings/checkup")
+    spelled = page.get_by_role("group", name="Spelled in different ways")
+    spelled.get_by_label("D.C. Comics", exact=False).check()
+    button(spelled, "Use D.C. Comics").click()
+    expect(spelled).not_to_contain_text("DC Comics")
+    assert {c["publisher"] for c in mine.store.library(mine.store.user("admin")) if c["title"] in ("One", "Two", "Three")} == {"D.C. Comics"}
+    expect(page.get_by_text("No title has this name")).to_have_count(0)
+
+
 def test_keep_both(page, mine):
     page.goto(mine.url + "/#/settings/checkup")
     spelled = page.get_by_role("group", name="Spelled in different ways")

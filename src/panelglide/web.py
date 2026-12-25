@@ -1871,7 +1871,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         if body.name is not None:
             saved(store.name_collection(me["id"], body.name, key), "collection")
         if body.comics is not None:
-            store.order_collection(key, body.comics)
+            store.order_collection(key, body.comics, me)
         if body.shared is not None:
             store.share_collection(key, body.shared)
 

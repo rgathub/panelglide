@@ -81,7 +81,7 @@ A collection is a reading list. **Continue** on its page opens the first title y
 
 - **Share** lets the other users see it under Collections, with your name. They see only the titles in it that they may see, are not told that there are more, and read with their own places. They cannot change it. The admin says in a profile who may share.
 - **Import a list** on the Collections page reads a `.cbl` file, as ComicRack, Kavita and others make them. It shows which titles were found, which are unsure and which you do not have, and you can choose another title for each. Nothing is saved before you press Save the list.
-- What is not in the library stays in the list as a gap. Only you see it, and it fills itself when a scan finds the title.
+- What is not in the library stays in the list as a gap. Only you see it, and it fills itself when the title is added.
 - **Export** saves the collection as a `.cbl` file.
 
 ### Downloading a comic
@@ -137,7 +137,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
 
-These are the newest release. A release such as `v1.7.0` also has `1.7.0`, `1.7` and, for NVIDIA, `1.7.0-cuda` and `1.7-cuda`.
+These are the newest release. A release such as `v1.8.0` also has `1.8.0`, `1.8` and, for NVIDIA, `1.8.0-cuda` and `1.8-cuda`.
 
 To build them yourself:
 
@@ -149,8 +149,8 @@ docker build -t panelglide .
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:1.7.0
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.7.0
+image=ghcr.io/rgathub/panelglide:1.8.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.8.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -427,7 +427,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.7.0`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.8.0`. The published images are exactly the ones that were checked.
 
 ## License
 

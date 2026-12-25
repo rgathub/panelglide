@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
   PRIMARY KEY (user_id, comic_id, page, panel));
 CREATE TABLE IF NOT EXISTS genre_rules (key TEXT PRIMARY KEY, genre TEXT NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS name_rules (kind TEXT, library TEXT, key TEXT, old TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (kind, library, key));
+CREATE TABLE IF NOT EXISTS typed (comic_id TEXT, field TEXT, value TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (comic_id, field));
 CREATE TABLE IF NOT EXISTS lookups (comic_id TEXT PRIMARY KEY, state TEXT NOT NULL, wanted TEXT NOT NULL, results TEXT NOT NULL, tries INTEGER NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS unread (user_id TEXT, comic_id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, comic_id));
 CREATE TABLE IF NOT EXISTS counted (user_id TEXT, id TEXT, at REAL NOT NULL, PRIMARY KEY (user_id, id));
@@ -296,9 +297,10 @@ CREATE TABLE IF NOT EXISTS trash (key TEXT PRIMARY KEY, comic_id TEXT, library T
   deleted REAL NOT NULL, uploaded INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS not_twice (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);
 """
-# The new name of an author, a series or a publisher. `library` is empty but for a series
+# The new name of an author, a series or a publisher. `library` is empty but for a series. `typed`: a correction as it was before a new name changed it to `now`
 TO_VERSION_31 = """
 CREATE TABLE IF NOT EXISTS name_rules (kind TEXT, library TEXT, key TEXT, old TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (kind, library, key));
+CREATE TABLE IF NOT EXISTS typed (comic_id TEXT, field TEXT, value TEXT NOT NULL, now TEXT NOT NULL, PRIMARY KEY (comic_id, field));
 CREATE TABLE IF NOT EXISTS lookups (comic_id TEXT PRIMARY KEY, state TEXT NOT NULL, wanted TEXT NOT NULL, results TEXT NOT NULL, tries INTEGER NOT NULL, at REAL NOT NULL);
 ALTER TABLE users ADD COLUMN share INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE collections ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
@@ -975,22 +977,22 @@ class Store:
             else:
                 db.execute("DELETE FROM collection_comics WHERE collection_id=? AND comic_id=?", (key, comic_id))
 
-    def order_collection(self, key, comic_ids):
-        """Comics that are not in the given order, such as one added from another screen, go last. A gap stays after the comic before it."""
+    def order_collection(self, key, comic_ids, user=None):
+        """Comics that are not in the given order, such as one added from another screen, go last. A gap stays after the comic before it, and so does a comic that this user does not see."""
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             now = [tuple(r) for r in db.execute("SELECT position, comic_id, NULL FROM collection_comics WHERE collection_id=? "
                                                 "UNION ALL SELECT position, NULL, id FROM collection_gaps WHERE collection_id=? ORDER BY 1, 3", (key, key))]
-            after, last = {None: []}, None
+            allowed, values = rule(user) if user else ("1", ())
+            here = [r[0] for r in db.execute(f"SELECT l.comic_id FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? AND {allowed} ORDER BY l.position", (key, *values))]
+            wanted = dict.fromkeys([*(c for c in comic_ids if c in here), *here])
+            after, last = {None: [], **{c: [] for c in wanted}}, None
             for _, comic, gap in now:
-                if comic:
+                if comic in wanted:
                     last = comic
-                    after[last] = []
                 else:
-                    after[last].append(gap)
-            wanted = {c: None for c in comic_ids if c in after and c}
-            order = [None, *wanted, *(c for c in after if c and c not in wanted)]
-            every = [(comic, gap) for one in order for comic, gap in [(one, None), *((None, gap) for gap in after[one])] if comic or gap]
+                    after[last].append((comic, gap))
+            every = [*after[None], *(each for c in wanted for each in [(c, None), *after[c]])]
             db.executemany("UPDATE collection_comics SET position=? WHERE collection_id=? AND comic_id=?", [(i, key, c) for i, (c, _) in enumerate(every) if c])
             db.executemany("UPDATE collection_gaps SET position=? WHERE id=?", [(i, gap) for i, (_, gap) in enumerate(every) if gap])
 
@@ -1264,6 +1266,7 @@ class Store:
 
     def undo_name(self, kind, name, library=""):
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
             return names.undo(db, kind, name, library)
 
     def clear(self, comic_ids, gone):

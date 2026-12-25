@@ -96,3 +96,15 @@ def test_sharing(page, server):
     group = page.get_by_role("group", name="Collections")
     expect(group.get_by_label("War")).to_be_visible()
     expect(group.get_by_label("Hers")).to_have_count(0)
+
+
+def test_the_next_of_the_series_is_not_called_the_next_in_the_list(page, server):
+    key = of(server, "West 1", "East 1")
+    page.route(f"**/api/comics/{row(server, 'East 1')['id']}", lambda r: r.fulfill(status=500, body="{}"))
+    page.goto(f"{server.url}/#/collections/{key}")
+    page.get_by_role("link", name="Start reading").click()
+    end = page.get_by_role("dialog", name="Finished")
+    listening(page)
+    finish_reading(page)
+    expect(end.get_by_role("heading", name="Next: West 2")).to_be_visible()
+    page.problems.clear()

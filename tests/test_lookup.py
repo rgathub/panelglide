@@ -216,3 +216,12 @@ def test_accept_all_sure(client, known):
     ask(client, "One", "Three")
     assert client.post("/api/lookup/accept", json={"sure": True}).status_code == 200
     assert one(client, "One")["publisher"] == "Tor" and one(client, "Three")["publisher"] == "" and set(found(client)) == {"Three"}
+
+
+def test_a_title_whose_file_is_gone_is_not_counted(client, known, store):
+    known.answers = {"One Ann Lee": [result("1", "One")]}
+    ask(client, "One")
+    assert client.get("/api/lookup").json()["sure"] == 1
+    with store.db() as db:
+        db.execute("UPDATE comics SET missing=1 WHERE title='One'")
+    assert client.get("/api/lookup").json()["sure"] == 0 and found(client) == {}

@@ -48,9 +48,9 @@ def change(db, kind, name, now, library=""):
     key, wanted, now = key_of(kind, name), key_of(kind, now), composed(now)
     used = _used(db, kind, library)
     spelled = sorted((n for n in used if key_of(kind, n) == key), key=lambda n: -used[n])
-    if not spelled:
-        return None
     known = {r["key"]: r["now"] for r in db.execute("SELECT key, now FROM name_rules WHERE kind=? AND library=?", (kind, library))}
+    if not spelled:
+        return ([], known[key]) if key in known and shown(kind, known[key]) == shown(kind, now) else None       # done before, with another spelling
     if wanted != key:
         if wanted in known and key_of(kind, known[wanted]) not in (key, wanted):
             raise ValueError(shown(kind, now))
@@ -73,10 +73,12 @@ def _apply(db, kind, spelled, rule, library):
     for comic_id in [r[0] for r in ids]:
         now = details.read(db, comic_id)
         now["sorts"] = db.execute("SELECT sorts FROM comics WHERE id=?", (comic_id,)).fetchone()[0]
-        new = fitted(now, rule)
+        new, corrected = fitted(now, rule), details.found(db, comic_id)
         for name in (field, *(("roles",) if kind == "authors" else ())):
             if new[name] != now[name]:
                 details.write(db, comic_id, name, new[name])
+                if name in corrected:
+                    details.note(db, comic_id, name, now[name], new[name])
         if new["sorts"] != now["sorts"]:
             db.execute("UPDATE comics SET sorts=? WHERE id=?", (new["sorts"], comic_id))
     for r in db.execute("SELECT o.comic_id, o.field, o.found FROM corrected o JOIN comics c ON c.id=o.comic_id "
@@ -103,5 +105,8 @@ def _along(db, kind, key, now, library):
 
 
 def undo(db, kind, name, library=""):
-    """The next scan brings back what the files say."""
-    return db.execute("DELETE FROM name_rules WHERE kind=? AND library=? AND key=?", (kind, library, key_of(kind, name))).rowcount == 1
+    """Brings back what was typed. The next scan does it for what the files say. Needs a transaction."""
+    if not db.execute("DELETE FROM name_rules WHERE kind=? AND library=? AND key=?", (kind, library, key_of(kind, name))).rowcount:
+        return False
+    details.as_typed(db, (KINDS[kind], *(("roles",) if kind == "authors" else ())))
+    return True

@@ -193,7 +193,8 @@ class Lookup:
     def status(self, me):
         allowed, values = rule(me)
         with self.store.db() as db:
-            count = Counter(dict(db.execute(f"SELECT l.state, count(*) FROM lookups l JOIN comics c ON c.id=l.comic_id WHERE {allowed} GROUP BY 1", values).fetchall()))
+            count = Counter(dict(db.execute(f"SELECT l.state, count(*) FROM lookups l JOIN comics c ON c.id=l.comic_id WHERE {allowed} "
+                                            "AND (c.missing=0 OR l.state NOT IN ('sure', 'unsure')) GROUP BY 1", values).fetchall()))
         running = bool(self._thread and self._thread.is_alive() and not self._stop.is_set())
         return {"running": running, **{state: count[state] for state in ("waiting", "sure", "unsure", "none", "failed")},
                 "problem": self._problem if running else "", "until": self._until if running else None}

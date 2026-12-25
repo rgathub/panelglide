@@ -139,7 +139,7 @@ def _same(field, a, b):
 
 def change(db, comic_id, values, back=()):
     """Correct these fields, and use the found value again for the ones in `back`. Needs a transaction."""
-    now, scanned = read(db, comic_id), found(db, comic_id)
+    now, scanned, typed = read(db, comic_id), found(db, comic_id), values
     if known := rules(db, _library(db, comic_id)):
         values = fitted(values, known)
     for field, value in values.items():
@@ -150,10 +150,42 @@ def change(db, comic_id, values, back=()):
         elif not _same(field, value, now[field]):
             write(db, comic_id, field, value)
             db.execute("INSERT OR IGNORE INTO corrected VALUES (?,?,?)", (comic_id, field, json.dumps(now[field])))
+            db.execute("DELETE FROM typed WHERE comic_id=? AND field=?", (comic_id, field))
+            if typed[field] != value:
+                note(db, comic_id, field, typed[field], value)
     for field in back:
         if field in scanned:
+            db.execute("DELETE FROM typed WHERE comic_id=? AND field=?", (comic_id, field))
             write(db, comic_id, field, scanned[field])
             db.execute("DELETE FROM corrected WHERE comic_id=? AND field=?", (comic_id, field))
+
+
+def _plain(field, value):
+    return json.dumps(sorted(map(list, value)) if field == "roles" else value)
+
+
+def note(db, comic_id, field, value, now):
+    """Remember a correction that a new name changes, as it was typed."""
+    before = db.execute("SELECT now FROM typed WHERE comic_id=? AND field=?", (comic_id, field)).fetchone()
+    if before and before[0] == _plain(field, value):       # changed once more
+        db.execute("UPDATE typed SET now=? WHERE comic_id=? AND field=?", (_plain(field, now), comic_id, field))
+    else:
+        db.execute("INSERT OR REPLACE INTO typed VALUES (?,?,?,?)", (comic_id, field, json.dumps(value), _plain(field, now)))
+
+
+def as_typed(db, fields):
+    """Corrections again as they were typed, but for the new names that are left."""
+    for r in db.execute(f"SELECT * FROM typed WHERE field IN ({','.join('?' * len(fields))})", fields).fetchall():
+        field, value = r["field"], json.loads(r["value"])
+        now = read(db, r["comic_id"])[field]
+        if _plain(field, now) == r["now"] and field in found(db, r["comic_id"]):
+            new = fitted({field: value}, rules(db, _library(db, r["comic_id"])))[field]
+            if new != now:
+                write(db, r["comic_id"], field, new)
+            if new != value:
+                db.execute("UPDATE typed SET now=? WHERE comic_id=? AND field=?", (_plain(field, new), r["comic_id"], field))
+                continue
+        db.execute("DELETE FROM typed WHERE comic_id=? AND field=?", (r["comic_id"], field))
 
 
 def no_author(entry):

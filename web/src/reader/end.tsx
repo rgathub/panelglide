@@ -20,10 +20,11 @@ export function End({ comic, onRate, onNext, onBack, onClose }: { /** Before the
       void (async () => {
         const inside = nextIn(await api<Collection[]>("collections"), from, comic.id);
         if (!inside) return usual();
-        if (here) setList(inside.name);
         for (const id of inside.next) {       // the first whose file is there
           const c = await openComic(id);
-          if (!c.missing) return show(c);
+          if (c.missing) continue;
+          if (here) setList(inside.name);
+          return show(c);
         }
       })().catch(usual);
     }

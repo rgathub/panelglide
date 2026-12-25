@@ -1,8 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [1.8.0] - 2026-12-25
 
-Coming from 1.7, your data is kept, nobody has to sign in again, and a copy of the old database is saved in `/data` first, as `panelglide-before-v31.db`.
+Put a large library in order, and use collections as reading lists. Coming from 1.7, your data is kept, nobody has to sign in again, and a copy of the
+old database is saved in `/data` first, as `panelglide-before-v31.db`.
 
 - The admin can delete any title, not only uploaded ones. It goes to a trash with its files, can be put back, and is deleted for good after 30 days.
   What the app deleted before was gone at once. The folder must be mounted so that the app can write to it.

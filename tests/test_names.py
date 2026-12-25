@@ -156,9 +156,53 @@ def test_upgrade_from_30(tmp_path):
     Store(tmp_path)
     db = sqlite3.connect(tmp_path / "panelglide.db")
     db.execute("DROP TABLE name_rules")
+    db.execute("DROP TABLE typed")
     db.execute("ALTER TABLE users DROP COLUMN share")
     db.execute("ALTER TABLE collections DROP COLUMN shared")
     db.execute("PRAGMA user_version=30")
     db.commit()
     db.close()
     assert Store(tmp_path).names("authors") == {"names": [], "changed": []}
+
+
+def test_undo_brings_back_what_was_typed(client):
+    key = one(client, "One")["id"]
+    client.put("/api/details/rows", json={"rows": [{"id": key, "authors": ["Jane Doe"], "series": "Mine", "publisher": "Tor"}]})
+    here = one(client, "One")["library"]
+    for kind, old, new, library in (("authors", "Jane Doe", "J. Doe", ""), ("series", "Mine", "Ours", here), ("publishers", "Tor", "Tor Books", "")):
+        assert change(client, kind, old, new, library) == 204
+        assert undo(client, kind, old, library) == 204
+    client.scanner.run()
+    now = one(client, "One")
+    assert (now["authors"], now["series"], now["publisher"]) == (["Jane Doe"], "Mine", "Tor")
+    assert "publisher" in client.get(f"/api/comics/{key}/details").json()["found"]       # still a correction
+
+
+def test_undo_after_several_changes(client):
+    key = one(client, "One")["id"]
+    typed = lambda name: client.put("/api/details/rows", json={"rows": [{"id": key, "publisher": name}]})
+    typed("A")
+    change(client, "publishers", "A", "B")
+    change(client, "publishers", "B", "C")
+    undo(client, "publishers", "B")
+    assert one(client, "One")["publisher"] == "C"       # A is still shown as C
+    undo(client, "publishers", "A")
+    assert one(client, "One")["publisher"] == "A"
+    change(client, "publishers", "A", "B")
+    typed("Else")
+    typed("B")      # by hand now, so it is no longer A
+    undo(client, "publishers", "A")
+    assert one(client, "One")["publisher"] == "B"
+
+
+def test_undo_of_a_name_that_was_typed_after_the_change(client):
+    change(client, "publishers", "Image", "Image Comics")
+    key = one(client, "Two")["id"]
+    change(client, "publishers", "Image Comics", "IC")
+    client.put("/api/details/rows", json={"rows": [{"id": key, "publisher": "Tor"}]})
+    change(client, "publishers", "Tor", "Tor Books")
+    client.put("/api/details/rows", json={"rows": [{"id": key, "publisher": "x"}]})
+    client.put("/api/details/rows", json={"rows": [{"id": key, "publisher": "Tor"}]})
+    assert one(client, "Two")["publisher"] == "Tor Books"
+    undo(client, "publishers", "Tor")
+    assert one(client, "Two")["publisher"] == "Tor"

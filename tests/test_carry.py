@@ -187,3 +187,21 @@ def test_two_formats_of_one_title_do_not_share_a_name(tmp_path):
     data = b"".join(carry.library([("F/a.cbz", tmp_path / "a.cbz", now, None), ("F/a.epub", tmp_path / "a.epub", now, None)]))
     z = zipfile.ZipFile(io.BytesIO(data))
     assert z.namelist() == ["F/a.opf", "F/a.epub.opf"] and _package(parsed(z.read("F/a.opf")))["title"] == "Bad  letter"
+
+
+def test_a_comicinfo_that_cannot_be_unpacked(tmp_path):
+    from panelglide.carry import _inside
+    path = tmp_path / "bad.cbz"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("1.png", b"1" * 50)
+        z.writestr("ComicInfo.xml", b"<ComicInfo>" + b"abc" * 100 + b"</ComicInfo>")
+        at = z.getinfo("ComicInfo.xml").header_offset + 30 + len("ComicInfo.xml")
+    data = bytearray(path.read_bytes())
+    data[at:at + 8] = b"\xff" * 8
+    path.write_bytes(data)
+    assert _inside(path, MINE) is None       # so it comes with a file beside it
+
+
+def test_letters_that_xml_cannot_have():
+    from panelglide.xmls import legal
+    assert legal("a\x00b\x0b\ud800\udfff\ufffe\uffffc\t\n\r \ud7ff\ue000\ufffd\U0001f600") == "abc\t\n\r \ud7ff\ue000\ufffd\U0001f600"

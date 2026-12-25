@@ -2,8 +2,9 @@
 import pytest
 from fastapi.testclient import TestClient
 from test_app import library, make_comic, sign_in, store  # noqa: F401 (fixtures)
-from test_uploads import person
+from test_uploads import person, send
 
+from panelglide import lists
 from panelglide.lists import read, written
 from panelglide.scan import scan
 from panelglide.web import create_app
@@ -179,3 +180,53 @@ def test_all_goes_with_it(client):
     client.delete(f"/api/users/{ann.id}")
     with client.store.db() as db:
         assert db.execute("SELECT count(*) FROM collection_gaps").fetchone()[0] == 0
+
+
+def test_a_gap_keeps_its_place_beside_a_title_that_is_gone(client):
+    known = ids(client)
+    gap = {"series": "Saga", "number": "9"}
+    r = client.post("/api/collections/import", json={"name": "L", "entries": [{"comic": known["Saga 1"]}, {"comic": known["Saga 2"]}, gap, {"comic": known["Alone"]}]})
+    key = r.json()["id"]
+    with client.store.db() as db:
+        db.execute("UPDATE comics SET missing=2 WHERE id=?", (known["Saga 2"],))
+    for order in (["Alone", "Saga 1"], ["Saga 1", "Alone"]):
+        client.put(f"/api/collections/{key}", json={"comics": [known[t] for t in order]})
+    now = client.get("/api/collections").json()[0]
+    assert now["comics"] == [known["Saga 1"], known["Alone"]] and now["gaps"][0]["at"] == 1
+
+
+def test_a_series_title_without_a_number_is_found_again(client):
+    import zipfile
+    path = client.library / "Solo" / "Solo.cbz"
+    make_comic(path, pages=4)
+    with zipfile.ZipFile(path, "a") as z:
+        z.writestr("ComicInfo.xml", "<ComicInfo><Title>The one</Title><Series>Solo Run</Series></ComicInfo>")
+    scan(client.store, client.library.parent)
+    key = made(client, "S", "The one")
+    again = client.post("/api/collections/read", content=client.get(f"/api/collections/{key}/file").content).json()["entries"]
+    assert [e["state"] for e in again] == ["sure"]
+    found = client.post("/api/collections/read", content=written("x", [{"series": "Solo Run", "number": "1A", "volume": "", "year": ""}])).json()["entries"]
+    assert [e["state"] for e in found] == ["missing"]
+
+
+def test_a_list_that_is_arranged_while_a_gap_is_filled(client, monkeypatch):
+    key, known = brought(client)
+    issue(client.library, "Saga", 3, 2013)
+    find = lists.Titles.find
+    client.put(f"/api/collections/{key}/comics/{known['Saga 1']}")
+
+    def meanwhile(self, entry):
+        client.store.order_collection(key, [known["Alone"], known["Saga 1"], known["Saga 2"]])
+        return find(self, entry)
+    monkeypatch.setattr(lists.Titles, "find", meanwhile)
+    scan(client.store, client.library.parent)
+    assert client.get("/api/collections").json()[0]["comics"] == [known["Alone"], known["Saga 1"], known["Saga 2"], ids(client)["Saga 3"]]
+
+
+def test_an_upload_fills_a_gap(client, tmp_path):
+    key, known = brought(client)
+    issue(tmp_path, "Saga", 3, 2013)
+    here = next(x["library"] for x in client.get("/api/comics").json())
+    assert send(client, "Saga 3.cbz", (tmp_path / "Saga" / "Saga 3.cbz").read_bytes(), step=100_000, library=here).status_code == 200
+    one = client.get("/api/collections").json()[0]
+    assert [g["number"] for g in one["gaps"]] == ["0"] and len(one["comics"]) == 3

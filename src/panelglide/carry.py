@@ -7,6 +7,7 @@ import json
 import re
 import struct
 import zipfile
+import zlib
 from pathlib import PurePosixPath
 from xml.dom import minidom
 
@@ -15,7 +16,7 @@ from .details import CREATORS
 from .epub import opened
 from .scan import COLUMN, MAX_OPF, _package, comicinfo
 from .shelves import series_name
-from .xmls import parsed
+from .xmls import legal, parsed
 
 DC, OPF = "http://purl.org/dc/elements/1.1/", "http://www.idpf.org/2007/opf"
 EMPTY = f'<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="{OPF}" version="2.0">\n  <metadata xmlns:dc="{DC}" xmlns:opf="{OPF}"/>\n</package>'.encode()
@@ -241,7 +242,7 @@ def _inside(path, now):
             name = next((n for n in z.namelist() if n.lower() == "comicinfo.xml"), "ComicInfo.xml")
             old = z.read(name) if name in z.namelist() and z.getinfo(name).file_size <= MAX_OPF else None
         return added(path, {name: with_info(old, now)})
-    except (ArchiveError, OSError, ValueError, zipfile.BadZipFile, NotImplementedError, RuntimeError):
+    except (ArchiveError, OSError, ValueError, zipfile.BadZipFile, NotImplementedError, RuntimeError, zlib.error):
         return None
 
 
@@ -292,7 +293,7 @@ def _beside(path):
 def _clean(value):
     """Without the letters that XML cannot have."""
     if isinstance(value, str):
-        return re.sub("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", "", value)
+        return legal(value)
     if isinstance(value, (list, tuple)):
         return [_clean(v) for v in value]
     return {_clean(k): _clean(v) for k, v in value.items()} if isinstance(value, dict) else value

@@ -188,7 +188,7 @@ dt:has(+ dd .choose) { align-self: center; }  dt:has(+ dd .rate) { line-height: 
 /* Selecting in the library */
 .selecting { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 10px var(--side); background: var(--frame); box-shadow: 0 -4px 10px #0006; }
 .selecting fieldset { max-height: 50vh; overflow: auto; }
-.selecting p { min-width: 6em; line-height: 44px; font-variant-numeric: tabular-nums; }
+.selecting > .button, .selecting > .collect > .button { padding-inline: 10px; } .selecting p { min-width: 6em; line-height: 44px; font-variant-numeric: tabular-nums; }
 /* What a picker offers is a row above the buttons, which stay where they are */
 .selecting .collect { display: contents; }
 .selecting .collect fieldset { order: -1; flex: 1 1 100%; max-width: none; margin: 0; }

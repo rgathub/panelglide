@@ -648,6 +648,7 @@ def add(store, folders, library, relative, user, stale=(), named=None, sent=None
     comic_id = _place(store, library, entry, before, stale, after)[0]
     if named:
         _keep_sent(store, comic_id, described(store, path, relative, same[1]), entry)
+    fill(store)
     return comic_id
 
 
