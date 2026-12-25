@@ -100,7 +100,7 @@ def server(tmp_path, request):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(mount), "secret", match=getattr(request.module, "MATCH", None)), port=port, log_level="warning"))
+    running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(mount), "secret", match=getattr(request.module, "MATCH", None), people=getattr(request.module, "people", lambda store: None)(store)), port=port, log_level="warning"))
     thread = threading.Thread(target=running.run)
     thread.start()
     while not running.started:

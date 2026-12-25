@@ -22,14 +22,16 @@ export type BookLook = {
   paper: "light" | "sepia" | "dark"; flow: "pages" | "scroll";
 };
 const MOST_SHIFTED = 200;
+export const DARKEST = 80;
 
 export type Settings = {
   book: BookLook;
+  /** Asks whether to start over after a long time. */ ask: boolean; /** How much darker pages are, up to DARKEST percent. */ dim: number; /** Cuts empty margins off the pages of comics. */ trim: boolean;
   view: Opening; /** The same for comic strips, once it was chosen. See `openStrips`. */ strips?: OpenStrips; /** A place in COVER_SIZES. */ covers: number; /** Comics whose pages pair up another way, see `spreads`. */ shifted: Record<string, number[]>; /** The look: a key of LOOK_NAMES, or the id of one in `looks`. */ shelves: string; /** Changes with the device between `day` and `night` instead. */ follow: boolean; day: string; night: string; /** Those this person made. */ looks: Record<string, Own>; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
   /** Has settings of its own, whatever the account has. */ apart: boolean; /** What the account had when this device last heard of it. */ base?: Travels;
   library: string; /** Whose filter and library these are, and their name. */ user: string; name: string;
 };
-export const DEFAULTS: Settings = { book: { size: 3, font: "serif", align: "start", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, view: "panels", covers: 2, shifted: {}, shelves: "slate", follow: false, day: "daylight", night: "slate", looks: {}, sort: "title", descending: false, filters: [], seed: 0, group: false, apart: false, library: "", user: "", name: "" };
+export const DEFAULTS: Settings = { book: { size: 3, font: "serif", align: "start", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, ask: true, dim: 0, trim: false, view: "panels", covers: 2, shifted: {}, shelves: "slate", follow: false, day: "daylight", night: "slate", looks: {}, sort: "title", descending: false, filters: [], seed: 0, group: false, apart: false, library: "", user: "", name: "" };
 
 function read(): Settings {
   try {

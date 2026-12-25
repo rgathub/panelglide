@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-25
+
+Look up a word in a book, give authors a photo and a short text, and read with more comfort. Coming from 1.6, your data is kept, nobody has to sign in
+again, and a copy of the old database is saved in `/data` first, as `panelglide-before-v29.db`.
+
+- An author's page can have a photo, the years of their life and a short text, and the list of authors shows the photo. Whoever may edit details can
+  write them, or look the author up in Wikipedia and Open Library. The admin turns that on in Settings, Match, and can look up all authors at once.
+  Only the author's name is sent.
+- Select a word in an English book for its meaning. The dictionary is part of the app, so no word leaves your server. The image is about 20 MB larger.
+- When you come back to a comic or a book after 30 days, the app asks whether to go on or start over. Settings, Reading can switch that off.
+- "Do not save this time", under ⋮ in the reader, lets you look around without moving your place.
+- Under ⋮ in the reader: Brightness, and "Trim white margins" for whole pages of a comic.
+- Home and End go to the first and last page, and ? lists the keys.
+- Without Docker, stopping the app also ends the process that finds panels. It kept running before.
+- A setting that must be a number, such as `PANELGLIDE_THREADS`, is named when it is not one, instead of an error of Python.
+
 ## [1.6.0] - 2026-12-24
 
 Find comics by more of what is known about them, look back at what you read, and choose or make the look of the app, the same on all your devices.

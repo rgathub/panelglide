@@ -55,6 +55,11 @@ export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "o
 /** `shared`: other comics are in this folder too, so only files with the name of this one are listed. Only the admin is told. `problem`: why nothing can be deleted. */
 export type BesideFiles = { folder: string; shared: boolean; files: BesideFile[]; problem: string | null };
 
+export type AuthorCredit = { by: string; license: string; license_link: string; link: string };
+/** `photo`: its version, or nothing. `edited`: the words of the source were changed. `lookup`: authors can be looked up. */
+export type AuthorInfo = { text: string; years: string; photo: string; source: string; link: string; credit: AuthorCredit | null; edited: boolean; lookup: boolean };
+/** `names`: one of the titles that is named there. */
+export type AuthorFound = { provider: "wikipedia" | "openlibrary"; id: string; name: string; description: string; years: string; text: string; link: string; photo: (AuthorCredit & { url: string }) | null; names: string | null };
 export type Me = { /** What goes with the account, see travel.ts. */ settings: Traveled; looks: (Look & { id: string })[];  id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** Closing a comic on its last pages finishes it. */ near_end: boolean; download: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; version: string; /** For the admin: the release that is newer. */ update: { version: string; url: string } | null; libraries: { id: string; name: string; upload: boolean }[] };
 export type User = {
   id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; download: boolean; all_libraries: boolean; libraries: string[];

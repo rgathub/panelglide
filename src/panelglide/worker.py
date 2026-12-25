@@ -1,4 +1,5 @@
 """Background process that finds panels, one comic and one page at a time."""
+import multiprocessing
 import os
 import signal
 import sys
@@ -108,13 +109,19 @@ def run(store, library, models, device="auto", threads=4):
     any_text()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    app = multiprocessing.parent_process()
+
+    def stopping():
+        """Also when the app was killed, and could not say so."""
+        return stop.is_set() or app is not None and not app.is_alive()
+
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     if hasattr(os, "nice"):
         os.nice(10)
     store.recover()
     store.set("worker", {"device": None, "warning": None})
     detector, idle_since = None, time.monotonic()
-    while not stop.is_set():
+    while not stopping():
         if not store.wanted():
             detector = None  # gives the GPU memory back
             stop.wait(1)
@@ -137,7 +144,7 @@ def run(store, library, models, device="auto", threads=4):
             store.set("worker", {"device": detector.device, "warning": "; ".join(dict.fromkeys(detector.warnings)) or None})
             print(f"device: {detector.device}", *detector.warnings, flush=True)
         started = time.perf_counter()
-        done = process(store, library, comic, detector, stop.is_set)
+        done = process(store, library, comic, detector, stopping)
         seconds = time.perf_counter() - started
         idle_since = time.monotonic()
         if done:

@@ -7,6 +7,7 @@ import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { OPENINGS, openStrips, settings, type Settings } from "../settings";
 import { setApart, share } from "../travel";
+import { LookUpAuthors } from "./author";
 import { Looks } from "./look";
 import type { Comic, Device, Key, Provider, Status } from "../types";
 import { forgetAll, sendWaiting } from "../kept";
@@ -211,6 +212,7 @@ function MatchProviders() {
       </ul>
       {problem && <p class="problem" role="alert">{problem}</p>}
       </section>
+      <LookUpAuthors />
     </div>
   );
 }
@@ -255,6 +257,7 @@ function Reading() {
         <div class="boxes">
           <label><input type="checkbox" checked={mine.whole_page} onChange={(e) => prefer({ whole_page: e.currentTarget.checked })} />Show the whole page after its last panel</label>
           <label><input type="checkbox" checked={mine.near_end} onChange={(e) => prefer({ near_end: e.currentTarget.checked })} />Finish a comic when I close it near the end</label>
+          <label><input type="checkbox" checked={settings.ask} onChange={(e) => change({ ask: e.currentTarget.checked })} />Ask whether to start over when I come back after 30 days</label>
         </div>
         <p><small>Near the end is the last tenth of a comic, with 5 pages or fewer left. The comic’s page then lets you keep your place.</small></p>
         {unsaved && <p class="problem" role="alert">{unsaved}</p>}

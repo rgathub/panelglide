@@ -19,7 +19,7 @@ const saying = (f: Field, v: unknown) => (f === "language" && v ? named(String(v
 const fewAtOnce = limited(3);
 
 /** A picture from the internet, through PanelGlide, so the browser only shows what it checked. */
-function usePicture(url: string | null) {
+export function usePicture(url: string | null) {
   const [file, setFile] = useState<File | null>(null), [src, setSrc] = useState("");
   useEffect(() => {
     setFile(null);

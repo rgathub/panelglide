@@ -19,7 +19,7 @@ body:
     attributes:
       label: Image tag or version
       description: The version at the bottom of the menu, and the tag you pulled.
-      placeholder: e.g. ghcr.io/rgathub/panelglide:1.6.0-cuda
+      placeholder: e.g. ghcr.io/rgathub/panelglide:1.7.0-cuda
     validations:
       required: true
   - type: dropdown

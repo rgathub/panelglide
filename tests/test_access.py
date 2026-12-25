@@ -25,6 +25,9 @@ WHO = {
     "GET /api/comics/{comic_id}/chapters/{number}": EVERYONE, "GET /api/comics/{comic_id}/pictures": EVERYONE,
     "PUT /api/comics/{comic_id}/kind": ADMIN,
     "GET /api/libraries/{library_id}/left-out": ADMIN, "PUT /api/libraries/{library_id}/left-out": ADMIN,
+    "GET /api/authors": EVERYONE, "GET /api/author": EVERYONE, "GET /api/author/photo": EVERYONE, "GET /api/author/search": EDITOR,
+    "PUT /api/author": EDITOR, "PUT /api/author/photo": EDITOR,
+    "GET /api/authors/lookup": ADMIN, "PUT /api/authors/lookup": ADMIN, "POST /api/authors/lookup": ADMIN, "DELETE /api/authors/lookup": ADMIN,
     "GET /api/comics": EVERYONE, "GET /api/home": EVERYONE, "GET /api/stats": EVERYONE,
     "GET /api/comics/{comic_id}": EVERYONE, "GET /api/comics/{comic_id}/cover": EVERYONE,
     "GET /api/comics/{comic_id}/pages/{number}": EVERYONE, "PUT /api/comics/{comic_id}/place": EVERYONE,
@@ -52,6 +55,7 @@ WHO = {
     "GET /api/genres": ADMIN, "PUT /api/genres": ADMIN, "POST /api/genres/undo": ADMIN, "POST /api/comics/clear": ADMIN,
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
+    "GET /api/words": EVERYONE,
     "GET /api/history": EVERYONE, "GET /api/comics/{comic_id}/history": EVERYONE,
     "PUT /api/me/settings": EVERYONE, "POST /api/me/looks": EVERYONE, "PUT /api/me/looks/{look_id}": EVERYONE, "DELETE /api/me/looks/{look_id}": EVERYONE,
     "PUT /api/comics/{comic_id}/view": EVERYONE,
@@ -69,6 +73,7 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
+    "PUT /api/authors/lookup": {"on": False}, "PUT /api/author": {"text": "", "years": ""},
     "PUT /api/me/settings": {'shelves': 'wood', 'follow': False, 'day': 'daylight', 'night': 'slate', 'view': 'panels', 'strips': None, 'book': {'font': 'serif', 'align': 'start', 'lines': 'normal', 'margins': 'normal', 'paper': 'dark', 'flow': 'pages'}},
     "POST /api/me/looks": {'name': 'Mine', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/me/looks/{look_id}": {'name': 'Changed', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/comics/{comic_id}/view": {"view": "full"},
     "POST /api/filters": {"name": "Mine", "library": "main", "home": True, "view": {"filters": [], "sort": "title", "descending": False, "grouped": False}},
@@ -117,7 +122,7 @@ def titles(c, library=None):
 def ask(c, name, comic, collection="none", kept="x", look="x"):
     method, path = name.split()
     url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, key_id="x", filter_id=kept, library="main", document="0" * 32)
-    return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good"}, json=BODY.get(name))
+    return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good", "word": "good"}, json=BODY.get(name))
 
 
 def test_the_list_of_addresses_is_complete(client):
@@ -168,6 +173,8 @@ def test_every_address_for_someone_who_may_not_see_the_comic(client, store, libr
         elif "{comic_id}" in name:
             unknown = ask(kid, name, "none", mine)
             assert (answer.status_code, answer.text) == (unknown.status_code, unknown.text) == (404, '{"detail":"No such comic"}'), name
+        elif name.split()[1] in ("/api/author", "/api/author/photo"):
+            assert (answer.status_code, answer.text) == (404, '{"detail":"There is no such author"}'), name
         elif name == "PUT /api/series/hidden":
             assert (answer.status_code, answer.text) == (404, '{"detail":"No such series"}')
         else:

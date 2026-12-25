@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { daysBack, dayName, duration, level, size } from "./time";
+import { ago, daysBack, dayName, duration, level, size } from "./time";
 
 test("days back cross months and leap days", () => {
   expect(daysBack("2028-03-01", 3)).toEqual(["2028-02-28", "2028-02-29", "2028-03-01"]);
@@ -18,4 +18,8 @@ test("the day something was used", () => {
   expect(dayName(at(2026, 11, 22, 23), now)).toBe("yesterday");
   expect(dayName(at(2026, 11, 5, 12), now)).toMatch(/^on .*2026/);
   expect(dayName(at(2027, 2, 24, 12), now)).toMatch(/^on .*2027/);
+});
+test("how long ago, in words", () => {
+  const now = 1e9, day = 86_400;
+  expect([30, 45, 70, 400, 800].map((d) => ago(now - d * day, now))).toEqual(["4 weeks ago", "6 weeks ago", "2 months ago", "1 year ago", "2 years ago"]);
 });

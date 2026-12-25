@@ -21,7 +21,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringCo
 from .access import rule
 from .accounts import ADMIN, STANDARD, matches
 from .archive import ArchiveError, why
-from . import api, apps, chapters, fetch, files
+from . import api, apps, chapters, fetch, files, words
 from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
 from .codes import isbn, language
@@ -33,6 +33,8 @@ from .scan import ignored, reclassify, scan
 from .shelves import composed, entries, folded, following, home, series_key, series_name
 from .stats import history, in_year, of_title, stats
 from .store import USED_SECONDS, Replaced
+from .people import LONGEST as LONGEST_TEXT
+from .people import People
 from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
 
@@ -182,6 +184,7 @@ class OwnSettings(BaseModel, extra="forbid"):
     day: LookName = Field(None)
     night: LookName = Field(None)
     view: Opening = Field(None)
+    ask: bool = Field(None)     # whether to start over, after a long time
     strips: Literal["panels", "scroll"] | None = Field(None)
     book: BookSettings = Field(None)
 
@@ -462,6 +465,19 @@ class Link(BaseModel):
     url: str = Field(max_length=4000)
 
 
+class Found(BaseModel):
+    provider: Literal["wikipedia", "openlibrary"]
+    id: str = Field(pattern=r"^(\d{1,12}|OL\d{1,12}A)$")
+
+
+class AboutAuthor(BaseModel):
+    text: Annotated[str, AfterValidator(_whole)] = Field(max_length=LONGEST_TEXT)
+    years: Annotated[str, AfterValidator(_whole)] = Field(max_length=40)
+    words: Found | None = None      # who the text is from, if it was looked up now
+    found: Found | None = None      # the same for the photo
+    photo: Literal["keep", "none", "found"] = "keep"
+
+
 class NamesChange(BaseModel):
     how: Literal["add", "remove", "replace"]
     names: Names
@@ -574,10 +590,11 @@ class Scanner:
         threading.Thread(target=loop, daemon=True).start()
 
 
-def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC, match=None, updates=None):
+def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC, match=None, updates=None, people=None):
     """`password` is for the admin, and only used if there is none yet."""
     store.first_password(password)
     updates = updates or Updates()
+    people = people or People(store)
     folders = Folders.of(library)
     cache = PageCache(store.data / "cache", cache_bytes)
     scanner = scanner or Scanner(store, folders)
@@ -1339,6 +1356,60 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def match_new_one(provider: str, key: str):
         return matched(lambda: providers.one(store, provider, key))
 
+    def known(name: Annotated[str, Query(max_length=500)], me=Depends(user)):
+        """An author, for whoever sees one of the titles."""
+        if not people.seen(me, name):
+            raise HTTPException(404, "There is no such author")
+        return name
+
+    @app.get("/api/authors")
+    def photos_of_authors(me=Depends(user)):
+        return people.photos(me)
+
+    @app.get("/api/authors/lookup", dependencies=admins)
+    def looking_up():
+        return people.status()
+
+    @app.put("/api/authors/lookup", status_code=204, dependencies=admins)
+    def switch_lookup(body: Switch):
+        people.turn(body.on)
+
+    @app.post("/api/authors/lookup", status_code=204, dependencies=admins)
+    def look_up_all():
+        matched(people.start)
+
+    @app.delete("/api/authors/lookup", status_code=204, dependencies=admins)
+    def stop_looking_up():
+        people.stop()
+
+    @app.get("/api/author")
+    def about_author(name=Depends(known)):
+        return {**people.one(name), "lookup": people.on}
+
+    @app.get("/api/author/photo", dependencies=private)
+    def photo_of_author(name=Depends(known)):
+        if not (file := people.photo(name)):
+            raise HTTPException(404, "There is no photo")
+        return FileResponse(file, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=2592000"})
+
+    @app.get("/api/author/search", dependencies=editors)
+    def look_up_author(name=Depends(known), q: str = Query("", max_length=200), me=Depends(user)):
+        return matched(lambda: people.search(me, name, q.strip()))
+
+    @app.put("/api/author", status_code=204, dependencies=editors)
+    def write_author(body: AboutAuthor, name=Depends(known)):
+        words, found = ((who.provider, who.id) if who else None for who in (body.words, body.found))
+        matched(lambda: people.save(name, body.text.strip(), body.years.strip(), words, found, body.photo))
+
+    @app.put("/api/author/photo", status_code=204, dependencies=editors)
+    async def own_photo(request: Request, name=Depends(known)):
+        data = await received(request, 20 * 1024 ** 2, "This picture is larger than 20 MB")
+        try:
+            data = await run_in_threadpool(picture, data)
+        except ArchiveError as e:
+            raise HTTPException(422, str(e)) from e
+        await run_in_threadpool(people.set_photo, name, data)
+
     @app.post("/api/pictures", dependencies=editors)
     def internet_picture(body: Link):
         """A picture from the internet, for the browser to show and maybe upload as a cover."""
@@ -1539,6 +1610,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def statistics(library: str | None = None, me=Depends(user)):
         with store.db() as db:
             return stats(db, me, library, date.today(), series_key)
+
+    @app.get("/api/words", dependencies=[Depends(user)])
+    def meanings(word: str = Query(max_length=words.LONGEST)):
+        """What a word of a book means, in English. `found` is null when this copy has no dictionary."""
+        return {"found": words.look(word)}
 
     @app.get("/api/history")
     def reading_history(before: Annotated[str | None, Query(pattern=r"^\d{4}-\d\d-\d\d$")] = None, me=Depends(user)):

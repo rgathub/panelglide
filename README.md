@@ -38,6 +38,10 @@ In the controls, View chooses between panels, full pages, two pages and scroll. 
 - **Closing a comic near its end** counts it as finished: in the last tenth, with 5 pages or fewer left. The comic's page then says so, and "Keep my place" undoes it. Only leaving the reader does this, not locking the phone or switching apps, and not without a connection. Each user can switch it off under Settings, Reading.
 - **To see each page whole** after its last panel, switch that on in the same place. Both are kept for each user, on every device.
 
+- **Under ⋮** are also Brightness, "Trim white margins" for whole pages, and "Do not save this time", which lets you look around without moving your place.
+- **After 30 days** away from a comic or a book, the app asks whether to go on or start over. Settings, Reading can switch that off.
+- **Home and End** go to the first and last page, and ? lists the keys.
+
 − and + in the library set the size of covers, on this device.
 
 **The look** is in Settings, Reading: Slate, Wood, Daylight, Midnight or Newsprint, or one look while your device is in light mode and another in dark mode. "Make your own" starts from the look you have and lets you choose four colors. It does not save colors that are hard to read, and offers the nearest that can be read. "Copy as text" gives you a line that someone else can paste under "Add from text". Each user has their own, up to 20. Around the pages of a comic it is always dark.
@@ -52,6 +56,7 @@ An EPUB can be a comic or a book. A comic opens panel by panel like any other. A
 - **Search**, or the / key, finds words anywhere in the book. Capitals and accents do not matter. Choose a place to go there, and "Back to where you were" leads back.
 - **Highlights**: select text and pick one of four colors. Tap a highlight to change its color, add a note or remove it. They are yours alone, and are listed on the book's page and in Bookmarks. In Firefox they need version 140 or later.
 - **Aa** sets the text size, layout, paper (light, sepia or dark), font, line spacing, margins and justified text, for each device. Besides your device's own serif font, there are Literata, Lora, Atkinson Hyperlegible (for poor sight) and OpenDyslexic (for dyslexia).
+- **Meaning**: select one word in an English book, then Meaning, for what it means. The dictionary, [Open English WordNet](https://en-word.net), is part of the app, so no word leaves your server. A link leads to Wiktionary for the rest.
 - Your place is kept to the paragraph, and so are bookmarks. They stay right when you change the text size or go on on another device.
 
 The app shows a book's text, pictures and tables in its own style. Scripts, the book's own fonts and anything from the internet are left out. Copy-protected books cannot be opened. How the app tells a comic from a book is under [EPUB files](#epub-files).
@@ -115,7 +120,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
 
-These are the newest release. A release such as `v1.6.0` also has `1.6.0`, `1.6` and, for NVIDIA, `1.6.0-cuda` and `1.6-cuda`.
+These are the newest release. A release such as `v1.7.0` also has `1.7.0`, `1.7` and, for NVIDIA, `1.7.0-cuda` and `1.7-cuda`.
 
 To build them yourself:
 
@@ -127,8 +132,8 @@ docker build -t panelglide .
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:1.6.0
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.6.0
+image=ghcr.io/rgathub/panelglide:1.7.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.7.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -199,6 +204,9 @@ Set these as environment variables of the container:
 | `PANELGLIDE_COMICVINE_KEY` | none | Your Comic Vine API key, for Match |
 | `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD` | none | Your Metron account, for Match |
 | `PANELGLIDE_GOOGLE_KEY` | none | Your Google Books API key, for Match |
+| `PANELGLIDE_MODELS` | `/data/models` | The folder of the panel models |
+| `PANELGLIDE_PORT` | `8080` | The port the app listens on. In Docker, change the published port instead: the image checks its health on 8080 |
+| `PANELGLIDE_HOST` | `0.0.0.0` | The address it listens on, such as `127.0.0.1` for this computer only when it runs without Docker |
 | `PANELGLIDE_UPDATE_CHECK` | `on` | `off` stops asking GitHub for newer releases |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 
@@ -299,6 +307,17 @@ On a comic's Edit details, Match looks the comic up online and fills in what you
 
 Each can also be given as a file, with `_FILE` at the end of the name, as the password can. The keys stay in the container's settings: PanelGlide keeps them only in memory, never in its database, and never shows them. Every provider starts off; the admin turns them on under Settings, Match. A search sends the comic's title, series and number to that provider.
 
+### Authors
+
+An author's page can have a photo, the years of their life and a short text. Whoever may edit details writes them, uploads a photo or takes one from a link: press Edit on the page. They are kept in `/data`, and shown only to users who can see one of that author's titles.
+
+The admin can also let the app look authors up, under Settings, Match. It starts off. Only the author's name is sent, never your titles, to Wikipedia first and then to Open Library.
+
+- **One author:** Edit, then Look up, lists the people with that name. It says when an article names one of your titles. Nothing is saved until you press Save.
+- **All authors,** of all libraries: a button in the same settings starts it in the background. It saves only sure matches: one person with exactly this name, whose article names one of your titles or series. The unsure ones are listed for you to check. What someone wrote or chose by hand is never replaced. Wikipedia allows about ten requests a minute, so thousands of authors take a day or more. You can stop it and go on later.
+
+Texts from Wikipedia are under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). Photos come only from Wikimedia Commons, with the photographer and license beside them.
+
 ## Details of a comic
 
 Each detail, such as the title, series, number, authors, publisher, year, description or genres, comes from the first of these that has it:
@@ -350,7 +369,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.6.0`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.7.0`. The published images are exactly the ones that were checked.
 
 ## License
 

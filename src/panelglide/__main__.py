@@ -1,6 +1,8 @@
 """Start the web server and the worker process."""
+import math
 import multiprocessing
 import os
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -21,6 +23,18 @@ def setting(name, default=None):
     if file := os.environ.get(f"PANELGLIDE_{name}_FILE"):
         return Path(file).read_text("utf-8").strip()
     return os.environ.get(f"PANELGLIDE_{name}") or default
+
+
+def number(name, default, kind=int, most=math.inf):
+    """A setting that is a number from 0 to `most`. Says which one is wrong, and ends."""
+    text = setting(name, default)
+    try:
+        value = kind(text)
+        if 0 <= value <= most and value != math.inf:
+            return value
+    except ValueError:
+        pass
+    sys.exit(f"PANELGLIDE_{name} must be {'a whole number' if kind is int else 'a number'}, {'at least 0' if most == math.inf else f'from 0 to {most}'}, not {text}")
 
 
 def keep_alive(context, args, stopping):
@@ -50,6 +64,7 @@ def main():
     check = setting("UPDATE_CHECK", "on")
     if check not in ("on", "off"):
         sys.exit(f"PANELGLIDE_UPDATE_CHECK must be on or off, not {check}")
+    threads, cache, port = number("THREADS", "4"), number("CACHE_GB", "5", float), number("PORT", "8080", most=65535)
     library, data = Path(setting("LIBRARY", "/comics")).resolve(), Path(setting("DATA", "/data")).resolve()
     if data.is_relative_to(library) or library.is_relative_to(data):
         sys.exit("The data folder must not be inside the comics folder, nor around it")
@@ -66,20 +81,23 @@ def main():
     password = None if store.user(ADMIN)["password"] else setting("PASSWORD")
     providers = Providers(setting("GOOGLE_KEY"), setting("COMICVINE_KEY"), setting("METRON_USER"), setting("METRON_PASSWORD"))
     updates = Updates()
-    app = create_app(store, library, password, int(float(setting("CACHE_GB", "5")) * 1024 ** 3), scanner, match=providers, updates=updates)
+    app = create_app(store, library, password, int(cache * 1024 ** 3), scanner, match=providers, updates=updates)
     stopping = threading.Event()
     if check == "on":
         updates.start(stopping)
-    args = (store, library, Path(setting("MODELS", str(data / "models"))), device, int(setting("THREADS", "4")))
+    args = (store, library, Path(setting("MODELS", str(data / "models"))), device, threads)
     keeper = threading.Thread(target=keep_alive, args=(multiprocessing.get_context("spawn"), args, stopping))
-    keeper.start()
-    scanner.repeat()
+    # Uvicorn sends itself the signal again once it has shut down. Without this it would end the app there, and leave the worker behind
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
     try:
-        uvicorn.run(app, host=setting("HOST", "0.0.0.0"), port=int(setting("PORT", "8080")), access_log=False,
+        keeper.start()
+        scanner.repeat()
+        uvicorn.run(app, host=setting("HOST", "0.0.0.0"), port=port, access_log=False,
                     timeout_graceful_shutdown=2)
     finally:
         stopping.set()
-        keeper.join()
+        if keeper.ident:
+            keeper.join()
 
 
 if __name__ == "__main__":

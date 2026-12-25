@@ -1,6 +1,6 @@
 [project]
 name = "panelglide"
-version = "1.6.0"
+version = "1.7.0"
 license = "MIT"
 requires-python = ">=3.11"
 # ONNX Runtime comes in one build per device, so the Dockerfile picks it
@@ -17,7 +17,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-panelglide = ["static/*", "static/assets/*"]
+panelglide = ["static/*", "static/assets/*", "words.db"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

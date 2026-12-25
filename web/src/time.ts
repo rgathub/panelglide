@@ -13,6 +13,13 @@ export function dayName(seconds: number, now = new Date()) {
   return days === 0 ? "today" : days === 1 ? "yesterday" : `on ${DATE.format(then)}`;
 }
 
+/** "6 weeks ago", for what is weeks, months or years ago. */
+export function ago(seconds: number, now = Date.now() / 1000) {
+  const days = (now - seconds) / 86_400, [n, unit] = days < 60 ? [days / 7, "week"] : days < 365 ? [days / 30.4, "month"] : [days / 365.25, "year"];
+  const whole = Math.max(1, Math.floor(n));
+  return `${whole} ${unit}${whole === 1 ? "" : "s"} ago`;
+}
+
 export function duration(seconds: number) {
   const minutes = Math.round(seconds / 60);
   if (!minutes) return seconds > 0 ? "<1 min" : "0 min";

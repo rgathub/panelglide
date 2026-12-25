@@ -1,4 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
+import { useLoad } from "../api";
 import { Card, Fan, Notice, Unready } from "../cards";
 import { arrangeAuthors, AUTHOR_SORTS, type AuthorSort, called, compare, groupSeries, letterOf, many, sortComics, sortName } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
@@ -6,13 +7,14 @@ import { useMore } from "../more";
 import { to, useScroll } from "../route";
 import { listed } from "../opened";
 import type { Comic } from "../types";
+import { About, photoOf } from "./author";
 import { Covering } from "./covering";
 
 /** Until the page is closed. */
 let view: { sort: AuthorSort; descending: boolean; letter: string } = { sort: "name", descending: false, letter: "" };
 
 export function Authors() {
-  const { data, error } = useComics(), { library } = useMe(), [{ sort, descending, letter }, redraw] = useState(view);
+  const { data, error } = useComics(), { library } = useMe(), { data: photos } = useLoad<Record<string, string>>("authors"), [{ sort, descending, letter }, redraw] = useState(view);
   const change = (next: Partial<typeof view>) => { view = { ...view, ...next }; redraw(view); };
   const authors = useMemo(() => {
     const found = new Map<string, Comic[]>();
@@ -50,7 +52,7 @@ export function Authors() {
           title="Reverse the order" onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>
       </div>
       <div class="grid wide">
-        {near.map(([name, comics]) => <Fan key={name} name={name} href={to("authors", name)} comics={comics} note={called(comics)} />)}
+        {near.map(([name, comics]) => <Fan key={name} name={name} href={to("authors", name)} comics={comics} note={called(comics)} photo={photos?.[name] && photoOf(name, photos[name])} />)}
       </div>
       {end}
     </>
@@ -70,7 +72,7 @@ export function OneAuthor({ name }: { name: string }) {
   listed(single.map((c) => c.id));      // for the edit window
   return (
     <Covering comics={single} reload={reload}>
-      <div class="bar"><h1>{name}, {called(comics)}</h1></div>
+      <About name={name} count={called(comics)} />
       {!!series.length && (
         <section aria-label="Series">
           <h2 class="part">Series</h2>

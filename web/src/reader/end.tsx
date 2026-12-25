@@ -5,7 +5,7 @@ import { replace, to } from "../route";
 import { Rate } from "../stars";
 import type { OpenComic } from "../types";
 
-export function End({ comic, onRate, onBack, onClose }: { comic: OpenComic; onRate: (stars: number | null) => void; onBack: () => void; onClose: () => void }) {
+export function End({ comic, onRate, onNext, onBack, onClose }: { /** Before the next one opens. */ onNext: () => void; comic: OpenComic; onRate: (stars: number | null) => void; onBack: () => void; onClose: () => void }) {
   const [following, setFollowing] = useState<OpenComic | null>(null);
   const button = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
@@ -22,7 +22,7 @@ export function End({ comic, onRate, onBack, onClose }: { comic: OpenComic; onRa
         {/* Replaces this comic in the history, so that Close still leaves the reader */}
         {following && (
           <a ref={button} class="button main" href={to("read", following.id)}
-            onClick={(e) => { e.preventDefault(); replace(to("read", following.id)); }}>Read next</a>
+            onClick={(e) => { e.preventDefault(); onNext(); replace(to("read", following.id)); }}>Read next</a>
         )}
         <button class="button" onClick={onBack}>Back</button>
         <button class="button" onClick={onClose}>Close</button>

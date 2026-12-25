@@ -11,6 +11,8 @@ __pycache__/
 node_modules/
 # Built from web/
 /src/panelglide/static/
+# Made by tools/dictionary.py
+/src/panelglide/words.db*
 # Planning notes about the owner's own setup
 /docs/superpowers/
 

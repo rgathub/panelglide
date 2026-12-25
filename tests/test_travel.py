@@ -24,6 +24,12 @@ def test_settings_go_with_the_account(client, kid):
     assert of(kid, "settings") is None
 
 
+def test_whether_to_ask_about_starting_over_goes_with_the_account(client):
+    sign_in(client)
+    assert client.put("/api/me/settings", json={"ask": False}).json() == {"ask": False}
+    assert client.put("/api/me/settings", json={"ask": "no way"}).status_code == 422
+
+
 def test_only_what_was_sent_changes(client):
     sign_in(client)
     assert client.put("/api/me/settings", json={"view": "two"}).json() == {"view": "two"}
@@ -109,7 +115,7 @@ def test_the_upgrade_from_27(store):
         before = db.execute("SELECT count(*) FROM comics").fetchone()[0]
     again = Store(store.data)
     with again.db() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 28 and db.execute("SELECT count(*) FROM comics").fetchone()[0] == before
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 29 and db.execute("SELECT count(*) FROM comics").fetchone()[0] == before
     again.save_settings("admin", SETTINGS)
     assert again.own_settings("admin") == SETTINGS
-    assert sqlite3.connect(store.data / "panelglide-before-v28.db").execute("PRAGMA user_version").fetchone()[0] == 27
+    assert sqlite3.connect(store.data / "panelglide-before-v29.db").execute("PRAGMA user_version").fetchone()[0] == 27
