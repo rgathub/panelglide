@@ -192,3 +192,14 @@ def test_a_result_that_is_only_called_tpb_does_not_rename_the_comic(page, server
     edit.get_by_role("button", name="Search").click()
     expect(edit.get_by_role("button", name="Pick TPB, 1999")).to_be_visible()
     assert asked[1].endswith("q=Batman&series=&number=")
+
+
+def test_the_isbn_goes_with_the_search(page, server):
+    turn_google_on(page, server)
+    open_form(page, server, "Plain")
+    edit = window(page)
+    edit.get_by_role("textbox", name="ISBN").fill("978-0-306-40615-7")
+    edit.get_by_role("tab", name="Match").click()
+    with page.expect_request(lambda r: "/match?" in r.url) as sent:
+        edit.get_by_role("button", name="Search").click()
+    assert sent.value.url.endswith("isbn=978-0-306-40615-7")

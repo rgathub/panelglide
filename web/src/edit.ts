@@ -7,8 +7,13 @@ export type Names = { list: string[]; text: string };
 export type Draft = {
   title: string; authors: Names; series: string; series_index: string; publisher: string; year: string; genres: Names; description: string;
   roles: [string, string][];
+  characters: Names; teams: Names; arcs: Names; language: string; isbn: string;
 };
-export const FIELDS: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description", "roles"];
+export const FIELDS: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description", "roles", "characters", "teams", "arcs", "language", "isbn"];
+/** Fields that hold names. */
+export const LISTS = ["authors", "genres", "characters", "teams", "arcs"] as const;
+export type ListField = (typeof LISTS)[number];
+export const isList = (f: Field): f is ListField => (LISTS as readonly Field[]).includes(f);
 
 /** What an author can have done, as the server names it and as it is shown. */
 export const ROLES: [string, string][] = [["Writer", "Writer"], ["Penciller", "Pencils"], ["Inker", "Inks"], ["Colorist", "Colors"],
@@ -22,8 +27,8 @@ export function toggled(roles: [string, string][], name: string, role: string): 
 }
 
 const fold = (name: string) => name.toLowerCase();
-/** Genres are told apart by commas. A name can have one in it. */
-const COMMAS: Partial<Record<Field, boolean>> = { genres: true };
+/** These are told apart by commas. The name of an author can have one in it. */
+export const COMMAS: Partial<Record<Field, boolean>> = { genres: true, characters: true, teams: true, arcs: true };
 
 /** The names with what is in the box added, each once. */
 export function all(field: Field, { list, text }: Names): string[] {
@@ -39,7 +44,7 @@ const typed = (n: number | null) => (n === null ? "" : String(n));
 const number = (text: string) => (text.trim() ? Number(text) : null);
 
 export const draftOf = (v: Values): Draft => ({
-  ...v, authors: { list: v.authors, text: "" }, genres: { list: v.genres, text: "" }, series_index: typed(v.series_index), year: typed(v.year),
+  ...v, ...Object.fromEntries(LISTS.map((f) => [f, { list: v[f], text: "" }])) as Record<ListField, Names>, series_index: typed(v.series_index), year: typed(v.year),
 });
 export function valuesOf(d: Draft): Values {
   const authors = all("authors", d.authors);
@@ -50,7 +55,7 @@ export function valuesOf(d: Draft): Values {
     if (author !== undefined && !roles.some(([n, r]) => n === author && r === role)) roles.push([author, role]);
   }
   roles.sort((a, b) => order(a[1]) - order(b[1]));      // as the server keeps them
-  return { ...d, authors, roles, genres: all("genres", d.genres), series_index: number(d.series_index), year: number(d.year) };
+  return { ...d, authors, roles, genres: all("genres", d.genres), characters: all("characters", d.characters), teams: all("teams", d.teams), arcs: all("arcs", d.arcs), isbn: d.isbn.trim(), series_index: number(d.series_index), year: number(d.year) };
 }
 
 /** Only the fields that differ, so that nobody else's change to another field is undone. */

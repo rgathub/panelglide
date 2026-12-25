@@ -74,7 +74,7 @@ def test_google_books_results():
     assert found[0] == {"provider": "google", "id": "g1", "title": "The Long Night", "series": "", "series_index": None,
                         "year": 2011, "publisher": "Big House", "description": "It is dark.", "authors": ["Ann One"],
                         "roles": [], "genres": ["Comics & Graphic Novels"], "cover": "https://books.google.com/books/content?id=g1",
-                        "full": True}
+                        "full": True, "characters": [], "teams": [], "arcs": [], "language": "", "isbn": ""}
 
 
 def test_what_each_provider_needs():
@@ -283,3 +283,31 @@ def test_metron_is_asked_for_a_series_and_a_number(asked, sent):
     web = everything()
     providers(web, metron_user="u", metron_password="p").search(Settings(match_metron=True), "metron", *asked)
     assert web.asked[0][0].endswith("/issue/?" + sent)
+
+
+def test_characters_teams_arcs_language_and_isbn(store):
+    web = everything()
+    vine = {**VINE_ISSUE["results"], "character_credits": [{"name": "Echo"}, {"name": "Echo"}, {"name": None}], "team_credits": [{"name": "The Watch"}], "story_arc_credits": [{"name": "Dawn"}]}
+    metron = {**METRON_ISSUE, "characters": [{"name": "Echo"}], "teams": [{"name": "The Watch"}], "arcs": [{"name": "Dawn"}]}
+    web.answers["https://comicvine.gamespot.com/api/issue/4000-77/"] = {"status_code": 1, "results": vine}
+    web.answers["https://metron.cloud/api/issue/5/"] = metron
+    found = providers(web, google_key="k", comicvine_key="k", metron_user="u", metron_password="p")
+    for name in ("google", "comicvine", "metron"):
+        store.set(f"match_{name}", True)
+    for one in (found.one(store, "comicvine", "77"), found.one(store, "metron", "5")):
+        assert (one["characters"], one["teams"], one["arcs"]) == (["Echo"], ["The Watch"], ["Dawn"])
+    book = {**GOOGLE["items"][0]["volumeInfo"], "language": "en", "industryIdentifiers": [{"type": "ISBN_10", "identifier": "0306406152"}, {"type": "ISBN_13", "identifier": "9780306406157"}, {"type": "OTHER", "identifier": "UOM:39015058578744"}]}
+    web.answers["https://www.googleapis.com/books/v1/volumes"] = {"items": [{"id": "g1", "volumeInfo": book}]}
+    one = found.search(store, "google", "night")[0]
+    assert (one["language"], one["isbn"]) == ("en", "9780306406157")
+
+
+def test_google_looks_for_the_isbn_first(store):
+    right = {"items": [{"id": "right", "volumeInfo": {"title": "Surely"}}, {"id": "g1", "volumeInfo": {"title": "Both"}}]}
+    web = Web({"https://www.googleapis.com/books/v1/volumes?q=isbn%3A9780306406157": right, "https://www.googleapis.com/books/v1/volumes": GOOGLE})
+    found = providers(web, google_key="k")
+    store.set("match_google", True)
+    assert [f["id"] for f in found.search(store, "google", "night", code="978-0-306-40615-7")] == ["right", "g1"]
+    web.asked.clear()
+    found.search(store, "google", "day", code="nonsense")
+    assert len(web.asked) == 1

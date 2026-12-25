@@ -1,9 +1,9 @@
 /** Names as chips, with a box that suggests names used before, and for authors what each did. */
 import { useId, useRef, useState } from "preact/hooks";
-import { all, type Names, ROLES, toggled } from "./edit";
+import { all, COMMAS, type ListField, type Names, ROLES, toggled } from "./edit";
 
 type Props = {
-  field: "authors" | "genres"; /** "an author" */ one: string; names: Names; options: string[]; onNames: (names: Names) => void;
+  field: ListField; /** "an author" */ one: string; names: Names; options: string[]; onNames: (names: Names) => void;
   roles?: [string, string][]; onRoles?: (roles: [string, string][]) => void;
 };
 
@@ -30,7 +30,7 @@ export function Chips({ field, one, names, options, onNames, roles, onRoles }: P
     if (e.key === "ArrowDown" && shown.length) { e.preventDefault(); setActive((a) => (a + 1) % shown.length); }
     else if (e.key === "ArrowUp" && shown.length) { e.preventDefault(); setActive((a) => (a <= 0 ? shown.length - 1 : a - 1)); }
     else if (e.key === "Escape" && shown.length) { e.preventDefault(); e.stopPropagation(); onNames({ ...names, text: "" }); }
-    else if (e.key === "Enter" || (e.key === "," && field === "genres")) {
+    else if (e.key === "Enter" || (e.key === "," && COMMAS[field])) {
       e.preventDefault();
       add(active >= 0 && shown[active] ? shown[active] : names.text);
     }
@@ -63,7 +63,7 @@ export function Chips({ field, one, names, options, onNames, roles, onRoles }: P
       )}
       <div class="adding">
         <input ref={box} class="field" aria-label={`Add ${one}`} placeholder={`Add ${one}`} value={names.text} autocomplete="off"
-          maxLength={field === "genres" ? 20_000 : 200 /* many can be pasted */}
+          maxLength={COMMAS[field] ? 20_000 : 200 /* many can be pasted */}
           role="combobox" aria-expanded={!!shown.length} aria-controls={id} aria-autocomplete="list"
           aria-activedescendant={active >= 0 && shown[active] ? `${id}-${active}` : undefined}
           onInput={(e) => { onNames({ ...names, text: e.currentTarget.value }); setActive(-1); }}

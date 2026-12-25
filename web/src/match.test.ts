@@ -4,15 +4,16 @@ import { apply, differing, emptyTitle, searchFor } from "./match";
 import type { Result, Values } from "./types";
 
 const VALUES: Values = {
-  title: "A", authors: ["Ann"], series: "", series_index: null, publisher: "P", year: null, genres: ["Horror"], description: "", roles: [],
+  title: "A", authors: ["Ann"], series: "", series_index: null, publisher: "P", year: null, genres: ["Horror"], description: "", roles: [], characters: [], teams: [], arcs: [], language: "", isbn: "",
 };
 const RESULT: Result = {
   provider: "comicvine", id: "77", title: "Dark", authors: ["Ann One", "Bo Two"], series: "Night Watch", series_index: 4, publisher: "Big House",
   year: 2011, genres: [], description: "Night.", roles: [["Ann One", "Writer"], ["Bo Two", "Penciller"]], cover: "https://x/a.jpg", full: true,
+  characters: ["Echo"], teams: [], arcs: ["Dawn"], language: "en", isbn: "",
 };
 
 test("only what differs and was found can be ticked", () => {
-  expect(differing(draftOf(VALUES), RESULT)).toEqual(["title", "authors", "series", "series_index", "publisher", "year", "description"]);
+  expect(differing(draftOf(VALUES), RESULT)).toEqual(["title", "authors", "series", "series_index", "publisher", "year", "description", "characters", "arcs", "language"]);
   expect(differing(draftOf({ ...VALUES, publisher: "Big House" }), RESULT)).not.toContain("publisher");
 });
 
@@ -52,4 +53,11 @@ test("a title with only a number is searched with its series", () => {
   expect(searchFor("Dark Night", "Saga")).toBe("Dark Night");
   expect(searchFor("300 Spartans", "Saga")).toBe("300 Spartans");
   expect(searchFor("", "Saga")).toBe("");
+});
+
+test("found characters and the language go into the draft", () => {
+  const now = apply(draftOf(VALUES), RESULT, ["characters", "language"]);
+  expect(now.characters.list).toEqual(["Echo"]);
+  expect(now.language).toBe("en");
+  expect(now.arcs.list).toEqual([]);
 });

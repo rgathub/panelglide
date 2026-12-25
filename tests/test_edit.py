@@ -19,7 +19,8 @@ FIRST = dict(title="First  one", author="Ann", genre="Manga", publisher="P1", ye
 SECOND = dict(title="Second", author="Bo", genre="Horror", publisher="P2", year=2002, description="D2", series="S2", number=2)
 MINE = {"title": "Mine", "authors": ["Cy, Jr.", "Di"], "series": "My series", "series_index": 7.5, "publisher": "Me", "year": 1999,
         "genres": ["Noir"], "description": "Line\n\nline"}
-EMPTY = {"authors": [], "series": "", "series_index": None, "publisher": "", "year": None, "genres": [], "description": "", "roles": []}
+MORE = {"characters": [], "teams": [], "arcs": [], "language": "", "isbn": ""}
+EMPTY = {**MORE, "authors": [], "series": "", "series_index": None, "publisher": "", "year": None, "genres": [], "description": "", "roles": []}
 
 
 def write(library, values):
@@ -38,7 +39,7 @@ def good(client, store, library):
 
 def found_as(values):
     return {"title": values["title"], "authors": [values["author"]], "series": values["series"], "series_index": values["number"],
-            "publisher": values["publisher"], "year": values["year"], "genres": [values["genre"]], "description": values["description"], "roles": []}
+            "publisher": values["publisher"], "year": values["year"], "genres": [values["genre"]], "description": values["description"], "roles": [], **MORE}
 
 
 def details(c, key):

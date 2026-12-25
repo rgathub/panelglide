@@ -6,8 +6,9 @@ import json
 
 from .shelves import composed, folded, series_name
 
-COLUMNS = ("title", "series", "series_index", "publisher", "year", "description")
-LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag")}
+COLUMNS = ("title", "series", "series_index", "publisher", "year", "description", "language", "isbn")
+NAMED = ("characters", "teams", "arcs")     # story arcs
+LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag"), **{name: (f"comic_{name}", "name") for name in NAMED}}
 CREATORS = ("Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor")
 FIELDS = (*COLUMNS, *LISTS, "roles")    # roles: [name, role] pairs, a role one of CREATORS
 SCANNED = {"authors": "creators", "genres": "tags"}     # what the scan calls them

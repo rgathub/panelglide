@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_access import NEW, kid  # noqa: F401 (fixture)
 from test_app import client, library, sign_in, store  # noqa: F401 (fixtures)
+from test_upgrade import NEWER
 
 from panelglide.keys import MOST, tidy
 
@@ -128,8 +129,10 @@ def test_what_koreader_sends_opens_only_its_sync(signed):
 def test_a_database_from_before_gets_them(store):
     with store.db() as db:
         db.execute("PRAGMA user_version=25")
+        for change in NEWER:
+            db.execute(change)
         for table in ("keys", "files", "synced"):
             db.execute(f"DROP TABLE {table}")
     again = type(store)(store.data)
     assert again.key_user(again.add_key("admin", "Kobo", None)["key"])["id"] == "admin"
-    assert (store.data / "panelglide-before-v26.db").is_file()
+    assert (store.data / "panelglide-before-v27.db").is_file()

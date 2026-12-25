@@ -3,7 +3,7 @@ import { all, changes, draftOf, ROLES, toggled, valuesOf } from "./edit";
 import type { Values } from "./types";
 
 const VALUES: Values = {
-  title: "A", authors: ["Ann"], series: "S", series_index: 1, publisher: "P", year: null, genres: ["Horror"], description: "", roles: [],
+  title: "A", authors: ["Ann"], series: "S", series_index: 1, publisher: "P", year: null, genres: ["Horror"], description: "", roles: [], characters: [], teams: [], arcs: [], language: "", isbn: "",
 };
 
 test("what is left in the box counts, once, and only genres are split at commas", () => {
@@ -42,4 +42,9 @@ test("the roles have short labels in order", () => {
 test("a role goes with its author whatever the case", () => {
   const draft = draftOf({ ...VALUES, authors: ["John Smith"], roles: [["john smith", "Writer"], ["John Smith", "Writer"], ["JOHN SMITH", "Inker"]] } as Values);
   expect(valuesOf(draft).roles).toEqual([["John Smith", "Writer"], ["John Smith", "Inker"]]);
+});
+
+test("characters are names like genres, told apart by commas", () => {
+  const draft = { ...draftOf({ ...VALUES, characters: ["Echo"] }), characters: { list: ["Echo"], text: "echo, Moon Knight" } };
+  expect(changes({ ...VALUES, characters: ["Echo"] }, valuesOf(draft))).toEqual({ characters: ["Echo", "Moon Knight"] });
 });

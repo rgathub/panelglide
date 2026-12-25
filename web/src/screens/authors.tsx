@@ -1,6 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 import { Card, Fan, Notice, Unready } from "../cards";
-import { arrangeAuthors, AUTHOR_SORTS, type AuthorSort, called, compare, groupSeries, letterOf, many, sortComics } from "../library";
+import { arrangeAuthors, AUTHOR_SORTS, type AuthorSort, called, compare, groupSeries, letterOf, many, sortComics, sortName } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
@@ -23,7 +23,7 @@ export function Authors() {
     }
     return [...found];
   }, [data]);
-  const letters = useMemo(() => [...new Set(authors.map(([name]) => letterOf(name)))].sort((a, b) => Number(a === "Others") - Number(b === "Others") || compare(a, b)), [authors]);
+  const letters = useMemo(() => [...new Set(authors.map(([name, comics]) => letterOf(sort === "surname" ? sortName(comics.find((c) => c.sorts?.[name]), name) : name)))].sort((a, b) => Number(a === "Others") - Number(b === "Others") || compare(a, b)), [authors, sort]);
   const only = letters.includes(letter) ? letter : "";       // another library may have none
   const shown = useMemo(() => arrangeAuthors(authors, sort, descending, only), [authors, sort, descending, only]);
   const { some: near, end } = useMore(shown, `${library} ${sort} ${descending} ${only}`);
@@ -42,7 +42,7 @@ export function Authors() {
         )}
         <select aria-label="Sort by" value={sort} onChange={(e) => {
           const by = e.currentTarget.value as AuthorSort;
-          change({ sort: by, descending: by !== "name" });
+          change({ sort: by, descending: by !== "name" && by !== "surname" });
         }}>
           {Object.entries(AUTHOR_SORTS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
         </select>

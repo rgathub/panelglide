@@ -8,7 +8,7 @@ const comic = (id: string, more: Partial<Comic> = {}) => ({
 const rows = [rowOf(comic("a")), rowOf(comic("b", { series: "", series_spelled: "", series_index: null })), rowOf(comic("c", { genres: [] }))];
 
 test("a row holds what can be typed", () => {
-  expect(rows[0]).toEqual({ id: "a", title: "A", series: "S", series_index: "1", year: "2000", publisher: "P", authors: "Ann", genres: "Horror" });
+  expect(rows[0]).toEqual({ id: "a", title: "A", series: "S", series_index: "1", year: "2000", publisher: "P", authors: "Ann", genres: "Horror", characters: "", teams: "", arcs: "", language: "" });
 });
 
 test("only changed rows and fields are sent, as values", () => {
@@ -57,4 +57,9 @@ test("names that start with a quote do not run together", () => {
 
 test("a quote that is not closed is part of the name", () => {
   expect(namesIn('"Weird Al" Yankovic, "Open, Bo')).toEqual(['"Weird Al" Yankovic', '"Open', "Bo"]);
+});
+
+test("characters, teams and arcs are names too", () => {
+  const before = [rowOf(comic("a", { characters: ["Echo"] }))];
+  expect(rowsToSave(before, applyAll(applyAll(before, "characters", "Ronin", "add"), "language", "fr"))).toEqual([{ id: "a", characters: ["Echo", "Ronin"], language: "fr" }]);
 });

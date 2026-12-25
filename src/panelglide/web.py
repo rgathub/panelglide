@@ -24,13 +24,14 @@ from .archive import ArchiveError, why
 from . import api, apps, chapters, fetch, files
 from .contents import Finder, look, whereabouts
 from .match import NAMES as PROVIDERS, MatchError, NotReady, Providers
-from .details import CREATORS, FIELDS, with_authors
+from .codes import isbn, language
+from .details import CREATORS, FIELDS, NAMED, with_authors
 from .devices import device
 from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
 from .scan import ignored, reclassify, scan
 from .shelves import composed, entries, folded, following, home, series_key, series_name
-from .stats import in_year, stats
+from .stats import history, in_year, of_title, stats
 from .store import USED_SECONDS, Replaced
 from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
@@ -305,6 +306,42 @@ class SeriesDirection(Direction):
     key: str = Field(max_length=1000)
 
 
+class Opened(BaseModel):
+    """One's own column of Calibre, and whether everyone sees it."""
+    name: str = Field(max_length=1000)
+    open: bool
+
+
+class Column(BaseModel):
+    name: str = Field(max_length=1000)
+
+
+class OneFilter(BaseModel):
+    kind: str = Field(max_length=20)
+    value: str = Field(max_length=1000)
+
+
+class View(BaseModel):
+    """What the library shows, as the web app has it."""
+    filters: list[OneFilter] = Field(max_length=30)
+    sort: str = Field(max_length=20)
+    descending: bool
+    grouped: bool
+
+
+class ChangedFilter(BaseModel):
+    name: Name | None = None
+    home: bool | None = None
+    view: View | None = None
+
+
+class SavedFilter(ChangedFilter):
+    name: Name
+    library: str = Field(max_length=100)
+    home: bool
+    view: View
+
+
 class SeriesHidden(Hidden):
     library: str = Field(max_length=100)
     key: str = Field(max_length=1000)
@@ -314,11 +351,24 @@ Names = Annotated[list[Annotated[str, _line("name", 200)]], Field(max_length=10_
 Number = _between(0, 100_000, "The number must be between 0 and 100000")
 
 
+def _code(text):
+    if text.strip() and not (code := language(text)):
+        raise ValueError("The language must be a code of two or three letters, such as en")
+    return code if text.strip() else ""
+
+
+def _isbn(text):
+    if text.strip() and not (number := isbn(text)):
+        raise ValueError("This is not an ISBN. Check its digits")
+    return number if text.strip() else ""
+
+
 class Shared(BaseModel):
     """Details that can be the same for several comics. Only the fields that were sent count."""
     series: Annotated[str, _line("series", 500)] = ""
     publisher: Annotated[str, _line("publisher", 500)] = ""
     year: Annotated[int | None, BeforeValidator(_integer), _between(1000, 9999, "The year must be between 1000 and 9999")] = None
+    language: Annotated[str, Field(max_length=100), AfterValidator(_code)] = ""
 
 
 class Details(Shared):
@@ -326,6 +376,10 @@ class Details(Shared):
     authors: Names = []
     series_index: Annotated[float | None, Number] = None
     genres: Names = []
+    characters: Names = []
+    teams: Names = []
+    arcs: Names = []
+    isbn: Annotated[str, Field(max_length=100), AfterValidator(_isbn)] = ""
     roles: Annotated[list[tuple[Annotated[str, _line("name", 200)], Literal[CREATORS]]], Field(max_length=10_000)] = []
     description: Annotated[str, AfterValidator(_text)] = ""
     cover_page: int | None = None
@@ -388,6 +442,9 @@ class SeveralDetails(Shared):
     comics: list[str] = Field(min_length=1, max_length=100_000)
     authors: NamesChange | None = None
     genres: NamesChange | None = None
+    characters: NamesChange | None = None
+    teams: NamesChange | None = None
+    arcs: NamesChange | None = None
     number_from: Annotated[float | None, Number] = None     # in the order of the comics
 
 
@@ -697,6 +754,36 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             raise HTTPException(409, "This is the device you are using. Press Sign out instead")
         store.end_sessions(me["id"], here, session_id)
 
+    @app.get("/api/filters")
+    def saved_filters(me=Depends(user)):
+        """This user's own, of the libraries they have."""
+        mine = {one["id"] for one in store.libraries(me)}
+        return [f for f in store.filters(me["id"]) if f["library"] in mine]
+
+    def kept(call):
+        try:
+            key = call()
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+        if not key:
+            raise HTTPException(404, "There is no such filter")
+        return key
+
+    @app.post("/api/filters")
+    def save_filter(body: SavedFilter, me=Depends(user)):
+        if body.library not in {one["id"] for one in store.libraries(me)}:
+            raise HTTPException(404, "No such library")
+        return {"id": kept(lambda: store.save_filter(me["id"], **body.model_dump()))}
+
+    @app.put("/api/filters/{filter_id}", status_code=204)
+    def change_filter(filter_id: str, body: ChangedFilter, me=Depends(user)):
+        kept(lambda: store.save_filter(me["id"], filter_id, **body.model_dump()))
+
+    @app.delete("/api/filters/{filter_id}", status_code=204)
+    def delete_filter(filter_id: str, me=Depends(user)):
+        if not store.delete_filter(me["id"], filter_id):
+            raise HTTPException(404, "There is no such filter")
+
     @app.get("/api/me/keys")
     def own_keys(me=Depends(user)):
         return store.keys(me["id"])
@@ -818,18 +905,33 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/libraries", dependencies=admins)
     def libraries():
-        added, left = store.libraries(), store.count_left_out()
+        added, left, columns = store.libraries(), store.count_left_out(), store.columns()
         scanned = store.get("scan") or {}
         errors, going = scanned.get("errors") or {}, scanned.get("libraries", []) if scanned.get("active") else []
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
                                "books": one["books"], "left_out": left.get(one["id"], 0),
                                "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
-                               "chapters": finder.state(one["id"]),
+                               "chapters": finder.state(one["id"]), "columns": columns.get(one["id"], []),
                                "scanning": one["id"] in going or scanner.waits(one["id"]), "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added]),
                 "writable": folders.writable(), "scan_hours": store.get("scan_hours", SCAN_HOURS)}
 
+
+    def column(library, name, ticked=False):
+        if not any(c["name"] == name and (c["yes"] is not None or not ticked) for c in store.columns().get(library, [])):
+            raise HTTPException(404, "There is no such column in this library")
+
+    @app.put("/api/libraries/{library_id}/columns", status_code=204, dependencies=admins)
+    def open_column(body: Opened, key=Depends(shelf)):
+        column(key, body.name)
+        store.open_column(key, body.name, body.open)
+
+    @app.post("/api/libraries/{library_id}/read", dependencies=admins)
+    def finish_marked(body: Column, key=Depends(shelf)):
+        """The titles that are ticked in this column of Calibre become finished for the admin, once."""
+        column(key, body.name, ticked=True)
+        return {"marked": store.finish_marked(ADMIN, key, body.name)}
 
     @app.post("/api/libraries", dependencies=admins)
     def add_library(body: NewLibrary):
@@ -998,7 +1100,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         stopped = finder.get("warning") if not finder.get("device") else None
         if me["id"] != ADMIN:       # it can name folders of the server
             stopped = "the admin can see why" if stopped and me["fix"] else None
-        return {**entry, "finding": bool(store.finding(comic["library"]) or store.asked(comic["id"])),
+        more = json.loads(comic["more"]) if comic["more"] else {}
+        return {**entry, **more, "isbn": comic["isbn"], "finding": bool(store.finding(comic["library"]) or store.asked(comic["id"])),
                 "finder_problem": stopped, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": deletable(comic), "pages": pages,
                 "bookmarks": store.bookmarks(me["id"], comic["id"]), "highlights": store.highlights(me["id"], comic["id"]),
                 "next": following(everything, comic["id"])}
@@ -1155,8 +1258,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.get("/api/comics/{comic_id}/match", dependencies=editors)
     def match_comic(provider: str, q: str = Query("", max_length=500), series: str = Query("", max_length=500),
-                    number: str = Query("", max_length=20), comic=Depends(wanted)):
-        return matched(lambda: providers.search(store, provider, q, series, number))
+                    number: str = Query("", max_length=20), isbn: str = Query("", max_length=20), comic=Depends(wanted)):
+        return matched(lambda: providers.search(store, provider, q, series, number, isbn))
 
     @app.get("/api/comics/{comic_id}/match/{provider}/{key}", dependencies=editors)
     def match_one(provider: str, key: str, comic=Depends(wanted)):
@@ -1239,10 +1342,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def edit_several(body: SeveralDetails, me=Depends(editor)):
         if body.number_from is not None and body.number_from + len(body.comics) - 1 > 100_000:
             raise HTTPException(422, "The last number would be over 100000")
-        same = body.model_dump(include={"series", "publisher", "year"}, exclude_unset=True)
+        same = body.model_dump(include={"series", "publisher", "year", "language"}, exclude_unset=True)
 
         def changes(i, now):
-            lists = {name: change.on(now[name]) for name in ("authors", "genres") if (change := getattr(body, name))}
+            lists = {name: change.on(now[name]) for name in ("authors", "genres", *NAMED) if (change := getattr(body, name))}
             numbered = body.number_from is not None and same.get("series", now["series"])      # a number is one in a series
             return {**same, **lists, **({"series_index": body.number_from + i} if numbered else {})}
         if not store.edit(me, body.comics, changes):
@@ -1371,6 +1474,17 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def statistics(library: str | None = None, me=Depends(user)):
         with store.db() as db:
             return stats(db, me, library, date.today(), series_key)
+
+    @app.get("/api/history")
+    def reading_history(before: Annotated[str | None, Query(pattern=r"^\d{4}-\d\d-\d\d$")] = None, me=Depends(user)):
+        """What this user read, day by day, in all libraries."""
+        with store.db() as db:
+            return history(db, me, before)
+
+    @app.get("/api/comics/{comic_id}/history")
+    def history_of(comic=Depends(wanted), me=Depends(user)):
+        with store.db() as db:
+            return of_title(db, me, comic["id"])
 
     @app.get("/api/stats/year")
     def year_of(year: Annotated[int | None, Query(ge=1970, le=9999)] = None, me=Depends(user)):

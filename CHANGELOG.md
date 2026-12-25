@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Comics have characters, teams, story arcs, a language and an ISBN, read from `ComicInfo.xml`, Calibre and EPUB files. Match finds them too, and
+  Edit details can change them. On a comic's page each leads to the others that share it.
+- More filters: those above, from one year to another, when you last read it, and your own columns of Calibre. Only the admin sees those
+  columns, until they are opened to everyone in Settings, Libraries.
+- Filters can be saved under a name, and be a shelf on Home. They follow you to every device.
+- A yes or no column of Calibre, such as Read, can mark its titles as finished for the admin, in Settings, Libraries.
+- Reading history: a title's page shows when you started and finished it, each time, and how long you read on which days. Reading history in Stats
+  lists what you read day by day. Each user sees only their own, and what was read before the update is there too.
+- Authors can be sorted by last name, and titles of one year by their full date.
+- A comic's page links to Goodreads and to the web page that its file names.
+- Match looks for the ISBN first in Google Books.
+- The first scan after the update reads the details of every file again, so it takes longer than usual.
+
 ## [1.5.0] - 2026-12-24
 
 Your library in other apps, with KOReader keeping your place, a Scroll view for comic strips, and more pages split into panels. Coming

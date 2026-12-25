@@ -132,6 +132,12 @@ main:has(> .selecting) { display: flex; flex-direction: column; padding-bottom: 
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 12px var(--side) 0; list-style: none; }
 .filters li { display: flex; align-items: center; min-width: 0; padding-left: 12px; border: 1px solid var(--ledge); border-radius: 4px; overflow-wrap: anywhere; }
 .filters button { min-width: 42px; min-height: 40px; border: 0; background: none; font-size: 20px; } .filters button:hover { color: var(--accent); }
+.narrowed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px var(--side) 0; } .narrowed .filters { padding: 0; } .narrowed .button { min-height: 40px; }
+.kept { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .kept strong { overflow-wrap: anywhere; }
+.keeping { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .naming.years .field { flex: 0 1 130px; }
+.ledge h2 a { color: inherit; text-decoration: none; } .ledge h2 a:hover { text-decoration: underline; }
+.rows .columns { flex: 1 1 100%; } .columns summary { cursor: pointer; min-height: 40px; align-content: center; } .columns ul { padding: 0; list-style: none; }
+.columns li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; } .columns li > span { flex: 1 1 200px; overflow-wrap: anywhere; }
 .filters .all { padding: 0; border: 0; } .filters .all button { padding: 0 12px; font-size: inherit; }
 .naming { flex: 1 1 100%; } .naming .field { flex: 1 1 200px; max-width: 420px; }
 .naming ul { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; max-height: 40vh; overflow: auto; list-style: none; } .naming li .button { overflow-wrap: anywhere; }
@@ -244,6 +250,14 @@ dt:has(+ dd .choose) { align-self: center; }  dt:has(+ dd .rate) { line-height: 
 .stats h1 { font-size: 26px; }
 .stats h2 { font-size: 19px; margin-bottom: 12px; }
 .stats section { padding: 24px 0 8px; }
+.stats .figures + p { margin-top: 20px; }
+.past-reading dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 24px; margin: 0; } .past-reading dt { color: var(--soft); } .past-reading dd { margin: 0; }
+.past-reading summary { cursor: pointer; min-height: 40px; align-content: center; } .past-reading :is(th, td) { padding: 4px 24px 4px 0; text-align: left; }
+.history { max-width: 860px; padding: 24px var(--side) 40px; } .history section { margin-top: 24px; } .history h2 { font-size: 17px; } .history ul { margin: 0; padding: 0; list-style: none; }
+.history li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; padding: 8px 0; border-bottom: 1px solid var(--ledge); }
+.history .title { flex: 1 1 220px; display: flex; align-items: center; gap: 14px; min-width: 0; color: inherit; text-decoration: none; } .history a.title:hover b { text-decoration: underline; }
+.history .title b { font-weight: 600; overflow-wrap: anywhere; } .history small { display: block; color: var(--soft); } .history .thumb { flex: 0 0 36px; height: 54px; display: flex; align-items: center; } .history .thumb img { max-width: 100%; max-height: 100%; }
+.history .spent { display: flex; gap: 14px; color: var(--soft); } .history .spent strong { color: var(--accent); font-weight: 600; } .history > .button { margin-top: 24px; }
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 20px 24px; }
 .figures div { display: flex; flex-direction: column-reverse; }
 .figures dd { font-size: 28px; white-space: nowrap; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -507,7 +521,7 @@ main.away { margin: 0; padding: env(safe-area-inset-top) 0 28px; }
   .bar.of-library { gap: 8px; padding: 8px 16px; } .bar.of-library :is(h1, a.button, .by-select, .sizes) { order: -1; }
   .bar.of-library h1 { flex: 1 1 72px; } .bar.of-library .button { padding-left: 10px; padding-right: 10px; } .bar.of-library .button.icon { padding: 0; }
   .bar.of-library select { flex: 1 1 80px; } .roomy { display: none; }
-  .bar .button.main, .bar .choose { flex: 1 1 100%; }
+  .bar .button.main, .bar .choose { flex: 1 1 100%; } .bar .naming.years .button { flex: 0 0 auto; } .bar .naming.years .field { flex: 1 1 100px; }
   .bar .choose button { flex: 1; }
   .bar.of-series h1 { flex-basis: 100%; } .bar.of-series .button.main { flex: 1 1 0; min-width: 0; }
   .covered { grid-template-columns: 110px minmax(0, 1fr); } .covered .adding { flex-wrap: wrap; } .editing .covered .adding .field { flex: 1 1 100%; }

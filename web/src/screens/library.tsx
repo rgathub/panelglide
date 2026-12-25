@@ -3,19 +3,24 @@ import { listed } from "../opened";
 import { api, useLoad } from "../api";
 import { Asking, Card, Empty, Fan, focusTitle, Notice, Unready } from "../cards";
 import { AGES, ageName } from "../ages";
-import { byName, called, compare, decade, filterComics, type Filter, type Group, groupSeries, groupsOf, type Lack, LACKS, kindsOf, many, search, SHOWS, type Sort, sortComics, SORTS, withFilter } from "../library";
+import { byName, called, compare, decade, filterComics, type Filter, type Group, groupSeries, groupsOf, type Lack, LACKS, kindsOf, many, READ, search, SHOWS, type Sort, sortComics, SORTS, withFilter } from "../library";
+import { columnsOf, ownFilter, ownName, said } from "../finding";
+import { named } from "../languages";
 import { useComics, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
 import { Holder, SelectButton } from "../picking";
 import { COVER_SIZES, remember, settings, sizeCovers } from "../settings";
-import type { Comic, Tag } from "../types";
+import type { Comic, SavedFilter, Tag } from "../types";
 import { Covering } from "./covering";
 import { Naming } from "./naming";
+import { closeFilter, openFilter, OpenSaved, Saving, Years } from "./saving";
 
 const unique = (values: string[], order = compare) => [...new Set(values.filter(Boolean))].sort(order);
-const NAMES = ["genre", "publisher", "author"] as const, FEW = 60;       // more are not in the menu, but found by typing
+const NAMES = ["genre", "publisher", "author", "character", "team", "arc"] as const, FEW = 60;       // more are not in the menu, but found by typing
 const STARS = { 5: "5 stars", 4: "4 stars and up", 3: "3 stars and up", "": "Not rated" };
+/** Kinds whose name in the menu is another one. */
+const KINDS: Record<string, string> = { arc: "story arc" };
 const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 
 /** For the admin, who has tags. */
@@ -36,16 +41,28 @@ const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
     case "tag": return value ? tags.find((t) => t.id === value)?.name ?? "Tag" : "No tag";
     case "lacks": return LACKS[value];
     case "decade": return `${value}s`;
+    case "language": return value ? named(value) : "No language";
+    case "read": return READ[value];
+    case "own": return ownName(value);
+    case "years": {
+      const [from, to] = value.split("-");
+      return !to ? `From ${from}` : !from ? `Up to ${to}` : from === to ? from! : `${from} to ${to}`;
+    }
   }
   return value;
 };
 /** From an address, if it is one. */
 const asked = (kind: string, value: string) =>
-  (["author", "genre", "publisher", "tag"].includes(kind) || (kind === "show" && (SHOWS as readonly string[]).includes(value)) ? { kind, value } as Filter : null);
+  (["author", "genre", "publisher", "tag", "character", "team", "arc", "language"].includes(kind) || (kind === "show" && (SHOWS as readonly string[]).includes(value)) ? { kind, value } as Filter : null);
 
 /** `kind` and `value` come from the address: a search, or the comics of one author or genre. */
 export function Library({ kind, value }: { kind: string; value: string }) {
-  const { data, error, reload } = useComics(), { me, library } = useMe(), tags = useTags();
+  return kind === "saved" ? <OpenSaved id={value} /> : <Listed kind={kind} value={value} />;
+}
+
+function Listed({ kind, value }: { kind: string; value: string }) {
+  const { data, error, reload } = useComics(), { me, library } = useMe(), tags = useTags(), { data: allSaved = [], reload: resaved } = useLoad<SavedFilter[]>("filters");
+  const saved = allSaved.filter((f) => f.library === library);
   const [{ sort, descending, group, seed, covers, filters: kept }, redraw] = useState(settings);
   const filters = useMemo(() => {
     const one = asked(kind, value), wanted = !kind ? kept : one ? [one] : [];
@@ -64,11 +81,13 @@ export function Library({ kind, value }: { kind: string; value: string }) {
     const all = data ?? [];
     return {
       genre: unique(all.flatMap((c) => c.genres), byName), publisher: unique(all.map((c) => c.publisher), byName),
-      author: unique(all.flatMap((c) => c.authors), byName), decade: unique(all.map((c) => (c.year === null ? "" : decade(c.year)))).reverse(),
+      author: unique(all.flatMap((c) => c.authors), byName),
+      character: unique(all.flatMap((c) => c.characters ?? []), byName), team: unique(all.flatMap((c) => c.teams ?? []), byName), arc: unique(all.flatMap((c) => c.arcs ?? []), byName),
+      language: unique(all.map((c) => c.language ?? "")).map((code) => [code, named(code)] as const).sort((a, b) => compare(a[1], b[1])), own: columnsOf(all), decade: unique(all.map((c) => (c.year === null ? "" : decade(c.year)))).reverse(),
       lacks: (Object.keys(LACKS) as Lack[]).filter((l) => all.some((c) => c.lacks.includes(l))),
     };
   }, [data]);
-  const [naming, setNaming] = useState<(typeof NAMES)[number] | null>(null), long = NAMES.filter((k) => options[k].length > FEW);
+  const [naming, setNaming] = useState<string | null>(null), long = NAMES.filter((k) => options[k].length > FEW);
   const whole = useMemo(() => (group ? new Map(groupSeries(data ?? []).map((g) => [g.key, g.comics])) : null), [data, group]);       // also what is filtered out
   const groups = useMemo(() => (group ? groupsOf(shown, sort, descending) : null), [group, shown, sort, descending]);
   const inOrder = useMemo(() => (groups ? groups.flatMap((g) => g.comics) : shown), [groups, shown]);
@@ -76,14 +95,29 @@ export function Library({ kind, value }: { kind: string; value: string }) {
   if (!data) return <Unready title="The library did not load" error={error} />;
   if (!data.length) return <Empty />;
   const setFilters = (next: Filter[]) => {
+    if (!next.length || kind) closeFilter();
     change({ filters: next });
     if (kind) location.hash = "#/library";
   };
   const pickFilter = (text: string) => {
-    if (text.startsWith("find:")) return setNaming(text.slice(5) as typeof naming);
+    if (text.startsWith("find:")) return setNaming(text.slice(5));
     setNaming(null);
+    const keep = text.startsWith("saved:") && saved.find((f) => f.id === text.slice(6));
+    if (keep) {
+      openFilter(keep);
+      redraw(settings);
+      if (kind) location.hash = "#/library";
+      return;
+    }
     const at = text.indexOf(":");
     setFilters(text ? withFilter(filters, { kind: text.slice(0, at), value: text.slice(at + 1) } as Filter) : []);
+  };
+  const column = (find: string) => options.own.find(([name]) => `own ${name}` === find)!;
+  const names = (find: string) => (find.startsWith("own ") ? column(find)[1].map(said) : options[find as (typeof NAMES)[number]]);
+  const picking = (find: string, name: string) => {
+    if (!find.startsWith("own ")) return `${find}:${name}`;
+    const [own, values] = column(find);
+    return `own:${ownFilter(own, values.find((v) => said(v) === name)!).value}`;
   };
   const starred = sort === "rating" || filters.some((f) => f.kind === "stars");
   const missing = me.admin && filters.some((f) => f.kind === "show" && f.value === "missing") ? shown : [];
@@ -101,33 +135,46 @@ export function Library({ kind, value }: { kind: string; value: string }) {
         <button type="button" class="button" aria-label="Group series" aria-pressed={group} onClick={() => change({ group: !group })}>Group<span class="roomy">&nbsp;series</span></button>
         <select aria-label="Show" value="" onChange={(e) => { const picked = e.currentTarget.value; e.currentTarget.value = ""; pickFilter(picked); }}>
           <option value="">{filters.length ? "Add a filter" : `All ${kindsOf(data).toLowerCase()}`}</option>
+          {!!saved.length && <optgroup label="Saved">{saved.map((f) => <option key={f.id} value={`saved:${f.id}`}>{f.name}</option>)}</optgroup>}
           {(mixed || filters.some((f) => f.kind === "kind")) && <optgroup label="Kind"><option value="kind:comic">Comics</option><option value="kind:book">Books</option></optgroup>}
           <optgroup label="Show">{SHOWS.map((s) => <option key={s} value={`show:${s}`}>{sentence(s)}</option>)}</optgroup>
           <optgroup label="Reads">
             <option value="direction:ltr">Left to right</option>
             <option value="direction:rtl">Right to left</option>
           </optgroup>
+          <optgroup label="Last read">{Object.entries(READ).map(([k, name]) => <option key={k} value={`read:${k}`}>{name}</option>)}</optgroup>
           <optgroup label="Rating">{(["5", "4", "3", ""] as const).map((n) => <option key={n} value={`stars:${n}`}>{STARS[n]}</option>)}</optgroup>
           <optgroup label="Age rating">
             {AGES.map(([age, name]) => <option key={age} value={`age:${age}`}>{name}</option>)}
             <option value="age:">No rating</option>
           </optgroup>
           {!!options.lacks.length && <optgroup label="Missing details">{options.lacks.map((l) => <option key={l} value={`lacks:${l}`}>{LACKS[l]}</option>)}</optgroup>}
-          {!!options.decade.length && <optgroup label="Decade">{options.decade.map((d) => <option key={d} value={`decade:${d}`}>{d}s</option>)}</optgroup>}
+          {!!options.decade.length && <optgroup label="Year"><option value="find:years">From… to…</option>{options.decade.map((d) => <option key={d} value={`decade:${d}`}>{d}s</option>)}</optgroup>}
+          {!!options.language.length && (
+            <optgroup label="Language">
+              {options.language.map(([code, name]) => <option key={code} value={`language:${code}`}>{name}</option>)}
+              <option value="language:">No language</option>
+            </optgroup>
+          )}
+          {options.own.map(([column, values]) => (
+            <optgroup key={column} label={column}>
+              {values.length > FEW ? <option value={`find:own ${column}`}>{column}…</option> : values.map((v) => <option key={String(v)} value={`own:${ownFilter(column, v).value}`}>{sentence(said(v))}</option>)}
+            </optgroup>
+          ))}
           {me.admin && (
             <optgroup label="Tag">
               {tags.map((t) => <option key={t.id} value={`tag:${t.id}`}>{t.name}</option>)}
               <option value="tag:">No tag</option>
             </optgroup>
           )}
-          {!!long.length && <optgroup label="By name">{long.map((k) => <option key={k} value={`find:${k}`}>{sentence(k)}…</option>)}</optgroup>}
+          {!!long.length && <optgroup label="By name">{long.map((k) => <option key={k} value={`find:${k}`}>{sentence(KINDS[k] ?? k)}…</option>)}</optgroup>}
           {NAMES.filter((k) => options[k].length && !long.includes(k)).map((k) => (
-            <optgroup key={k} label={sentence(k)}>{options[k].map((v) => <option key={v} value={`${k}:${v}`}>{v}</option>)}</optgroup>
+            <optgroup key={k} label={sentence(KINDS[k] ?? k)}>{options[k].map((v) => <option key={v} value={`${k}:${v}`}>{v}</option>)}</optgroup>
           ))}
         </select>
         <select aria-label="Sort by" value={sort} onChange={(e) => {
           const by = e.currentTarget.value as Sort;
-          change({ sort: by, descending: by !== "title" && by !== "author", ...(by === "random" && { seed: Date.now() % 2 ** 31 }) });
+          change({ sort: by, descending: !["title", "author", "surname"].includes(by), ...(by === "random" && { seed: Date.now() % 2 ** 31 }) });
         }}>
           {Object.entries(SORTS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
         </select>
@@ -139,7 +186,8 @@ export function Library({ kind, value }: { kind: string; value: string }) {
               onClick={() => { change({ covers: covers + by }); sizeCovers(); }}>{sign}</button>
           ))}
         </span>
-        {naming && <Naming key={naming} kind={naming} names={options[naming]} onPick={(name) => pickFilter(`${naming}:${name}`)} onClose={() => setNaming(null)} />}
+        {naming === "years" && <Years onPick={(years) => pickFilter(`years:${years}`)} onClose={() => setNaming(null)} />}
+        {naming && naming !== "years" && <Naming key={naming} kind={KINDS[naming] ?? naming.replace(/^own /, "")} names={names(naming)} onPick={(name) => pickFilter(picking(naming, name))} onClose={() => setNaming(null)} />}
         {!!missing.length && (
           <Asking button="Clear missing comics" sure={`Clear ${missing.length}`} onYes={async () => {
             const { cleared } = await api<{ cleared: number }>("comics/clear", { method: "POST", body: { comics: missing.map((c) => c.id) } });
@@ -149,13 +197,16 @@ export function Library({ kind, value }: { kind: string; value: string }) {
         )}
       </div>
       {!!filters.length && (
+        <div class="narrowed">
         <ul class="filters" aria-label="Filters">
           {filters.map((f) => {
             const name = nameOf(f, tags);
-            return <li key={f.kind}>{name}<button type="button" aria-label={`Remove filter ${name}`} onClick={() => { setFilters(filters.filter((other) => !same(other, f))); focusTitle(); }}>×</button></li>;
+            return <li key={`${f.kind} ${f.value}`}>{name}<button type="button" aria-label={`Remove filter ${name}`} onClick={() => { setFilters(filters.filter((other) => !same(other, f))); focusTitle(); }}>×</button></li>;
           })}
           {filters.length > 1 && <li class="all"><button type="button" onClick={() => { setFilters([]); focusTitle(); }}>Clear all</button></li>}
         </ul>
+        {kind !== "search" && <Saving all={saved} view={{ filters, sort, descending, group }} linked={!!kind} onChange={resaved} />}
+        </div>
       )}
       {!shown.length ? <Notice title="Nothing matches"><button class="button" onClick={() => pickFilter("")}>Show all</button></Notice> : (
         <div class={group ? "grid grouped" : "grid"}>

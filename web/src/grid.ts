@@ -2,10 +2,12 @@
 import type { Comic } from "./types";
 
 /** A row as typed: numbers stay text, names are told apart by commas. One with a comma in it is in quotes, as in CSV. */
-export type Row = { id: string; title: string; series: string; series_index: string; year: string; publisher: string; authors: string; genres: string };
+export type Row = { id: string; title: string; series: string; series_index: string; year: string; publisher: string; authors: string; genres: string; characters: string; teams: string; arcs: string; language: string };
 export type Column = Exclude<keyof Row, "id">;
 export const COLUMNS: [Column, string][] = [["title", "Title"], ["series", "Series"], ["series_index", "Number"], ["year", "Year"],
-  ["publisher", "Publisher"], ["authors", "Authors"], ["genres", "Genres"]];
+  ["publisher", "Publisher"], ["authors", "Authors"], ["genres", "Genres"],
+  ["characters", "Characters"], ["teams", "Teams"], ["arcs", "Story arcs"], ["language", "Language"]];
+export const LISTS = new Set<Column>(["authors", "genres", "characters", "teams", "arcs"]);
 export type How = "replace" | "add" | "remove";
 
 const typed = (n: number | null) => (n === null ? "" : String(n));
@@ -26,11 +28,12 @@ export const namesAs = (names: string[]) => names.map(quoted).join(", ");
 export const rowOf = (c: Comic): Row => ({
   id: c.id, title: c.title, series: c.series_spelled, series_index: typed(c.series_index), year: typed(c.year), publisher: c.publisher,
   authors: namesAs(c.authors), genres: namesAs(c.genres),
+  characters: namesAs(c.characters ?? []), teams: namesAs(c.teams ?? []), arcs: namesAs(c.arcs ?? []), language: c.language ?? "",
 });
 
 /** What a cell means to the server. */
 function value(column: Column, text: string): unknown {
-  if (column === "authors" || column === "genres") return namesIn(text);
+  if (LISTS.has(column)) return namesIn(text);
   if (column === "series_index" || column === "year") {
     if (!text.trim()) return null;
     const n = Number(text);
@@ -57,7 +60,7 @@ export function rowsToSave(before: Row[], now: Row[]) {
 export function applyAll(rows: Row[], column: Column, text: string, how: How = "replace"): Row[] {
   const names = namesIn(text), has = (list: string[], name: string) => list.some((n) => fold(n) === fold(name));
   return rows.map((row) => {
-    if ((column !== "authors" && column !== "genres") || how === "replace") return { ...row, [column]: column === "authors" || column === "genres" ? namesAs(names) : text };
+    if (!LISTS.has(column) || how === "replace") return { ...row, [column]: LISTS.has(column) ? namesAs(names) : text };
     const now = namesIn(row[column]);
     const next = how === "add" ? [...now, ...names.filter((n) => !has(now, n))] : now.filter((n) => !has(names, n));
     return { ...row, [column]: namesAs(next) };

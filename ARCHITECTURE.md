@@ -62,13 +62,13 @@ In `src/panelglide`:
 | `chapters.py` | A book's chapters, cleaned with an allowlist, its contents and pictures |
 | `contents.py` | Finds the chapters of books without a good contents table |
 | `xmls.py` | Reads XML from files, without entities |
-| `details.py` | The details of a comic, and the corrections to them |
+| `details.py`, `codes.py` | The details of a comic, and the corrections to them. One form for languages and ISBNs |
 | `worker.py` | Finds panels, one comic and one page at a time |
 | `model.py`, `combine.py` | Runs the ONNX models and decides between them, and joins what they found |
 | `detect.py`, `leftover.py` | Classic detection from the gutters, and artwork the panels leave out |
 | `order.py` | The reading order of panels |
 | `pages.py` | Pages, covers and other pictures beside a comic, resized and cached |
-| `shelves.py`, `stats.py` | Home's shelves and series, and the figures |
+| `shelves.py`, `stats.py` | Home's shelves and series, the figures and the reading history |
 | `uploads.py` | Uploads, which arrive in pieces |
 | `files.py` | The files beside a comic, which of them are pictures, and deleting supporting ones |
 | `fetch.py`, `match.py` | Fetching from the internet, and details from Google Books, Comic Vine and Metron |
@@ -90,6 +90,11 @@ goes on, marks nothing as missing, and says to look again.
 Details come from the file name and folder, then what an EPUB says about itself, then Calibre's `metadata.opf`, then the
 `ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over
 all of them, and the scan notes what it found beneath it, so that a correction can be undone.
+
+What only `metadata.opf` can say (the date, how authors sort, one's own columns of Calibre, numbers at other sites) stays when that
+file is deleted, until the comic itself is another file. `store.library` leaves out one's own columns for everyone but the admin,
+except those the admin opened. Saved filters are kept on the server, but what they show is worked out in the browser, by `library.ts`, so
+there is one set of rules.
 
 Star ratings are of two kinds: `comics.stars` is what the files say, here with Calibre before `ComicInfo.xml`, as one's own rating
 says more than a community's, and `ratings` has those of each user, which count before it for them. They have nothing to do with age ratings.

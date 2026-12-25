@@ -5,6 +5,7 @@ import { api, useLoad } from "../api";
 import { Cover, Direction, focused, focusTitle, Notice, useReturn } from "../cards";
 import { ageName } from "../ages";
 import { type Named, percent, type Whereabouts } from "../book";
+import { named } from "../languages";
 import { progress } from "../library";
 import { useMe } from "../me";
 import { finishedEarly, forgetEarly, keepPlace, setFinished } from "../place";
@@ -14,10 +15,26 @@ import type { Comic, OpenComic, Spot, Tag } from "../types";
 import { BookLights, ComicMarks } from "./bookmarks";
 import { BookContents } from "./chapters";
 import { Rate } from "../stars";
+import { TitleHistory } from "./history";
 import { Keep } from "./offline";
 import { AgePicker, TagPicker } from "./tags";
 
 const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+/** "5 March 1994" or "March 1994", as it is written here. */
+const dayOf = (text: string) => {
+  const [year, month, day] = text.split("-").map(Number) as [number, number, number?];
+  return new Intl.DateTimeFormat(undefined, { year: "numeric", month: "long", ...(day && { day: "numeric" }) }).format(new Date(year, month - 1, day ?? 1));
+};
+/** Its pages elsewhere. */
+function Elsewhere({ comic: c }: { comic: OpenComic }) {
+  const book = /^\d+/.exec(c.ids?.goodreads ?? "")?.[0], links: [string, string][] = book ? [["Goodreads", `https://www.goodreads.com/book/show/${book}`]] : [];
+  try {
+    const web = c.web ? new URL(c.web) : null;
+    if (web && /^https?:$/.test(web.protocol)) links.push([web.hostname.replace(/^www\./, ""), web.href]);
+  } catch { /* no address after all */ }
+  return links.length ? <Fact name="Links">{links.map(([name, href], i) => [i > 0 && ", ", <a key={href} href={href} target="_blank" rel="noopener noreferrer">{name}</a>])}</Fact> : null;
+}
 
 const Links = ({ kind, names }: { kind: string; names: string[] }) => (
   <>{names.map((name, i) => [i > 0 && ", ", <a key={name} href={kind === "author" ? to("authors", name) : to("library", kind, name)}>{name}</a>])}</>
@@ -113,13 +130,13 @@ export function ComicPage({ id }: { id: string }) {
   const pages = c.page_count || c.pages.length;
   const waits = !c.missing && (c.state === "queued" || c.state === "processing"), before = c.pages.some((p) => p.mode);
   const readable = !!c.pages.length, book = c.kind === "book";
-  const published = [c.publisher, c.year].filter(Boolean).join(", ");
+  const published = [c.publisher, c.published ? dayOf(c.published) : c.year].filter(Boolean).join(", ");
   return (
     <article class="item">
       <Cover key={c.cover_version} comic={{ ...c, page_count: pages }} width={800} />
       <div>
         <h1>{c.title}</h1>
-        {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` #${c.series_index}`}</p>}
+        {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` #${c.series_index}${c.count ? ` of ${c.count}` : ""}`}</p>}
         <Credits authors={c.authors} roles={c.kind === "book" ? {} : c.roles} />
         {c.state === "failed" && <p class="problem">This comic could not be processed: {c.error}</p>}
         {c.state === "done" && !book && me.fix && (c.error || (pressed && !c.finding && c.finder_problem)) && (
@@ -179,6 +196,12 @@ export function ComicPage({ id }: { id: string }) {
             {/* Without tags of the admin's own, Tags has the same */}
             {!!(c.genres.length && c.tags.length) && <Fact name="Genres"><Links kind="genre" names={c.genres} /></Fact>}
             {!!(c.tags.length || c.genres.length) && <Fact name="Tags"><Tags ids={c.tags} genres={c.genres} /></Fact>}
+            {!!c.characters?.length && <Fact name="Characters"><Links kind="character" names={c.characters} /></Fact>}
+            {!!c.teams?.length && <Fact name="Teams"><Links kind="team" names={c.teams} /></Fact>}
+            {!!c.arcs?.length && <Fact name="Story arcs">{c.arcs.map((arc, i) => [i > 0 && ", ", <a key={arc} href={to("library", "arc", arc)}>{arc}</a>, c.arc_numbers?.[arc] && `, part ${c.arc_numbers[arc]}`])}</Fact>}
+            {c.language && <Fact name="Language"><a href={to("library", "language", c.language)}>{named(c.language)}</a></Fact>}
+            {c.isbn && <Fact name="ISBN">{c.isbn}</Fact>}
+            <Elsewhere comic={c} />
             {c.age !== null && <Fact name="Age rating">{ageName(c.age)}</Fact>}
             {book ? (within?.entries ?? 0) > 1 && <Fact name="Chapters">{within!.entries}</Fact> : !!pages && <Fact name="Pages">{pages}{!!c.unsure_pages && `, ${c.unsure_pages} shown whole`}</Fact>}
             {waits && (
@@ -195,6 +218,7 @@ export function ComicPage({ id }: { id: string }) {
           </dl>
           {c.description && <p class="about">{c.description}</p>}
         </div>
+        <TitleHistory comic={c} />
         <ComicMarks comic={c} names={within?.marks} onChange={reload} />
         <BookLights book={c} onChange={reload} />
       </div>

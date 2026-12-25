@@ -10,8 +10,14 @@ export type Comic = {
   finished: number | null; updated: number | null;
   /** This user hid it, or its series, from what Home continues, and has not read on since. */ hidden: boolean; series_hidden: boolean;
   /** The youngest it is for, if it has a rating. */ age: number | null; /** What its file says. */ age_file: number | null; /** By the admin, not by its file. */ rated: boolean;
+  /** These are only there when it has some. `sorts`: how names of its authors sort, where that is not by the last word. `published`: the date, when more than the year is known. */
+  characters?: string[]; teams?: string[]; arcs?: string[]; language?: string; published?: string; sorts?: Record<string, string>; /** One's own columns of Calibre. */ own?: Record<string, Own>;
   /** This user's own, from 1 to 5. */ stars: number | null; /** What its file says, also parts of one. */ stars_file: number | null;
 };
+
+export type Own = boolean | number | string | string[];
+/** `view` is what the library showed when it was saved. */
+export type SavedFilter = { id: string; name: string; library: string; home: boolean; view: { filters: { kind: string; value: string }[]; sort: string; descending: boolean; grouped: boolean } };
 
 export type Stop = { page: number; width: number | null; height: number | null; box: Box | null };
 export type Shelf = { name: string; comics: (Comic & { stop?: Stop })[] };
@@ -19,7 +25,7 @@ export type Shelf = { name: string; comics: (Comic & { stop?: Stop })[] };
 export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[]; corrected?: boolean;
   /** Boxes found on a page that is shown whole because they are unsure. */
   maybe?: Box[] };
-export type OpenComic = Comic & { /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; /** What each author did, by name, from ComicInfo.xml. */ roles: Record<string, string[]>; pages: Page[]; next: string | null; bookmarks: Mark[]; highlights: Light[];
+export type OpenComic = Comic & { isbn: string; /** Its numbers elsewhere, such as at Goodreads. */ ids?: Record<string, string>; web?: string; /** Of issues in its series. */ count?: number; /** Its place in each story arc. */ arc_numbers?: Record<string, string>; /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; /** What each author did, by name, from ComicInfo.xml. */ roles: Record<string, string[]>; pages: Page[]; next: string | null; bookmarks: Mark[]; highlights: Light[];
   /** Its panels are looked for: in its library, or because someone asked for this one. */ finding: boolean; /** Why the panel finder did not start, for those who may fix panels. */ finder_problem: string | null };
 /** A bookmark of this user. */
 export type Mark = Spot & { note: string; created: number };
@@ -31,6 +37,7 @@ export type Values = {
   title: string; authors: string[]; series: string; series_index: number | null; publisher: string; year: number | null; genres: string[]; description: string;
   /** What each author did: pairs of name and role. */
   roles: [string, string][];
+  characters: string[]; teams: string[]; /** Story arcs. */ arcs: string[]; /** A code, such as "en". */ language: string; isbn: string;
 };
 export type Field = keyof Values;
 /** A provider of details, as the admin set it up. */
@@ -60,7 +67,8 @@ export type Tag = { id: string; name: string; comics: number; users: string[] };
 export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };
 export type Libraries = {
   libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; scanning: boolean; error: string | null;
-    /** Looking for the chapters of its books, since the server started. */ chapters: { active: boolean; done: number; of: number; made: number } | null }[];
+    /** Looking for the chapters of its books, since the server started. */ chapters: { active: boolean; done: number; of: number; made: number } | null;
+    /** One's own of Calibre. `yes`: on how many it is ticked, if it is a yes or no. `open`: everyone sees it. */ columns: { name: string; comics: number; yes: number | null; open: boolean }[] }[];
   /** Folders in the comics folder that are not libraries yet. */
   available: string[];
   /** How often all are scanned. 0 is only when the app starts. */
@@ -74,6 +82,10 @@ export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", num
 
 export type Collection = { id: string; name: string; comics: string[] };
 export type Day = { day: string; seconds: number; pages: number };
+/** When one title was read, the last first. `marked`: a column of Calibre said that it was read, but not when. */
+export type TitlePast = { started: string | null; finishes: number[]; marked: boolean; days: Day[] };
+/** Some days of reading, the last first. `next` asks for the days before them. */
+export type Past = { days: { day: string; titles: { id: string; title: string; cover_version: string; /** By the admin. */ deleted: boolean; seconds: number; pages: number; finished: boolean }[] }[]; next: string | null };
 export type Stats = {
   /** With the books. */ comics: number; books: number; pages: number; /** Comics whose pages are known. */ counted: number; bytes: number; series: number; authors: number; today: string; days: Day[];
   top_genres: [string, number][]; top_authors: [string, number][];
