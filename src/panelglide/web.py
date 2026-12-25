@@ -29,6 +29,7 @@ from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, with_authors
 from .devices import device
 from .libraries import Folders, NameTooLong
+from .like import like
 from .pages import PageCache, page_names, picture
 from .scan import ignored, reclassify, scan
 from .shelves import composed, entries, folded, following, home, series_key, series_name
@@ -1182,6 +1183,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
             if saved["mode"] == "panels" and panel < len(saved["panels"]):
                 found["box"] = {k: saved["panels"][panel][k] for k in "xywh"}
         return found
+
+    @app.get("/api/comics/{comic_id}/like")
+    def more_like_it(request: Request, comic=Depends(readable), me=Depends(user)):
+        return listing(request, like(store, me, comic))
 
     @app.get("/api/comics/{comic_id}")
     def open_comic(comic=Depends(readable), me=Depends(user)):

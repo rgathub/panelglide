@@ -16,6 +16,7 @@ import { BookLights, ComicMarks } from "./bookmarks";
 import { BookContents } from "./chapters";
 import { Rate } from "../stars";
 import { TitleHistory } from "./history";
+import { MoreLike } from "./like";
 import { Keep } from "./offline";
 import { AgePicker, TagPicker } from "./tags";
 import { Doom } from "./trash";
@@ -125,6 +126,7 @@ export function ComicPage({ id }: { id: string }) {
   const readable = !!c.pages.length, book = c.kind === "book";
   const published = [c.publisher, c.published ? dayOf(c.published) : c.year].filter(Boolean).join(", ");
   return (
+    <>
     <article class="item">
       <Cover key={c.cover_version} comic={{ ...c, page_count: pages }} width={800} />
       <div>
@@ -162,9 +164,14 @@ export function ComicPage({ id }: { id: string }) {
             {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}
             {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
             {me.download && !c.missing && <a class="button" href={`/api/comics/${c.id}/file`} download>Download</a>}
-            {me.admin && !c.missing && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
           </div>
         )}
+        <div class="pickers">
+          <Collect comics={[c.id]} />
+          {me.admin && <TagPicker comics={[c]} onChange={reload} />}
+          {me.admin && <AgePicker comics={[c]} onChange={reload} />}
+          {me.admin && !c.missing && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>Delete</button>}
+        </div>
         {deleting && (
           <div class="collect"><Doom comics={[c]} onClose={() => setDeleting(false)} onDone={(refused) => {
             if (!refused.length) return replace("#/library");
@@ -172,11 +179,6 @@ export function ComicPage({ id }: { id: string }) {
             setDeleting(false);
           }} /></div>
         )}
-        <div class="pickers">
-          <Collect comics={[c.id]} />
-          {me.admin && <TagPicker comics={[c]} onChange={reload} />}
-          {me.admin && <AgePicker comics={[c]} onChange={reload} />}
-        </div>
         {problem && <p class="problem" role="alert">{problem}</p>}
         <div class="told">
           <dl>
@@ -216,6 +218,8 @@ export function ComicPage({ id }: { id: string }) {
         <BookLights book={c} onChange={reload} />
       </div>
     </article>
+    {!c.missing && <MoreLike comic={c} />}
+    </>
   );
 }
 

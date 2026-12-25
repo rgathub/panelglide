@@ -908,3 +908,8 @@ body.windowed { overflow: hidden; }
 .copies > li > a { flex: none; width: 84px; } .copies > li > div { flex: 1; display: block; min-width: 0; }
 .copies dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 6px 0; font-size: 14px; } .copies dt { color: var(--soft); } .copies dd { margin: 0; overflow-wrap: anywhere; }
 .copies label { display: flex; align-items: center; gap: 10px; min-height: 44px; } .copies input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+
+/* More like this */
+.alike { margin: 0 40px; padding: 20px 0; border-top: 1px solid var(--ledge); } .alike h2 { margin: 0 0 14px; font-size: 18px; }
+.alike > div { display: flex; align-items: flex-start; gap: 20px; padding: 4px 4px 14px; overflow-x: auto; } .alike .card { flex: none; width: var(--cover); }
+@media (max-width: 720px) { .alike { margin: 0 var(--side); } }

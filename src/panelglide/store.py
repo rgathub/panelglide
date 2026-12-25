@@ -565,9 +565,11 @@ class Store:
 
     # --- reading ---
 
-    def library(self, user, library=None, beside=None):
-        """Every comic the user may see, with their place, its genres and authors, and for the admin its tags. With `beside`, only this comic and its series."""
+    def library(self, user, library=None, beside=None, only=None):
+        """Every comic the user may see, with their place, its genres and authors, and for the admin its tags. With `beside`, only this comic and its series, and with `only` those with these ids."""
         allowed, values = rule(user, library)
+        if only is not None:
+            allowed, values = f"c.id IN ({','.join('?' * len(only))}) AND {allowed}", [*only, *values]
         with self.db() as db:
             if beside:
                 key = series_key(beside["series"])
