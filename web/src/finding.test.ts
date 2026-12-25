@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { arrangeAuthors, filterComics, sortComics, sortName, withFilter, yearsOf } from "./library";
 import { named } from "./languages";
-import { columnsOf, ownFilter, viewOf } from "./finding";
+import { columnsOf, ownFilter, shelfOf, viewOf } from "./finding";
 import type { Comic } from "./types";
 
 const DAY = 86_400, NOW = 1_800_000_000;
@@ -67,4 +67,14 @@ test("a saved view from another version keeps what is still known", () => {
   const good = { filters: [{ kind: "genre", value: "Horror" }], sort: "title", descending: true, grouped: true };
   expect(viewOf(good)).toEqual({ filters: good.filters, sort: "title", descending: true, group: true });
   expect(viewOf({ ...good, filters: [...good.filters, { kind: "smell", value: "x" }, { kind: "show", value: "x" }], sort: "smell" })).toEqual({ filters: good.filters, sort: "title", descending: true, group: true });
+});
+
+test("finished on an unknown day is neither never nor lately", () => {
+  const list = [comic("marked", { finished: NOW, updated: 0 }), comic("never")];
+  for (const [value, wanted] of [["never", ["never"]], ["week", []], ["before", []]] as const) expect(filterComics(list, [{ kind: "read", value }]).map((c) => c.id)).toEqual(wanted);
+});
+
+test("a shelf on Home has nothing whose file is gone", () => {
+  const list = [comic("here", { genres: ["Horror"] }), comic("gone", { genres: ["Horror"], missing: true })];
+  expect(shelfOf(list, { filters: [{ kind: "genre", value: "Horror" }], sort: "title", descending: false, grouped: false }, true).map((c) => c.id)).toEqual(["here"]);
 });

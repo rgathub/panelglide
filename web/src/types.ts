@@ -85,8 +85,8 @@ export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", num
 
 export type Collection = { id: string; name: string; comics: string[] };
 export type Day = { day: string; seconds: number; pages: number };
-/** When one title was read, the last first. `marked`: only a column of Calibre said that it was finished. */
-export type TitlePast = { started: string | null; finishes: { at: number; marked: boolean }[]; days: Day[] };
+/** When one title was read, the last first. `marked`: a column of Calibre said that it was read, but not when. */
+export type TitlePast = { started: string | null; finishes: number[]; marked: boolean; days: Day[] };
 /** Some days of reading, the last first. `next` asks for the days before them. */
 export type Past = { days: { day: string; titles: { id: string; title: string; cover_version: string; /** By the admin. */ deleted: boolean; seconds: number; pages: number; finished: boolean }[] }[]; next: string | null };
 export type Stats = {

@@ -72,7 +72,7 @@ def test_tag_a_series_and_make_a_child_profile(page, server):
     expect(page.get_by_text("You are signed in as Kid")).to_be_visible()
     expect(page.get_by_role("heading", name="Panel finder")).to_have_count(0)
     page.goto(server.url + "/#/settings/users")
-    expect(page.get_by_role("heading", name="Reading")).to_be_visible()
+    expect(page.get_by_role("heading", name="Reading", exact=True)).to_be_visible()
     assert page.get_by_role("navigation", name="Settings").get_by_role("link").all_text_contents() == ["Reading", "Account"]
 
 
@@ -694,7 +694,7 @@ def test_a_way_back_from_an_address_that_is_not_for_them(page, server):
     sign_in(page, NEW, "Kid")
     page.set_viewport_size({"width": 375, "height": 812})
     page.goto(server.url + "/#/settings/users/new")
-    expect(page.get_by_role("heading", name="Reading")).to_be_visible()
+    expect(page.get_by_role("heading", name="Reading", exact=True)).to_be_visible()
     page.locator("main").get_by_role("link", name="Settings", exact=True).click()
     expect(page.get_by_role("navigation", name="Settings")).to_be_visible()
 

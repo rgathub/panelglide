@@ -115,6 +115,7 @@ def _stars(text, most):
 
 COLUMN = "calibre:user_metadata"
 MOST_COLUMNS, LONGEST = 30, 200
+MOST_EXACT = 2 ** 53        # beyond this a browser rounds
 EXTRAS = ("published", "sorts", "own", "more")      # what is only shown, and never corrected
 
 
@@ -124,7 +125,7 @@ def _day(year, month, day):
         return None
     try:
         return date(year, int(month), int(day)).isoformat()
-    except ValueError:
+    except (ValueError, OverflowError):
         return f"{year}-{int(month):02}"
 
 
@@ -134,17 +135,24 @@ def _guessed(name):
     return name if "," in name or len(words) < 2 else f"{words[-1]}, {' '.join(words[:-1])}"
 
 
+def _text(value):
+    """Short, and without halves of letters, which JSON can hold and nothing can store."""
+    return value.strip()[:LONGEST].encode("utf-8", "replace").decode()
+
+
 def _own(columns):
     """One's own columns of Calibre that a list can be filtered by, as {name: value}, from {its key: what Calibre notes}."""
     def told(value):
         if isinstance(value, bool):
             return value
         if isinstance(value, (int, float)):
-            return (int(value) if value == int(value) else value) if math.isfinite(value) else None
+            if not abs(value) <= MOST_EXACT:       # also not a number at all
+                return None
+            return int(value) if value == int(value) else value
         if isinstance(value, str):
-            return value.strip()[:LONGEST]
+            return _text(value)
         if isinstance(value, list):
-            return list(dict.fromkeys(filter(None, (v.strip()[:LONGEST] for v in value[:100] if isinstance(v, str)))))
+            return list(dict.fromkeys(filter(None, (_text(v) for v in value[:100] if isinstance(v, str)))))
         return None
 
     found = {}
@@ -152,7 +160,7 @@ def _own(columns):
         if isinstance(column, dict) and column.get("datatype") in ("bool", "text", "enumeration", "int", "float"):
             value, name = told(column.get("#value#")), column.get("name")
             if value not in (None, "", []) or value is False:
-                found[name.strip()[:LONGEST] if isinstance(name, str) and name.strip() else key.lstrip("#")] = value
+                found[_text(name) if isinstance(name, str) and name.strip() else _text(key.lstrip("#"))] = value
     return found
 
 
@@ -239,7 +247,7 @@ def metadata(path, relative, info=None, opf=True, inside=None):
     found["authors"] = ", ".join(found["creators"])
     found.setdefault("roles", [])
     # Without a metadata.opf, what it said before stays: None
-    sorts = {name: how for name, how in found.pop("sorted", {}).items() if name in found["creators"] and how != _guessed(name)}
+    sorts = {name: how for name, how in ((composed(name), how) for name, how in found.pop("sorted", {}).items()) if name in found["creators"] and how != _guessed(name)}
     more = {name: found.pop(name) for name in ("ids", "web", "count", "arc_numbers") if name in found}
     for name, value in (("sorts", sorts), ("own", found.pop("own", None)), ("more", more)):
         found[name] = composed(json.dumps(value, ensure_ascii=False)) if value else "" if there else None
@@ -756,6 +764,10 @@ def scan(store, folders, library=MAIN):
             entry = keep(db, old["id"], entry)
             if old["fingerprint"] != mark:      # what was known without a metadata.opf was about another file
                 entry.update({name: entry[name] or "" for name in EXTRAS})
+            elif entry["own"] is None and entry["more"]:        # nor is there one now: the numbers of other sites that it told stay
+                ids = (_json(db.execute("SELECT more FROM comics WHERE id=?", (old["id"],)).fetchone()[0]) or {}).get("ids")
+                if ids:
+                    entry["more"] = json.dumps({"ids": ids, **_json(entry["more"])}, ensure_ascii=False)
             # Another file, or one that came back, was put there by someone, so it is not ours to delete
             db.execute("UPDATE comics SET uploaded=0 WHERE id=? AND (missing<>0 OR fingerprint<>? OR mtime<>?)", (old["id"], mark, mtime))
             db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "

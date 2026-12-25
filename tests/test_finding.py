@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import zipfile
+from datetime import date
 
 import pytest
 from test_app import library, make_comic, rows, store  # noqa: F401 (fixtures)
@@ -270,3 +271,61 @@ def test_upgrade_from_26_reads_the_files_again(store, library):
 
 OLDER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("language", "isbn", "published", "sorts", "own", "more")) + tuple(
     f"DROP TABLE {name}" for name in ("comic_characters", "comic_teams", "comic_arcs", "saved_filters"))
+
+
+# --- what a review found ---
+
+@pytest.mark.parametrize("day", ["99999999999999999999", "0", "31x"])
+def test_an_impossible_day_does_not_stop_a_scan(store, library, day):
+    with_info(library / "night.cbz", f"<ComicInfo><Title>Night</Title><Year>2000</Year><Month>1</Month><Day>{day}</Day></ComicInfo>")
+    scan(store, library.parent)
+    assert listed(store, "Night")["published"] == "2000-01"
+
+
+def test_odd_values_of_own_columns_do_not_stop_a_scan(store, library):
+    beside(library, opf(own={"#big": {"name": "Big", "datatype": "int", "#value#": 10 ** 400}, "#odd": {"name": "Odd \ud800", "datatype": "text", "#value#": "a\ud800b"},
+                             "#read": OWN["#read"]}))
+    scan(store, library.parent)
+    assert listed(store, "Good, Vol. 1")["own"] == {"Odd ?": "a?b", "Read": True}
+
+
+def test_a_name_sorts_as_said_however_its_letters_are_stored(store, library):
+    import unicodedata
+    name = unicodedata.normalize("NFD", "José Ortiz Núñez")
+    beside(library, opf().replace("</metadata>", f'<dc:creator opf:file-as="{unicodedata.normalize("NFD", "Ortiz Núñez, José")}">{name}</dc:creator></metadata>'))
+    scan(store, library.parent)
+    with store.db() as db:
+        assert json.loads(db.execute("SELECT sorts FROM comics WHERE title='Good, Vol. 1'").fetchone()[0])["José Ortiz Núñez"] == "Ortiz Núñez, José"
+
+
+def test_numbers_of_other_sites_stay_without_the_opf(client, store, library):
+    with_info(next((library / "A/Good (1)").glob("*.cbz")), "<ComicInfo><Count>12</Count></ComicInfo>")
+    beside(library, opf())
+    scan(store, library.parent)
+    sign_in(client)
+    key = listed(store, "Good, Vol. 1")["id"]
+    assert client.get(f"/api/comics/{key}").json()["ids"] == {"goodreads": "4395"}
+    next(library.rglob("metadata.opf")).unlink()
+    scan(store, library.parent)
+    page = client.get(f"/api/comics/{key}").json()
+    assert (page["ids"], page["count"]) == ({"goodreads": "4395"}, 12)
+
+
+def test_a_marked_title_stays_known_as_finished_and_out_of_the_days(client, store, library):
+    beside(library, opf())
+    scan(store, library.parent)
+    sign_in(client)
+    key = listed(store, "Good, Vol. 1")["id"]
+    client.post("/api/libraries/main/read", json={"name": "Read"})
+    told = lambda: client.get(f"/api/comics/{key}/history").json()
+    assert told() == {"started": None, "finishes": [], "marked": True, "days": []}
+    assert client.get("/api/history").json()["days"] == []
+    assert not listed(store, "Good, Vol. 1")["updated"]          # nobody knows when it was read
+    store.save_place(ADMIN, key, 1, 0)                           # reading it again
+    assert told()["marked"] and not listed(store, "Good, Vol. 1")["finished"]
+    store.set_finished(ADMIN, key, True)
+    assert client.get("/api/stats").json()["finished"] == {"all": 1, "year": 1}
+    assert len(told()["finishes"]) == 1 and told()["marked"]
+    assert client.get("/api/stats/year").json()["years"] == [date.today().year]
+    store.set_finished(ADMIN, key, False)
+    assert not told()["marked"]
