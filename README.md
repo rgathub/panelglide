@@ -204,6 +204,9 @@ Set these as environment variables of the container:
 | `PANELGLIDE_COMICVINE_KEY` | none | Your Comic Vine API key, for Match |
 | `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD` | none | Your Metron account, for Match |
 | `PANELGLIDE_GOOGLE_KEY` | none | Your Google Books API key, for Match |
+| `PANELGLIDE_MODELS` | `/data/models` | The folder of the panel models |
+| `PANELGLIDE_PORT` | `8080` | The port the app listens on. In Docker, change the published port instead: the image checks its health on 8080 |
+| `PANELGLIDE_HOST` | `0.0.0.0` | The address it listens on, such as `127.0.0.1` for this computer only when it runs without Docker |
 | `PANELGLIDE_UPDATE_CHECK` | `on` | `off` stops asking GitHub for newer releases |
 | `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
 

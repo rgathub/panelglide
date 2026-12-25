@@ -12,6 +12,8 @@ Coming from 1.6, a copy of the old database is saved in `/data` first, as `panel
 - "Do not save this time", under ⋮ in the reader, lets you look around without moving your place.
 - Under ⋮ in the reader: Brightness, and "Trim white margins" for whole pages of a comic.
 - Home and End go to the first and last page, and ? lists the keys.
+- Without Docker, stopping the app also ends the process that finds panels. It kept running before.
+- A setting that must be a number, such as `PANELGLIDE_THREADS`, is named when it is not one, instead of an error of Python.
 
 ## [1.6.0] - 2026-12-24
 
