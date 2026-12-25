@@ -7,7 +7,7 @@ the development workflow.
 
 ## Goals that shape the design
 
-- **Comic files stay as they are.** Nothing changes, replaces or renames an existing file. What
+- **What is in a file stays as it is.** Nothing writes into, replaces or renames an existing file. Only the admin can delete one. What
   people correct is kept in the database or in `/data`. The only writes to the comics mount are
   new uploads, new library folders, the app's own `.panelglide` files, and what the
   admin deletes: a title is moved to the trash with its files, and deleted for good when the admin
@@ -25,8 +25,8 @@ the development workflow.
 
 ```
   /comics ─────► scan ─────────► SQLite index ◄───────► web server ◄────► web app
-  (read-only,    (thread in      and queue              (FastAPI)         (Preact, in
-   or uploads)    the server)    /data                      ▲              the browser)
+  (read; uploads (thread in      and queue              (FastAPI)         (Preact, in
+   and trash)     the server)    /data                      ▲              the browser)
      │                               ▲                      │
      │                               │ comics, state        │ panels, corrections
      └──────────► worker process ────┘                      │

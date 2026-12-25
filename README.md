@@ -4,7 +4,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rgathub/panelglide/badge)](https://scorecard.dev/viewer/?uri=github.com/rgathub/panelglide)
 [![Open Source Helpers](https://codetriage.com/rgathub/panelglide/badges/users.svg)](https://codetriage.com/rgathub/panelglide)
 
-A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ, CBR or EPUB comic and saves them as JSON. Your comic files are never changed.
+A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ, CBR or EPUB comic and saves them as JSON, beside its own database. It never writes into a comic file. Files move or go only when the admin deletes a title, and those stay in a trash for 30 days. Mount your comics read-only and the app cannot touch them at all: see [What happens to your files](#what-happens-to-your-files).
 
 > **Testers wanted:** especially with different GPUs, phones and kinds of comics. See [issue #22](https://github.com/rgathub/panelglide/issues/22) for what to test and how to report.
 
@@ -282,12 +282,12 @@ Comics and books can be added from the browser, also from a phone, to any librar
 
 Mounted with `:ro`, as above, a folder can only be read, and the Upload page says so. To upload to it, mount it without `:ro` (Read/Write on Unraid), writable by the user the container runs as: 1000 unless you set one with `--user`, who must then be able to write to `/data` too. From then on the app's own rules protect your files, not Docker:
 
-- It only adds files. No file that is there is ever replaced, renamed or changed. If a folder is taken, the new one becomes "Title (2)".
+- An upload only adds files. It never replaces, renames or changes one that is there. If a folder is taken, the new one becomes "Title (2)".
 - The admin can move a title to the trash, see [Deleting](#deleting).
 - In Edit details, the Files tab lists what is in the comic's folder, with small versions of the pictures. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
-The app writes nowhere outside `/comics` and `/data`. In `/comics` it only adds uploads and the small files above, makes the library folders you ask for, and moves or deletes what the admin deletes.
+The app writes nowhere outside `/comics` and `/data`.
 
 - CBZ, CBR and EPUB files up to 4 GB each. At least 1 GB always stays free.
 - An upload shows up once it is complete and opens as a comic or a book. One you already have is not added again.
@@ -295,6 +295,20 @@ The app writes nowhere outside `/comics` and `/data`. In `/comics` it only adds 
 - If you empty a folder yourself, put any file in it. An empty folder looks like one that is not mounted, and then nothing can be uploaded.
 
 A picture of your own, or a cover you make, can be the cover of any comic, under Edit details. It is kept in `/data/covers`.
+
+## What happens to your files
+
+| | Folder mounted with `:ro` | Folder the app may write to |
+|---|---|---|
+| Scanning, reading, finding panels, editing details, covers, ratings | Files are only read | Files are only read |
+| Uploads and new library folders | Not possible | Files and folders are added. None that is there is replaced |
+| The admin deletes a title | Not possible | Its files move to the trash, folders that are empty then are removed, and the files are **deleted for good after 30 days**, or when the admin empties the trash |
+| The admin deletes a supporting file in Edit details, Files | Not possible | It is **deleted at once**, without the trash |
+
+- The app never writes into a comic or a book, and never renames one where it is. Corrections to details and panels are kept in `/data`.
+- Only the admin can delete, and the app never deletes a title that the admin did not. It does empty the trash by itself.
+- **To rule out any change, keep `:ro`.** The app needs to write only for uploads and deleting. In a folder that it may write to, only the rules above protect your files, so keep a backup of what you cannot replace.
+- If another program, such as Calibre, manages the same folder, it is not told when a title is deleted here.
 
 ## Deleting
 
@@ -362,7 +376,7 @@ Comics whose files are gone stay in the library, marked as missing. Choose Missi
 
 **Star ratings** are each user's own, from 1 to 5: on a title's page, when you finish it, or for several with Select. Press the same star again to take it back. Until you rate a title, it has the rating of its file: Calibre's, or else the CommunityRating in `ComicInfo.xml`. The library can be sorted and filtered by it. Your ratings are never written to the files.
 
-The comic files are only read, never changed. A scan opens a file for its `ComicInfo.xml` only when the file is new or changed, and once more after some updates.
+A scan only reads the comic files. It opens a file for its `ComicInfo.xml` only when the file is new or changed, and once more after some updates.
 
 ## Reading direction
 

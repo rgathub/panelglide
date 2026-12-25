@@ -64,8 +64,8 @@ The tests don't.
 
 ## Guidelines
 
-- **Your files stay yours:** PanelGlide never changes, replaces or renames an
-  existing comic file. Corrections and details go in `/data`, never into the
+- **People's files:** PanelGlide never writes into, replaces or renames an
+  existing comic file, and deletes one only when the admin asks. Corrections and details go in `/data`, never into the
   file. The only writes to the comics mount are new uploads, new library folders,
   the app's own `.panelglide` files, moving a title to the trash and back when the
   admin asks, emptying that trash (by the admin, or 30 days after a title was
