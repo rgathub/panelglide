@@ -4,7 +4,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from test_app import Detector, library, make_comic, rows, sign_in, store  # noqa: F401 (fixtures)
+from helpers import Detector, make_comic, rows, sign_in
 
 from panelglide import worker
 from panelglide.libraries import Folders
@@ -165,7 +165,7 @@ def test_a_scan_asked_for_during_a_scan_follows_it(store, library, monkeypatch):
         if len(seen) == 1:
             scanner.run()
         return {}
-    monkeypatch.setattr("panelglide.web.scan", fake)
+    monkeypatch.setattr("panelglide.scanner.scan", fake)
     scanner.run()
     assert len(seen) == 2 and not store.get("scan")["active"]
 
@@ -286,7 +286,6 @@ def test_no_new_folder_in_a_mount_the_app_may_only_read(client, tmp_path, monkey
     assert not (tmp_path / "Kids").exists()
 
 
-
 def test_the_version_is_that_of_the_web_app(store, folders, tmp_path):
     static = tmp_path / "static"
     static.mkdir()
@@ -295,7 +294,6 @@ def test_the_version_is_that_of_the_web_app(store, folders, tmp_path):
     first = c.get("/api/health").json()["version"]
     (static / "index.html").write_text("two")
     assert first and c.get("/api/health").json()["version"] not in (None, first)
-
 
 
 def test_a_new_folder_is_not_left_when_the_library_cannot_be_added(client, store, tmp_path, monkeypatch):
@@ -423,7 +421,7 @@ def test_scans_asked_for_during_a_scan(client, store, folders, monkeypatch):
             scanner.run(key)
             assert scanner.waits(key)
         return {}
-    monkeypatch.setattr("panelglide.web.scan", fake)
+    monkeypatch.setattr("panelglide.scanner.scan", fake)
     scanner.run("main")
     assert seen == ["main", key] and not scanner.waits(key)
 
@@ -447,7 +445,7 @@ def test_an_old_error_goes_when_the_library_is_scanned_again(client, store, fold
     key = add(client)
     store.set("scan", {"active": False, "errors": {key: "old", "main": "other"}})
     seen = []
-    monkeypatch.setattr("panelglide.web.scan", lambda *_: seen.append(store.get("scan")["errors"]) or {})
+    monkeypatch.setattr("panelglide.scanner.scan", lambda *_: seen.append(store.get("scan")["errors"]) or {})
     Scanner(store, folders).run(key)
     assert seen == [{"main": "other"}] and store.get("scan")["errors"] == {"main": "other"}
 
@@ -482,7 +480,7 @@ def test_how_often_libraries_are_scanned(client, store, folders):
 
 def test_the_next_scan_follows_the_setting(store, folders, monkeypatch):
     now, scanner = [1000.0], Scanner(store, folders)
-    monkeypatch.setattr("panelglide.web.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("panelglide.scanner.time.monotonic", lambda: now[0])
     begun = now[0]
     assert scanner.left(begun) == 24 * 3600
     now[0] += 5 * 3600
@@ -498,7 +496,7 @@ def test_a_new_setting_counts_without_a_restart(store, folders, monkeypatch):
     scanner.every(0)
     monkeypatch.setattr(scanner, "run", lambda: seen.append(1))
     clock = [0.0]
-    monkeypatch.setattr("panelglide.web.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("panelglide.scanner.time.monotonic", lambda: clock[0])
     scanner.repeat()
     wait = lambda n: [time.sleep(0.01) for _ in range(300) if len(seen) < n]
     wait(1)
@@ -513,7 +511,7 @@ def test_a_new_setting_counts_without_a_restart(store, folders, monkeypatch):
 
 def test_a_scan_counts_as_going_from_when_it_is_asked_for_until_it_is_done(store, folders, monkeypatch):
     scanner, go = Scanner(store, folders), threading.Event()
-    monkeypatch.setattr("panelglide.web.scan", lambda *_: go.wait(5) and {})
+    monkeypatch.setattr("panelglide.scanner.scan", lambda *_: go.wait(5) and {})
     real = store.libraries
     monkeypatch.setattr(store, "libraries", lambda: go.wait(5) and real())      # before it says that it is active
     scanner.start("main")
@@ -531,7 +529,7 @@ def test_a_scan_counts_as_going_from_when_it_is_asked_for_until_it_is_done(store
 def test_a_scan_that_another_one_took_along_is_not_done_again(store, folders, monkeypatch):
     scanner, seen, later = Scanner(store, folders), [], []
     monkeypatch.setattr(scanner, "_scan", lambda wanted: seen.extend(wanted))
-    monkeypatch.setattr("panelglide.web.threading.Thread", lambda target, args=(), daemon=None: type("T", (), {"start": lambda self: later.append(lambda: target(*args))})())
+    monkeypatch.setattr("panelglide.scanner.threading.Thread", lambda target, args=(), daemon=None: type("T", (), {"start": lambda self: later.append(lambda: target(*args))})())
     scanner.start("main")
     scanner.run("other")        # before the thread of the first gets going
     later[0]()

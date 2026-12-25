@@ -1,6 +1,6 @@
 """The wooden look, which is the same on every screen."""
 import pytest
-from test_reader import browser, expect, page, row, server, wait_until  # noqa: F401 (fixtures)
+from screen import expect, row, wait_until
 
 pytestmark = pytest.mark.browser
 WALL = "getComputedStyle(document.querySelector('main')).backgroundImage"

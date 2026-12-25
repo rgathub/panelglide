@@ -3,11 +3,9 @@ import json
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from screen import add_comic, button, expect, row
 
 from panelglide.match import Providers
-from test_covers import button
-from test_deleting import browser, page, row, server  # noqa: F401
-from test_reader import add_comic, expect
 from panelglide.scan import scan
 
 pytestmark = pytest.mark.browser

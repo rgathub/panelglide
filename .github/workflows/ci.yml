@@ -45,6 +45,7 @@ jobs:
       - run: |
           pip install --require-hashes -r requirements/dev.txt
           pip install --no-deps --no-build-isolation -e .
+      - run: ruff check .
       - run: python -m pytest
 
   browser:

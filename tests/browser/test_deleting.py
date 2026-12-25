@@ -2,9 +2,7 @@
 import re
 
 import pytest
-
-from test_covers import button
-from test_reader import add_comic, browser, expect, page, row, server  # noqa: F401
+from screen import add_comic, button, expect, row
 
 from panelglide.scan import scan
 

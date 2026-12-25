@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import api, koreader, opds
+from .answers import page_answer
 from .archive import ArchiveError, why
 from .catalog import LETTERS, LONG, PART, Catalog, letter, may_download
 from .contents import whereabouts
@@ -89,15 +90,7 @@ def add(app, store, folders, cache):
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     def page(number: int, width: int = 1600, comic=Depends(readable)):
-        if comic["kind"] == "book":
-            raise HTTPException(404, "A book has no such pages")
-        try:
-            data = cache.get(folders.path(comic), comic, number, width)
-        except IndexError:
-            raise HTTPException(404, "No such page") from None
-        except (ArchiveError, OSError) as e:
-            raise HTTPException(422, f"Cannot read this page: {why(e, folders.path(comic))}") from e
-        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+        return page_answer(cache, folders, comic, number, width)
 
     def file(may=Depends(downloader), comic=Depends(readable)):
         if not (path := folders.real(comic)):

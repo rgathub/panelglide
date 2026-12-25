@@ -4,13 +4,11 @@ import json
 
 import pytest
 from PIL import Image
+from screen import box, details, expect, open_form, window
+
 from panelglide.fetch import FetchError
 from panelglide.match import Providers
-from test_editing import box, details, open_form, window
-from test_reader import browser, page, row, server  # noqa: F401 (fixtures)
 
-sync_api = pytest.importorskip("playwright.sync_api")
-expect = sync_api.expect
 pytestmark = pytest.mark.browser
 
 GOOGLE = {"items": [{"id": "g1", "volumeInfo": {

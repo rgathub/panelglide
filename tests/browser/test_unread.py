@@ -2,10 +2,7 @@
 import re
 
 import pytest
-
-from test_covers import button
-from test_offline import keep
-from test_reader import browser, expect, listening, page, row, server, sign_in, wait_until  # noqa: F401
+from screen import button, expect, keep, listening, row, wait_until
 
 pytestmark = pytest.mark.browser
 

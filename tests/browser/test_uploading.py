@@ -1,14 +1,14 @@
 """Uploading comics and covers in a real browser."""
-import shutil
 import io
 import os
 import re
+import shutil
 import zipfile
 from pathlib import Path
 
 import pytest
 from PIL import Image
-from test_reader import BESIDE, browser, page, row, server, sign_in, sync_api, wait_until  # noqa: F401 (fixtures)
+from screen import BESIDE, row, sign_in, sync_api, wait_until
 
 from panelglide.access import rule
 

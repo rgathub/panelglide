@@ -3,33 +3,9 @@ import io
 
 import pytest
 from PIL import Image
-
-from test_reader import BESIDE, browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
-from test_users import NEW, make_kid, sign_out
+from screen import BESIDE, NEW, button, cover, expect, make_kid, menu, more, row, shelf, sign_in, sign_out, wait_until
 
 pytestmark = pytest.mark.browser
-
-
-def shelf(page, name="Recently added"):
-    return page.get_by_role("region", name=name)
-
-
-def cover(where, title):
-    return where.locator(".holder").filter(has=where.page.get_by_role("link", name=title)).first
-
-
-def button(page, name):
-    return page.get_by_role("button", name=name, exact=True)
-
-
-def menu(page):
-    return page.get_by_role("dialog", name="More for")
-
-
-def more(page, title, where=None):
-    cover(where or shelf(page), title).hover()
-    button(page, f"More for {title}").first.click()
-    expect(menu(page)).to_be_visible()
 
 
 def finished(server, title):

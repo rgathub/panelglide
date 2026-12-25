@@ -7,12 +7,11 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import NEW, sign_in
 
 from panelglide import __version__, fetch, updates
 from panelglide.updates import LATEST, Updates
 from panelglide.web import create_app
-from test_access import NEW
-from test_app import library, sign_in, store  # noqa: F401 (fixtures)
 
 
 def answering(answer, asked=None):

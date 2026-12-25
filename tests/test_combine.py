@@ -1,10 +1,10 @@
 """Pages where neither model is sure of every panel, but the two are together."""
 import pytest
+from helpers import page
 
 from panelglide import worker
 from panelglide.combine import combine
 from panelglide.model import SecondOpinion, decide
-from test_leftover import page
 
 BANNER, LEFT, RIGHT = (.05, .0333, .95, .3333), (.05, .3667, .48, .9667), (.52, .3667, .95, .9667)
 PAGE = page(*[tuple(round(v * s) for v, s in zip(b, (1000, 1500, 1000, 1500))) for b in (BANNER, LEFT, RIGHT)])

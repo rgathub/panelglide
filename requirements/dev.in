@@ -8,4 +8,5 @@ httpx
 onnxruntime
 playwright
 pytest
+ruff
 setuptools>=77

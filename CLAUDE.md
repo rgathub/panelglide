@@ -11,6 +11,7 @@ PanelGlide is a self-hosted comic reader that moves panel to panel. A Python ser
 ```sh
 pip install -e ".[dev]"
 cd web && npm ci && npm run build && cd ..          # the server serves web/ from src/panelglide/static
+python -m ruff check .                               # unused code, mistakes and the order of imports
 python -m pytest                                     # server tests
 python -m pytest tests/test_access.py -k name        # one test
 cd web && npx tsc --noEmit && npm test              # web type check and unit tests
@@ -25,7 +26,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 
 `__main__.py` starts the web server and the worker process. Modules in `src/panelglide`:
 
-- **`web.py`**: the HTTP API and the web app's files.
+- **`web.py`**: puts the app together, and serves the web app's files. **`routes/`**: the HTTP API of the web app, one module per topic, each with `add(app, parts)`; `parts` has the services and the checks.
+- **`guard.py`**: signing in, sessions and the checks that routes depend on (`user`, `admin`, `wanted` …). **`bodies.py`**: what requests may send. **`answers.py`**: answers that several routes give. **`scanner.py`**: when to scan.
 - **`access.py`**: which comics a user may see. Everything that shows comics to a person goes through `rule`; new endpoints must too.
 - **`accounts.py`**: passwords and the admin account. **`devices.py`**: names for signed-in devices. **`updates.py`**: whether a newer release is out.
 - **`apps.py`**: the addresses for other apps, which take a key (**`keys.py`**) and never the cookie: the OPDS catalog (**`catalog.py`**, **`opds.py`**), KOReader's place sync (**`koreader.py`**) and the REST API (**`api.py`**). `API.md` and `openapi.json` describe the API, and what is in them stays that way. After changing it, run `python tools/openapi.py`.
@@ -42,6 +44,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`names.py`**: one name for an author, a series or a publisher in all titles. **`lookup.py`**: details for many titles, saved only when accepted. **`lists.py`**: reading lists in `.cbl` files, and their gaps.
 - **`people.py`**: the photo and text of authors, and looking them up in Wikipedia and Open Library, which are sent only the name. **`words.py`**: the dictionary for books, a database that `tools/dictionary.py` makes and the image build downloads.
 - **`tongues.py`**: languages that the admin added, in `/data/languages`. In the web app `i18n.ts` (`t`), `say.tsx` (sentences with a link), `speaking.ts` (which language) and `heard.ts` (what the server says) translate, and `tongues/*.json` has the texts, with the English one as the key.
+
+Tests: fixtures are in `tests/conftest.py` and `tests/browser/conftest.py`, and what several test files use is in `tests/helpers.py` and `tests/browser/screen.py`, not in another test file (only the table of all routes stays in `test_access.py`).
 
 ## Rules
 

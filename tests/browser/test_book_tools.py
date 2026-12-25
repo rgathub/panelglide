@@ -1,17 +1,12 @@
 """Finding chapters, searching, highlighting and keeping a book, in the browser."""
 import pytest
-from epubs import epub
-from test_book_reader import ADMIN, books, novel, opened, place, quiet, seen  # noqa: F401
-from test_chapters import NCX
-from test_reader import browser, expect, page, server, wait_until  # noqa: F401
+from epubs import NCX, epub
+from screen import ADMIN, SELECT, expect, opened, place, quiet, seen, wait_until
 
 from panelglide.scan import scan
 
 pytestmark = pytest.mark.browser
 
-SELECT = """(words) => { const all = document.createTreeWalker(document.querySelector('.text'), NodeFilter.SHOW_TEXT);
-  for (let n = all.nextNode(); n; n = all.nextNode()) { const i = n.data.indexOf(words); if (i < 0) continue;
-    const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + words.length); getSelection().removeAllRanges(); getSelection().addRange(r); return; } }"""
 DRAWN = "(name) => [...CSS.highlights.get(name) ?? []].map((r) => r.toString())"
 
 

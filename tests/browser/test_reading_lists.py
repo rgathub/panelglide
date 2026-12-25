@@ -2,9 +2,7 @@
 from pathlib import Path
 
 import pytest
-
-from test_covers import button
-from test_reader import browser, expect, finish_reading, listening, page, row, server, sign_in  # noqa: F401
+from screen import button, expect, finish_reading, listening, row
 
 pytestmark = pytest.mark.browser
 CBL = b"""<?xml version="1.0"?><ReadingList><Name>The War</Name><Books><Book Series="East" Number="1" Volume="" Year=""/>

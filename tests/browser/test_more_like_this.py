@@ -1,7 +1,6 @@
 """More like this, on a title's page."""
 import pytest
-
-from test_reader import browser, expect, page, row, server  # noqa: F401
+from screen import expect, row
 
 pytestmark = pytest.mark.browser
 

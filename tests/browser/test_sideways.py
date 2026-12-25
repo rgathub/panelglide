@@ -1,7 +1,6 @@
 """A phone on its side: wide, but not high."""
 import pytest
-
-from test_reader import browser, expect, listening, page, row, server, sign_in, tap  # noqa: F401
+from screen import expect, row, sign_in
 
 pytestmark = pytest.mark.browser
 PLACES = ["Home", "Library", "Series", "Collections", "Authors", "Stats"]

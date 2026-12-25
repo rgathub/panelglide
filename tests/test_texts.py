@@ -50,3 +50,19 @@ def f(self, warn, name, e):
     return {"problem": "No such thing", "other": "Never shown to anyone"}
 ''')
     assert texts.said(tmp_path) == ["It is gone", "No such thing", "no {{name}} here", "{{name}} did not work: {{value}}"]
+
+
+def test_texts_and_words_from_another_file_count_too(tmp_path):
+    (tmp_path / "routes").mkdir()
+    (tmp_path / "a.py").write_text('''
+WRONG = "Wrong password"
+def taken(what):
+    raise ValueError(f"No other {what}")
+''')
+    (tmp_path / "routes" / "b.py").write_text('''
+from ..a import WRONG, taken
+taken("tag")
+def f():
+    raise HTTPException(401, WRONG)
+''')
+    assert texts.said(tmp_path) == ["No other tag", "Wrong password"]

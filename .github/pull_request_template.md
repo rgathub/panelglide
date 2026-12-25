@@ -6,7 +6,7 @@
 
 <!-- The commands you ran, and the browser or device if the reader changed. -->
 
-- [ ] `python -m pytest` passes
+- [ ] `python -m ruff check .` and `python -m pytest` pass
 - [ ] In `web/`: `npx tsc --noEmit`, `npm test` and `npm run build` pass
 - [ ] `python -m pytest -m browser` passes, if the web app changed
 - [ ] New behaviour has a test, where practical; new endpoints test that users without rights are refused

@@ -1,5 +1,6 @@
-import pytest
 from datetime import date, datetime
+
+import pytest
 
 from panelglide.shelves import entries, following, home, series_key, series_name
 

@@ -1,9 +1,6 @@
 """Settings, Names: another name for an author, a series or a publisher. And in Check-up, names in several spellings."""
 import pytest
-
-from test_covers import button
-from test_deleting import add_comic, browser, page, server  # noqa: F401
-from test_reader import expect
+from screen import add_comic, button, expect
 
 from panelglide.scan import scan
 

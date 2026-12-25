@@ -46,6 +46,7 @@ The tests don't.
 3. Run the same checks as CI:
 
    ```sh
+   python -m ruff check .
    python -m pytest
    cd web && npx tsc --noEmit && npm test && npm run build && cd ..
    playwright install chromium && python -m pytest -m browser

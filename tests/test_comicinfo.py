@@ -5,12 +5,9 @@ import sqlite3
 import zipfile
 
 import pytest
+from helpers import details, make_comic, put_details as put, rows, send, stored_rar, with_info
+from old_databases import TWENTYONE
 from PIL import Image
-from test_app import library, make_comic, rows, store  # noqa: F401 (fixtures)
-from test_archive import stored_rar
-from test_edit import details, put
-from test_upgrade import TWENTYONE
-from test_uploads import client, folders, send  # noqa: F401 (fixtures)
 
 from panelglide import archive, scan as scanning
 from panelglide.archive import read_comicinfo
@@ -27,10 +24,9 @@ INFO = """<?xml version="1.0" encoding="utf-8"?>
 <Pages><Page Image="0" Type="InnerCover"/><Page Image="1" Type="FrontCover"/></Pages></ComicInfo>"""
 
 
-def with_info(path, xml, name="ComicInfo.xml", pages=2):
-    make_comic(path, pages)
-    with zipfile.ZipFile(path, "a") as z:
-        z.writestr(name, xml)
+@pytest.fixture
+def client(uploads_client):
+    return uploads_client
 
 
 def test_reads_every_field():
@@ -239,7 +235,7 @@ def test_an_encoding_that_cannot_be_read_does_not_stop_a_scan(tmp_path, encoding
 
 
 @pytest.mark.parametrize("image", ["²", "9" * 30, "9" * 5000])
-def test_a_cover_page_that_cannot_be_a_page_does_not_stop_a_scan(store, folders, image):  # noqa: F811
+def test_a_cover_page_that_cannot_be_a_page_does_not_stop_a_scan(store, folders, image):
     with_info(folders.mount / "uploads" / "odd.cbz", INFO.replace('Image="1"', f'Image="{image}"'))
     scan(store, folders, "uploads")
     assert rows(store)["The Long Night"]["cover_page"] is None

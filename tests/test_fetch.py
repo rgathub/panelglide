@@ -7,11 +7,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from PIL import Image
-from test_uploads import client, folders, store  # noqa: F401 (fixtures)
-from test_app import library  # noqa: F401
 
 from panelglide import fetch
 from panelglide.fetch import FetchError, get
+
+
+@pytest.fixture
+def client(uploads_client):
+    return uploads_client
 
 
 def resolving(address):

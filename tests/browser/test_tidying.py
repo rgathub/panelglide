@@ -1,25 +1,10 @@
 """Several filters, more ways to sort, genres with another name, and clearing comics whose files are gone."""
 import pytest
-
-from test_covers import button
-from test_reader import browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
-from test_users import cards
+from screen import button, cards, chips, edit, expect, show, wait_until
 
 from panelglide.scan import scan
 
 pytestmark = pytest.mark.browser
-
-
-def show(page, value):
-    page.get_by_label("Show", exact=True).select_option(value)
-
-
-def chips(page):
-    return page.get_by_role("list", name="Filters")
-
-
-def edit(server, title, **values):
-    assert server.store.edit(server.store.user("admin"), [row(server, title)["id"]], lambda i, now: values)
 
 
 @pytest.mark.parametrize("width", [1440, 375])

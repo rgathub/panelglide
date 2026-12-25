@@ -1,9 +1,6 @@
 """Settings, Check-up: copies, files that are gone or broken, and missing details."""
 import pytest
-
-from test_covers import button
-from test_deleting import add_comic, browser, page, row, server  # noqa: F401
-from test_reader import expect
+from screen import add_comic, button, expect
 
 from panelglide.scan import scan
 

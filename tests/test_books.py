@@ -2,39 +2,14 @@
 import io
 
 import pytest
-from epubs import book, comic, epub, jpeg
-from fastapi.testclient import TestClient
+from epubs import book, comic, epub, jpeg, protection
+from helpers import by_title as titles, make_comic
 from PIL import Image
-from test_app import make_comic, mount, sign_in
-from test_epub import protection
-
-from panelglide.store import Store
-from panelglide.web import Scanner, create_app
 
 
 @pytest.fixture
-def store(tmp_path):
-    return mount(Store(tmp_path / "data"))
-
-
-@pytest.fixture
-def client(store, tmp_path):
-    root = tmp_path / "comics"
-    root.mkdir()
-    make_comic(root / "one.cbz")
-    comic(root / "comic.epub", metadata="<dc:title>Epub comic</dc:title>")
-    book(root / "novel.epub", metadata="<dc:title>Novel</dc:title>")
-    book(root / "locked.epub", 5, extra=protection("http://www.w3.org/2001/04/xmlenc#aes128-cbc"))
-    scanner = Scanner(store, tmp_path)
-    scanner.start = scanner.run
-    scanner.run()
-    c = TestClient(create_app(store, tmp_path, "secret", scanner=scanner))
-    sign_in(c)
-    return c
-
-
-def titles(client):
-    return {c["title"]: c for c in client.get("/api/comics").json()}
+def client(books_client):
+    return books_client
 
 
 def test_an_epub_comic_reads_like_any_other(client):

@@ -4,12 +4,11 @@ import io
 import tracemalloc
 import zipfile
 
+import epubs
 import pytest
 from fastapi.testclient import TestClient
-from test_app import library, make_comic, sign_in, store  # noqa: F401 (fixtures)
-from test_comicinfo import with_info
+from helpers import make_comic, person, sign_in, with_info
 
-import epubs
 from panelglide.carry import with_info as info_with, with_package
 from panelglide.scan import _package, comicinfo
 from panelglide.web import Scanner, create_app
@@ -153,7 +152,6 @@ def test_two_titles_in_one_folder(client, library):
 
 
 def test_who_may(client):
-    from test_uploads import person
     key = one(client, "Old")
     ann = person(client, download=False)
     assert ann.get(f"/api/comics/{key}/file?details=true").status_code == 403

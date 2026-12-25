@@ -1,8 +1,6 @@
 """What each user leaves out of Home, and how far they are in a series."""
 import pytest
-
-from test_covers import button, cover, menu, more, shelf
-from test_reader import browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
+from screen import button, cover, expect, menu, more, row, shelf, sign_in, wait_until
 
 pytestmark = pytest.mark.browser
 

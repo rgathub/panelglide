@@ -4,12 +4,11 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import give, rows, sign_in, work
+from old_databases import TWENTYONE
 
 from panelglide.devices import device
 from panelglide.store import Store
-from test_access import NEW, give, kid  # noqa: F401 (fixture)
-from test_upgrade import TWENTYONE
-from test_app import client, library, rows, sign_in, store, work  # noqa: F401 (fixtures)
 
 CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1"

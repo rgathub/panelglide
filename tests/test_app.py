@@ -6,10 +6,10 @@ import shutil
 import threading
 import time
 import weakref
-import zipfile
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import Detector, make_comic, mount, rows, sign_in, work
 from PIL import Image
 
 from panelglide import worker
@@ -21,64 +21,6 @@ from panelglide.pages import PageCache
 from panelglide.scan import LibraryUnavailable, from_names, scan
 from panelglide.store import MAX_ATTEMPTS, Store
 from panelglide.web import Scanner, create_app
-
-OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:title>Good, Vol. 1</dc:title><dc:creator>An Author</dc:creator><dc:subject>Manga</dc:subject>
-<meta name="calibre:series" content="Good"/><meta name="calibre:series_index" content="1"/></metadata></package>"""
-
-
-def make_comic(path, pages=2, colour=0, bad=None):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(path, "w") as z:
-        for i in range(pages):
-            out = io.BytesIO()
-            Image.new("RGB", (900, 1200), (colour, i, 0)).save(out, "PNG")
-            z.writestr(f"{i}.png", b"broken" if i == bad else out.getvalue())
-
-
-class Detector:
-    device = "cpu"
-
-    def __init__(self, hook=lambda: None):
-        self.hook = hook
-
-    def detect(self, rgb):
-        self.hook()
-        return Detection([Box(0, 0, .5, 1), Box(.5, 0, .5, 1)], .9, "panels")
-
-
-@pytest.fixture
-def library(tmp_path):
-    root = tmp_path / "comics"
-    make_comic(root / "A" / "Good (1)" / "good.cbz")
-    (root / "A" / "Good (1)" / "metadata.opf").write_text(OPF, "utf-8")
-    make_comic(root / "B" / "Other Vol. 3 (2)" / "other - B.cbz", colour=9)
-    return root
-
-
-def mount(store, folder="comics"):
-    """Make the library from before version 9 the one in this folder of the mount, as tests have it."""
-    with store.db() as db:
-        db.execute("UPDATE libraries SET folder=?, removed=0 WHERE id='main'", (folder,))
-    return store
-
-
-@pytest.fixture
-def store(tmp_path):
-    return mount(Store(tmp_path / "data"))
-
-
-def rows(store):
-    with store.db() as db:
-        return {r["title"]: dict(r) for r in db.execute("SELECT * FROM comics")}
-
-
-def work(store, library, detector=None):
-    store.set_finding(True)
-    comic = store.claim()
-    worker.process(store, library.parent, comic, detector or Detector())
-    return store.comic(comic["id"])
-
 
 # --- scanning ---
 
@@ -212,17 +154,6 @@ def test_comic_that_keeps_crashing_the_worker_is_given_up(store, library):
 
 
 # --- web ---
-
-@pytest.fixture
-def client(store, library):
-    scan(store, library.parent)
-    with TestClient(create_app(store, library.parent, "secret")) as c:
-        yield c
-
-
-def sign_in(client, password="secret", name="admin"):
-    return client.post("/api/login", json={"name": name, "password": password}).status_code
-
 
 def test_login_limit(client):
     assert [sign_in(client, "wrong") for _ in range(6)] == [401] * 5 + [429]
@@ -456,7 +387,7 @@ def test_an_error_does_not_name_folders_of_the_server(client, store, library, mo
     with pytest.raises(ArchiveError) as e:
         list_pages(path)
     assert why(e.value, path) == "not a ZIP or RAR archive: Broken.cbz"
-    monkeypatch.setattr("panelglide.web.page_names", refuse)
+    monkeypatch.setattr("panelglide.routes.titles.page_names", refuse)
     other = store.claim()["id"]
     answer = client.get(f"/api/comics/{other}")
     assert (answer.status_code, answer.json()["detail"]) == (422, "Cannot read this comic: Permission denied")

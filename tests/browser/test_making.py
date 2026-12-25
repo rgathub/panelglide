@@ -3,8 +3,7 @@ import io
 
 import pytest
 from PIL import Image
-from test_editing import SAVE, box, expect, open_form, window
-from test_reader import BLUE, GREEN, RED, browser, page, server, sign_in  # noqa: F401 (fixtures)
+from screen import BLUE, GREEN, RED, SAVE, box, expect, open_form, window
 
 pytestmark = pytest.mark.browser
 
@@ -201,7 +200,6 @@ def test_letters_outside_plain_latin_are_in_the_same_font(page, server):
     maker(page).get_by_label("Colour 1").check()       # draws again, with all fonts there
     page.wait_for_timeout(200)
     assert page.evaluate(LOOK) == before
-
 
 
 def test_a_title_in_arabic_starts_at_the_right(page, server):

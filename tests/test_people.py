@@ -1,15 +1,12 @@
 """Author pages: photo, years and text, and looking them up. No request leaves the computer: answers are canned."""
 import io
-import json
 import threading
 import time
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import NEW, Web, article, on_commons, person, sign_in
 from PIL import Image
-from test_app import library, make_comic, rows  # noqa: F401 (fixtures)
-from test_uploads import NEW, folders, person, sign_in, store  # noqa: F401
 
 from panelglide.fetch import FetchError
 from panelglide.people import People, named_in, short
@@ -18,49 +15,6 @@ from panelglide.web import create_app
 
 NAME = "An Author"
 WHO = {"provider": "wikipedia", "id": "7"}
-
-
-def article(key, title, *, born=1948, died=None, index=1, also=(), image=None, more="", text="An author is a writer."):
-    years = [f"Category:{born} births"] if born else []
-    years += [f"Category:{died} deaths"] if died else []
-    return {"pageid": key, "title": title, "index": index, "description": "Writer of comics", "extract": text,
-            "fullurl": f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}", "redirects": [{"title": t} for t in also],
-            "categories": [{"title": c} for c in years], **({"pageimage": image} if image else {}), "wikitext": more}
-
-
-def on_commons(name, by='<a href="//x">Pat Lens</a>'):
-    return {"title": "File:" + name.replace("_", " "), "imageinfo": [{
-        "thumburl": "https://thumb.wikimedia.org/t/500px-a.jpg?utm_source=x", "descriptionurl": "https://commons.wikimedia.org/wiki/File:" + name,
-        "extmetadata": {"Artist": {"value": by}, "LicenseShortName": {"value": "CC BY-SA 3.0"},
-                        "LicenseUrl": {"value": "http://creativecommons.org/licenses/by-sa/3.0"}}}]}
-
-
-class Web:
-    """Stands in for fetch.get: Wikipedia with these articles, Wikimedia Commons and Open Library."""
-
-    def __init__(self, articles=(), commons=(), library=(), busy=0):
-        self.articles, self.commons, self.library, self.busy, self.asked = list(articles), list(commons), dict(library), busy, []
-
-    def __call__(self, url, **_):
-        self.asked.append(url)
-        if self.busy:
-            self.busy -= 1
-            raise FetchError("en.wikipedia.org answered 429", 429)
-        parts = urlsplit(url)
-        q = {k: v[0] for k, v in parse_qs(parts.query).items()}
-        if parts.hostname == "en.wikipedia.org":
-            pages = self.articles
-            if "pageids" in q:
-                pages = [a for a in pages if str(a["pageid"]) in q["pageids"].split("|")]
-            if "revisions" in q["prop"]:
-                pages = [{"pageid": a["pageid"], "revisions": [{"slots": {"main": {"content": a["wikitext"]}}}]} for a in pages]
-            answer = {"query": {"pages": pages}} if pages else {"batchcomplete": True}
-        elif parts.hostname == "commons.wikimedia.org":
-            known = {c["title"]: c for c in self.commons}
-            answer = {"query": {"pages": [known.get(t.replace("_", " "), {"title": t, "missing": True}) for t in q["titles"].split("|")]}}
-        else:
-            answer = self.library.get(parts.path, {"docs": []})
-        return json.dumps(answer).encode(), "application/json"
 
 
 def jpeg(size=(900, 1200), colour="red"):
@@ -73,7 +27,7 @@ ONE = article(7, NAME, born=1948, died=2015, image="A_1.jpg", more="He wrote ''[
 
 
 @pytest.fixture
-def open_app(store, library, folders):  # noqa: F811
+def open_app(store, library, folders):
     apps = []
 
     def start(web=None, picture=None):
@@ -164,7 +118,7 @@ def test_all_of_them_go_slowly_and_one_does_not_wait_for_them(open_app):
     assert time.monotonic() - start < 5
 
 
-def test_choosing_one(open_app, store):  # noqa: F811
+def test_choosing_one(open_app, store):
     client = on(open_app(Web([ONE], [on_commons("A_1.jpg")])))
     chosen = {"text": "An author is a writer.", "years": "1948–2015", "words": WHO, "found": WHO, "photo": "found"}
     assert client.put("/api/author", params={"name": NAME}, json=chosen).status_code == 204
@@ -214,7 +168,7 @@ def test_a_photo_that_does_not_come_saves_nothing(open_app):
     assert of(client)["text"] == ""
 
 
-def test_ones_own_photo_and_text(open_app, store):  # noqa: F811
+def test_ones_own_photo_and_text(open_app, store):
     client = open_app()
     assert client.put("/api/author/photo", params={"name": NAME}, content=b"no picture").status_code == 422
     assert client.put("/api/author/photo", params={"name": NAME}, content=jpeg()).status_code == 204
@@ -350,7 +304,7 @@ def test_open_library_second(open_app):
     assert finish(client)["found"] == 1 and of(client)["source"] == "Open Library"
 
 
-def test_only_who_sees_a_title_sees_its_author(open_app, store):  # noqa: F811
+def test_only_who_sees_a_title_sees_its_author(open_app, store):
     client = open_app()
     client.put("/api/author/photo", params={"name": NAME}, content=jpeg())
     client.put("/api/author", params={"name": NAME}, json={"text": "Hello.", "years": "", "found": None, "photo": "keep"})
@@ -375,7 +329,7 @@ def test_a_short_text_ends_with_a_sentence():
     assert len(long) <= 1200 and long.endswith("while.")
 
 
-def test_the_upgrade_keeps_a_copy(store, tmp_path):  # noqa: F811
+def test_the_upgrade_keeps_a_copy(store, tmp_path):
     from panelglide.store import Store
     with store.db() as db:
         db.execute("DROP TABLE authors")

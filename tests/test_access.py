@@ -1,14 +1,12 @@
 """Hidden means hidden: what each kind of user gets from every address."""
 import hashlib
 
-import pytest
 from fastapi.testclient import TestClient
-from test_app import client, library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
+from helpers import NEW, give, make_comic, rows, sign_in, titles, work
 
 from panelglide.scan import scan
 from panelglide.web import create_app
 
-NEW = "a longer one"
 OPEN, EVERYONE, FIXER, EDITOR, ADMIN = "no sign-in", "everyone", "whoever may fix", "whoever may edit", "the admin"
 KEY = "a key, and never the cookie"
 UPLOADER, DOWNLOADER = "whoever may upload", "whoever may download"
@@ -113,26 +111,6 @@ BODY = {
     "PUT /api/comics/{comic_id}/details": {"title": "X"}, "PUT /api/details": {"comics": ["x"], "publisher": "X"},
     "POST /api/uploads": {"library": "main", "name": "a.cbz", "size": 5},
 }
-
-
-@pytest.fixture
-def kid(client):
-    """Sees only comics with the tag, which is on none yet."""
-    sign_in(client)
-    tag = client.post("/api/tags", json={"name": "Kid"}).json()["id"]
-    key = client.post("/api/users", json={"name": "Kid", "password": NEW, "tags": [tag]}).json()["id"]
-    c = TestClient(client.app)
-    assert sign_in(c, NEW, "Kid") == 200
-    c.id, c.tag = key, tag
-    return c
-
-
-def give(client, kid, *comics, tagged=True):
-    assert client.put(f"/api/tags/{kid.tag}/comics", json={"comics": comics, "tagged": tagged}).status_code == 204
-
-
-def titles(c, library=None):
-    return [x["title"] for x in c.get("/api/comics", params={"library": library} if library else {}).json()]
 
 
 def ask(c, name, comic, collection="none", kept="x", look="x"):

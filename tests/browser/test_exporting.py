@@ -5,9 +5,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-
-from test_covers import button
-from test_reader import browser, expect, page, row, server  # noqa: F401
+from screen import button, expect, row
 
 pytestmark = pytest.mark.browser
 

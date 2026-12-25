@@ -3,6 +3,7 @@ import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from old_databases import TWENTY
 
 from panelglide.store import AFTER_VERSION_4, TO_VERSION_5, TO_VERSION_6, TO_VERSION_7, TO_VERSION_8, TO_VERSION_9, Store
 
@@ -24,12 +25,6 @@ CREATE TABLE sessions (token TEXT PRIMARY KEY, expires REAL NOT NULL);
 INSERT INTO comics (id, path, size, mtime, fingerprint, title, state, added) VALUES ('a', 'a.cbz', 1, 1, 'f', 'A', 'done', 5);
 INSERT INTO progress VALUES ('a', 7, 123.5);
 """
-NEWER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("language", "isbn", "published", "sorts", "own", "more")) + ("ALTER TABLE users DROP COLUMN share", "ALTER TABLE collections DROP COLUMN shared")
-TWENTYTHREE = (*NEWER, "ALTER TABLE comics DROP COLUMN stars", "ALTER TABLE comics DROP COLUMN splits",)
-TWENTYTWO = (*TWENTYTHREE, "ALTER TABLE progress DROP COLUMN share", "ALTER TABLE progress DROP COLUMN upto")
-TWENTYONE = (*TWENTYTWO, "DROP INDEX same_file", "ALTER TABLE comics DROP COLUMN kind")
-TWENTY = (*TWENTYONE, "ALTER TABLE users DROP COLUMN download", "ALTER TABLE users DROP COLUMN near_end", "ALTER TABLE sessions DROP COLUMN id",
-          "ALTER TABLE sessions DROP COLUMN device", "ALTER TABLE sessions DROP COLUMN used")
 AGES = (*TWENTY, "ALTER TABLE comics DROP COLUMN age", "ALTER TABLE comics DROP COLUMN age_set", "ALTER TABLE users DROP COLUMN age_limit",
         "ALTER TABLE users DROP COLUMN unrated")
 SEVEN = ("ALTER TABLE users DROP COLUMN upload", "ALTER TABLE comics DROP COLUMN own_cover", "ALTER TABLE comics DROP COLUMN uploaded",

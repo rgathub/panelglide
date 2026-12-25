@@ -3,7 +3,7 @@ import io
 
 import pytest
 from PIL import Image
-from test_reader import browser, expect, page, row, server, wait_until  # noqa: F401 (fixtures)
+from screen import expect, wait_until
 
 pytestmark = pytest.mark.browser
 SIZES = [(400, 600), (400, 537), (400, 300), (640, 200)]
@@ -64,7 +64,7 @@ def test_the_buttons_are_on_the_cover(page, server, shapes, look):
     page.goto(server.url + "/#/library")
     page.reload()
     wait_until(lambda: standing(page, shapes))
-    for title, (w, h) in shapes:
+    for title, (_, _) in shapes:
         card(page, title).locator("small").first.hover()
         edit, more = (page.get_by_role("button", name=f"{what} {title}", exact=True) for what in ("Edit", "More for"))
         expect(edit).to_be_visible()

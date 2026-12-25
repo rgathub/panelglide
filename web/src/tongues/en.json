@@ -1193,6 +1193,7 @@
   "This deletes {{name}} from the folder.": "This deletes {{name}} from the folder.",
   "This device": "This device",
   "this EPUB does not say what is in it": "this EPUB does not say what is in it",
+  "This EPUB is copy-protected, so it cannot be opened": "This EPUB is copy-protected, so it cannot be opened",
   "This file does not open as a {{value}}. It may be damaged or have a password": "This file does not open as a {{value}}. It may be damaged or have a password",
   "This file has changed since the library was last looked through. Rescan the library": "This file has changed since the library was last looked through. Rescan the library",
   "This file has changed since the list was opened, so it was not deleted": "This file has changed since the list was opened, so it was not deleted",

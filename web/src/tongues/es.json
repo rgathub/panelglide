@@ -1666,5 +1666,6 @@
   "This file is not in the list any more": "Este archivo ya no está en la lista",
   "this image has no {{name}} support, using the CPU": "Esta imagen no es compatible con {{name}}; se usa el procesador (CPU)",
   "{{name}} GPU unavailable, using the CPU: {{value}}": "La tarjeta gráfica {{name}} no está disponible; se usa el procesador (CPU): {{value}}",
-  "{{name}} could not be looked up: {{value}}": "No se pudo buscar {{name}}: {{value}}"
+  "{{name}} could not be looked up: {{value}}": "No se pudo buscar {{name}}: {{value}}",
+  "This EPUB is copy-protected, so it cannot be opened": "Este EPUB está protegido contra copia, así que no se puede abrir"
 }

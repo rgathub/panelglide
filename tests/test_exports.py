@@ -3,16 +3,18 @@ import csv
 import io
 
 import pytest
-from test_access import give, kid  # noqa: F401 (fixture)
-from test_books import client, titles  # noqa: F401 (fixture)
-from test_app import store  # noqa: F401 (fixture)
-from test_highlights import ONE, TWO, put
+from helpers import ONE, TWO, by_title as titles, give, put_highlight as put
 
 from panelglide.exports import plain
 
 
 @pytest.fixture
-def novel(client):  # noqa: F811
+def client(books_client):
+    return books_client
+
+
+@pytest.fixture
+def novel(client):
     return titles(client)["Novel"]["id"]
 
 
@@ -23,7 +25,7 @@ def notes(c, key=None):
     return r.text
 
 
-def test_the_notes_of_a_book(client, novel):  # noqa: F811
+def test_the_notes_of_a_book(client, novel):
     client.put(f"/api/comics/{novel}/details", json={"authors": ["Ann Ott"]})
     assert put(client, novel, TWO, chapter=1, text="Later on.\nIn two lines", note="") == 204
     assert put(client, novel, ONE, chapter=0, text="At first", note="Good") == 204
@@ -36,7 +38,7 @@ def test_the_notes_of_a_book(client, novel):  # noqa: F811
     assert "Novel.md" in client.get(f"/api/comics/{novel}/notes").headers["content-disposition"]
 
 
-def test_the_notes_of_all(client, novel):  # noqa: F811
+def test_the_notes_of_all(client, novel):
     one = titles(client)["one"]["id"]
     assert put(client, novel, text="At first") == 204
     client.put(f"/api/comics/{one}/bookmarks/1/0", json={"note": "A comic"})
@@ -46,13 +48,13 @@ def test_the_notes_of_all(client, novel):  # noqa: F811
     assert "%D0%9D" in client.get(f"/api/comics/{novel}/notes").headers["content-disposition"]
 
 
-def test_a_book_that_cannot_be_opened(client, store, novel, tmp_path):  # noqa: F811
+def test_a_book_that_cannot_be_opened(client, store, novel, tmp_path):
     assert put(client, novel, text="At first") == 204
     (tmp_path / "comics/novel.epub").write_bytes(b"broken")
     assert "> At first" in notes(client)
 
 
-def test_only_ones_own_notes(client, kid, novel):  # noqa: F811
+def test_only_ones_own_notes(client, kid, novel):
     assert put(client, novel, text="Of the admin") == 204
     give(client, kid, novel)
     assert "Of the admin" not in notes(kid) and "Of the admin" not in notes(kid, novel)
@@ -68,7 +70,7 @@ def listed(c, *ids):
     return list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"), newline="")))
 
 
-def test_the_list(client, novel):  # noqa: F811
+def test_the_list(client, novel):
     one = titles(client)["one"]["id"]
     client.put(f"/api/comics/{one}/details", json={"title": 'Привет, "you"', "authors": ["Ann", "Bo Ek"], "series": "S", "series_index": 2, "genres": ["War", "SF"],
                                                    "publisher": "=1+1", "year": 1994, "language": "en"})
@@ -82,7 +84,7 @@ def test_the_list(client, novel):  # noqa: F811
     assert len(second["Finished"]) == 10 and second["Tags"] == "Mine" and second["File"].endswith("one.cbz") and int(second["Size in bytes"]) > 0
 
 
-def test_what_a_child_gets_in_the_list(client, kid, novel):  # noqa: F811
+def test_what_a_child_gets_in_the_list(client, kid, novel):
     one = titles(client)["one"]["id"]
     give(client, kid, one)
     row, = listed(kid, novel, one)

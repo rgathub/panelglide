@@ -4,10 +4,9 @@ import re
 from pathlib import Path
 
 import pytest
+from epubs import epub
 from fastapi.testclient import TestClient
-from test_access import give, kid  # noqa: F401 (fixture)
-from test_app import client, library, rows, sign_in, store  # noqa: F401 (fixtures)
-from test_epub import epub
+from helpers import give, rows, sign_in
 
 from panelglide.scan import scan
 
@@ -170,7 +169,7 @@ def test_the_openapi_file(client):
     names = [op["operationId"] for ops in said["paths"].values() for op in ops.values()]
     assert len(set(names)) == len(names) and all(re.fullmatch("[a-z][A-Za-z]+", n) for n in names)
     for path, ops in said["paths"].items():
-        for method, op in ops.items():
+        for op in ops.values():
             assert op["summary"] and "401" in op["responses"], path
             assert all("application/problem+json" in r["content"] for status, r in op["responses"].items() if status >= "4"), path
             assert ("{comic_id}" not in path) or "404" in op["responses"]

@@ -2,11 +2,7 @@
 import json
 
 import pytest
-
-from test_covers import button, shelf
-from test_reader import browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
-from test_tidying import chips, edit, show
-from test_users import cards
+from screen import button, cards, chips, edit, expect, row, shelf, show, wait_until
 
 pytestmark = pytest.mark.browser
 

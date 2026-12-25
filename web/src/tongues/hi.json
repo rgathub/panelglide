@@ -1577,5 +1577,6 @@
   "This file is not in the list any more": "यह फ़ाइल अब सूची में नहीं है",
   "this image has no {{name}} support, using the CPU": "इस इमेज में {{name}} का सपोर्ट नहीं है, CPU का इस्तेमाल हो रहा है",
   "{{name}} GPU unavailable, using the CPU: {{value}}": "{{name}} GPU उपलब्ध नहीं है, CPU का इस्तेमाल हो रहा है: {{value}}",
-  "{{name}} could not be looked up: {{value}}": "{{name}} की जानकारी नहीं ढूँढी जा सकी: {{value}}"
+  "{{name}} could not be looked up: {{value}}": "{{name}} की जानकारी नहीं ढूँढी जा सकी: {{value}}",
+  "This EPUB is copy-protected, so it cannot be opened": "यह EPUB कॉपी से सुरक्षित है, इसलिए इसे खोला नहीं जा सकता"
 }

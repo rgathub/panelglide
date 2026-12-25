@@ -1,6 +1,6 @@
 """The version at the bottom of the menu, and the update beside it."""
 import pytest
-from test_reader import browser, expect, page, server  # noqa: F401 (fixtures)
+from screen import expect
 
 from panelglide import __version__
 

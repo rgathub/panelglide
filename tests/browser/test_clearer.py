@@ -4,9 +4,7 @@ import re
 
 import pytest
 from PIL import Image
-from test_covers import button, shelf
-from test_editing import open_form
-from test_reader import browser, expect, listening, page, read, row, server, sign_in, wait_until  # noqa: F401 (fixtures)
+from screen import button, expect, listening, open_form, read, row, shelf, wait_until
 
 pytestmark = pytest.mark.browser
 

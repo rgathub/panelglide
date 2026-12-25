@@ -1,9 +1,6 @@
 """Rating comics by age, and the limit of a user."""
 import pytest
-
-from test_covers import button, menu, more
-from test_reader import browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
-from test_users import NEW, cards, sign_out
+from screen import NEW, button, cards, expect, menu, row, sign_in, sign_out, wait_until
 
 pytestmark = pytest.mark.browser
 

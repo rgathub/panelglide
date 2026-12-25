@@ -6,9 +6,8 @@ from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
+from helpers import make_comic, sign_in, sums
 from PIL import Image
-from test_app import library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
-from test_uploads import sums
 
 from panelglide.libraries import Folders
 from panelglide.scan import scan

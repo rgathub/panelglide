@@ -2,15 +2,18 @@
 import time
 
 import pytest
-from epubs import book, epub
-from test_access import kid  # noqa: F401
-from test_books import client, store, titles  # noqa: F401 (fixtures)
-from test_chapters import NCX
+from epubs import NCX, book, epub
+from helpers import by_title as titles
 
 from panelglide.contents import blocks, found_in, look, number, whereabouts
 
 LONG = "<p>" + "Some words that go on for a while. " * 60 + "</p>"
 READ = LONG * 3
+
+
+@pytest.fixture
+def client(books_client):
+    return books_client
 
 
 def names(path):
@@ -106,13 +109,13 @@ def bare(tmp_path, name="plain"):
 
 
 @pytest.fixture
-def plain(client, tmp_path):  # noqa: F811
+def plain(client, tmp_path):
     bare(tmp_path)
     client.post("/api/scan")
     return titles(client)["plain"]["id"]
 
 
-def test_finding_and_removing_the_table_of_a_book(client, plain, tmp_path):  # noqa: F811
+def test_finding_and_removing_the_table_of_a_book(client, plain, tmp_path):
     url, data = f"/api/comics/{plain}/contents", (tmp_path / "comics" / "plain.epub").read_bytes()
     before = client.get(url).json()
     assert [e["title"] for e in before["contents"]] == ["Part 1"] and (before["few"], before["made"]) == (True, False)
@@ -123,7 +126,7 @@ def test_finding_and_removing_the_table_of_a_book(client, plain, tmp_path):  # n
     assert client.delete(url).status_code == 204 and client.get(url).json() == before
 
 
-def test_a_book_with_a_table_of_its_own_keeps_it(client, tmp_path):  # noqa: F811
+def test_a_book_with_a_table_of_its_own_keeps_it(client, tmp_path):
     text = {f"c{n}.xhtml": f"<h1>Heading {n}</h1>{READ}" for n in range(3)}
     epub(tmp_path / "comics" / "good.epub", text, {"toc.ncx": NCX.replace("</navMap>", '<navPoint id="z"><navLabel><text>More</text></navLabel><content src="c2.xhtml"/></navPoint></navMap>')},
          metadata="<dc:title>good</dc:title>")
@@ -132,13 +135,13 @@ def test_a_book_with_a_table_of_its_own_keeps_it(client, tmp_path):  # noqa: F81
     assert not client.get(url).json()["few"] and client.post(url).status_code == 409
 
 
-def test_only_editors_find_chapters(client, plain, kid):  # noqa: F811
+def test_only_editors_find_chapters(client, plain, kid):
     assert kid.post(f"/api/comics/{plain}/contents").status_code in (403, 404)
     assert kid.delete(f"/api/comics/{plain}/contents").status_code in (403, 404)
     assert kid.post("/api/libraries/main/contents").status_code == 403
 
 
-def done(client):  # noqa: F811
+def done(client):
     for _ in range(200):
         state = client.get("/api/libraries").json()["libraries"][0]["chapters"]
         if state and not state["active"]:
@@ -147,7 +150,7 @@ def done(client):  # noqa: F811
     raise AssertionError("still looking")
 
 
-def test_a_whole_library(client, plain, tmp_path):  # noqa: F811
+def test_a_whole_library(client, plain, tmp_path):
     bare(tmp_path, "other")
     client.post("/api/scan")
     assert client.get("/api/libraries").json()["libraries"][0]["chapters"] is None
@@ -161,7 +164,7 @@ def test_a_whole_library(client, plain, tmp_path):  # noqa: F811
     assert done(client)["of"] == 0 and not client.get(f"/api/comics/{plain}/contents").json()["made"]
 
 
-def test_a_table_goes_with_its_book(client, plain, store, tmp_path):  # noqa: F811
+def test_a_table_goes_with_its_book(client, plain, store, tmp_path):
     client.post(f"/api/comics/{plain}/contents")
     book(tmp_path / "comics" / "plain.epub", 4, metadata="<dc:title>plain</dc:title>")       # another file in its place
     client.post("/api/scan")
@@ -190,7 +193,7 @@ def test_many_far_apart_lines_do_not_hold_the_server_up(tmp_path):
     assert time.time() - begun < 20 and len(found) == 5000
 
 
-def test_a_run_does_not_bring_back_what_was_removed_meanwhile(client, plain, store, tmp_path):  # noqa: F811
+def test_a_run_does_not_bring_back_what_was_removed_meanwhile(client, plain, store, tmp_path):
     waiting = next(b for b in store.books_to_look_at("main") if b["path"] == "plain.epub")
     client.post(f"/api/comics/{plain}/contents")
     client.delete(f"/api/comics/{plain}/contents")
@@ -250,7 +253,7 @@ def test_where_one_is_follows_the_books_own_table(tmp_path):
     assert found["entries"] == 3 and [p and p["title"] for p in found["places"]] == ["One", "Two", "Lost", None]
 
 
-def test_progress_of_a_book(client, plain, tmp_path, kid):  # noqa: F811
+def test_progress_of_a_book(client, plain, tmp_path, kid):
     at = f"/api/comics/{plain}"
     assert client.get(f"{at}/progress").json()["now"] is None
     assert client.put(f"{at}/place", json={"page": 0, "panel": 0, "upto": 5, "share": .25}).status_code == 204
@@ -274,7 +277,7 @@ def test_a_section_begins_with_its_heading(tmp_path):
     assert [p["title"] for p in whereabouts(path, None, [(0, n, n) for n in range(4)])["places"]] == ["One", "Two", "End", "End"]
 
 
-def test_a_place_without_its_share_gets_one(client, plain, store, tmp_path):  # noqa: F811
+def test_a_place_without_its_share_gets_one(client, plain, store, tmp_path):
     at = f"/api/comics/{plain}"
     assert client.put(f"{at}/place", json={"page": 0, "panel": 10}).status_code == 204
     assert .2 < client.get(at).json()["place"]["share"] < .8

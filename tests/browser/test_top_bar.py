@@ -1,8 +1,6 @@
 """The buttons at the top right: stats, upload, settings, and who is signed in."""
 import pytest
-
-from test_reader import browser, expect, page, row, server, sign_in  # noqa: F401
-from test_users import NEW, make_kid, sign_out
+from screen import NEW, expect, make_kid, sign_in, sign_out
 
 pytestmark = pytest.mark.browser
 

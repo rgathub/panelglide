@@ -4,8 +4,7 @@ import time
 
 import pytest
 from PIL import Image, ImageDraw
-from test_book_reader import books, opened, seen  # noqa: F401 (fixtures)
-from test_reader import browser, expect, listening, page, read, row, server, wait_until, where  # noqa: F401 (fixtures)
+from screen import expect, listening, opened, read, row, seen, wait_until, where
 
 pytestmark = pytest.mark.browser
 DAY = 86_400
@@ -174,7 +173,7 @@ def test_white_margins_can_be_trimmed(page, server, view):
     page.get_by_role("button", name=view, exact=True).click()
     if view == "Two pages":
         page.get_by_role("button", name="Next", exact=True).click()
-    switch = tick(page, "Trim white margins")
+    tick(page, "Trim white margins")
     page.keyboard.press("m")
     page.wait_for_timeout(400)
     if view == "Scroll":

@@ -1,4 +1,5 @@
 """Makes EPUB files for the tests."""
+
 import io
 import zipfile
 
@@ -51,3 +52,15 @@ def comic(path, pages=10, **more):
 def book(path, chapters=3, **more):
     return epub(path, {f"c{n}.xhtml": f"<h1>Chapter {n + 1}</h1>" + "".join(f"<p>Paragraph {m} of it, with some words.</p>" for m in range(40))
                        for n in range(chapters)}, **more)
+
+
+NCX = """<?xml version="1.0"?><!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd">
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint><navLabel><text>Part one</text></navLabel><content src="c0.xhtml"/>
+<navPoint><navLabel><text>A  chapter</text></navLabel><content src="c1.xhtml#x"/></navPoint></navPoint>
+<navPoint><navLabel><text>Gone</text></navLabel><content src="none.xhtml"/></navPoint></navMap></ncx>"""
+
+
+def protection(algorithm, name="OEBPS/c0.xhtml"):
+    return {"META-INF/encryption.xml": '<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">'
+            f'<enc:EncryptedData><enc:EncryptionMethod Algorithm="{algorithm}"/><enc:CipherData><enc:CipherReference URI="{name}"/></enc:CipherData>'
+            '</enc:EncryptedData></encryption>'}

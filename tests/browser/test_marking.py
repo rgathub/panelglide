@@ -1,16 +1,8 @@
 """Bookmarks in the reader, on a comic's page and on their own screen."""
 import pytest
-from test_reader import browser, expect, listening, page, row, server, wait_until  # noqa: F401 (fixtures)
+from screen import expect, read_first as read, row, wait_until
 
 pytestmark = pytest.mark.browser
-
-
-def read(page, server, title="West 1"):
-    comic = row(server, title)["id"]
-    page.goto(f"{server.url}/#/read/{comic}")
-    expect(page.get_by_role("region", name=title).get_by_text("Page 1 of 3, panel 1 of 4").first).to_be_attached()
-    listening(page)
-    return comic
 
 
 def stored(server):

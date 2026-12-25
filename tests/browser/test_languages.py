@@ -3,8 +3,8 @@ import json
 import re
 
 import pytest
+from screen import expect, row, sign_in
 
-from test_reader import ADMIN, add_comic, browser, expect, page, row, server, sign_in, wait_until  # noqa: F401
 from panelglide.web import STATIC
 
 pytestmark = pytest.mark.browser

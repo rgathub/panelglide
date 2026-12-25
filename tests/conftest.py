@@ -1,5 +1,15 @@
 """Lets CI run the browser tests in parts, on several machines at once."""
 import pytest
+from epubs import book, comic, protection
+from fastapi.testclient import TestClient
+from helpers import NEW, OPF, made, make_comic, mount, sign_in, sums
+
+from panelglide.libraries import Folders
+from panelglide.scan import scan
+from panelglide.store import Store
+from panelglide.web import Scanner, create_app
+
+pytest.register_assert_rewrite("helpers")
 
 
 def part(text):
@@ -19,3 +29,78 @@ def pytest_collection_modifyitems(config, items):
         this, of = chosen
         config.hook.pytest_deselected(items=[t for i, t in enumerate(items) if i % of != this - 1])
         items[:] = items[this - 1::of]
+
+
+@pytest.fixture
+def kid(client):
+    """Sees only comics with the tag, which is on none yet."""
+    sign_in(client)
+    tag = client.post("/api/tags", json={"name": "Kid"}).json()["id"]
+    key = client.post("/api/users", json={"name": "Kid", "password": NEW, "tags": [tag]}).json()["id"]
+    c = TestClient(client.app)
+    assert sign_in(c, NEW, "Kid") == 200
+    c.id, c.tag = key, tag
+    return c
+
+
+@pytest.fixture
+def library(tmp_path):
+    root = tmp_path / "comics"
+    make_comic(root / "A" / "Good (1)" / "good.cbz")
+    (root / "A" / "Good (1)" / "metadata.opf").write_text(OPF, "utf-8")
+    make_comic(root / "B" / "Other Vol. 3 (2)" / "other - B.cbz", colour=9)
+    return root
+
+
+@pytest.fixture
+def store(tmp_path):
+    return mount(Store(tmp_path / "data"))
+
+
+@pytest.fixture
+def client(store, library):
+    scan(store, library.parent)
+    with TestClient(create_app(store, library.parent, "secret")) as c:
+        yield c
+
+
+@pytest.fixture
+def books_client(store, tmp_path):
+    root = tmp_path / "comics"
+    root.mkdir()
+    make_comic(root / "one.cbz")
+    comic(root / "comic.epub", metadata="<dc:title>Epub comic</dc:title>")
+    book(root / "novel.epub", metadata="<dc:title>Novel</dc:title>")
+    book(root / "locked.epub", 5, extra=protection("http://www.w3.org/2001/04/xmlenc#aes128-cbc"))
+    scanner = Scanner(store, tmp_path)
+    scanner.start = scanner.run
+    scanner.run()
+    c = TestClient(create_app(store, tmp_path, "secret", scanner=scanner))
+    sign_in(c)
+    return c
+
+
+@pytest.fixture
+def checkup_client(store, library):
+    folders = Folders(library.parent)
+    with TestClient(create_app(store, folders, "secret", scanner=Scanner(store, folders)), headers={"origin": "http://testserver"}) as c:
+        sign_in(c)
+        yield c
+
+
+@pytest.fixture
+def folders(store, library, tmp_path):
+    """The mount has the folder of the comics and one for uploads, each a library."""
+    (tmp_path / "uploads").mkdir()
+    with store.db() as db:
+        db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', 'uploads')")
+    return Folders(tmp_path)
+
+
+@pytest.fixture
+def uploads_client(store, folders, library):
+    before = sums(library)
+    c = made(store, folders)
+    sign_in(c)
+    yield c
+    assert sums(library) == before, "the comics folder changed"

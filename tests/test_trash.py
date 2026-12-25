@@ -8,8 +8,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from test_app import library, make_comic, rows, sign_in, store, work  # noqa: F401 (fixtures)
-from test_uploads import comic, read_only, send, sums
+from helpers import comic, make_comic, mount, read_only, rows, send, sign_in, sums
 
 from panelglide import trash as module
 from panelglide.libraries import Folders
@@ -451,7 +450,6 @@ def test_a_damaged_note_never_leads_to_deleting(store, library, bin, key):
 
 
 def test_the_trash_outlives_the_database(store, library, bin, key, tmp_path):
-    from test_app import mount
     from panelglide.store import Store
     before = there(library)
     bin.move([key], store.user("admin"))
@@ -501,8 +499,6 @@ def test_a_title_being_looked_at_for_panels(store, library, bin, key):
     assert store.comic(key)["state"] == "queued" and not store.page_done(key, 2, 3)
     bin.back([one])
     assert store.comic(key)["state"] == "queued" and not store.comic(key)["missing"]
-
-
 
 
 # --- found in review ---

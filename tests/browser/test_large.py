@@ -1,7 +1,6 @@
 """Libraries with very many titles, and what helps to find one there."""
 import pytest
-
-from test_reader import browser, expect, page, server, wait_until  # noqa: F401
+from screen import expect, wait_until
 
 pytestmark = pytest.mark.browser
 
