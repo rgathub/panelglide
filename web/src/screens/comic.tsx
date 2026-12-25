@@ -10,6 +10,7 @@ import { progress } from "../library";
 import { useMe } from "../me";
 import { finishedEarly, forgetEarly, keepPlace, setFinished } from "../place";
 import { Collect } from "./collections";
+import { MenuWindow } from "./covering";
 import { replace, to, useScroll } from "../route";
 import type { Comic, OpenComic, Spot, Tag } from "../types";
 import { BookLights, ComicMarks } from "./bookmarks";
@@ -81,6 +82,7 @@ export function ComicPage({ id }: { id: string }) {
   const { data: c, error, reload } = useLoad<OpenComic>(`comics/${encodeURIComponent(id)}`);
   const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false), [busy, setBusy] = useState(false), [pressed, setPressed] = useState(false);
   const { me, library, pick } = useMe(), unread = useReturn(asking), remover = useReturn(deleting);
+  const [loading, setLoading] = useState(false), loader = useReturn(loading);
   const coming = !!c && !c.missing && c.finding && (c.state === "queued" || c.state === "processing");
   useEffect(() => {
     if (!coming) return;
@@ -173,9 +175,15 @@ export function ComicPage({ id }: { id: string }) {
             {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>Mark as unread</button>}
             {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>Show on Home</button>}
             {me.edit && <a class="button" href={to("edit", c.id)} onClick={(e) => { e.preventDefault(); openEdit(c.id); }}>Edit details</a>}
-            {me.download && !c.missing && <a class="button" href={`/api/comics/${c.id}/file`} download>Download</a>}
-            {me.download && !c.missing && <button class="button" title="A copy with the title, series and other details as they are here" onClick={carry}>Download with details</button>}
+            {me.download && !c.missing && <button class="button" ref={loader} aria-haspopup="dialog" onClick={() => setLoading(true)}>Download</button>}
           </div>
+        )}
+        {loading && (
+          <MenuWindow title="Download" label="Download" onClose={() => setLoading(false)}>
+            <a class="button" href={`/api/comics/${c.id}/file`} download onClick={() => setLoading(false)}>The file as it is</a>
+            <button type="button" class="button" onClick={() => { setLoading(false); void carry(); }}>With details</button>
+            <p>With details, you get a copy that has the title, series and the rest as they are here, for other apps.</p>
+          </MenuWindow>
         )}
         <div class="pickers">
           <Collect comics={[c.id]} />

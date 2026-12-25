@@ -39,10 +39,11 @@ def test_details_to_take_along(page, server):
     assert name == "Comics details.zip" and len(files) == 2 and all(f.endswith(".opf") for f in files)
     key = row(server, "West 1")["id"]
     page.goto(f"{server.url}/#/comic/{key}")
-    name, data = saved(page, lambda: button(page, "Download with details").click())
+    name, data = saved(page, lambda: (button(page, "Download").click(), button(page, "With details").click()))
     assert name.endswith(".cbz") and b"West 1" in zipfile.ZipFile(io.BytesIO(data)).read("ComicInfo.xml")
     page.route("**/file?details=true&look=true", lambda r: r.fulfill(status=422, content_type="application/json", body='{"detail": "Cannot read this file: it is damaged"}'))
-    button(page, "Download with details").click()
+    button(page, "Download").click()
+    button(page, "With details").click()
     expect(page.get_by_text("Cannot read this file: it is damaged")).to_be_visible()
     page.problems.clear()       # the refusal
 

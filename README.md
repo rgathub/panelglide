@@ -10,13 +10,14 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 
 - Home with shelves: continue reading at the panel where you stopped, the next volume of a series, new volumes of series you follow, recently added. Hide what you have dropped
 - Library with search, filters you can save and put on Home, sorting, series with how far you are, and authors
-- Your own collections, in your own order
+- Your own collections as reading lists: read on from one title to the next, share them with the other users, and bring lists from other apps (`.cbl`)
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
 - Books too: EPUBs with text open in a reader of their own, with search, highlights and a choice of fonts
 - More like this, on each title's page: others by the same authors, or with the same characters or rarer genres
 - A trash for titles you delete, and a check-up that finds copies, missing files and missing details
-- Your highlights and notes as a text file, and a list of your library for a spreadsheet
+- Your highlights and notes as a text file, a list of your library for a spreadsheet, and the details of your titles as files for other apps
+- Look up missing details for many titles at once, and change the name of an author, a series or a publisher in all of them
 - Star ratings of your own, which start with those from Calibre or `ComicInfo.xml`
 - Stats: reading time, days in a row, and what the library holds
 - Your reading history: on each title's page, and day by day from Stats
@@ -74,9 +75,18 @@ Press Bookmark, or the B key, to mark the panel you are at, and add a note if yo
 
 **Export**, beside Highlights on a book's page, saves its highlights and your notes as a text file (Markdown), chapter by chapter with the dates. Export in Bookmarks does it for all titles in the library, with the bookmarks that have a note, also those in comics. The files hold only your own.
 
+### Reading lists
+
+A collection is a reading list. **Continue** on its page opens the first title you have not finished, and at the end of a title that you opened from there, the next one in the list comes, also from another series.
+
+- **Share** lets the other users see it under Collections, with your name. They see only the titles in it that they may see, are not told that there are more, and read with their own places. They cannot change it. The admin says in a profile who may share.
+- **Import a list** on the Collections page reads a `.cbl` file, as ComicRack, Kavita and others make them. It shows which titles were found, which are unsure and which you do not have, and you can choose another title for each. Nothing is saved before you press Save the list.
+- What is not in the library stays in the list as a gap. Only you see it, and it fills itself when a scan finds the title.
+- **Export** saves the collection as a `.cbl` file.
+
 ### Downloading a comic
 
-Download, on the page of a comic or a book, saves the original file, unchanged. The admin can always do this. Others can once the admin allows it in their profile, for the comics they can see.
+Download, on the page of a comic or a book, saves the original file, unchanged, or a copy with the details in it, see [Details of a comic](#details-of-a-comic). The admin can always do this. Others can once the admin allows it in their profile, for the comics they can see.
 
 ### Reading without a connection
 
@@ -238,7 +248,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 - A new volume of a tagged series has no tag yet, so someone on Only these tags does not see it until you add one.
 - Hidden comics do not show up anywhere: not in search, stats or as the next volume, nor by their address.
 - Panels and reading directions are the same for everyone. A profile says whether that person may find a comic's panels again, fix them, and change its direction.
-- A profile also says who may download comics, as files. For everyone but the admin this is off until you allow it.
+- A profile also says who may download comics, as files, and who may share collections. For everyone but the admin both are off until you allow them.
 
 Everyone sees the devices they are signed in on under Account, and can sign out one, or all the others at once. A device from before this list is an "Unknown device" until it is used again.
 
@@ -321,7 +331,7 @@ The admin can delete any title: with Delete on its page, or several with Select 
 
 ### Check-up
 
-Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, and titles without a cover file, an author, a year, a genre, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage.
+Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, and titles without a cover file, an author, a year, a genre, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. It also shows names that differ only in capitals, accents or punctuation, such as two spellings of a publisher, to make them one. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage.
 
 ## New releases
 
@@ -329,7 +339,7 @@ The version is at the bottom of the menu at the left, on a phone under More, and
 
 For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
 
-What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v26.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
+What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v31.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
 
 ## Match
 
@@ -340,6 +350,14 @@ On a comic's Edit details, Match looks the comic up online and fills in what you
 - **Metron** needs a free account at [metron.cloud](https://metron.cloud), in `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD`. It knows single issues, with what each creator did.
 
 Each can also be given as a file, with `_FILE` at the end of the name, as the password can. The keys stay in the container's settings: PanelGlide keeps them only in memory, never in its database, and never shows them. Every provider starts off; the admin turns them on under Settings, Match. A search sends the comic's title, series and number to that provider.
+
+### Many titles at once
+
+Select titles in the library and press **Look up**, or look up what a whole library lacks from Settings, Check-up. You choose which details to look for. Only titles that lack some are looked up, in the background, with the providers that are on. Books are only looked up in Google Books. A search sends the title, authors, series, number and ISBN.
+
+- Settings, Look-up shows what was found beside what is there now. **Accept** or **Refuse** each, choose another result, or accept all sure ones at once. Nothing is saved before that.
+- A match is sure when the ISBN is the same, or an author together with the title, or with the series and number, and the results do not contradict each other. All others are marked unsure.
+- The providers allow only so many requests, in an hour or a day. When one had enough, the look-up waits and goes on by itself, also after a restart. A large library can take days. Stop ends it.
 
 ### Authors
 
@@ -370,7 +388,11 @@ Comics whose files are gone stay in the library, marked as missing. Choose Missi
 
 **Your own columns of Calibre** are filters too: those with yes or no, text, lists or numbers. Only the admin sees them, until you let everyone in Settings, Libraries. A column such as Read can also mark its titles as finished there, for the admin alone and only when you press it. These titles do not count in your figures, as nobody knows when they were read.
 
+**One name for all:** Settings, Names changes the name of an author, a series or a publisher in all titles, of one library or all. Give two spellings the same name and they become one. The change also holds for titles that are added later. Undo takes it back. The files stay as they are.
+
 **Saved filters:** with a filter on, press Save filter in the library. It keeps the filters and the order under a name, and can be a shelf on Home. Each user has their own, up to 50.
+
+**Details to take along:** Download, then With details, on a title's page, gives you a copy of the file with the details as they are in PanelGlide: in the `ComicInfo.xml` of a CBZ, or inside an EPUB. A CBR cannot be written, so it comes in a ZIP with a `metadata.opf` beside it. For a whole library, or what a filter shows, the admin presses ⤓, then Details for other apps: a ZIP with a `metadata.opf` for each title, in the folders of the library, and the covers you chose. Calibre and others read these. Nothing is written into the library.
 
 **A list for a spreadsheet:** ⤓ in the library, on a computer, saves what is shown there, with the filters and in the same order, as a CSV file. It has the details, and your own stars and progress. The admin's also has tags and where each file is.
 

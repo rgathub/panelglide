@@ -77,6 +77,10 @@ In `src/panelglide`:
 | `checkup.py` | What could be put in order: copies, files that are gone or broken, missing details |
 | `like.py` | Titles that are like another one, by what they share and how rare that is |
 | `exports.py` | Highlights and notes as Markdown, and a list of titles as CSV |
+| `carry.py` | Details to take along: in a copy of a file, made while it is sent, or as `metadata.opf` files |
+| `names.py` | One name for an author, a series or a publisher in all titles, also those added later |
+| `lookup.py` | Looking up the details of many titles in the background, and what was found until someone accepts it |
+| `lists.py` | Reading lists in `.cbl` files, which titles they name, and filling the gaps in them |
 | `fetch.py`, `match.py` | Fetching from the internet, and details from Google Books, Comic Vine and Metron |
 
 ## Scanning

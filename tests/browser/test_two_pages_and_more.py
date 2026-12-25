@@ -338,7 +338,8 @@ def test_leaving_the_app_does_not_finish(page, server, long):
 def test_download(page, server):
     page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
     with page.expect_download() as got:
-        page.get_by_role("link", name="Download").click()
+        page.get_by_role("button", name="Download", exact=True).click()
+        page.get_by_role("link", name="The file as it is").click()
     assert got.value.suggested_filename == "West 1.cbz"
     assert open(got.value.path(), "rb").read() == next(server.library.rglob("West 1.cbz")).read_bytes()
     server.store.save_user(name="Kid", password="a longer one", tag_access="all")
@@ -356,7 +357,7 @@ def test_no_download_without_the_right(page, server):
     sign_in(page, "a longer one", "Kid")
     page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
     expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
-    expect(page.get_by_role("link", name="Download")).to_have_count(0)
+    expect(page.get_by_role("button", name="Download", exact=True)).to_have_count(0)
 
 
 def test_signing_out_another_device_removes_its_kept_comics(page, browser, server):
