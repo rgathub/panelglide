@@ -25,3 +25,16 @@ def h():
     raise KeyError("never shown")
 ''')
     assert texts.said(tmp_path) == ["Ask the admin", "Wrong password", "{{name}} has more than 5 and {{value}}"]
+
+
+def test_a_word_that_is_given_to_a_function_makes_whole_texts(tmp_path):
+    (tmp_path / "a.py").write_text('''
+def line(what, longest):
+    raise ValueError(f"The {what} is too long: {longest}")
+line("title", 5)
+line("name", longest=x)
+def taken(what):
+    raise ValueError(f"No other {what}")
+taken("tag")
+''')
+    assert texts.said(tmp_path) == ["No other tag", "The name is too long: {{longest}}", "The title is too long: {{longest}}"]

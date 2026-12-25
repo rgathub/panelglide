@@ -69,7 +69,7 @@ function Grid({ comics, from }: { comics: Comic[]; from: string }) {
     <div class="settings editing grid-editing">
       <a class="back" href={from}>{t("Back")}</a>
       <h1>{t("Edit details of {{titles}}", { titles: called(comics) })}</h1>
-      <p>{t("Change any cell, or give a whole column one value. Names are told apart by commas; one with a comma in it goes in quotes, like &quot;Moore, Alan&quot;.")}</p>
+      <p>{t('Change any cell, or give a whole column one value. Names are told apart by commas; one with a comma in it goes in quotes, like "Moore, Alan".')}</p>
       <form onSubmit={submit}>
         <div class="grid-scroll">
           <table class="batch">

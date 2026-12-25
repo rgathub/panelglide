@@ -154,7 +154,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         {kind === "search" && <a class="button" href="#/library">{t("Clear search")}</a>}
         {(me.upload || me.admin) && <a class="button by-title" href="#/upload">{t("Upload")}</a>}
         <SelectButton />
-        <button type="button" class="button" aria-label={t("Group series")} aria-pressed={group} onClick={() => change({ group: !group })}>{t("Group")}<span class="roomy">{t("&nbsp;series")}</span></button>
+        <button type="button" class="button" aria-label={t("Group series")} aria-pressed={group} onClick={() => change({ group: !group })}><span class="roomy">{t("Group series")}</span><span class="tight">{t("Group")}</span></button>
         <select aria-label={t("Show")} value="" onChange={(e) => { const picked = e.currentTarget.value; e.currentTarget.value = ""; pickFilter(picked); }}>
           <option value="">{filters.length ? t("Add a filter") : !books ? t("All comics") : comics ? t("All comics and books") : t("All books")}</option>
           {!!saved.length && <optgroup label={t("Saved")}>{saved.map((f) => <option key={f.id} value={`saved:${f.id}`}>{f.name}</option>)}</optgroup>}
@@ -194,6 +194,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
             <optgroup key={k} label={HEADINGS[k]}>{options[k].map((v) => <option key={v} value={`${k}:${v}`}>{v}</option>)}</optgroup>
           ))}
         </select>
+        <span class="sorting">
         <select aria-label={t("Sort by")} value={sort} onChange={(e) => {
           const by = e.currentTarget.value as Sort;
           change({ sort: by, descending: !["title", "author", "surname"].includes(by), ...(by === "random" && { seed: Date.now() % 2 ** 31 }) });
@@ -202,6 +203,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         </select>
         {sort === "random" ? <button type="button" class="button" onClick={() => change({ seed: Date.now() % 2 ** 31 })}>{t("Shuffle")}</button> : <button type="button" class="button icon" aria-label={descending ? t("Sorted high to low") : t("Sorted low to high")}
           title={t("Reverse the order")} onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>}
+        </span>
         <button type="button" class="button icon to-file" aria-label={me.admin ? t("Export") : t("Export list")} title={me.admin ? t("Export") : t("Save this list for a spreadsheet")} onClick={me.admin ? () => setAsking(true) : exportList}>⤓</button>
         {asking && (
           <MenuWindow title={t("Export")} label={t("Export")} onClose={() => setAsking(false)}>

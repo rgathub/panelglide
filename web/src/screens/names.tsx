@@ -8,7 +8,7 @@ import { useMore } from "../more";
 import type { Names, NameKind, Spelled } from "../types";
 
 const KINDS: Record<NameKind, { title: string; find: string }> = { authors: { title: t("Authors"), find: t("Find an author") },
-  series: { title: t("Series"), find: t("Find a series") }, publishers: { title: t("Publishers"), find: t("Find a publisher") } };
+  series: { title: t("Series", { count: 2 }), find: t("Find a series") }, publishers: { title: t("Publishers"), find: t("Find a publisher") } };
 const plain = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 /** The server compares names like this. */
 const same = (a: string, b: string) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
@@ -120,7 +120,7 @@ export function NamesPage() {
 /** In Check-up: one name in several spellings, to choose the right one. */
 export function SpelledRow({ one: { kind, library, names }, busy, act }: { one: Spelled; busy: boolean; act: (does: () => Promise<unknown>) => Promise<void> }) {
   const [right, setRight] = useState(names[0]!.name), { reload } = useComics();
-  const what = { authors: t("Author"), series: t("Series"), publishers: t("Publisher") }[kind];
+  const what = { authors: t("Author"), series: t("Series", { count: 1 }), publishers: t("Publisher") }[kind];
   const use = async () => {
     for (const { name } of names) if (name !== right) await api(`names/${kind}`, { method: "PUT", body: { name, now: right, library } });
     await reload();

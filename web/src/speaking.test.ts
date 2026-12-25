@@ -1,5 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
+type Meta = { name?: string; content?: string };
+let metas: Meta[];
 let S: typeof import("./speaking"), I: typeof import("./i18n"), kept: Record<string, string>;
 const added = vi.fn(async (code: string) => ({ Home: `Home in ${code}` }));
 beforeEach(async () => {
@@ -7,7 +9,8 @@ beforeEach(async () => {
   vi.resetModules();
   added.mockClear();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v; }, removeItem: (k: string) => { delete kept[k]; } });
-  vi.stubGlobal("document", { documentElement: { lang: "en" } });
+  metas = [];
+  vi.stubGlobal("document", { documentElement: { lang: "en" }, createElement: () => ({ remove: () => { metas.pop(); } }), querySelector: () => metas[0] ?? null, head: { append: (m: Meta) => { metas.push(m); } } });
   vi.stubGlobal("navigator", { languages: ["nl-BE", "en"] });
   I = await import("./i18n");
   S = await import("./speaking");
@@ -15,9 +18,11 @@ beforeEach(async () => {
 
 test("the browser's language is used until one is chosen", async () => {
   await S.use("", { nl: "1" }, added);
-  expect([I.tongue(), document.documentElement.lang, I.t("Home")]).toEqual(["nl", "nl", "Home in nl"]);
+  expect([I.tongue(), document.documentElement.lang, document.documentElement.translate, I.t("Home")]).toEqual(["nl", "nl", false, "Home in nl"]);
+  expect(metas).toMatchObject([{ name: "google", content: "notranslate" }]);
   await S.use("en", { nl: "1" }, added);
-  expect([I.tongue(), document.documentElement.lang, I.t("Home")]).toEqual(["en", "en", "Home"]);
+  expect([I.tongue(), document.documentElement.lang, document.documentElement.translate, I.t("Home")]).toEqual(["en", "en", true, "Home"]);
+  expect(metas).toEqual([]);
 });
 test("the next start has the language before the server answers", async () => {
   await S.use("nl", { nl: "1" }, added);

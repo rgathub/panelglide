@@ -71,7 +71,7 @@ const problemOf = (e: unknown): Problem => ({ text: (e as Error).message, field:
 const Said = ({ problem }: { problem: Problem }) => (problem ? <p class="problem" role="alert">{problem.text}</p> : null);
 
 const NAMES: Record<Field, string> = {
-  title: t("Title"), authors: t("Authors"), series: t("Series"), series_index: t("Number in the series"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"), description: t("Description"), roles: t("Roles"),
+  title: t("Title"), authors: t("Authors"), series: t("Series", { count: 1 }), series_index: t("Number in the series"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"), description: t("Description"), roles: t("Roles"),
   characters: t("Characters"), teams: t("Teams"), arcs: t("Story arcs"), language: t("Language"), isbn: t("ISBN"),
 };
 const USE_FOUND: Record<Field, string> = {

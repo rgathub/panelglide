@@ -13,7 +13,7 @@ import type { Field, LookedUp, Suggestion } from "../types";
 import { usePicture } from "./match";
 
 type Wanted = Field | "cover";
-const NAMES: Partial<Record<Wanted, string>> = { title: t("Title"), authors: t("Authors"), series: t("Series"), series_index: t("Number"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"),
+const NAMES: Partial<Record<Wanted, string>> = { title: t("Title"), authors: t("Authors"), series: t("Series", { count: 1 }), series_index: t("Number"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"),
   description: t("Description"), characters: t("Characters"), teams: t("Teams"), arcs: t("Story arcs"), language: t("Language"), isbn: t("ISBN"), cover: t("Cover") };
 const ASKED: Wanted[] = ["authors", "publisher", "year", "genres", "description", "language", "isbn", "cover"], FIRST: Wanted[] = ["authors", "publisher", "year", "genres", "description"];
 const empty = (v: unknown) => v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length);

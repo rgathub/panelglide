@@ -1,4 +1,3 @@
-import { t } from "./i18n";
 import { expect, test } from "vitest";
 // @ts-expect-error a tool in plain JavaScript
 import { collect, COUNTED, textsIn } from "../tools/collect.mjs";
@@ -23,3 +22,6 @@ for (const [path, { default: texts }] of Object.entries(files)) {
     expect({ unknown, wrong }).toEqual({ unknown: [], wrong: [] });
   });
 }
+test("texts are plain, without entities of HTML", () => {
+  for (const [path, texts] of [["en", english as Texts] as const, ...Object.entries(files).map(([p, f]) => [p, f.default] as const)]) expect(Object.values(texts).filter((s) => /&#?\w+;/.test(s)), path).toEqual([]);
+});

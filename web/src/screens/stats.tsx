@@ -32,7 +32,7 @@ export function StatsPage() {
   const total = (list: string[]) => list.reduce((sum, day) => sum + seconds(day), 0);
   const tell = (day: string) => t("{{when}}: {{what}}", { when: DATE.format(new Date(day)), what: seconds(day) ? duration(seconds(day)) : t("no reading") });
   const figures: [string, string][] = [
-    [!s.books ? t("Comics") : s.books === s.comics ? t("Books") : t("Comics and books"), NUMBER.format(s.comics)], ...(s.counted ? [[t("Pages"), NUMBER.format(s.pages)] as [string, string]] : []), [t("Series"), NUMBER.format(s.series)],
+    [!s.books ? t("Comics") : s.books === s.comics ? t("Books") : t("Comics and books"), NUMBER.format(s.comics)], ...(s.counted ? [[t("Pages"), NUMBER.format(s.pages)] as [string, string]] : []), [t("Series", { count: 2 }), NUMBER.format(s.series)],
     [t("Authors"), NUMBER.format(s.authors)], [t("Size"), size(s.bytes)],
   ];
   const reading: [string, string][] = [

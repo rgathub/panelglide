@@ -37,7 +37,7 @@ export function Users() {
       <section>
         <p>{t("Everyone signs in with their own name, and has their own places, collections and reading time.")}</p>
         <ul class="rows">
-          <li><span>{t("admin")}<small>{t("Sees everything")}</small></span></li>
+          <li><span>{data.find((u) => u.id === "admin")?.name}<small>{t("Sees everything")}</small></span></li>
           {others.map((u) => (
             <li key={u.id}>
               <span><a href={to("settings", "users", u.id)}>{u.name}</a>

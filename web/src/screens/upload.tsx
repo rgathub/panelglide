@@ -68,7 +68,7 @@ async function dropped(data: DataTransfer): Promise<Found[]> {
   return found;
 }
 
-const LABELS = (book: boolean): [keyof Fields, string, number][] => [["title", t("Title"), 500], ["authors", book ? t("Author") : t("Authors and artists"), 2000], ["series", t("Series"), 500],
+const LABELS = (book: boolean): [keyof Fields, string, number][] => [["title", t("Title"), 500], ["authors", book ? t("Author") : t("Authors and artists"), 2000], ["series", t("Series", { count: 1 }), 500],
   ["series_index", book ? t("Number in the series") : t("Number"), 20]];
 
 /** The picture that goes with a comic, and the way to choose another. */

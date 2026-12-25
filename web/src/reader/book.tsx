@@ -458,7 +458,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
       <p class="unseen" role="status">{loaded ? position : t("Opening")}</p>
       <div class="desk" onClick={click} onWheel={wheel} onPointerDown={(e) => { hadPick.current = !!picked; touch.current = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY }; }} onPointerUp={lifted} onPointerCancel={() => { touch.current = null; }}>
         <div class="sheet" ref={sheet} onScroll={scrolled} style={{ fontSize: `${TEXT_SIZES[look.size]}px` }}>
-          <div class="text" ref={text} hidden={!loaded} />
+          <div class="text" ref={text} hidden={!loaded} translate />
           {!paged && loaded && (
             <p class="ends">
               {at.chapter > 0 && <button class="button" onClick={(e) => { e.stopPropagation(); go(at.chapter - 1, { part: 0 }, "looked"); }}>{t("Previous chapter")}</button>}

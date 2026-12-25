@@ -80,6 +80,7 @@ In `src/panelglide`:
 | `carry.py` | Details to take along: in a copy of a file, made while it is sent, or as `metadata.opf` files |
 | `names.py` | One name for an author, a series or a publisher in all titles, also those added later |
 | `lookup.py` | Looking up the details of many titles in the background, and what was found until someone accepts it |
+| `tongues.py` | Languages that the admin added: checking a file with texts, keeping and removing it |
 | `lists.py` | Reading lists in `.cbl` files, which titles they name, and filling the gaps in them |
 | `fetch.py`, `match.py` | Fetching from the internet, and details from Google Books, Comic Vine and Metron |
 
@@ -165,7 +166,7 @@ cannot be used leads to the CPU, with a warning in the app.
 ## Storage
 
 `/data` holds everything the app writes: the database, panel files, corrections, uploaded covers,
-photos of authors and the page cache. The database has a version number. An upgrade first saves a copy beside it,
+photos of authors, added languages and the page cache. The database has a version number. An upgrade first saves a copy beside it,
 such as `panelglide-before-v26.db`, and then changes it step by step.
 
 ## Access and security
@@ -214,6 +215,22 @@ A service worker (`sw.ts`) keeps the comics and books that someone downloaded fo
 connection. Places, reading time, bookmarks and highlights wait in a queue until the server is back.
 The fonts for books are saved with it only once they are used, as few people want them all.
 Browsers allow service workers only at an `https` address, or on the same computer.
+
+### Languages
+
+The English text is its own key: `t("Delete {{name}}", { name })`. So the code can be read, and what is not translated is English. i18next chooses the
+form for a number; the rest is a few lines in `i18n.ts`. `tongues/en.json` has every text. `npm run texts` collects them from the code, and a test
+fails when one is missing, or when a translation lost a value or a link. A text with a link is one sentence too, `<Say>`, which makes only the marks
+that the code knows, so a translation cannot bring HTML of its own.
+
+The server says everything in English, as other apps read it too. `tools/texts.py` finds those texts in its code, and `heard.ts` recognises them on the
+way to the screen, with their values.
+
+`main.tsx` loads the texts before the rest of the app, which may then take texts for its constants. Another language therefore loads the app again,
+but never while someone reads or has something unsaved. A device keeps the texts it had last, for the start and without a connection.
+
+Languages that the admin adds are files in `/data/languages`, over those that come with the app (`tongues.py`). `/api/me` says which there are, each with
+a hash, so that a device fetches one again when it changed. The page checks a file and leaves out texts that lost a value or a link.
 
 ## Images
 

@@ -236,7 +236,7 @@ export function ComicPage({ id }: { id: string }) {
             {readable && book && me.edit && <BookContents book={c} onChange={() => void again()} />}
             {readable && <Fact name={t("Offline")}><Keep comic={c} /></Fact>}
           </dl>
-          {c.description && <p class="about">{c.description}</p>}
+          {c.description && <p class="about" translate>{c.description}</p>}
         </div>
         <TitleHistory comic={c} />
         <ComicMarks comic={c} names={within?.marks} onChange={reload} />

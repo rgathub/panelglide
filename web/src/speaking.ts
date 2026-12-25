@@ -26,6 +26,11 @@ function keep(what: Kept) {
 async function put(code: string, texts: Texts) {
   speak(code, { ...await builtTexts(code), ...texts });
   document.documentElement.lang = code;
+  // Else Chrome changes the texts back into the language it was set to. From English it may, for those whose language is not there
+  document.documentElement.translate = code === "en";
+  const said = document.querySelector('meta[name="google"]');      // Chrome starts by itself without this
+  if (code === "en") said?.remove();
+  else if (!said) document.head.append(Object.assign(document.createElement("meta"), { name: "google", content: "notranslate" }));
 }
 const asked = () => navigator.languages ?? [navigator.language];
 

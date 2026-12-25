@@ -100,7 +100,7 @@ export function LanguagesPage() {
         <label class="named">{t("Language")}
           <select value={code} onChange={(e) => { setCode(e.currentTarget.value); setSaid(""); setWrong([]); setProblem(""); }}>
             <option value="">{t("Choose a language")}</option>
-            {names.map(([one, name]) => <option key={one} value={one}>{name}</option>)}
+            {names.map(([one, name]) => <option key={one} value={one} lang={tongue()}>{name}</option>)}
           </select>
         </label>
         <ol class="steps">
@@ -118,7 +118,7 @@ export function LanguagesPage() {
           <h2>{t("Added here")}</h2>
           <ul class="rows">{mine.map((one) => (
             <li key={one}>
-              <span>{ownName(one)}<small>{left[one] === undefined ? "" : left[one] ? t("{{count}} texts stay English.", { count: left[one]! }) : t("All is translated.")}</small></span>
+              <span><span lang={one}>{ownName(one)}</span><small>{left[one] === undefined ? "" : left[one] ? t("{{count}} texts stay English.", { count: left[one]! }) : t("All is translated.")}</small></span>
               <div>
                 <button type="button" class="button" aria-label={t("Download {{name}}", { name: ownName(one) })} disabled={busy} onClick={() => get(one)}>{t("Download")}</button>
                 <Asking button={t("Remove")} what={t("Remove {{name}}", { name: ownName(one) })} sure={t("Remove this language")} onYes={async () => { await api(`tongues/${one}`, { method: "DELETE" }); await refresh(); }}>

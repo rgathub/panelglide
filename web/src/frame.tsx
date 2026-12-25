@@ -13,7 +13,7 @@ import type { Comic } from "./types";
 const PLACES = [
   ["", t("Home"), "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
   ["library", t("Library"), "M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4z"],
-  ["series", t("Series"), "M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"],
+  ["series", t("Series", { count: 2 }), "M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"],
   ["collections", t("Collections"), "M4 8h16v11H4zM6 5h12M8 2h8"],
   ["authors", t("Authors"), "M12 4a4 4 0 100 8 4 4 0 000-8zM4 20c0-4 3-6 8-6s8 2 8 6"],
   ["bookmarks", t("Bookmarks"), "M6 3h12v18l-6-5-6 5z"],
@@ -39,7 +39,7 @@ function Search() {
   const volumes = (key: string) => data.filter((c) => c.series_key === key).sort((a, b) => a.position - b.position);
   const groups: [string, Item[]][] = [
     [kindsOf(found.comics.slice(0, 5)), found.comics.slice(0, 5).map((c) => ({ text: c.title, note: condition(c) || c.authors.join(", "), href: to("comic", c.id), cover: c }))],
-    [t("Series"), found.series.slice(0, 5).map((s) => {
+    [t("Series", { count: 2 }), found.series.slice(0, 5).map((s) => {
       const all = volumes(s.key);
       return { text: s.name, note: t("{{count}} volumes", { count: all.length }), href: to("series", s.key), cover: all[0] };
     })],

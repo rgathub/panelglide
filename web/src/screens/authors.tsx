@@ -75,8 +75,8 @@ export function OneAuthor({ name }: { name: string }) {
     <Covering comics={single} reload={reload}>
       <About name={name} count={called(comics)} />
       {!!series.length && (
-        <section aria-label={t("Series")}>
-          <h2 class="part">{t("Series")}</h2>
+        <section aria-label={t("Series", { count: 2 })}>
+          <h2 class="part">{t("Series", { count: 2 })}</h2>
           <div class="grid wide">{series.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={whole.get(g.key)} />)}</div>
         </section>
       )}

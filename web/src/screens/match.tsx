@@ -10,7 +10,7 @@ import { useMe } from "../me";
 import type { Field, Provider, Result } from "../types";
 
 const NAMES: Partial<Record<Field, string>> = {
-  title: t("Title"), authors: t("Authors"), series: t("Series"), series_index: t("Number"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"), description: t("Description"),
+  title: t("Title"), authors: t("Authors"), series: t("Series", { count: 1 }), series_index: t("Number"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"), description: t("Description"),
   characters: t("Characters"), teams: t("Teams"), arcs: t("Story arcs"), language: t("Language"), isbn: t("ISBN"),
 };
 const shown = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === null || v === undefined ? "" : String(v));

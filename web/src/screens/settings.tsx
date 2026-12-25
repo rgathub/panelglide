@@ -229,6 +229,12 @@ function MatchProviders() {
   );
 }
 
+/** "Chrome on Windows", as the server says it. */
+function deviceName(said: string) {
+  const [browser, system] = said.split(" on ");
+  return system ? t("{{browser}} on {{system}}", { browser: browser!, system }) : said || t("Unknown device");
+}
+
 /** How comics look and open, for this person or on this device. */
 function Reading() {
   const { me, refresh } = useMe();
@@ -415,7 +421,7 @@ function Account() {
         {error && <p class="problem" role="alert">{error}</p>}
         <ul class="rows devices">{devices?.map((d) => (
           <li key={d.id}>
-            <span>{d.device || t("Unknown device")}<small>{d.current ? t("This device") : d.used === null ? t("Not used since the last update") : t("Last used {{day}}", { day: dayName(d.used) })}</small></span>
+            <span>{deviceName(d.device)}<small>{d.current ? t("This device") : d.used === null ? t("Not used since the last update") : t("Last used {{day}}", { day: dayName(d.used) })}</small></span>
             {!d.current && <button class="button" aria-label={d.device ? t("Sign out {{device}}", { device: d.device }) : t("Sign out unknown device")} onClick={() => end(`/${d.id}`)}>{t("Sign out")}</button>}
           </li>
         ))}</ul>
