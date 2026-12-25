@@ -47,7 +47,7 @@ def titles(c, library=None):
 
 def test_folders_that_can_be_added(client, folders, tmp_path):
     assert client.get("/api/libraries").json() == {
-        "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "books": 0, "left_out": 0, "missing": 0, "skipped": 0, "scanning": False, "chapters": None, "columns": [], "error": None}],
+        "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "books": 0, "finding": False, "left_out": 0, "missing": 0, "skipped": 0, "scanning": False, "chapters": None, "columns": [], "error": None}],
         "available": ["data", "empty", "manga"],
         "writable": True, "scan_hours": 24}
     for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path), "loose.cbz", "/uploads"):
@@ -415,7 +415,7 @@ def test_scans_asked_for_during_a_scan(client, store, folders, monkeypatch):
     key = add(client)
     scanner, seen = Scanner(store, folders), []
 
-    def fake(_, __, library):
+    def fake(_, __, library, panels):
         seen.append(library)
         if len(seen) == 1:
             scanner.run(key)
@@ -528,7 +528,7 @@ def test_a_scan_counts_as_going_from_when_it_is_asked_for_until_it_is_done(store
 
 def test_a_scan_that_another_one_took_along_is_not_done_again(store, folders, monkeypatch):
     scanner, seen, later = Scanner(store, folders), [], []
-    monkeypatch.setattr(scanner, "_scan", lambda wanted: seen.extend(wanted))
+    monkeypatch.setattr(scanner, "_scan", lambda wanted, quiet: seen.extend(wanted))
     monkeypatch.setattr("panelglide.scanner.threading.Thread", lambda target, args=(), daemon=None: type("T", (), {"start": lambda self: later.append(lambda: target(*args))})())
     scanner.start("main")
     scanner.run("other")        # before the thread of the first gets going
@@ -540,3 +540,116 @@ def test_a_folder_whose_name_no_text_can_hold_is_not_offered(tmp_path):
     for name in ("good", "b\udce9"):
         (tmp_path / name).mkdir()
     assert Folders(tmp_path).available([]) == ["good"]
+
+
+def quietly(client, key="main"):
+    """A Rescan that leaves the panels for later."""
+    assert client.post(f"/api/libraries/{key}/scan?panels=false").status_code == 202
+
+
+def in_line(store):
+    """The titles that the worker would take, which are done after this."""
+    taken = []
+    while comic := store.claim():
+        taken.append(comic["title"])
+        store.finish(comic, {"comic": {k: comic[k] for k in ("path", "size", "mtime", "fingerprint")}, "pages": []})
+    return sorted(taken)
+
+
+@pytest.fixture
+def found(client, store, folders):
+    """The panels of what is there are found, and the finder is on."""
+    store.set_finding(True)
+    assert len(in_line(store)) == 2
+    make_comic(folders.mount / "comics" / "New (7)" / "new.cbz", colour=70)
+    return client
+
+
+def finder(client, key="main"):
+    return next(one for one in client.get("/api/status").json()["libraries"] if one["id"] == key)
+
+
+def test_a_rescan_can_leave_the_panels_of_what_it_finds_for_later(found, store, folders):
+    old = store.comic(found.get("/api/comics").json()[0]["id"])
+    make_comic(folders.mount / "comics" / old["path"], colour=99)
+    quietly(found)
+    rows = found.get("/api/comics").json()
+    assert len(rows) == 3 and sorted(c["state"] for c in rows) == ["done", "queued", "queued"]
+    assert store.claim() is None and finder(found)["later"] == 2 and finder(found)["running"]
+    for one in rows:
+        assert found.get(f"/api/comics/{one['id']}").json()["finding"] == (one["state"] == "done")
+    # A scan of all, as every day, does not take them after all
+    found.post("/api/scan")
+    assert store.claim() is None and finder(found)["later"] == 2
+    # Nor is it for what comes later
+    make_comic(folders.mount / "comics" / "Later (8)" / "later.cbz", colour=80)
+    found.post("/api/scan")
+    assert len(in_line(store)) == 1 and finder(found)["later"] == 2
+
+
+def test_a_rescan_with_panels_takes_those_that_were_left(found, store):
+    quietly(found)
+    assert store.claim() is None
+    assert found.post("/api/libraries/main/scan").status_code == 202
+    assert finder(found)["later"] == 0 and len(in_line(store)) == 1
+
+
+def test_switching_the_finder_on_takes_those_that_were_left(found, store):
+    quietly(found)
+    store.set_finding(False, "main")
+    assert finder(found)["later"] == 1
+    store.set_finding(True, "main")
+    assert finder(found)["later"] == 0 and len(in_line(store)) == 1
+
+
+def test_panels_can_be_found_of_one_that_was_left(found, store):
+    quietly(found)
+    one = next(c for c in found.get("/api/comics").json() if c["state"] == "queued")["id"]
+    found.post(f"/api/comics/{one}/process")
+    assert found.get(f"/api/comics/{one}").json()["finding"] and finder(found)["later"] == 0
+    assert len(in_line(store)) == 1
+    assert not store.get(f"later:{one}")        # so that a change to its file is as for any other
+
+
+def test_a_rescan_without_panels_leaves_the_line_as_it_is(client, store, folders):
+    """Those that waited before it was asked for, and what is in other libraries."""
+    key = add(client)
+    store.set_finding(True)
+    waiting = len(client.get("/api/comics").json())
+    make_comic(folders.mount / "comics" / "New (7)" / "new.cbz", colour=70)
+    quietly(client)
+    assert len(in_line(store)) == waiting and finder(client)["later"] == 1 and finder(client, key)["later"] == 0
+
+
+def test_a_comic_that_comes_back_in_a_rescan_without_panels_waits_too(client, store, folders, tmp_path):
+    store.set_finding(True)
+    path = folders.mount / "comics" / store.comic(client.get("/api/comics").json()[0]["id"])["path"]
+    shutil.move(path, tmp_path / "away.cbz")
+    client.post("/api/scan")
+    shutil.move(tmp_path / "away.cbz", path)
+    quietly(client)
+    assert finder(client)["later"] == 1 and len(in_line(store)) == 1
+
+
+def test_a_rescan_without_panels_does_not_find_older_ones_again(found, store):
+    with store.db() as db:
+        db.execute("UPDATE comics SET splits=NULL")
+    quietly(found)
+    assert store.claim() is None
+    found.post("/api/libraries/main/scan")
+    assert store.claim()
+
+
+@pytest.mark.parametrize("asked, quiet", [(["quiet"], True), (["all", "quiet"], True), (["quiet", "all"], True), (["quiet", "loud"], False), (["loud", "quiet"], False)])
+def test_of_scans_asked_for_during_a_scan_one_with_panels_counts(store, folders, monkeypatch, asked, quiet):
+    scanner, seen = Scanner(store, folders), []
+
+    def scan(store, folders, library, panels=True):
+        if not seen:
+            for one in asked:
+                scanner.run(*{"quiet": ("main", False), "loud": ("main",), "all": ()}[one])
+        seen.append(panels)
+        return {}
+    monkeypatch.setattr("panelglide.scanner.scan", scan)
+    scanner.run()
+    assert seen == [True, not quiet]

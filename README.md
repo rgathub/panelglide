@@ -111,7 +111,7 @@ E-readers and comic apps that know OPDS, such as KOReader, can open your library
 
 ## Fixing panels
 
-Open the page in the reader, show the controls and press Fix panels, at the top right. The panel finder must be done with the comic first.
+Open the page in the reader, show the controls and press Fix panels, at the top right. The panel finder must be done with the comic first. Until then, the place of the button says how far it is.
 
 The admin can let other users do this too: in Settings, Users, tick "May find a comic’s panels again, fix them, and set the reading direction, for everyone". They can then also press Find panels and Find panels again on the page of a comic they can see. What they change is changed for everyone.
 
@@ -185,7 +185,7 @@ Good to know:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
-- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics from before version 1.4, once. On a server whose disks sleep, a scan can wake them.
+- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics from before version 1.4, once. Rescan without panels, next to it, takes in only files and details: the panels of the new and changed comics wait until you press Rescan, or Find panels on the page of one. Until then they open as whole pages. On a server whose disks sleep, a scan can wake them.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid

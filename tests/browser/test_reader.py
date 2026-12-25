@@ -426,6 +426,34 @@ def test_fix_panels_keeps_the_focus_on_the_next_page(page, server):
     expect(page.get_by_role("dialog", name="Fix panels, page 2")).to_be_visible()
 
 
+def test_the_place_of_fix_panels_says_that_they_are_being_found(page, server):
+    comic, store = row(server, "West 1")["id"], server.store
+    finding = page.locator(".fixing [role=status]")
+    store.set_finding(False)
+    store.ask(comic)
+    read(page, server, "West 1")
+    expect(finding).to_have_text("Waiting to find panels")
+    expect(page.get_by_role("button", name="Fix panels")).to_have_count(0)
+    page.set_viewport_size({"width": 375, "height": 800})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    expect(finding).to_be_in_viewport()
+    assert store.claim()["id"] == comic
+    store.page_done(comic, 1, 3)
+    expect(finding).to_have_text("Finding panels: 1 of 3 pages", timeout=15_000)
+    store.release(comic)
+    worker.process(store, server.library.parent, store.claim(), Detector())
+    expect(finding).to_have_count(0, timeout=15_000)
+    page.keyboard.press("m")        # the controls went away meanwhile
+    expect(fixer(page)).to_be_visible()
+
+
+def test_nothing_is_said_of_panels_that_are_not_looked_for(page, server):
+    server.store.set_finding(False)
+    read(page, server, "Waiting")
+    expect(page.get_by_text("Panels not found yet")).to_be_visible()
+    expect(page.locator(".fixing")).to_have_count(0)
+
+
 def test_find_panels_again(page, server):
     comic = row(server, "West 1")["id"]
     open_comic = lambda: page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")

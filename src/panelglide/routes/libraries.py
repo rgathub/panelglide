@@ -14,6 +14,7 @@ from ..libraries import NameTooLong
 from ..scan import ignored, reclassify
 from ..scanner import SCAN_HOURS
 from ..shelves import folded
+from ..store import ASKED, LATER
 
 SHOWN = 200         # of the EPUBs that were left out
 PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "state", "missing", "error",
@@ -48,7 +49,7 @@ def add(app, parts):
         errors, going = scanned.get("errors") or {}, scanned.get("libraries", []) if scanned.get("active") else []
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
-                               "books": one["books"], "left_out": left.get(one["id"], 0),
+                               "books": one["books"], "finding": bool(one["finding"]), "left_out": left.get(one["id"], 0),
                                "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
                                "chapters": finder.state(one["id"]), "columns": columns.get(one["id"], []),
                                "scanning": one["id"] in going or scanner.waits(one["id"]), "error": errors.get(one["id"])} for one in added],
@@ -136,8 +137,9 @@ def add(app, parts):
             raise HTTPException(409, f"Cannot read this file: {e}") from e
 
     @app.post("/api/libraries/{library_id}/scan", status_code=202, dependencies=admins)
-    def scan_library(key=Depends(shelf)):
-        scanner.start(key)
+    def scan_library(panels: bool = True, key=Depends(shelf)):
+        """Without `panels`, only files and details: the panels of what is new or changed wait for a scan with them."""
+        scanner.start(key, panels)
 
     @app.post("/api/libraries/{library_id}/contents", status_code=202, dependencies=admins)
     def find_chapters(key=Depends(shelf)):
@@ -167,10 +169,12 @@ def add(app, parts):
                     counts.setdefault(r[0], {})[r[1]] = r[3]
             older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.state='done' AND c.missing=0 AND c.splits IS NULL AND c.error='' AND {shown} "
                                     "GROUP BY c.library", values).fetchall())
+            later = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND {LATER} AND NOT {ASKED} AND {shown} "
+                                    "GROUP BY c.library", values).fetchall())
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
         scanned = store.get("scan") or {}
         going = scanned.get("libraries", []) if scanned.get("active") else []
-        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"]), "older": older.get(one["id"], 0), "counts": counts.get(one["id"], {}),
+        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"]), "older": older.get(one["id"], 0), "later": later.get(one["id"], 0), "counts": counts.get(one["id"], {}),
                                "missing": missing.get(one["id"], 0), "scanning": one["id"] in going or scanner.waits(one["id"]),
                                "error": (scanned.get("errors") or {}).get(one["id"])} for one in store.libraries()],
                 "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,

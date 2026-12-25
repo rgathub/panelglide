@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+New: Rescan without panels, in Settings, Libraries. It takes in new, changed and moved files and their details, and leaves finding the panels of those
+comics until you press Rescan, or Find panels on the page of one. The daily scan leaves them too.
+
+While the panels of a comic are being found, or wait for that, the reader says so where Fix panels will be.
+
 Fixes from a review of the whole app.
 
 - A file or folder whose name is in an old encoding no longer stops the scan of its library. It is skipped, and the log names it.

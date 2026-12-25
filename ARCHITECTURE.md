@@ -92,7 +92,9 @@ In `src/panelglide`:
 
 `Scanner`, in `scanner.py`, decides when to scan: every library when the app starts and then as often as the admin chose, once a day
 unless they did, every library too when one is added or removed or a change of genres is undone, and one library when the admin
-presses Rescan. Only one scan runs at a time. What is asked for meanwhile is done after it. The folders are not watched, as many mounts, such as network shares, do not
+presses Rescan. Only one scan runs at a time. What is asked for meanwhile is done after it.
+After a Rescan without panels, a setting `later:<id>` keeps each new or changed comic out of the worker's queue, until a Rescan, Find panels or the
+library's switch takes it away. The folders are not watched, as many mounts, such as network shares, do not
 report changes.
 
 A scan walks each library's folder and compares it with the index. A comic is recognised by a

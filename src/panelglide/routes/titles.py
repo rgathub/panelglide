@@ -61,7 +61,7 @@ def add(app, parts):
         if me["id"] != ADMIN:       # it can name folders of the server
             stopped = "the admin can see why" if stopped and me["fix"] else None
         more = json.loads(comic["more"]) if comic["more"] else {}
-        return {**entry, **more, "isbn": comic["isbn"], "finding": bool(store.finding(comic["library"]) or store.asked(comic["id"])),
+        return {**entry, **more, "isbn": comic["isbn"], "finding": bool(store.finds(comic)),
                 "finder_problem": stopped, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": bool(comic["uploaded"]), "pages": pages,
                 "bookmarks": store.bookmarks(me["id"], comic["id"]), "highlights": store.highlights(me["id"], comic["id"]),
                 "next": following(everything, comic["id"])}

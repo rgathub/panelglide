@@ -109,7 +109,8 @@ INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
-ANSWERED = "DELETE FROM settings WHERE key LIKE 'asked:%' AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
+LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
+ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
 VERSION = 31    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
@@ -411,7 +412,8 @@ class Store:
                               f"WHERE c.id=? AND {allowed}", (comic_id, *values)).fetchone()
 
     # --- queue ---
-    # A comic is worked on when finding is on for its library, or when the admin asked for this one: a setting `asked:<its id>`
+    # A comic is worked on when finding is on for its library, or when the admin asked for this one: a setting `asked:<its id>`.
+    # One that a Rescan without panels found waits, also when finding is on: a setting `later:<its id>`
 
     def recover(self):
         """Requeue what a stopped worker left half done; give up on a comic that keeps killing it."""
@@ -429,7 +431,7 @@ class Store:
             row = db.execute(
                 "UPDATE comics SET state='processing', attempts=attempts+1, pages_done=0, error='' WHERE id="
                 "(SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' "
-                f"AND l.removed=0 AND (l.finding=1 OR {ASKED}) AND l.id NOT IN ({','.join('?' * len(away))}) "
+                f"AND l.removed=0 AND (l.finding=1 AND NOT {LATER} OR {ASKED}) AND l.id NOT IN ({','.join('?' * len(away))}) "
                 "ORDER BY c.priority DESC, c.path LIMIT 1) RETURNING id", tuple(away)).fetchone()
         return row and self.comic(row["id"])
 
@@ -449,6 +451,16 @@ class Store:
     def asked(self, comic_id):
         return self.get(f"asked:{comic_id}", False)
 
+    def finds(self, comic):
+        """Whether the panels of this comic are looked for now."""
+        return self.asked(comic["id"]) or (self.finding(comic["library"]) and not self.get(f"later:{comic['id']}", False))
+
+    def not_later(self, library=None):
+        """The comics that a Rescan without panels left here, or in all, are in line like any other."""
+        with self.db() as db:
+            db.execute("DELETE FROM settings WHERE key>='later:' AND key<'later;' AND (? IS NULL OR substr(key, 7) IN "
+                       "(SELECT id FROM comics WHERE library=?))", (library, library))
+
     def ask(self, comic_id):
         """Find the panels of this comic, or find them again, also when finding is off for its library."""
         self._mark_file(self.comic(comic_id))
@@ -459,7 +471,9 @@ class Store:
 
     def set_finding(self, on, library=None):
         """Start or pause in this library, or in all. A pause also drops the comics that were asked for there."""
-        if not on:
+        if on:
+            self.not_later(library)
+        else:
             self._drop_asked(library)
         with self.db() as db:
             db.execute("UPDATE libraries SET finding=? WHERE removed=0 AND (id=? OR ? IS NULL)", (bool(on), library, library))
@@ -501,7 +515,7 @@ class Store:
             db.execute("UPDATE comics SET state='queued', attempts=0, pages_done=0 WHERE id=? AND state='processing'",
                        (comic_id,))
         comic = self.comic(comic_id)
-        if comic and not self.finding(comic["library"]) and not self.asked(comic_id):
+        if comic and not self.finds(comic):
             self._as_before([comic_id])
 
     def page_done(self, comic_id, done, total):

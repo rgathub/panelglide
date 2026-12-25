@@ -157,17 +157,17 @@ function PanelFinder() {
       {s && !s.libraries.length && <p><Say text="There is no library yet. <a>Add one</a>, then switch on finding panels in it here." a={(inside: string) => <a href="#/settings/libraries">{inside}</a>} /></p>}
       <ul class="rows finder">
         {s?.libraries.map((l) => {
-          const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, left = total - done - (l.counts.failed ?? 0), current = s.current?.library === l.id ? s.current : null;
+          const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, waits = l.running ? l.later : 0, left = total - done - (l.counts.failed ?? 0) - waits, current = s.current?.library === l.id ? s.current : null;
           const books = !total && !l.missing && comics.some((c) => c.library === l.id && c.kind === "book");
           const doing = current ? t("{{title}}: page {{page}} of {{pages}}.", { title: current.title, page: current.pages_done, pages: current.page_count || "?" })
             : !l.running ? (!left ? t("Off, so new comics get no panels.") : t("Off, {{count}} comics without panels.", { count: left }))
-            : !left ? (total ? t("Nothing left to do.") : "") : s.current ? t("Waiting for another library.") : t("Getting ready.");
+            : !left ? (total && !waits ? t("Nothing left to do.") : "") : s.current ? t("Waiting for another library.") : t("Getting ready.");
           const failed = comics.filter((c) => c.library === l.id && c.state === "failed" && !c.missing);
           return (
             <li key={l.id} role="group" aria-label={l.name}>
               <span>
                 {l.name}
-                <small aria-live="polite">{[total ? t("{{done}} of {{count}} comics done.", { done, count: total }) : l.missing ? t("No comics here now.") : books ? t("Only books, which need no panels.") : t("No comics yet."), !books && doing].filter(Boolean).join(" ")}{!!l.missing && <> <Say text="<a>{{count}} files missing</a>." values={{ count: l.missing }} a={(inside: string) => <a href="#/library/show/missing" onClick={() => pick(l.id)}>{inside}</a>} /></>}</small>
+                <small aria-live="polite">{[total ? t("{{done}} of {{count}} comics done.", { done, count: total }) : l.missing ? t("No comics here now.") : books ? t("Only books, which need no panels.") : t("No comics yet."), !books && doing, !!waits && t("{{count}} comics wait until you press Rescan.", { count: waits })].filter(Boolean).join(" ")}{!!l.missing && <> <Say text="<a>{{count}} files missing</a>." values={{ count: l.missing }} a={(inside: string) => <a href="#/library/show/missing" onClick={() => pick(l.id)}>{inside}</a>} /></>}</small>
                 {!!total && <progress max={total} value={done} aria-label={t("Comics done in {{name}}", { name: l.name })} />}
                 {l.error && <small><span class="problem">{sentence(heard(l.error))}</span> <a href={to("settings", "libraries", l.id)}>{t("See {{name}} in Libraries", { name: l.name })}</a></small>}
               </span>

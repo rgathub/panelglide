@@ -1667,5 +1667,15 @@
   "this image has no {{name}} support, using the CPU": "Esta imagen no es compatible con {{name}}; se usa el procesador (CPU)",
   "{{name}} GPU unavailable, using the CPU: {{value}}": "La tarjeta gráfica {{name}} no está disponible; se usa el procesador (CPU): {{value}}",
   "{{name}} could not be looked up: {{value}}": "No se pudo buscar {{name}}: {{value}}",
-  "This EPUB is copy-protected, so it cannot be opened": "Este EPUB está protegido contra copia, así que no se puede abrir"
+  "This EPUB is copy-protected, so it cannot be opened": "Este EPUB está protegido contra copia, así que no se puede abrir",
+  "Rescan {{name}} without finding panels": "Volver a escanear {{name}} sin detectar viñetas",
+  "Rescan without panels": "Volver a escanear sin viñetas",
+  "Looks for files and details only. The panels of new and changed comics wait until you press Rescan, or Find panels on the page of one": "Busca solo archivos y detalles. Las viñetas de los cómics nuevos y modificados esperan hasta que pulses Volver a escanear, o Detectar viñetas en la página de un cómic",
+  "{{count}} comics wait until you press Rescan._one": "{{count}} cómic espera hasta que pulses Volver a escanear.",
+  "{{count}} comics wait until you press Rescan._many": "{{count}} de cómics esperan hasta que pulses Volver a escanear.",
+  "{{count}} comics wait until you press Rescan._other": "{{count}} cómics esperan hasta que pulses Volver a escanear.",
+  "Finding panels: {{done}} of {{count}} pages_one": "Detectando viñetas: {{done}} de {{count}} página",
+  "Finding panels: {{done}} of {{count}} pages_many": "Detectando viñetas: {{done}} de {{count}} de páginas",
+  "Finding panels: {{done}} of {{count}} pages_other": "Detectando viñetas: {{done}} de {{count}} páginas",
+  "Waiting to find panels": "Esperando la detección de viñetas"
 }

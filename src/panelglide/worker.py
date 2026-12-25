@@ -71,7 +71,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         if not names:
             raise ArchiveError("no pages found")
         for name in names:
-            if stopping() or not (store.finding(comic["library"]) or store.asked(comic["id"])):
+            if stopping() or not store.finds(comic):
                 store.release(comic["id"])
                 return len(pages)
             pages.append(find_page(path, name, comic["direction"], detector))
