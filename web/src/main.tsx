@@ -30,6 +30,7 @@ import { ComicPage } from "./screens/comic";
 import { EditSeveral } from "./screens/grid";
 import { EditWindow } from "./screens/window";
 import { openedFor } from "./opened";
+import { HistoryPage } from "./screens/history";
 import { Home } from "./screens/home";
 import { Library } from "./screens/library";
 import { OneSeries, Series } from "./screens/series";
@@ -48,7 +49,7 @@ function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] 
     case "collections": return id ? <OneCollection key={id} id={id} /> : <Collections />;
     case "authors": return id ? <OneAuthor key={id} name={id} /> : <Authors />;
     case "bookmarks": return <Bookmarks key={library} />;
-    case "stats": return <StatsPage />;
+    case "stats": return id === "history" ? <HistoryPage /> : <StatsPage />;
     case "more": return <More />;
     case "comic": return <ComicPage key={id} id={id} />;
     case "edit": {

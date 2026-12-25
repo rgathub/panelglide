@@ -15,6 +15,7 @@ import type { Comic, OpenComic, Spot, Tag } from "../types";
 import { BookLights, ComicMarks } from "./bookmarks";
 import { BookContents } from "./chapters";
 import { Rate } from "../stars";
+import { TitleHistory } from "./history";
 import { Keep } from "./offline";
 import { AgePicker, TagPicker } from "./tags";
 
@@ -217,6 +218,7 @@ export function ComicPage({ id }: { id: string }) {
           </dl>
           {c.description && <p class="about">{c.description}</p>}
         </div>
+        <TitleHistory comic={c} />
         <ComicMarks comic={c} names={within?.marks} onChange={reload} />
         <BookLights book={c} onChange={reload} />
       </div>

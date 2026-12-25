@@ -22,6 +22,11 @@ def series_name(raw):
     return name
 
 
+def cover_version(r):
+    """Changes with the cover, so that a browser can keep it."""
+    return f"{r['cover']}-{r['fingerprint'][:8]}" + ("" if r["cover_page"] is None else f"-{r['cover_page']}")
+
+
 # Japanese names can need these, and the common form would make other characters of them
 KEPT = re.compile("[^\uf900-\ufaff\U0002f800-\U0002fa1f]+")
 
@@ -58,7 +63,7 @@ def entries(rows):
                                                    ("year", r["year"]), ("publisher", r["publisher"]), ("genre", r["genres"]),
                                                    ("description", r["description"])) if not value]
         entry.update(series="", series_spelled=series_name(r["series"]), series_key=key, position=0, missing=bool(r["missing"]),
-                     cover_version=f"{r['cover']}-{r['fingerprint'][:8]}" + ("" if r["cover_page"] is None else f"-{r['cover_page']}")
+                     cover_version=cover_version(r)
                      + (f"-{r['own_cover']}" if r["own_cover"] else ""),
                      place=None if r["page"] is None else {"page": r["page"], "panel": r["panel"], **({"share": r["share"]} if r["kind"] == "book" else {})})
         entry.update(age=r.get("age") if r.get("age_set") is None else r["age_set"], age_file=r.get("age"), rated=r.get("age_set") is not None,

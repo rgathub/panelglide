@@ -16,6 +16,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Books too: EPUBs with text open in a reader of their own, with search, highlights and a choice of fonts
 - Star ratings of your own, which start with those from Calibre or `ComicInfo.xml`
 - Stats: reading time, days in a row, and what the library holds
+- Your reading history: on each title's page, and day by day from Stats
 - Panel view with zoom, full-page view, left-to-right and right-to-left reading, on a computer or a phone
 - Titles, series, authors and covers from the `ComicInfo.xml` inside a CBZ or CBR, and from Calibre's `metadata.opf` and `cover.jpg`, when they are there
 

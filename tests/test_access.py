@@ -52,6 +52,7 @@ WHO = {
     "GET /api/genres": ADMIN, "PUT /api/genres": ADMIN, "POST /api/genres/undo": ADMIN, "POST /api/comics/clear": ADMIN,
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
+    "GET /api/history": EVERYONE, "GET /api/comics/{comic_id}/history": EVERYONE,
     "GET /api/filters": EVERYONE, "POST /api/filters": EVERYONE, "PUT /api/filters/{filter_id}": EVERYONE, "DELETE /api/filters/{filter_id}": EVERYONE,
     "PUT /api/libraries/{library_id}/columns": ADMIN, "POST /api/libraries/{library_id}/read": ADMIN,
     "GET /api/me/keys": EVERYONE, "POST /api/me/keys": EVERYONE, "DELETE /api/me/keys/{key_id}": EVERYONE,

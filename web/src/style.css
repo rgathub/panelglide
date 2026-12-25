@@ -250,6 +250,14 @@ dt:has(+ dd .choose) { align-self: center; }  dt:has(+ dd .rate) { line-height: 
 .stats h1 { font-size: 26px; }
 .stats h2 { font-size: 19px; margin-bottom: 12px; }
 .stats section { padding: 24px 0 8px; }
+.stats .figures + p { margin-top: 20px; }
+.past-reading dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 24px; margin: 0; } .past-reading dt { color: var(--soft); } .past-reading dd { margin: 0; }
+.past-reading summary { cursor: pointer; min-height: 40px; align-content: center; } .past-reading :is(th, td) { padding: 4px 24px 4px 0; text-align: left; }
+.history { max-width: 860px; padding: 24px var(--side) 40px; } .history section { margin-top: 24px; } .history h2 { font-size: 17px; } .history ul { margin: 0; padding: 0; list-style: none; }
+.history li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; padding: 8px 0; border-bottom: 1px solid var(--ledge); }
+.history .title { flex: 1 1 220px; display: flex; align-items: center; gap: 14px; min-width: 0; color: inherit; text-decoration: none; } .history a.title:hover b { text-decoration: underline; }
+.history .title b { font-weight: 600; overflow-wrap: anywhere; } .history small { display: block; color: var(--soft); } .history .thumb { flex: 0 0 36px; height: 54px; display: flex; align-items: center; } .history .thumb img { max-width: 100%; max-height: 100%; }
+.history .spent { display: flex; gap: 14px; color: var(--soft); } .history .spent strong { color: var(--accent); font-weight: 600; } .history > .button { margin-top: 24px; }
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 20px 24px; }
 .figures div { display: flex; flex-direction: column-reverse; }
 .figures dd { font-size: 28px; white-space: nowrap; line-height: 1.2; font-variant-numeric: tabular-nums; }

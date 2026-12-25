@@ -19,7 +19,7 @@ def boxes(page, server, width, height=900, story=STORY):
     expect(page.locator(".item > .cover")).to_have_attribute("style", re.compile("aspect-ratio"))     # it has come, and has its height
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     return {name: page.locator(f".item {which}").bounding_box() for name, which in
-            (("cover", "> .cover"), ("facts", "dl"), ("story", ".about")) if story or name != "story"}
+            (("cover", "> .cover"), ("facts", ".told dl"), ("story", ".about")) if story or name != "story"}
 
 
 @pytest.mark.parametrize("width", [1440, 1920, 2560])

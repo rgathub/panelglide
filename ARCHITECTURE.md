@@ -68,7 +68,7 @@ In `src/panelglide`:
 | `detect.py`, `leftover.py` | Classic detection from the gutters, and artwork the panels leave out |
 | `order.py` | The reading order of panels |
 | `pages.py` | Pages, covers and other pictures beside a comic, resized and cached |
-| `shelves.py`, `stats.py` | Home's shelves and series, and the figures |
+| `shelves.py`, `stats.py` | Home's shelves and series, the figures and the reading history |
 | `uploads.py` | Uploads, which arrive in pieces |
 | `files.py` | The files beside a comic, which of them are pictures, and deleting supporting ones |
 | `fetch.py`, `match.py` | Fetching from the internet, and details from Google Books, Comic Vine and Metron |

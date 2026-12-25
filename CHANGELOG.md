@@ -8,6 +8,8 @@
   columns, until they are opened to everyone in Settings, Libraries.
 - Filters can be saved under a name, and be a shelf on Home. They follow you to every device.
 - A yes or no column of Calibre, such as Read, can mark its titles as finished for the admin, in Settings, Libraries.
+- Reading history: a title's page shows when you started and finished it, each time, and how long you read on which days. Reading history in Stats
+  lists what you read day by day. Each user sees only their own, and what was read before the update is there too.
 - Authors can be sorted by last name, and titles of one year by their full date.
 - A comic's page links to Goodreads and to the web page that its file names.
 - Match looks for the ISBN first in Google Books.

@@ -47,7 +47,7 @@ export function StatsPage() {
   return (
     <div class="stats">
       <h1>Stats</h1>
-      <section><h2>Reading</h2><Figures list={reading} /></section>
+      <section><h2>Reading</h2><Figures list={reading} /><p><a class="button" href="#/stats/history">Reading history</a></p></section>
       <section>
         <h2>Last 7 days</h2>
         <div class="week" role="img" aria-label={week.map(tell).join("; ")}>

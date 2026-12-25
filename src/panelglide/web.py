@@ -31,7 +31,7 @@ from .libraries import Folders, NameTooLong
 from .pages import PageCache, page_names, picture
 from .scan import ignored, reclassify, scan
 from .shelves import composed, entries, folded, following, home, series_key, series_name
-from .stats import in_year, stats
+from .stats import history, in_year, of_title, stats
 from .store import USED_SECONDS, Replaced
 from .updates import Updates
 from .uploads import BESIDE, MAX_PIECE, Problem, Uploads
@@ -1474,6 +1474,17 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def statistics(library: str | None = None, me=Depends(user)):
         with store.db() as db:
             return stats(db, me, library, date.today(), series_key)
+
+    @app.get("/api/history")
+    def reading_history(before: Annotated[str | None, Query(pattern=r"^\d{4}-\d\d-\d\d$")] = None, me=Depends(user)):
+        """What this user read, day by day, in all libraries."""
+        with store.db() as db:
+            return history(db, me, before)
+
+    @app.get("/api/comics/{comic_id}/history")
+    def history_of(comic=Depends(wanted), me=Depends(user)):
+        with store.db() as db:
+            return of_title(db, me, comic["id"])
 
     @app.get("/api/stats/year")
     def year_of(year: Annotated[int | None, Query(ge=1970, le=9999)] = None, me=Depends(user)):
