@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.9.0] - 2026-12-25
 
 The app speaks more languages. Your data is kept, and nobody has to sign in again.
 
