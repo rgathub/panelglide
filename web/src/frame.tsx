@@ -4,21 +4,21 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, coverUrl, signIn, useLoad } from "./api";
 import { condition } from "./cards";
 import icon from "./icon.svg";
-import { called, kindsOf, many, search } from "./library";
+import { called, kindsOf, search } from "./library";
 import { useMe, within } from "./me";
 import { to } from "./route";
 import { settings } from "./settings";
 import type { Comic } from "./types";
 
 const PLACES = [
-  ["", "Home", "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
-  ["library", "Library", "M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4z"],
-  ["series", "Series", "M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"],
-  ["collections", "Collections", "M4 8h16v11H4zM6 5h12M8 2h8"],
-  ["authors", "Authors", "M12 4a4 4 0 100 8 4 4 0 000-8zM4 20c0-4 3-6 8-6s8 2 8 6"],
-  ["bookmarks", "Bookmarks", "M6 3h12v18l-6-5-6 5z"],
-  ["stats", "Stats", "M4 20h16M6 20v-7h3v7M11 20V5h3v15M16 20v-10h3v10"],
-  ["more", "More", "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z"],
+  ["", t("Home"), "M4 11l8-7 8 7v9h-5v-6H9v6H4z"],
+  ["library", t("Library"), "M4 5h6l2 2 2-2h6v14h-6l-2 1-2-1H4z"],
+  ["series", t("Series"), "M4 5h4v14H4zM10 5h4v14h-4zM16 5h4v14h-4z"],
+  ["collections", t("Collections"), "M4 8h16v11H4zM6 5h12M8 2h8"],
+  ["authors", t("Authors"), "M12 4a4 4 0 100 8 4 4 0 000-8zM4 20c0-4 3-6 8-6s8 2 8 6"],
+  ["bookmarks", t("Bookmarks"), "M6 3h12v18l-6-5-6 5z"],
+  ["stats", t("Stats"), "M4 20h16M6 20v-7h3v7M11 20V5h3v15M16 20v-10h3v10"],
+  ["more", t("More"), "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z"],
 ] as const;
 /** On a phone these are on the More screen. */
 export const UNDER_MORE = ["authors", "bookmarks", "stats", "settings"];
@@ -39,11 +39,11 @@ function Search() {
   const volumes = (key: string) => data.filter((c) => c.series_key === key).sort((a, b) => a.position - b.position);
   const groups: [string, Item[]][] = [
     [kindsOf(found.comics.slice(0, 5)), found.comics.slice(0, 5).map((c) => ({ text: c.title, note: condition(c) || c.authors.join(", "), href: to("comic", c.id), cover: c }))],
-    ["Series", found.series.slice(0, 5).map((s) => {
+    [t("Series"), found.series.slice(0, 5).map((s) => {
       const all = volumes(s.key);
-      return { text: s.name, note: many(all.length, "volume"), href: to("series", s.key), cover: all[0] };
+      return { text: s.name, note: t("{{count}} volumes", { count: all.length }), href: to("series", s.key), cover: all[0] };
     })],
-    ["Authors", found.authors.slice(0, 5).map((a) => ({ text: a, note: called(data.filter((c) => c.authors.includes(a))), href: to("authors", a) }))],
+    [t("Authors"), found.authors.slice(0, 5).map((a) => ({ text: a, note: called(data.filter((c) => c.authors.includes(a))), href: to("authors", a) }))],
   ];
   const all = groups.flatMap(([, items]) => items);
   const go = (href: string) => {
@@ -124,14 +124,14 @@ function Switcher({ place }: { place: string }) {
 function Tools({ place, section }: { place: string; section: string }) {
   const { me } = useMe(), account = place === "settings" && section === "account";
   const link = (key: string, name: string, path: string, on: boolean, text?: string) => (
-    <a class={`you-${key}`} href={key === "account" ? "#/settings/account" : to(key)} aria-label={text ? `${name} of ${text}` : name} title={name} aria-current={on ? "page" : undefined}>{text && <span>{text}</span>}<Icon path={path} /></a>
+    <a class={`you-${key}`} href={key === "account" ? "#/settings/account" : to(key)} aria-label={text ? t("{{place}} of {{name}}", { place: name, name: text }) : name} title={name} aria-current={on ? "page" : undefined}>{text && <span>{text}</span>}<Icon path={path} /></a>
   );
   return (
     <nav class="you" aria-label={t("You and this server")}>
-      {link("stats", "Stats", STATS, place === "stats")}
-      {(me.upload || me.admin) && link("upload", "Upload", UPLOAD, place === "upload")}
-      {link("settings", "Settings", GEAR, place === "settings" && !account)}
-      {link("account", "Account", PERSON, account, me.name)}
+      {link("stats", t("Stats"), STATS, place === "stats")}
+      {(me.upload || me.admin) && link("upload", t("Upload"), UPLOAD, place === "upload")}
+      {link("settings", t("Settings"), GEAR, place === "settings" && !account)}
+      {link("account", t("Account"), PERSON, account, me.name)}
     </nav>
   );
 }
@@ -143,8 +143,8 @@ export function Version() {
   if (!version) return null;      // kept on this device by an older one
   return (
     <p class="version">
-      <a href={`${RELEASES}/tag/v${version}`} target="_blank" rel="noreferrer" aria-label={`Version ${version}, on GitHub`}>v{version}</a>
-      {update && <a class="newer" href={update.url} target="_blank" rel="noreferrer" title={`Version ${update.version} is out`} aria-label={`Update: version ${update.version} is out, on GitHub`}>{t("Update")}</a>}
+      <a href={`${RELEASES}/tag/v${version}`} target="_blank" rel="noreferrer" aria-label={t("Version {{version}}, on GitHub", { version })}>v{version}</a>
+      {update && <a class="newer" href={update.url} target="_blank" rel="noreferrer" title={t("Version {{version}} is out", { version: update.version })} aria-label={t("Update: version {{version}} is out, on GitHub", { version: update.version })}>{t("Update")}</a>}
     </p>
   );
 }
@@ -154,7 +154,7 @@ export function Frame({ place, section, children }: { place: string; section: st
   return (
     <>
       <header class="top">
-        <a class="brand" href="#/" aria-label={t("PanelGlide, home")}><img src={icon} alt="" /><b>{t("PanelGlide")}</b></a>
+        <a class="brand" href="#/" aria-label={t("PanelGlide, home")}><img src={icon} alt="" /><b>PanelGlide</b></a>
         <Switcher place={place} />
         <Search />
         <Tools place={place} section={section} />
@@ -191,7 +191,7 @@ export function SignIn() {
   return (
     <div class="sign-in" role="dialog" aria-modal="true" aria-label={t("Sign in")}>
       <form ref={form} onSubmit={submit}>
-        <h1><img src={icon} alt="" />{" "}{t("PanelGlide")}</h1>
+        <h1><img src={icon} alt="" />{" "}PanelGlide</h1>
         <label>{t("Name")}<input ref={name} name="username" autocomplete="username" autocapitalize="none" defaultValue={settings.name} required /></label>
         <label>{t("Password")}<input ref={field} type="password" name="password" autocomplete="current-password" required /></label>
         <button class="button main" disabled={busy}>{t("Sign in")}</button>
@@ -232,7 +232,7 @@ export function PasswordForm({ name, forced, onDone }: { name: string; forced?: 
 export const FirstPassword = ({ name, onDone }: { name: string; onDone: () => unknown }) => (
   <div class="sign-in">
     <div>
-      <h1><img src={icon} alt="" />{" "}{t("PanelGlide")}</h1>
+      <h1><img src={icon} alt="" />{" "}PanelGlide</h1>
       <h2>{t("Choose a new password")}</h2>
       <p>{t("You signed in with the standard password, which everyone knows. PanelGlide opens once it is replaced.")}</p>
       <PasswordForm name={name} forced onDone={onDone} />

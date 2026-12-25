@@ -1,10 +1,11 @@
 /** Draws a cover from a page or a panel of the comic, its title and a colour. */
+import { t } from "./i18n";
 import { UNSPACED } from "./library";
 import type { Box } from "./types";
 
 export const WIDTH = 1200, HEIGHT = 1800;
 export type Style = "picture" | "band" | "framed" | "title";
-export const STYLES: [Style, string][] = [["band", "Title band"], ["framed", "Framed"], ["picture", "Picture only"], ["title", "Title only"]];
+export const STYLES: [Style, string][] = [["band", t("Title band")], ["framed", t("Framed")], ["picture", t("Picture only")], ["title", t("Title only")]];
 type Size = { w: number; h: number };
 /** What is in the middle of the frame, as a part of the picture. At a zoom of 1 the picture just fills the frame. */
 export type View = { x: number; y: number; zoom: number };

@@ -1,4 +1,5 @@
 /** One's own columns of Calibre, and saved filters. */
+import { t } from "./i18n";
 import { compare, type Filter, filterComics, isFilter, ownOf, type Sort, sortComics, SORTS } from "./library";
 import type { Comic, Own, SavedFilter } from "./types";
 
@@ -7,7 +8,7 @@ export const ownFilter = (name: string, value: One): Filter => ({ kind: "own", v
 /** "Read: yes" */
 export const ownName = (value: string) => {
   const own = ownOf(value);
-  return own ? `${own[0]}: ${said(own[1])}` : "Unknown";
+  return own ? `${own[0]}: ${said(own[1])}` : t("Unknown");
 };
 export const said = (value: unknown) => (value === true ? "yes" : value === false ? "no" : String(value));
 

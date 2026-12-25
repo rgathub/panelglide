@@ -1,4 +1,5 @@
 /** The colors of the app. Slate and Wood are in style.css; the other looks, and those people make, are worked out here from a few colors. */
+import { t } from "./i18n";
 
 /** A look someone made. Colors are #rrggbb. */
 export type Own = { name: string; background: string; text: string; accent: string; shelf: string };
@@ -9,7 +10,7 @@ export const LOOKS = {
   midnight: { background: "#000000", frame: "#0a0a0a", field: "#141414", text: "#ecebe8", soft: "#a3a3a3", accent: "#f2b84b", onAccent: "#1d1400", shelf: "#2e2e2e" },
   newsprint: { background: "#e9e4d6", frame: "#dcd5c3", field: "#f6f2e7", text: "#231f1a", soft: "#5a5246", accent: "#a3271c", onAccent: "#ffffff", shelf: "#b3a68a" },
 } satisfies Record<string, Colors>;
-export const LOOK_NAMES = { slate: "Slate", wood: "Wood", daylight: "Daylight", midnight: "Midnight", newsprint: "Newsprint" };
+export const LOOK_NAMES = { slate: t("Slate"), wood: t("Wood"), daylight: t("Daylight"), midnight: t("Midnight"), newsprint: t("Newsprint") };
 
 /** The least that text needs to be read well. */
 export const LEAST = 4.5;

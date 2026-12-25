@@ -1,3 +1,4 @@
+import { heard } from "./heard";
 import { t } from "./i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
@@ -49,15 +50,16 @@ export function Cover({ comic, width = shelfWidth(), children }: { comic: Comic;
 }
 
 /** Only what is wrong or going on. Most comics can wait for the panel finder for good, as it can be off. */
+const readShare = (c: Comic) => t("{{percent}}% read", { percent: Math.round(progress(c) * 100) });
 export const condition = (c: Comic) =>
-  c.missing ? "File missing" : c.state === "failed" ? "Failed" : c.state === "processing" ? "Finding panels" : "";
+  c.missing ? t("File missing") : c.state === "failed" ? t("Failed") : c.state === "processing" ? t("Finding panels") : "";
 
 /** `plain` has no buttons, and cannot be selected. With `stars`, it shows its rating. */
 export function Card({ comic: c, text, plain, stars }: { comic: Comic; text?: boolean; plain?: boolean; stars?: boolean }) {
   const rated = stars ? rating(c) : null;
-  const state = c.finished ? ", finished" : c.place ? `, ${Math.round(progress(c) * 100)}% read` : "";
+  const state = c.finished ? `, ${t("finished")}` : c.place ? `, ${readShare(c)}` : "";
   const card = (
-    <a class="card" href={to("comic", c.id)} title={c.title} aria-label={c.title + state + (rated === null ? "" : `, ${rated} of 5 stars`)}>
+    <a class="card" href={to("comic", c.id)} title={c.title} aria-label={c.title + state + (rated === null ? "" : `, ${t("{{stars}} of 5 stars", { stars: rated })}`)}>
       <Cover key={c.cover_version} comic={c}>{c.series_index !== null && <span class="number">#{c.series_index}</span>}{rated !== null && <span class="number rated">★ {rated}</span>}</Cover>
       {text && <small>{c.title}</small>}
       {text && <small>{condition(c) || c.authors.join(", ")}</small>}
@@ -80,7 +82,7 @@ export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
     Object.assign(shown, { x: Math.min(1 - w, Math.max(0, shown.x + (shown.w - w) / 2)), w, shape: (shown.shape * w) / shown.w });
   }
   return (
-    <Holder ids={[c.id]} name={c.title} comic={c}><a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`Continue reading ${c.title}, ${c.kind === "book" ? `${Math.round(progress(c) * 100)}% read` : `page ${stop.page + 1}`}`}
+    <Holder ids={[c.id]} name={c.title} comic={c}><a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`${t("Continue reading {{title}}", { title: c.title })}, ${c.kind === "book" ? readShare(c) : t("page {{page}}", { page: stop.page + 1 })}`}
       style={shown ? { aspectRatio: String(shown.shape) } : undefined}>
       {shown ? (
         <>
@@ -100,15 +102,15 @@ export function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
 const moved = new Map<string, number>();
 
 export function ShelfRow({ shelf, href }: { shelf: Shelf; /** Where its name leads. */ href?: string }) {
-  const key = `${useMe().library}/${href ?? shelf.name}`, row = useRef<HTMLDivElement>(null);
+  const name = href ? shelf.name : heard(shelf.name), key = `${useMe().library}/${href ?? shelf.name}`, row = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { row.current!.scrollLeft = moved.get(key) ?? 0; }, [key]);
   return (
-    <section aria-label={shelf.name}>
+    <section aria-label={name}>
       <div class="row" ref={row} onScroll={(e) => { moved.set(key, e.currentTarget.scrollLeft); }}
         onClickCapture={() => listed(shelf.comics.map((c) => c.id))}>
         {shelf.comics.map((c) => c.stop ? <StopCard key={c.id} comic={c} stop={c.stop} /> : <Card key={c.id} comic={c} />)}
       </div>
-      <div class="ledge"><h2>{href ? <a href={href}>{shelf.name}</a> : shelf.name}</h2></div>
+      <div class="ledge"><h2>{href ? <a href={href}>{name}</a> : name}</h2></div>
     </section>
   );
 }
@@ -132,7 +134,7 @@ export function Fan({ name, note, href, comics, volumes, photo }: { name: string
       </span>
       <span class="name">{name}</span>
       <small>{note ?? [...new Set(comics.flatMap((c) => c.authors))].slice(0, 3).join(", ")}</small>
-      {!!of && <small class="read-of">{state === "finished" ? t("Finished") : `${read} of ${of} read`}</small>}
+      {!!of && <small class="read-of">{state === "finished" ? t("Finished") : t("{{read}} of {{of}} read", { read, of })}</small>}
     </a></div>
   );
 }
@@ -149,7 +151,7 @@ export function Choose<T extends string>({ label, value, choices, onChange }: Ch
 }
 
 export const Direction = ({ value, onChange }: { value: Reads | null; onChange: (value: Reads) => void }) =>
-  <Choose label={t("Reading direction")} value={value} onChange={onChange} choices={{ ltr: "Left to right", rtl: "Right to left" }} />;
+  <Choose label={t("Reading direction")} value={value} onChange={onChange} choices={{ ltr: t("Left to right"), rtl: t("Right to left") }} />;
 
 export function Notice({ title, children }: { title: string; children?: ComponentChildren }) {
   return <div class="notice"><h2>{title}</h2>{children}</div>;

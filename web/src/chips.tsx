@@ -45,12 +45,12 @@ export function Chips({ field, one, names, options, onNames, roles, onRoles }: P
             <li key={n}>
               <span>{n}{roles && !!did(n).length && <small> {did(n).map(([, label]) => label).join(", ")}</small>}</span>
               {roles && onRoles && (
-                <button type="button" class="roled" aria-label={`Roles of ${n}`} aria-expanded={open === n} onClick={() => setOpen(open === n ? null : n)}>▾</button>
+                <button type="button" class="roled" aria-label={t("Roles of {{name}}", { name: n })} aria-expanded={open === n} onClick={() => setOpen(open === n ? null : n)}>▾</button>
               )}
-              <button type="button" data-remove aria-label={`Remove ${n}`} onClick={(e) => remove(n, e.currentTarget.parentElement!)}>×</button>
+              <button type="button" data-remove aria-label={t("Remove {{name}}", { name: n })} onClick={(e) => remove(n, e.currentTarget.parentElement!)}>×</button>
               {roles && onRoles && open === n && (
                 <fieldset class="roles">
-                  <legend>What {n} did</legend>
+                  <legend>{t("What {{name}} did", { name: n })}</legend>
                   {ROLES.map(([role, label]) => (
                     <label key={role}>
                       <input type="checkbox" checked={roles.some(([x, r]) => x === n && r === role)} onChange={() => onRoles(toggled(roles, n, role))} /> {label}

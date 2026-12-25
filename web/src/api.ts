@@ -1,3 +1,5 @@
+import { heard } from "./heard";
+import { t } from "./i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Comic, Shelf } from "./types";
 
@@ -31,7 +33,7 @@ export class Refused extends Error {
 
 async function problem(response: Response) {
   const { detail, field, row } = (await response.json().catch(() => null)) ?? {};
-  return new Refused(typeof detail === "string" ? detail : `The server answered ${response.status}`, response.status, field, typeof row === "number" ? row : undefined);
+  return new Refused(typeof detail === "string" ? heard(detail) : t("The server answered {{status}}", { status: String(response.status) }), response.status, field, typeof row === "number" ? row : undefined);
 }
 
 /** The server was not there to answer, or what is in front of it said so. */
@@ -75,7 +77,7 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
     const response = await fetch(`/api/${path}`, {
       method, keepalive, signal: timeout ? AbortSignal.timeout(timeout) : signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
       headers: { ...(file ? { "Content-Type": "application/octet-stream" } : body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
-    }).catch((e) => { if (e.name !== "AbortError") answering = false; throw e.name === "AbortError" ? e : new TypeError("PanelGlide cannot be reached"); }).finally(() => asked.delete(request));
+    }).catch((e) => { if (e.name !== "AbortError") answering = false; throw e.name === "AbortError" ? e : new TypeError(t("PanelGlide cannot be reached")); }).finally(() => asked.delete(request));
     answering = ![502, 503, 504, 530].includes(response.status);
     if (response.status === 401) {
       const { ended } = (await response.json().catch(() => null)) ?? {};

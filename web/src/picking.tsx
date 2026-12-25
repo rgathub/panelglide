@@ -66,12 +66,12 @@ export function Holder({ ids, name, comic: c, children }: { ids: string[]; name:
       {c && !selecting && (shown || touchOnly()) && (
         <div class="cover-buttons">
           {shown && !touchOnly() && readable(c) && (
-            <button type="button" class="read" aria-label={`Read ${c.title}`} title={t("Read")} onClick={() => { location.hash = to("read", c.id); }}><Icon path={PLAY} /></button>
+            <button type="button" class="read" aria-label={t("Read {{title}}", { title: c.title })} title={t("Read")} onClick={() => { location.hash = to("read", c.id); }}><Icon path={PLAY} /></button>
           )}
           {shown && !touchOnly() && me.edit && (
-            <button type="button" class="edit" aria-label={`Edit ${c.title}`} title={t("Edit details")} onClick={() => openEdit(c.id)}><Icon path={PENCIL} /></button>
+            <button type="button" class="edit" aria-label={t("Edit {{title}}", { title: c.title })} title={t("Edit details")} onClick={() => openEdit(c.id)}><Icon path={PENCIL} /></button>
           )}
-          <button type="button" class="menu" aria-label={`More for ${c.title}`} title={t("More")} aria-haspopup="dialog" onClick={() => openMenu(c.id)}><Icon path={DOTS} /></button>
+          <button type="button" class="menu" aria-label={t("More for {{title}}", { title: c.title })} title={t("More")} aria-haspopup="dialog" onClick={() => openMenu(c.id)}><Icon path={DOTS} /></button>
         </div>
       )}
     </div>

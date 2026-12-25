@@ -2,7 +2,7 @@
  * The app starts after its language is there, so another language needs a reload. */
 import { best, speak, tongue, type Texts } from "./i18n";
 
-const BUILT = import.meta.glob<{ default: Texts }>(["./tongues/*.json", "!./tongues/en.json"]);
+const BUILT = import.meta.glob<{ default: Texts }>(["./tongues/*.json", "!./tongues/en.json", "!./tongues/server.json"]);
 const pathOf = (code: string) => `./tongues/${code}.json`;
 /** The languages that come with the app. */
 export const built = ["en", ...Object.keys(BUILT).map((path) => path.slice("./tongues/".length, -".json".length))];

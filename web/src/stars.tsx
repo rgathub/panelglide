@@ -6,13 +6,13 @@ import { enter, useOnly } from "./cards";
 import type { Comic } from "./types";
 
 const ALL = [1, 2, 3, 4, 5];
-const named = (n: number) => `${n} ${n === 1 ? "star" : "stars"}`;
+const named = (n: number) => t("{{count}} stars", { count: n });
 type Rated = Pick<Comic, "id" | "stars" | "stars_file">;
 const give = (comics: Rated[], stars: number | null) => api("stars", { method: "PUT", body: { comics: comics.map((c) => c.id), stars } });
 
 /** Stars to look at, with parts of one. */
 export const Stars = ({ value }: { value: number }) =>
-  <span class="stars" role="img" aria-label={`${value} of 5 stars`} style={{ "--filled": `${value * 20}%` }} />;
+  <span class="stars" role="img" aria-label={t("{{stars}} of 5 stars", { stars: value })} style={{ "--filled": `${value * 20}%` }} />;
 
 /** One's own rating of a comic. The same star again takes it away. */
 export function Rate({ comic, onChange }: { comic: Rated; onChange?: (own: number | null) => unknown }) {
@@ -38,7 +38,7 @@ export function Rate({ comic, onChange }: { comic: Rated; onChange?: (own: numbe
             title={n === own ? t("Remove your rating") : named(n)} onClick={() => press(n)}>★</button>
         ))}
       </span>
-      {own === null && !!comic.stars_file && <small>From the file <Stars value={comic.stars_file} /></small>}
+      {own === null && !!comic.stars_file && <small>{t("From the file")} <Stars value={comic.stars_file} /></small>}
       {problem && <span class="problem" role="alert">{problem}</span>}
     </span>
   );
@@ -61,7 +61,7 @@ export function StarPicker({ comics, onChange }: { comics: Rated[]; onChange: ()
   return (
     <div class="collect">
       <button type="button" class="button" aria-expanded={open} disabled={!first} onClick={() => setOpen(!open)}>
-        Your rating{same && first.stars !== null && `: ${named(first.stars)}`}</button>
+        {t("Your rating")}{same && first.stars !== null && `: ${named(first.stars)}`}</button>
       {open && !!first && (
         <fieldset ref={enter} class="ages" aria-label={t("Your rating")}>
           {[...ALL, null].map((n) => (
