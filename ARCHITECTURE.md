@@ -9,9 +9,9 @@ the development workflow.
 
 - **Comic files stay as they are.** Nothing changes, replaces or renames an existing file. What
   people correct is kept in the database or in `/data`. The only writes to the comics mount are
-  new uploads, new library folders, the app's own `.panelglide` files, deleting a comic that was
-  uploaded through the app, and deleting a supporting file, such as a cover or notes, when the
-  admin asks for it.
+  new uploads, new library folders, the app's own `.panelglide` files, and what the
+  admin deletes: a title is moved to the trash with its files, and deleted for good when the admin
+  empties the trash or after 30 days. A supporting file, such as a cover or notes, is deleted at once.
 - **One container, no other services.** The index is SQLite, the queue is a table in it, and
   pictures are cached on disk.
 - **Unsure means whole.** Panel finding is not perfect. A page where the panels are unsure is
@@ -73,6 +73,10 @@ In `src/panelglide`:
 | `words.py` | The meaning of a word, from the dictionary in the image, which `tools/dictionary.py` makes |
 | `uploads.py` | Uploads, which arrive in pieces |
 | `files.py` | The files beside a comic, which of them are pictures, and deleting supporting ones |
+| `trash.py` | Deleted titles and their files: moving them to the trash, back, and emptying it |
+| `checkup.py` | What could be put in order: copies, files that are gone or broken, missing details |
+| `like.py` | Titles that are like another one, by what they share and how rare that is |
+| `exports.py` | Highlights and notes as Markdown, and a list of titles as CSV |
 | `fetch.py`, `match.py` | Fetching from the internet, and details from Google Books, Comic Vine and Metron |
 
 ## Scanning
@@ -123,6 +127,13 @@ was found, or that a person removed it, so a run over a library leaves that book
 A highlight is a chapter with where it starts and ends, counted in letters of the chapter's text, and that text itself. If the
 file changes, the text is looked for near its old place. The browser draws highlights over the page with the CSS Custom Highlight API,
 so the text is not touched. Searching is done in the web app, on the same chapters the reader shows, so it works without a connection too.
+
+## Deleting
+
+A deleted title is moved, never copied, to `.panelglide-trash` in its own library, so it stays on the same disk. Each has a folder
+there with a note of where its files were, written before the first one moves. If the app stops halfway, the next start undoes it. The
+comic stays in the index with `missing=2`, which hides it from everyone, so all that was known about it is there when it comes back.
+Emptying happens once a day too. If the app was off, or the library not there, for more than two days, what is due waits one day more.
 
 ## Finding panels
 

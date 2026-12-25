@@ -57,6 +57,7 @@ WHO = {
     "DELETE /api/libraries/{library_id}": ADMIN,
     "GET /api/words": EVERYONE,
     "GET /api/comics/{comic_id}/like": EVERYONE,
+    "GET /api/comics/{comic_id}/notes": EVERYONE, "GET /api/notes": EVERYONE, "POST /api/list": EVERYONE,
     "GET /api/checkup": ADMIN, "PUT /api/checkup/kept": ADMIN,
     "GET /api/trash": ADMIN, "POST /api/trash": ADMIN, "POST /api/trash/look": ADMIN, "POST /api/trash/back": ADMIN, "POST /api/trash/empty": ADMIN,
     "GET /api/history": EVERYONE, "GET /api/comics/{comic_id}/history": EVERYONE,
@@ -77,6 +78,7 @@ WHO = {
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
     "PUT /api/checkup/kept": {"comics": []},
+    "POST /api/list": {"comics": []},
     "POST /api/trash": {"comics": []}, "POST /api/trash/look": {"comics": []}, "POST /api/trash/back": {"keys": []}, "POST /api/trash/empty": {"keys": []},
     "PUT /api/authors/lookup": {"on": False}, "PUT /api/author": {"text": "", "years": ""},
     "PUT /api/me/settings": {'shelves': 'wood', 'follow': False, 'day': 'daylight', 'night': 'slate', 'view': 'panels', 'strips': None, 'book': {'font': 'serif', 'align': 'start', 'lines': 'normal', 'margins': 'normal', 'paper': 'dark', 'flow': 'pages'}},

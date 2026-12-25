@@ -153,7 +153,7 @@ function filtered(list: Comic[], { kind, value }: Filter, now: number): Comic[] 
       case "stars": return value ? (rating(c) ?? 0) >= Number(value) : rating(c) === null;
       case "direction": return c.direction === value;
       case "kind": return c.kind === value;
-      case "lacks": return c.lacks.includes(value);
+      case "lacks": return !c.missing && c.lacks.includes(value);      // as in the check-up
       case "decade": return c.year !== null && decade(c.year) === value;
     }
     switch (value) {

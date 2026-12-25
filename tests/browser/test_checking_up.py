@@ -70,6 +70,7 @@ def test_missing_details(page, mine):
     lacks.get_by_role("link", name="3 without a year").click()
     expect(page.get_by_label("Library", exact=True)).to_have_value("uploads")
     expect(page.get_by_role("list", name="Filters")).to_contain_text("No year")
+    expect(page.get_by_role("heading", name="3 of 4 comics")).to_be_visible()        # not the one whose file is gone
 
 
 def test_one_library_and_nothing_to_do(page, server):

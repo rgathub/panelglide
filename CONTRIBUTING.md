@@ -67,9 +67,10 @@ The tests don't.
 - **Your files stay yours:** PanelGlide never changes, replaces or renames an
   existing comic file. Corrections and details go in `/data`, never into the
   file. The only writes to the comics mount are new uploads, new library folders,
-  the app's own `.panelglide` files, deleting a comic that was uploaded through
-  the app, and the admin deleting a supporting file, never a comic or a book, in
-  Edit details.
+  the app's own `.panelglide` files, moving a title to the trash and back when the
+  admin asks, emptying that trash (by the admin, or 30 days after a title was
+  deleted), and the admin deleting a supporting file, never a comic or a book,
+  in Edit details.
 - **Access:** every new endpoint must check the user's rights and tags, the same
   way the existing ones do, and have a test that a user without them is refused.
 - **Models:** never add the panel models to the repository or an image; their

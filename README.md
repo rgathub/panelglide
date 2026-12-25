@@ -14,6 +14,9 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
 - Books too: EPUBs with text open in a reader of their own, with search, highlights and a choice of fonts
+- More like this, on each title's page: others by the same authors, or with the same characters or rarer genres
+- A trash for titles you delete, and a check-up that finds copies, missing files and missing details
+- Your highlights and notes as a text file, and a list of your library for a spreadsheet
 - Star ratings of your own, which start with those from Calibre or `ComicInfo.xml`
 - Stats: reading time, days in a row, and what the library holds
 - Your reading history: on each title's page, and day by day from Stats
@@ -66,6 +69,10 @@ Some books have no contents table, or one with only an entry or two. **Find chap
 ### Bookmarks
 
 Press Bookmark, or the B key, to mark the panel you are at, and add a note if you like. Press it again to remove the mark. Bookmarks are ticks on the page slider and a list on the comic's page, and Bookmarks in the menu has them all. Opening one leaves your place alone until you read on from there. Nobody else sees them.
+
+### Taking highlights and notes along
+
+**Export**, beside Highlights on a book's page, saves its highlights and your notes as a text file (Markdown), chapter by chapter with the dates. Export in Bookmarks does it for all titles in the library, with the bookmarks that have a note, also those in comics. The files hold only your own.
 
 ### Downloading a comic
 
@@ -276,11 +283,11 @@ Comics and books can be added from the browser, also from a phone, to any librar
 Mounted with `:ro`, as above, a folder can only be read, and the Upload page says so. To upload to it, mount it without `:ro` (Read/Write on Unraid), writable by the user the container runs as: 1000 unless you set one with `--user`, who must then be able to write to `/data` too. From then on the app's own rules protect your files, not Docker:
 
 - It only adds files. No file that is there is ever replaced, renamed or changed. If a folder is taken, the new one becomes "Title (2)".
-- The admin can delete a comic on its page only if it was uploaded there. That deletes its file for good, with the cover and `metadata.opf` that were uploaded with it and the folders that are empty then. Anything you put there or changed stays. A file that you moved or replaced since then counts as yours.
+- The admin can move a title to the trash, see [Deleting](#deleting).
 - In Edit details, the Files tab lists what is in the comic's folder, with small versions of the pictures. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
-The app writes nowhere outside `/comics` and `/data`. In `/comics` it only adds uploads and the small files above, makes the library folders you ask for, and deletes what the admin deletes.
+The app writes nowhere outside `/comics` and `/data`. In `/comics` it only adds uploads and the small files above, makes the library folders you ask for, and moves or deletes what the admin deletes.
 
 - CBZ, CBR and EPUB files up to 4 GB each. At least 1 GB always stays free.
 - An upload shows up once it is complete and opens as a comic or a book. One you already have is not added again.
@@ -288,6 +295,19 @@ The app writes nowhere outside `/comics` and `/data`. In `/comics` it only adds 
 - If you empty a folder yourself, put any file in it. An empty folder looks like one that is not mounted, and then nothing can be uploaded.
 
 A picture of your own, or a cover you make, can be the cover of any comic, under Edit details. It is kept in `/data/covers`.
+
+## Deleting
+
+The admin can delete any title: with Delete on its page, or several with Select in the library. It goes to the trash with the files that are its own, such as its cover and `metadata.opf`. The app lists them first. Where titles share a folder, what may belong to another one stays.
+
+- **Undo** is there right after. Settings, Trash lists what was deleted, and puts it back where it was, with places, bookmarks, tags and corrections.
+- **After 30 days** a title is deleted for good, by itself. Empty the trash does that at once. Until then the files take as much room as before.
+- The trash is a folder `.panelglide-trash` in the library's own folder, so files are only moved there. Nothing is put back in the place of another file.
+- The app must be able to write to the folder. Mounted with `:ro`, nothing can be deleted.
+
+### Check-up
+
+Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, and titles without a cover file, an author, a year, a genre, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage.
 
 ## New releases
 
@@ -337,6 +357,8 @@ Comics whose files are gone stay in the library, marked as missing. Choose Missi
 **Your own columns of Calibre** are filters too: those with yes or no, text, lists or numbers. Only the admin sees them, until you let everyone in Settings, Libraries. A column such as Read can also mark its titles as finished there, for the admin alone and only when you press it. These titles do not count in your figures, as nobody knows when they were read.
 
 **Saved filters:** with a filter on, press Save filter in the library. It keeps the filters and the order under a name, and can be a shelf on Home. Each user has their own, up to 50.
+
+**A list for a spreadsheet:** ⤓ in the library, on a computer, saves what is shown there, with the filters and in the same order, as a CSV file. It has the details, and your own stars and progress. The admin's also has tags and where each file is.
 
 **Star ratings** are each user's own, from 1 to 5: on a title's page, when you finish it, or for several with Select. Press the same star again to take it back. Until you rate a title, it has the rating of its file: Calibre's, or else the CommunityRating in `ComicInfo.xml`. The library can be sorted and filtered by it. Your ratings are never written to the files.
 

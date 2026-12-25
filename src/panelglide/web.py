@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Path as PathParameter, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -28,6 +29,7 @@ from .checkup import checkup, keep
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, with_authors
 from .devices import device
+from .exports import catalog, notes
 from .libraries import Folders, NameTooLong
 from .like import like
 from .pages import PageCache, page_names, picture
@@ -45,6 +47,7 @@ COOKIE = "panelglide"
 RATED = 10          # of the year, the highest
 SHOWN = 200         # of the EPUBs that were left out
 SCAN_HOURS = 24
+UNSAFE = r'[\x00-\x1f\x7f"*/:<>?\\|]'      # in the name of a file
 SESSION_SECONDS = 90 * 24 * 3600
 ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one name, for all names, and the seconds
 STATIC = Path(__file__).with_name("static")
@@ -1590,6 +1593,24 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.delete("/api/comics/{comic_id}/bookmarks/{page}/{panel}", status_code=204)
     def unmark(page: Page, panel: PanelNumber, comic=Depends(wanted), me=Depends(user)):
         store.unmark(me["id"], comic["id"], page, panel)
+
+    def attached(text, name, kind):
+        return Response(text, media_type=f"{kind}; charset=utf-8", headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(re.sub(UNSAFE, '-', name), safe='')}",
+                                                                            "Cache-Control": "private, no-store"})
+
+    @app.get("/api/notes")
+    def all_notes(library: str | None = None, me=Depends(user)):
+        """This user's highlights and notes, as a file."""
+        return attached(notes(store, folders, me, library), "Highlights and notes.md", "text/markdown")
+
+    @app.get("/api/comics/{comic_id}/notes")
+    def notes_of(comic=Depends(wanted), me=Depends(user)):
+        return attached(notes(store, folders, me, comic=comic), f"{comic['title']}.md", "text/markdown")
+
+    @app.post("/api/list")
+    def list_of(body: Comics, me=Depends(user)):
+        """These titles as a file for a spreadsheet."""
+        return attached(catalog(store, me, body.comics), "Library.csv", "text/csv")
 
     @app.get("/api/bookmarks")
     def bookmarks(library: str | None = None, me=Depends(user)):

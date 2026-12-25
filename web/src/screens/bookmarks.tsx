@@ -69,6 +69,9 @@ function Row({ comic, m, stop, at, named, onChange }: { comic: Comic; m: Mark; s
   );
 }
 
+/** Saves the highlights and the notes as a text file: of one title, or of all in a library. */
+const Export = ({ path }: { path: string }) => <a class="button" href={`/api/${path}`} download title="Save the highlights and notes as a text file">Export</a>;
+
 /** One highlight. `named` shows which book it is in. */
 function LightRow({ book, light: h, named, onChange }: { book: Comic; light: Light; named?: boolean; onChange: () => Promise<unknown> }) {
   const [writing, setWriting] = useState(false), [problem, setProblem] = useState(""), button = useRef<HTMLButtonElement>(null);
@@ -104,7 +107,7 @@ export function BookLights({ book, onChange }: { book: OpenComic; onChange: () =
   if (!book.highlights.length) return null;
   return (
     <section class="marks" aria-label="Highlights">
-      <h2>Highlights</h2>
+      <div class="titled"><h2>Highlights</h2><Export path={`comics/${encodeURIComponent(book.id)}/notes`} /></div>
       <ul class="rows">{book.highlights.map((h) => <LightRow key={h.id} book={book} light={h} onChange={onChange} />)}</ul>
     </section>
   );
@@ -114,7 +117,7 @@ export function ComicMarks({ comic: c, names, onChange }: { comic: OpenComic; na
   if (!c.bookmarks.length || !c.pages.length) return null;
   return (
     <section class="marks" aria-label="Bookmarks">
-      <h2>Bookmarks</h2>
+      <div class="titled"><h2>Bookmarks</h2>{!c.highlights.length && c.bookmarks.some((m) => m.note) && <Export path={`comics/${encodeURIComponent(c.id)}/notes`} />}</div>
       <ul class="rows">{c.bookmarks.map((m) => {
         const page = Math.min(m.page, c.pages.length - 1), p = c.pages[page]!, box = page === m.page ? stops(p)[m.panel] : undefined;
         return <Row key={`${m.page}/${m.panel}`} comic={c} m={m} at={names?.[`${m.page}/${m.panel}`]} stop={{ page, width: p.width ?? null, height: p.height ?? null, box: box ?? null }} onChange={onChange} />;
@@ -124,7 +127,7 @@ export function ComicMarks({ comic: c, names, onChange }: { comic: OpenComic; na
 }
 
 export function Bookmarks() {
-  const { data, error, reload } = useLoad<(Mark & { comic: Comic; stop: Stop })[]>(within("bookmarks", useMe().library));
+  const { library } = useMe(), { data, error, reload } = useLoad<(Mark & { comic: Comic; stop: Stop })[]>(within("bookmarks", library));
   const lights = useLoad<(Light & { comic: Comic })[]>(within("highlights", useMe().library));
   const [names, setNames] = useState<Record<string, Whereabouts["marks"]>>({}), books = [...new Set(data?.filter((m) => m.comic.kind === "book" && !m.comic.missing).map((m) => m.comic.id))];
   // One book after the other, as each is opened for it
@@ -144,7 +147,7 @@ export function Bookmarks() {
   if (!data.length && !lights.data.length) return <><div class="bar"><h1>Bookmarks</h1></div><Notice title="No bookmarks yet"><p>While you read, press Bookmark, or the B key, to mark a panel, or a place in a book, you want to find again. Select text in a book to highlight it.</p></Notice></>;
   return (
     <>
-      <div class="bar"><h1>{many(data.length, "bookmark")}</h1></div>
+      <div class="bar"><h1>{many(data.length, "bookmark")}</h1>{(!!lights.data.length || data.some((m) => m.note)) && <Export path={within("notes", library)} />}</div>
       {!!data.length && <section class="marks all"><ul class="rows">{data.map((m) => <Row key={`${m.comic.id}/${m.page}/${m.panel}`} named comic={m.comic} m={m} at={names[m.comic.id]?.[`${m.page}/${m.panel}`]} stop={m.stop} onChange={reload} />)}</ul></section>}
       {!!lights.data.length && (
         <section class="marks all" aria-label="Highlights">

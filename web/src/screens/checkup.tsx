@@ -19,7 +19,7 @@ const WITHOUT: Record<string, string> = { author: "without an author", publisher
 
 function Part({ name, count, note, children }: { name: string; count: number; note: string; children: ComponentChildren }) {
   return (
-    <details class="part" role="group" aria-label={name} open={count <= 20}>
+    <details class="review" role="group" aria-label={name} open={count <= 20}>
       <summary><h2>{name}</h2> <span>{count.toLocaleString()}</span></summary>
       <p>{note}</p>
       {children}
@@ -150,7 +150,7 @@ export function CheckUpPage() {
         </Part>
       )}
       {!!lacks.length && (
-        <div class="part" role="group" aria-label="Missing details">
+        <div class="review" role="group" aria-label="Missing details">
           <h2>Missing details</h2>
           <p>Each opens the library with only these titles, to edit one or many. A title without a cover file shows its first page, or the picture in the book.</p>
           {lacks.map((l) => (

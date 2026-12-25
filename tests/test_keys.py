@@ -135,4 +135,4 @@ def test_a_database_from_before_gets_them(store):
             db.execute(f"DROP TABLE {table}")
     again = type(store)(store.data)
     assert again.key_user(again.add_key("admin", "Kobo", None)["key"])["id"] == "admin"
-    assert (store.data / "panelglide-before-v29.db").is_file()
+    assert (store.data / "panelglide-before-v30.db").is_file()

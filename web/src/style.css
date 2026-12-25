@@ -899,8 +899,8 @@ body.windowed { overflow: hidden; }
 .empty-trash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 16px 0; }
 
 /* Check-up */
-.part { margin: 24px 0 0; padding: 16px 0 0; border-top: 1px solid var(--ledge); } .part > summary { min-height: 44px; align-content: center; cursor: pointer; } .part summary h2 { display: inline; } .part summary span { margin-left: 8px; color: var(--soft); }
-.look-in { display: grid; gap: 6px; max-width: 320px; margin: 16px 0; } .part h3 { margin: 12px 0 0; font-size: 15px; }
+.review { margin: 24px 0 0; padding: 16px 0 0; border-top: 1px solid var(--ledge); } .review > summary { min-height: 44px; align-content: center; cursor: pointer; } .review summary h2 { display: inline; } .review summary span { margin-left: 8px; color: var(--soft); }
+.look-in { display: grid; gap: 6px; max-width: 320px; margin: 16px 0; } .review h3 { margin: 12px 0 0; font-size: 15px; }
 .lacking { margin: 4px 0 0; padding: 0; list-style: none; } .lacking a { display: inline-block; min-height: 40px; align-content: center; color: var(--accent); }
 .rows li > .compared { flex: 1 1 100%; align-items: center; }
 .copies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; flex: 1 1 100%; margin: 0; padding: 0; list-style: none; }
@@ -913,3 +913,7 @@ body.windowed { overflow: hidden; }
 .alike { margin: 0 40px; padding: 20px 0; border-top: 1px solid var(--ledge); } .alike h2 { margin: 0 0 14px; font-size: 18px; }
 .alike > div { display: flex; align-items: flex-start; gap: 20px; padding: 4px 4px 14px; overflow-x: auto; } .alike .card { flex: none; width: var(--cover); }
 @media (max-width: 720px) { .alike { margin: 0 var(--side); } }
+
+/* Files to take along */
+.titled { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+@media (max-width: 720px), (max-height: 520px) { .bar.of-library .to-file { display: none; } }
