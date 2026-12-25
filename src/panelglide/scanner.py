@@ -13,20 +13,19 @@ SCAN_HOURS = 24
 class Scanner:
     def __init__(self, store, library):
         self.store, self.folders, self.lock, self.wanted = store, Folders.of(library), threading.Lock(), set()
-        self.quiet = set()      # of those wanted, without looking for panels
+        self.panels = {}        # of those wanted, by library, what is asked, see `run`
         self.asking, self.changed, self.doing = threading.Lock(), threading.Event(), set()
 
     def _want(self, library, panels):
-        """Of what is asked for one library, a Rescan with panels counts most, and a scan of all least."""
-        with self.asking:
-            if panels:
-                self.quiet.discard(library)
-            elif library not in self.wanted:
-                self.quiet.add(library)
+        with self.asking:       # of what is asked for one library, a Rescan with panels counts most
+            self.panels[library] = max(self.panels.get(library), panels, key=(None, False, True).index)
             self.wanted.add(library)
 
     def run(self, library=None, panels=True):
-        """Scans this library, or every one. If a scan is going on already, it is done afterwards."""
+        """Scans this library, or every one. If a scan is going on already, it is done afterwards.
+
+        For one library `panels` is True for a Rescan, which also takes the comics that wait, False for one that leaves the panels of what it
+        finds for later, and None for a scan that the app itself wants, which leaves alone those that wait."""
         self._want(library, panels)
         self._go()
 
@@ -34,10 +33,10 @@ class Scanner:
         while self.wanted and self.lock.acquire(blocking=False):
             try:
                 with self.asking:
-                    wanted, self.wanted, quiet, self.quiet = self.wanted, set(), self.quiet, set()
+                    wanted, self.wanted, panels, self.panels = self.wanted, set(), self.panels, {}
                     self.doing = wanted
                 if wanted:
-                    self._scan(wanted, quiet)
+                    self._scan(wanted, panels)
             finally:
                 self.doing = set()
                 self.lock.release()
@@ -58,7 +57,7 @@ class Scanner:
         """Whether a scan of this library was asked for and is not done yet."""
         return bool((self.wanted | self.doing) & {library, None})
 
-    def _scan(self, wanted, quiet):
+    def _scan(self, wanted, panels):
         libraries = self.store.libraries()
         chosen = [one for one in libraries if None in wanted or one["id"] in wanted]
         # What was wrong in the others still is
@@ -67,11 +66,13 @@ class Scanner:
         self.store.set("scan", {"active": True, "libraries": [one["id"] for one in chosen], "errors": errors})
         counts = {}
         for one in chosen:
+            rescan = panels.get(one["id"])
             try:
-                for what, n in scan(self.store, self.folders, one["id"], one["id"] not in quiet).items():
+                if rescan:
+                    self.store.not_later(one["id"])     # also when the scan fails
+                for what, n in scan(self.store, self.folders, one["id"], rescan is not False).items():
                     counts[what] = counts.get(what, 0) + n
-                if one["id"] in wanted - quiet:         # a Rescan of this library, not one of all. After it, so that new files are not behind these
-                    self.store.not_later(one["id"])
+                if rescan:         # a Rescan of this library, not one of all. After it, so that new files are not behind these
                     self.store.find_again(one["id"])
             except Exception as e:
                 errors[one["id"]] = str(e)

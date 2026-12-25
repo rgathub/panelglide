@@ -8,7 +8,7 @@ from helpers import Detector, make_comic, rows, sign_in
 
 from panelglide import worker
 from panelglide.libraries import Folders
-from panelglide.scan import scan
+from panelglide.scan import _set_kind, scan
 from panelglide.store import Store
 from panelglide.web import Scanner, create_app
 
@@ -528,7 +528,7 @@ def test_a_scan_counts_as_going_from_when_it_is_asked_for_until_it_is_done(store
 
 def test_a_scan_that_another_one_took_along_is_not_done_again(store, folders, monkeypatch):
     scanner, seen, later = Scanner(store, folders), [], []
-    monkeypatch.setattr(scanner, "_scan", lambda wanted, quiet: seen.extend(wanted))
+    monkeypatch.setattr(scanner, "_scan", lambda wanted, panels: seen.extend(wanted))
     monkeypatch.setattr("panelglide.scanner.threading.Thread", lambda target, args=(), daemon=None: type("T", (), {"start": lambda self: later.append(lambda: target(*args))})())
     scanner.start("main")
     scanner.run("other")        # before the thread of the first gets going
@@ -570,7 +570,7 @@ def finder(client, key="main"):
 
 
 def test_a_rescan_can_leave_the_panels_of_what_it_finds_for_later(found, store, folders):
-    old = store.comic(found.get("/api/comics").json()[0]["id"])
+    old = store.comic(next(c for c in found.get("/api/comics").json() if c["state"] == "done")["id"])
     make_comic(folders.mount / "comics" / old["path"], colour=99)
     quietly(found)
     rows = found.get("/api/comics").json()
@@ -640,14 +640,49 @@ def test_a_rescan_without_panels_does_not_find_older_ones_again(found, store):
     assert store.claim()
 
 
-@pytest.mark.parametrize("asked, quiet", [(["quiet"], True), (["all", "quiet"], True), (["quiet", "all"], True), (["quiet", "loud"], False), (["loud", "quiet"], False)])
+def test_a_changed_comic_that_was_in_line_stays_there(client, store, folders):
+    store.set_finding(True)
+    old = store.comic(client.get("/api/comics").json()[0]["id"])
+    make_comic(folders.mount / "comics" / old["path"], colour=99)
+    quietly(client)
+    assert store.comic(old["id"])["fingerprint"] != old["fingerprint"]
+    assert finder(client)["later"] == 0 and len(in_line(store)) == 2
+
+
+def test_a_rescan_that_fails_takes_those_that_were_left_too(found, store, monkeypatch):
+    quietly(found)
+
+    def fails(*_):
+        raise OSError("not there")
+    monkeypatch.setattr("panelglide.scanner.scan", fails)
+    found.post("/api/libraries/main/scan")
+    assert finder(found)["error"] and finder(found)["later"] == 0 and len(in_line(store)) == 1
+
+
+def test_a_scan_that_the_app_wants_of_one_library_takes_none_that_were_left(found, store, folders):
+    """As when a title comes back from the trash."""
+    quietly(found)
+    make_comic(folders.mount / "comics" / "Back (8)" / "back.cbz", colour=80)
+    Scanner(store, folders).run("main", None)
+    assert finder(found)["later"] == 1 and len(in_line(store)) == 1
+
+
+def test_nothing_waits_of_a_comic_that_was_a_book_meanwhile(found, store, folders):
+    quietly(found)
+    one = next(c for c in found.get("/api/comics").json() if c["state"] == "queued")["id"]
+    with store.db() as db:
+        _set_kind(db, one, {"kind": "book", "chapters": 1}, {"kind": "comic"})
+    assert not store.get(f"later:{one}")
+
+
+@pytest.mark.parametrize("asked, quiet", [(["quiet"], True), (["app", "quiet"], True), (["quiet", "app"], True), (["app", "loud"], False), (["all", "quiet"], True), (["quiet", "all"], True), (["quiet", "loud"], False), (["loud", "quiet"], False)])
 def test_of_scans_asked_for_during_a_scan_one_with_panels_counts(store, folders, monkeypatch, asked, quiet):
     scanner, seen = Scanner(store, folders), []
 
     def scan(store, folders, library, panels=True):
         if not seen:
             for one in asked:
-                scanner.run(*{"quiet": ("main", False), "loud": ("main",), "all": ()}[one])
+                scanner.run(*{"quiet": ("main", False), "loud": ("main",), "app": ("main", None), "all": ()}[one])
         seen.append(panels)
         return {}
     monkeypatch.setattr("panelglide.scanner.scan", scan)

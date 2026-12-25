@@ -523,6 +523,18 @@ def test_deleting_that_stopped_halfway_is_finished(store, library, bin, key):
     assert not bin.all()["titles"] and not folder.exists()
 
 
+def test_a_scan_after_putting_back_is_no_rescan(store, library, bin, monkeypatch):
+    """That would find the panels of all that a Rescan without panels left."""
+    broken = library / "Broken" / "Bad.epub"
+    broken.parent.mkdir()
+    broken.write_bytes(b"not an EPUB")
+    scanned(store, library)
+    asked = []
+    monkeypatch.setattr(bin.scanner, "start", lambda *a, **k: asked.append((a, k)))
+    bin.back([bin.move([], store.user("admin"), [{"library": "main", "path": "Broken/Bad.epub"}])[0][0]["key"]])
+    assert asked == [(("main",), {"panels": None})]
+
+
 def test_the_daily_look_waits_for_a_scan_without_holding_up_others(store, library, bin, key, monkeypatch):
     monkeypatch.setattr(module, "PATIENCE", .05)
     with bin.scanner.lock:

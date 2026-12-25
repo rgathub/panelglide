@@ -447,6 +447,7 @@ def _set_kind(db, comic_id, entry, before):
         db.execute("UPDATE progress SET page=0, panel=0, share=NULL, upto=NULL WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM bookmarks WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM highlights WHERE comic_id=?", (comic_id,))
+        db.execute("DELETE FROM settings WHERE key='later:' || ?", (comic_id,))
     if entry["kind"] == "book":
         db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0, splits=NULL WHERE id=?", (entry["chapters"], comic_id))
 
@@ -772,7 +773,7 @@ def scan(store, folders, library=MAIN, panels=True):
             continue
         with store.db() as db:
             db.execute("BEGIN IMMEDIATE")   # nobody corrects it meanwhile
-            now = db.execute("SELECT path, missing FROM comics WHERE id=?", (old["id"],)).fetchone()
+            now = db.execute("SELECT path, missing, state FROM comics WHERE id=?", (old["id"],)).fetchone()
             if now["path"] != relative or now["missing"] == 2 != old["missing"]:
                 continue    # an upload took its name, or it was deleted meanwhile
             entry = keep(db, old["id"], entry)
@@ -792,7 +793,8 @@ def scan(store, folders, library=MAIN, panels=True):
                 counts["changed"] += 1
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, priority=max(priority, 0), cover_page=? "
                            "WHERE id=? AND kind='comic'", (entry["cover_page"], old["id"]))
-            if not panels and (old["missing"] or old["fingerprint"] != mark or old["kind"] != entry["kind"]):
+            # One that was in line stays there, unless its file was gone
+            if not panels and (old["missing"] or now["state"] in ("done", "failed")):
                 _wait(db, old["id"])
     with store.db() as db:
         db.execute("DELETE FROM left_out WHERE library=?", (key,))
