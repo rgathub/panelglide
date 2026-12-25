@@ -92,12 +92,15 @@ CREATE TABLE IF NOT EXISTS comic_teams (comic_id TEXT, position INTEGER, name TE
 CREATE TABLE IF NOT EXISTS comic_arcs (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
 CREATE TABLE IF NOT EXISTS saved_filters (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, library TEXT NOT NULL, name TEXT NOT NULL, home INTEGER NOT NULL,
   view TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS own_settings (user_id TEXT PRIMARY KEY, settings TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, colors TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS views (user_id TEXT, library TEXT, series TEXT, comic_id TEXT, view TEXT NOT NULL, PRIMARY KEY (user_id, library, series, comic_id));
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE key LIKE 'asked:%' AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 27    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 28    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -107,6 +110,7 @@ VERSION = 27    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 21: EPUBs, and books. 22: contents that were made for books, and highlights
                 # 23: how far in the text of a book one is. 24: star ratings, and EPUBs that someone forgot. 25: pages that can be split
                 # 26: keys for other apps, and what KOReader synced. 27: more details to find comics by, and saved filters
+                # 28: settings that go with the account, looks people made, and the view of a series
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -264,7 +268,14 @@ CREATE TABLE IF NOT EXISTS saved_filters (id TEXT PRIMARY KEY, user_id TEXT NOT 
 DELETE FROM comic_info;
 DELETE FROM epubs;
 """
+# A view is of a series in a library, or of one comic that has none
+TO_VERSION_28 = """
+CREATE TABLE IF NOT EXISTS own_settings (user_id TEXT PRIMARY KEY, settings TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, colors TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS views (user_id TEXT, library TEXT, series TEXT, comic_id TEXT, view TEXT NOT NULL, PRIMARY KEY (user_id, library, series, comic_id));
+"""
 MOST_FILTERS = 50
+MOST_LOOKS = 20
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
 FORGOTTEN = "EXISTS (SELECT 1 FROM forgotten f WHERE f.library=o.library AND f.path=o.path AND f.size=o.size AND f.mtime=o.mtime)"
 FEW = 500
@@ -313,7 +324,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -561,6 +572,7 @@ class Store:
                     lists["tags"].setdefault(r[0], []).append(r[1])
             hidden = {(r["library"], r["series"], r["comic_id"]): r["since"]
                       for r in db.execute("SELECT * FROM hidden WHERE user_id=?", (user["id"],))}
+            views = {(r["library"], r["series"], r["comic_id"]): r["view"] for r in db.execute("SELECT * FROM views WHERE user_id=?", (user["id"],))}
             first = dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? AND finished>0 GROUP BY comic_id", (user["id"],)).fetchall())
             asked = {r["key"].partition(":")[2]: json.loads(r["value"])["sure"] for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
             opened = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='columns:' AND key<'columns;'")}
@@ -575,7 +587,9 @@ class Store:
             if r["own"] and user["id"] != ADMIN:
                 r["own"] = {name: value for name, value in r["own"].items() if name in opened.get(r["library"], ())}
             r["first_finished"] = first.get(r["id"])
-            r["hidden_at"], r["series_hidden_at"] = hidden.get(("", "", r["id"])), hidden.get((r["library"], series_key(r["series"]), ""))
+            series = series_key(r["series"])
+            r["opens"] = views.get((r["library"], series, "") if series else ("", "", r["id"]))
+            r["hidden_at"], r["series_hidden_at"] = hidden.get(("", "", r["id"])), hidden.get((r["library"], series, ""))
         return rows
 
     def hide(self, user_id, wanted, comic_id="", library="", series=""):
@@ -745,6 +759,56 @@ class Store:
     def delete_filter(self, user_id, key):
         with self.db() as db:
             return db.execute("DELETE FROM saved_filters WHERE id=? AND user_id=?", (key, user_id)).rowcount == 1
+
+    # --- settings that go with the account ---
+
+    def own_settings(self, user_id):
+        with self.db() as db:
+            row = db.execute("SELECT settings FROM own_settings WHERE user_id=?", (user_id,)).fetchone()
+        return json.loads(row["settings"]) if row else None
+
+    def save_settings(self, user_id, change):
+        """Only what is in `change` changes, so that two devices do not undo each other. Returns all of them."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT settings FROM own_settings WHERE user_id=?", (user_id,)).fetchone()
+            now = json.loads(row["settings"]) if row else {}
+            now = {**now, **change, **({"book": {**now.get("book", {}), **change["book"]}} if "book" in change else {})}
+            db.execute("INSERT OR REPLACE INTO own_settings (user_id, settings) VALUES (?,?)", (user_id, json.dumps(now)))
+        return now
+
+    def looks(self, user_id):
+        with self.db() as db:
+            rows = db.execute("SELECT * FROM looks WHERE user_id=?", (user_id,)).fetchall()
+        return sorted(({"id": r["id"], "name": r["name"], **json.loads(r["colors"])} for r in rows), key=lambda one: one["name"].casefold())
+
+    def save_look(self, user_id, name, colors, key=None):
+        """A new one, or a change to the one with this key. Returns its key, or None if there is no such one. ValueError says why it cannot be."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if key and not db.execute("SELECT 1 FROM looks WHERE id=? AND user_id=?", (key, user_id)).fetchone():
+                return None
+            if not key and db.execute("SELECT count(*) FROM looks WHERE user_id=?", (user_id,)).fetchone()[0] >= MOST_LOOKS:
+                raise ValueError(f"You have {MOST_LOOKS} looks of your own. Delete one first")
+            if self._taken(db, "looks", name, key, " WHERE user_id=?", (user_id,)):
+                raise ValueError("You already have a look with that name")
+            key = key or uuid.uuid4().hex
+            db.execute("INSERT INTO looks VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, colors=excluded.colors", (key, user_id, name, json.dumps(colors)))
+            return key
+
+    def delete_look(self, user_id, key):
+        with self.db() as db:
+            return db.execute("DELETE FROM looks WHERE id=? AND user_id=?", (key, user_id)).rowcount == 1
+
+    def set_view(self, user_id, comic, view):
+        """How the series of this comic opens for this user, or only this one if it has none. None is as everything else."""
+        series = series_key(comic["series"])
+        where = (user_id, comic["library"], series, "") if series else (user_id, "", "", comic["id"])
+        with self.db() as db:
+            if view:
+                db.execute("INSERT OR REPLACE INTO views VALUES (?,?,?,?,?)", (*where, view))
+            else:
+                db.execute("DELETE FROM views WHERE user_id=? AND library=? AND series=? AND comic_id=?", where)
 
     # --- one's own columns of Calibre ---
 
@@ -995,7 +1059,7 @@ class Store:
         with self.db() as db:
             self._end(db, key)
             db.execute("DELETE FROM collection_comics WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
-            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "keys", "synced", "saved_filters", "user_tags", "user_libraries"):
+            for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "keys", "synced", "saved_filters", "own_settings", "looks", "views", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 

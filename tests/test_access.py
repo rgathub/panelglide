@@ -53,6 +53,8 @@ WHO = {
     "GET /api/libraries": ADMIN, "POST /api/libraries": ADMIN, "PUT /api/libraries/{library_id}": ADMIN,
     "DELETE /api/libraries/{library_id}": ADMIN,
     "GET /api/history": EVERYONE, "GET /api/comics/{comic_id}/history": EVERYONE,
+    "PUT /api/me/settings": EVERYONE, "POST /api/me/looks": EVERYONE, "PUT /api/me/looks/{look_id}": EVERYONE, "DELETE /api/me/looks/{look_id}": EVERYONE,
+    "PUT /api/comics/{comic_id}/view": EVERYONE,
     "GET /api/filters": EVERYONE, "POST /api/filters": EVERYONE, "PUT /api/filters/{filter_id}": EVERYONE, "DELETE /api/filters/{filter_id}": EVERYONE,
     "PUT /api/libraries/{library_id}/columns": ADMIN, "POST /api/libraries/{library_id}/read": ADMIN,
     "GET /api/me/keys": EVERYONE, "POST /api/me/keys": EVERYONE, "DELETE /api/me/keys/{key_id}": EVERYONE,
@@ -67,6 +69,8 @@ WHO = {
 }
 # A body that each address accepts, so that a refusal is about who asks
 BODY = {
+    "PUT /api/me/settings": {'shelves': 'wood', 'follow': False, 'day': 'daylight', 'night': 'slate', 'view': 'panels', 'strips': None, 'book': {'font': 'serif', 'align': 'start', 'lines': 'normal', 'margins': 'normal', 'paper': 'dark', 'flow': 'pages'}},
+    "POST /api/me/looks": {'name': 'Mine', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/me/looks/{look_id}": {'name': 'Changed', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/comics/{comic_id}/view": {"view": "full"},
     "POST /api/filters": {"name": "Mine", "library": "main", "home": True, "view": {"filters": [], "sort": "title", "descending": False, "grouped": False}},
     "PUT /api/filters/{filter_id}": {"home": False}, "PUT /api/libraries/{library_id}/columns": {"name": "Read", "open": True}, "POST /api/libraries/{library_id}/read": {"name": "Read"},
     "POST /api/me/keys": {"name": "Kobo", "days": None, "password": NEW},
@@ -110,9 +114,9 @@ def titles(c, library=None):
     return [x["title"] for x in c.get("/api/comics", params={"library": library} if library else {}).json()]
 
 
-def ask(c, name, comic, collection="none", kept="x"):
+def ask(c, name, comic, collection="none", kept="x", look="x"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, key_id="x", filter_id=kept, library="main", document="0" * 32)
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, key_id="x", filter_id=kept, library="main", document="0" * 32)
     return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good"}, json=BODY.get(name))
 
 
@@ -152,10 +156,11 @@ def test_every_address_for_someone_who_may_not_see_the_comic(client, store, libr
     comic = rows(store)["Good, Vol. 1"]["id"]
     mine = kid.post("/api/collections", json={"name": "Mine"}).json()["id"]
     kept = store.save_filter(kid.id, name="Kept", library="main", home=False, view={})
+    look = store.save_look(kid.id, "Old", {})
     for name, who in WHO.items():
         if who == OPEN or name == "POST /api/logout":
             continue
-        answer = ask(kid, name, comic, mine, kept)
+        answer = ask(kid, name, comic, mine, kept, look)
         if who == KEY:
             assert answer.status_code == 401, name
         elif who != EVERYONE:
@@ -168,7 +173,7 @@ def test_every_address_for_someone_who_may_not_see_the_comic(client, store, libr
         else:
             assert answer.status_code < 300, name
         assert "Good" not in answer.text and comic not in answer.text, name
-    for table in ("progress", "finishes", "reading", "hidden", "bookmarks", "highlights", "made_contents"):
+    for table in ("progress", "finishes", "reading", "hidden", "bookmarks", "highlights", "made_contents", "views"):
         with store.db() as db:
             assert not db.execute(f"SELECT 1 FROM {table}").fetchone(), table
 

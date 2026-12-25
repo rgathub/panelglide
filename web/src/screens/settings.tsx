@@ -5,7 +5,9 @@ import { Asking, Choose, focusTitle } from "../cards";
 import { PasswordForm, Version } from "../frame";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
-import { openStrips, type Opening, remember, settings, type Settings } from "../settings";
+import { OPENINGS, openStrips, settings, type Settings } from "../settings";
+import { setApart, share } from "../travel";
+import { Looks } from "./look";
 import type { Comic, Device, Key, Provider, Status } from "../types";
 import { forgetAll, sendWaiting } from "../kept";
 import { KeptList } from "./offline";
@@ -33,8 +35,6 @@ function usePhone() {
   }, []);
   return phone;
 }
-
-const OPENINGS: Record<Opening, string> = { panels: "Panels", full: "Full pages", two: "Two pages", scroll: "Scroll" };
 
 /** The menu, and beside it one section. On a phone the menu is a screen of its own. */
 export function SettingsPage({ section, value }: { section: string; value: string }) {
@@ -220,11 +220,7 @@ function Reading() {
   const { me, refresh } = useMe();
   const [, redraw] = useState(settings), [mine, setMine] = useState({ whole_page: me.whole_page, near_end: me.near_end }), [unsaved, setUnsaved] = useState("");
   useScroll(true);
-  const change = (next: Partial<Settings>) => {
-    remember(next);
-    document.body.dataset.shelves = settings.shelves;
-    redraw(settings);
-  };
+  const change = (next: Partial<Settings>) => { share(next); redraw(settings); };
   const prefer = async (next: Partial<typeof mine>) => {
     const before = mine;
     setMine({ ...mine, ...next });
@@ -242,7 +238,7 @@ function Reading() {
       <h1>Reading</h1>
       <section>
         <h2>Pages</h2>
-        <p>How a comic opens on this device.</p>
+        <p>How a comic opens.</p>
         <div class="opening">
           <b>Comics</b>
           <Choose label="Open comics in" value={settings.view} choices={OPENINGS} onChange={(view) => change({ view })} />
@@ -255,7 +251,7 @@ function Reading() {
         </div>
       </section>
       <section>
-        <h2>For you, on every device</h2>
+        <h2>While reading</h2>
         <div class="boxes">
           <label><input type="checkbox" checked={mine.whole_page} onChange={(e) => prefer({ whole_page: e.currentTarget.checked })} />Show the whole page after its last panel</label>
           <label><input type="checkbox" checked={mine.near_end} onChange={(e) => prefer({ near_end: e.currentTarget.checked })} />Finish a comic when I close it near the end</label>
@@ -265,8 +261,18 @@ function Reading() {
       </section>
       <section>
         <h2>Look</h2>
-        <p>The look of the app and its shelves, on this device.</p>
-        <Choose label="Shelves" value={settings.shelves} choices={{ slate: "Slate", wood: "Wood" }} onChange={(shelves) => change({ shelves })} />
+        <p>The colors of the app. Around the pages of a comic it stays dark.</p>
+        <Looks />
+      </section>
+      <section>
+        <h2>On your devices</h2>
+        <div class="boxes"><label><input type="checkbox" checked={settings.apart} onChange={async (e) => {
+          setApart(e.currentTarget.checked);
+          redraw(settings);
+          await refresh();
+          redraw(settings);
+        }} />Use other settings on this device</label></div>
+        <p><small>How comics open, the look, and how books look are the same wherever you sign in. A device with other settings, such as an e-reader, keeps its own. The size of covers and of a book’s text is always set on each device.</small></p>
       </section>
       <KeptList />
     </div>

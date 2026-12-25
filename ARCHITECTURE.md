@@ -96,6 +96,11 @@ file is deleted, until the comic itself is another file. `store.library` leaves 
 except those the admin opened. Saved filters are kept on the server, but what they show is worked out in the browser, by `library.ts`, so
 there is one set of rules.
 
+Settings that go with the account (`travel.ts`, `own_settings`) are kept on each device too, so that the app opens in the right look, also without a
+connection. A device also remembers what the account had when it last heard, and sends only what was changed since. The server puts that into what it
+has, so two devices do not undo each other.
+Looks are only colors: `looks.ts` works out all the others from four, and checks that they can be read. The server takes nothing but colors, never CSS.
+
 Star ratings are of two kinds: `comics.stars` is what the files say, here with Calibre before `ComicInfo.xml`, as one's own rating
 says more than a community's, and `ratings` has those of each user, which count before it for them. They have nothing to do with age ratings.
 
@@ -204,7 +209,7 @@ Each action is pinned to a commit.
 
 - **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds both images and checks that they start
   (`tools/check_image.sh`).
-- **`release.yml`** runs on a tag such as `v1.5.0`, which must match the version in
+- **`release.yml`** runs on a tag such as `v1.6.0`, which must match the version in
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
   the project's code, then publishes exactly the images that were checked and signs where they
   were built. The last job creates the GitHub release from the changelog.

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-24
+
+Find comics by more of what is known about them, look back at what you read, and choose or make the look of the app, the same on all your devices.
+Coming from 1.5, your data is kept, nobody has to sign in again, and a copy of the old database is saved in `/data` first, as
+`panelglide-before-v28.db`.
+
 - Comics have characters, teams, story arcs, a language and an ISBN, read from `ComicInfo.xml`, Calibre and EPUB files. Match finds them too, and
   Edit details can change them. On a comic's page each leads to the others that share it.
 - More filters: those above, from one year to another, when you last read it, and your own columns of Calibre. Only the admin sees those
@@ -13,6 +19,12 @@
 - Authors can be sorted by last name, and titles of one year by their full date.
 - A comic's page links to Goodreads and to the web page that its file names.
 - Match looks for the ISBN first in Google Books.
+- Three more looks: Daylight, Midnight and Newsprint. The app can also follow the light and dark mode of your device, with a look for each.
+- You can make a look of your own from four colors, and pass it on as a line of text. Colors that are hard to read cannot be saved.
+- The look, how comics open, and how books look now go with your account, so they are the same on every device. After the update, the first device
+  with choices of its own gives them to your account. One that was set up another way keeps its own, until you switch off "Use other settings
+  on this device" in Settings, Reading.
+- "Always this view for this series", under ⋮ in the reader, keeps a view for one series, or for one comic without a series.
 - The first scan after the update reads the details of every file again, so it takes longer than usual.
 
 ## [1.5.0] - 2026-12-24

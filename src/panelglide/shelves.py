@@ -69,7 +69,7 @@ def entries(rows):
         entry.update(age=r.get("age") if r.get("age_set") is None else r["age_set"], age_file=r.get("age"), rated=r.get("age_set") is not None,
                      stars=r.get("own_stars"), stars_file=r.get("stars"))
         # Only what there is, as a long list has these for each comic. A date of another year than the one in use is not about it
-        entry.update({name: value for name in ("characters", "teams", "arcs", "language", "sorts", "own") if (value := r.get(name))})
+        entry.update({name: value for name in ("characters", "teams", "arcs", "language", "sorts", "own", "opens") if (value := r.get(name))})
         if (day := r.get("published")) and day[:4] == str(r["year"]):
             entry["published"] = day
         since = r.get("hidden_at")

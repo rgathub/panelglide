@@ -7,6 +7,7 @@ import { arrange, groupSeries, many, SERIES_SHOWS, SERIES_SORTS, type SeriesShow
 import { useComics, useElsewhere, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
+import { OPENINGS } from "../settings";
 import type { Comic } from "../types";
 import { Dots } from "../picking";
 import { Covering, Marks, MenuWindow } from "./covering";
@@ -72,6 +73,15 @@ export function OneSeries({ series }: { series: string }) {
     }
     await reload();
   };
+  const asUsual = async () => {
+    try {
+      await api(`comics/${first.id}/view`, { method: "PUT", body: { view: null } });
+      close();
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    await reload();
+  };
   return (
     <Covering comics={volumes} reload={reload}>
       <div class="bar of-series">
@@ -88,6 +98,7 @@ export function OneSeries({ series }: { series: string }) {
       {more && (
         <MenuWindow title={first.series} onClose={close}>
           {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
+          {first.opens && <button type="button" class="button" onClick={asUsual}>Always opens in {OPENINGS[first.opens]}. Open as usual again</button>}
           {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>Show on Home</button>}
           <Marks comics={here} reload={reload} all={close} />
           {me.admin && <TagPicker comics={volumes} onChange={reload} />}

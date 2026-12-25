@@ -10,7 +10,8 @@ import { newId, sorted } from "../queue";
 import { leave, to } from "../route";
 import { NoteForm } from "../screens/bookmarks";
 import { FindChapters } from "../screens/chapters";
-import { type BookLook, FONTS, remember, settings, TEXT_SIZES } from "../settings";
+import { type BookLook, FONTS, settings, TEXT_SIZES } from "../settings";
+import { onArrived, share as shareSettings } from "../travel";
 import { lettersOf, paragraphOf, rangeOf } from "../text";
 import type { Light, OpenComic, Spot } from "../types";
 import { End } from "./end";
@@ -322,6 +323,7 @@ export function BookReading({ comic, anew, marked, onRate, onGone }: { comic: Op
   // --- the controls ---
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), toControls = useRef(false);
   const used = () => clearTimeout(timer.current);
+  useEffect(() => onArrived(() => setLook(settings.book)), []);
   useEffect(() => {
     const overflow = document.documentElement.style.overflow, title = document.title;
     document.documentElement.style.overflow = "hidden";
@@ -344,7 +346,7 @@ export function BookReading({ comic, anew, marked, onRate, onGone }: { comic: Op
     setOpen(open === which ? "" : which);
   };
   const shut = () => { setOpen(""); opener.current?.focus(); };
-  const change = (next: Partial<BookLook>) => { const all = { ...look, ...next }; remember({ book: all }); setLook(all); };
+  const change = (next: Partial<BookLook>) => { const all = { ...settings.book, ...next }; shareSettings({ book: all }); setLook(all); };
 
   const toSearch = () => { used(); setMenu(true); opener.current = root.current; setOpen("search"); };
   const back = () => { if (!chosen) return close(); setChosen(""); root.current?.focus(); };
