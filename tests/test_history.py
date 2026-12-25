@@ -29,25 +29,23 @@ def ids(store):
 def test_the_history_of_one_title(client, store):
     sign_in(client)
     good, _ = ids(store)
-    assert client.get(f"/api/comics/{good}/history").json() == {"started": None, "finishes": [], "days": []}
+    assert client.get(f"/api/comics/{good}/history").json() == {"started": None, "finishes": [], "marked": False, "days": []}
     store.add_reading("admin", good, 90, 4, ago(9))
     store.add_reading("admin", good, 60, 2, ago(2))
     finish(store, "admin", good, 9, 2)
     assert client.get(f"/api/comics/{good}/history").json() == {
-        "started": ago(9), "finishes": [{"at": noon(2), "marked": False}, {"at": noon(9), "marked": False}],
+        "started": ago(9), "finishes": [noon(2), noon(9)], "marked": False,
         "days": [{"day": ago(2), "seconds": 60, "pages": 2}, {"day": ago(9), "seconds": 90, "pages": 4}]}
 
 
-def test_a_title_that_is_only_begun_and_one_that_was_marked(client, store):
+def test_a_title_that_is_only_begun(client, store):
     sign_in(client)
-    good, other = ids(store)
+    good, _ = ids(store)
     store.save_place("admin", good, 1, 0)
-    assert client.get(f"/api/comics/{good}/history").json() == {"started": ago(0), "finishes": [], "days": []}
-    with store.db() as db:      # as the import of a column of Calibre does it
-        db.execute("INSERT INTO progress (user_id, comic_id, page, updated, started, finished) VALUES ('admin',?,0,?,?,?)", (other, noon(1), noon(1), noon(1)))
-    assert client.get(f"/api/comics/{other}/history").json() == {"started": None, "finishes": [{"at": noon(1), "marked": True}], "days": []}
-    assert client.get("/api/history").json()["days"] == [{"day": ago(1), "titles": [
-        {"id": other, "title": OTHER, "cover_version": client.get(f"/api/comics/{other}").json()["cover_version"], "deleted": False, "seconds": 0, "pages": 0, "finished": True}]}]
+    assert client.get(f"/api/comics/{good}/history").json() == {"started": ago(0), "finishes": [], "marked": False, "days": []}
+    store.set_finished("admin", good, True)
+    ((day, titles),) = [d.values() for d in client.get("/api/history").json()["days"]]
+    assert day == ago(0) and [(t["id"], t["seconds"], t["finished"]) for t in titles] == [(good, 0, True)]
 
 
 def test_day_by_day(client, store):
@@ -106,4 +104,4 @@ def test_marking_as_unread_keeps_the_days(client, store):
     store.add_reading("admin", good, 60, 1, ago(4))
     store.set_finished("admin", good, True)
     store.set_finished("admin", good, False)
-    assert client.get(f"/api/comics/{good}/history").json() == {"started": ago(4), "finishes": [], "days": [{"day": ago(4), "seconds": 60, "pages": 1}]}
+    assert client.get(f"/api/comics/{good}/history").json() == {"started": ago(4), "finishes": [], "marked": False, "days": [{"day": ago(4), "seconds": 60, "pages": 1}]}

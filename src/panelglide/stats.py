@@ -6,6 +6,8 @@ from .shelves import cover_version
 
 HISTORY = 30     # days of the history at a time
 COUNTED = 60    # seconds of reading that make a day count
+# One that a column of Calibre says was read has a 0 there, see `finish_marked`
+DATED = "SELECT user_id, comic_id, finished FROM finishes WHERE finished>0"
 
 
 def runs(days, today):
@@ -40,7 +42,7 @@ def stats(db, user, library, today, series_key):
     now, longest = runs([d["day"] for d in by_day if d["seconds"] >= COUNTED], today)
     finished, this_year = db.execute(
         "SELECT count(*), total(strftime('%Y', last, 'unixepoch', 'localtime')=?) FROM "
-        f"(SELECT max(finished) AS last FROM finishes WHERE {allowed} GROUP BY comic_id)",
+        f"(SELECT max(finished) AS last FROM ({DATED}) WHERE {allowed} GROUP BY comic_id)",
         (str(today.year), *mine)).fetchone()
     since = (today - timedelta(days=365)).isoformat()
     return {
@@ -61,7 +63,7 @@ def in_year(db, user, year, today):
     rated_when = "strftime('%Y', at, 'unixepoch', 'localtime')"
     named = f"{year:04d}"
     years = {today.year} | {int(r[0]) for r in db.execute(f"SELECT DISTINCT substr(day, 1, 4) FROM reading WHERE {mine}", own)} \
-        | {int(r[0]) for r in db.execute(f"SELECT DISTINCT {when} FROM finishes WHERE {mine}", own)} \
+        | {int(r[0]) for r in db.execute(f"SELECT DISTINCT {when} FROM ({DATED}) WHERE {mine}", own)} \
         | {int(r[0]) for r in db.execute(f"SELECT DISTINCT {rated_when} FROM ratings WHERE {mine}", own)}
     read = f"SELECT comic_id, day, seconds, pages FROM reading WHERE {mine} AND substr(day, 1, 4)=?"
     own = (*own, named)
@@ -76,7 +78,7 @@ def in_year(db, user, year, today):
             f"GROUP BY {name} COLLATE NOCASE ORDER BY n DESC, {name} COLLATE NOCASE LIMIT 5", own)]
 
     finished = [r[0] for r in db.execute(
-        f"SELECT comic_id FROM finishes WHERE {mine} AND {when}=? GROUP BY comic_id ORDER BY max(finished)", own)]
+        f"SELECT comic_id FROM ({DATED}) WHERE {mine} AND {when}=? GROUP BY comic_id ORDER BY max(finished)", own)]
     rated = [tuple(r) for r in db.execute(f"SELECT comic_id, stars FROM ratings WHERE {mine} AND {rated_when}=? ORDER BY stars DESC, at DESC, comic_id", own)]
     return {"year": year, "rated": rated, "years": sorted(years, reverse=True), "seconds": sum(d["seconds"] for d in days), "pages": sum(d["pages"] for d in days),
             "days": sum(d["seconds"] >= COUNTED for d in days), "run": runs([d["day"] for d in days if d["seconds"] >= COUNTED], today)[1],
@@ -85,19 +87,13 @@ def in_year(db, user, year, today):
             "top_genres": top("g.tag", "comic_tags g ON g.comic_id=r.comic_id")}
 
 
-# When each title was finished. One that was only marked, by a column of Calibre, has no row in `finishes`
-FINISHED = ("SELECT user_id, comic_id, finished, 0 AS marked FROM finishes UNION ALL SELECT user_id, comic_id, finished, 1 FROM progress p "
-            "WHERE finished IS NOT NULL AND NOT EXISTS (SELECT 1 FROM finishes f WHERE f.user_id=p.user_id AND f.comic_id=p.comic_id)")
-
-
 def of_title(db, user, comic_id):
     """When this user read one title, the last first. Whether they may see it is up to the caller."""
     own = (user["id"], comic_id)
     days = [dict(r) for r in db.execute("SELECT day, seconds, pages FROM reading WHERE user_id=? AND comic_id=? ORDER BY day DESC", own)]
-    finishes = [{"at": r["finished"], "marked": bool(r["marked"])} for r in
-                db.execute(f"SELECT finished, marked FROM ({FINISHED}) WHERE user_id=? AND comic_id=? ORDER BY finished DESC", own)]
+    finishes = [r[0] for r in db.execute("SELECT finished FROM finishes WHERE user_id=? AND comic_id=? ORDER BY finished DESC", own)]
     begun = db.execute("SELECT date(started, 'unixepoch', 'localtime') FROM progress WHERE user_id=? AND comic_id=? AND finished IS NULL AND started IS NOT NULL", own).fetchone()
-    return {"started": min([d["day"] for d in days[-1:]] + [r for r in begun or ()], default=None), "finishes": finishes, "days": days}
+    return {"started": min([d["day"] for d in days[-1:]] + [r for r in begun or ()], default=None), "finishes": [f for f in finishes if f], "marked": 0 in finishes, "days": days}
 
 
 def history(db, user, before=None):
@@ -105,7 +101,7 @@ def history(db, user, before=None):
     allowed, values = rule(user, deleted=True)
     mine, own = f"user_id=? AND comic_id IN (SELECT c.id FROM comics c WHERE {allowed})", (user["id"], *values)
     read = (f"SELECT comic_id, day, seconds, pages, 0 AS finished FROM reading WHERE {mine} UNION ALL "
-            f"SELECT comic_id, date(finished, 'unixepoch', 'localtime'), 0, 0, 1 FROM ({FINISHED}) WHERE {mine}")
+            f"SELECT comic_id, date(finished, 'unixepoch', 'localtime'), 0, 0, 1 FROM ({DATED}) WHERE {mine}")
     days = [r[0] for r in db.execute(f"SELECT DISTINCT day FROM ({read}) WHERE day<? ORDER BY day DESC LIMIT ?", (*own, *own, before or "9999-99-99", HISTORY + 1))]
     shown = {day: [] for day in days[:HISTORY]}
     if shown:

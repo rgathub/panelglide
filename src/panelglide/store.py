@@ -561,7 +561,7 @@ class Store:
                     lists["tags"].setdefault(r[0], []).append(r[1])
             hidden = {(r["library"], r["series"], r["comic_id"]): r["since"]
                       for r in db.execute("SELECT * FROM hidden WHERE user_id=?", (user["id"],))}
-            first = dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? GROUP BY comic_id", (user["id"],)).fetchall())
+            first = dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? AND finished>0 GROUP BY comic_id", (user["id"],)).fetchall())
             asked = {r["key"].partition(":")[2]: json.loads(r["value"])["sure"] for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
             opened = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='columns:' AND key<'columns;'")}
         for r in rows:
@@ -765,16 +765,20 @@ class Store:
     def finish_marked(self, user_id, library, name):
         """The titles that are ticked in this column count as finished, where nothing is known of reading them. Returns how many.
 
-        Not in the figures, as nobody knows when they were read."""
+        Not in the figures or the history, as nobody knows when they were read. So 0 stands for that time, but `progress` has none that is finished without one."""
         now = time.time()
         with self.db() as db:
-            return db.execute(
-                "INSERT INTO progress (user_id, comic_id, page, updated, started, finished) SELECT ?, c.id, 0, ?, ?, ? FROM comics c, json_each(c.own) j "
+            db.execute("BEGIN IMMEDIATE")
+            marked = db.execute(
+                "INSERT INTO progress (user_id, comic_id, page, updated, started, finished) SELECT ?, c.id, 0, 0, ?, ? FROM comics c, json_each(c.own) j "
                 "WHERE c.library=? AND c.missing=0 AND c.own<>'' AND j.key=? AND j.type='true' "
                 "AND NOT EXISTS (SELECT 1 FROM progress p WHERE p.user_id=? AND p.comic_id=c.id) "
                 "AND NOT EXISTS (SELECT 1 FROM finishes f WHERE f.user_id=? AND f.comic_id=c.id) "
                 "AND NOT EXISTS (SELECT 1 FROM unread u WHERE u.user_id=? AND u.comic_id=c.id)",
-                (user_id, now, now, now, library, name, user_id, user_id, user_id)).rowcount
+                (user_id, now, now, library, name, user_id, user_id, user_id)).rowcount
+            # It stays known when one of them is read again
+            db.execute("INSERT OR IGNORE INTO finishes SELECT user_id, comic_id, 0 FROM progress WHERE user_id=? AND updated=0 AND finished IS NOT NULL", (user_id,))
+            return marked
 
     # --- collections ---
 

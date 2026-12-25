@@ -32,6 +32,6 @@ const FEW = 20;
 /** The titles for its shelf on Home. In a random order they are others each day. */
 export function shelfOf(list: Comic[], view: SavedFilter["view"], admin: boolean, today = new Date()): Comic[] {
   const { filters, sort, descending } = viewOf(view);
-  const found = filterComics(list, admin ? filters : filters.filter((f) => f.kind !== "tag"));
+  const found = filterComics(list.filter((c) => !c.missing), admin ? filters : filters.filter((f) => f.kind !== "tag"));
   return sortComics(found, sort, descending, today.getFullYear() * 366 + today.getMonth() * 31 + today.getDate()).slice(0, FEW);
 }

@@ -20,14 +20,14 @@ function heading(day: string, now = new Date()) {
 export function TitleHistory({ comic: c }: { comic: OpenComic }) {
   const { data, reload } = useLoad<TitlePast>(`comics/${c.id}/history`);
   useEffect(() => { void reload(); }, [c.updated, c.finished]);       // the page loads the title again after each change
-  if (!data || !(data.started || data.finishes.length || data.days.length)) return null;
-  const { started, finishes, days } = data, sum = (what: "seconds" | "pages") => days.reduce((n, d) => n + d[what], 0);
+  if (!data || !(data.started || data.finishes.length || data.marked || data.days.length)) return null;
+  const { started, finishes, marked, days } = data, sum = (what: "seconds" | "pages") => days.reduce((n, d) => n + d[what], 0);
   return (
     <section class="marks past-reading" aria-label="Reading history">
       <h2>Reading history</h2>
       <dl>
         {started && <><dt>Started</dt><dd>{DAY.format(at(started))}</dd></>}
-        {!!finishes.length && <><dt>Finished</dt><dd>{finishes.map((f) => `${DAY.format(f.at * 1000)}${f.marked ? " (marked, from a column of Calibre)" : ""}`).join("; ")}</dd></>}
+        {(marked || !!finishes.length) && <><dt>Finished</dt><dd>{[...finishes.map((at) => DAY.format(at * 1000)), ...(marked ? ["on an unknown day, says Calibre"] : [])].join("; ")}</dd></>}
         {!!days.length && <><dt>Time</dt><dd>{duration(sum("seconds"))} on {many(days.length, "day")}{!!sum("pages") && `, ${many(sum("pages"), "page")}`}</dd></>}
       </dl>
       {days.length > 1 && (

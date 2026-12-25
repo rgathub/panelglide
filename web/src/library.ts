@@ -140,7 +140,7 @@ function filtered(list: Comic[], { kind, value }: Filter, now: number): Comic[] 
       case "language": return (c.language ?? "") === value;
       case "years": return c.year !== null && (!from || c.year >= Number(from)) && (!to || c.year <= Number(to));
       case "read": {
-        if (value === "never" || !c.updated) return value === "never" && !c.updated;
+        if (value === "never" || !c.updated) return value === "never" && !c.updated && !c.finished;       // some were finished on an unknown day
         const days = (now - c.updated) / 86_400;
         return value === "before" ? days > DAYS.year : days <= DAYS[value];
       }
