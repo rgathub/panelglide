@@ -6,13 +6,13 @@ import { api, Refused } from "./api";
 import { type BookLook, DEFAULTS, type OpenStrips, remember, settings, type Settings, wear } from "./settings";
 
 type Book = Omit<BookLook, "size">;
-export type Travels = Pick<Settings, "shelves" | "follow" | "day" | "night" | "view"> & { strips: OpenStrips | null; book: Book };
+export type Travels = Pick<Settings, "shelves" | "follow" | "day" | "night" | "view" | "ask"> & { strips: OpenStrips | null; book: Book };
 type Change = Partial<Omit<Travels, "book">> & { book?: Partial<Book> };
 /** As the server has them. It keeps what it was sent. */
 export type Traveled = Change | null;
 
-export function travels({ shelves, follow, day, night, view, strips, book: { font, align, lines, margins, paper, flow } }: Settings): Travels {
-  return { shelves, follow, day, night, view, strips: strips ?? null, book: { font, align, lines, margins, paper, flow } };
+export function travels({ shelves, follow, day, night, view, ask, strips, book: { font, align, lines, margins, paper, flow } }: Settings): Travels {
+  return { shelves, follow, day, night, view, ask, strips: strips ?? null, book: { font, align, lines, margins, paper, flow } };
 }
 const usual = travels(DEFAULTS);
 const onto = (all: Travels, change: Change): Travels => ({ ...all, ...change, book: { ...all.book, ...change.book } });
@@ -34,7 +34,8 @@ export function meet(local: Settings, user: string, server: Traveled): { change:
   if (!server) return { change: { base: usual }, send: !same(usual, mine) };
   // From before settings went with the account
   if (!local.base && !same(usual, mine) && !same(theirs, mine)) return { change: { apart: true }, send: false };
-  const now = local.base ? onto(theirs, changes(local.base, mine)) : theirs;
+  // It may remember nothing yet of a setting that is new in this version
+  const now = local.base ? onto(theirs, changes(onto(usual, local.base), mine)) : theirs;
   return { change: { ...take(now), base: theirs }, send: !same(theirs, now) };
 }
 

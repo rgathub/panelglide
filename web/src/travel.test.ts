@@ -94,3 +94,9 @@ test("a look that is gone is Slate", () => {
   for (const shelves of ["x2", "constructor"]) expect(S.lookNow(local({ shelves, looks: own }), true)).toBe("slate");
   expect([true, false].map((dark) => S.lookNow(local({ follow: true, day: "newsprint", night: "midnight" }), dark))).toEqual(["midnight", "newsprint"]);
 });
+test("a setting that is newer than what this device remembers is not taken for a change", () => {
+  const { ask: _, ...base } = server();
+  const met = T.meet(local({ base: base as ReturnType<typeof server> }), "me", { ask: false });
+  expect(met.send).toBe(false);
+  expect(met.change.ask).toBe(false);
+});

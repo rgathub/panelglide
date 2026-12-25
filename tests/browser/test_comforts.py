@@ -1,0 +1,208 @@
+"""Smaller comforts in the reader: starting over, reading without saving, brightness, margins and keys."""
+import io
+import time
+
+import pytest
+from PIL import Image, ImageDraw
+from test_book_reader import books, opened, seen  # noqa: F401 (fixtures)
+from test_reader import browser, expect, listening, page, read, row, server, wait_until, where  # noqa: F401 (fixtures)
+
+pytestmark = pytest.mark.browser
+DAY = 86_400
+
+
+def stopped(server, title, page, days):
+    """The place where someone stopped so many days ago."""
+    key = row(server, title)["id"]
+    server.store.save_place("admin", key, page, 0)
+    with server.store.db() as db:
+        db.execute("UPDATE progress SET updated=? WHERE comic_id=?", (time.time() - days * DAY, key))
+    return key
+
+
+def ask(page):
+    return page.get_by_role("dialog", name="Start over?")
+
+
+def tick(page, name):
+    more = page.get_by_role("button", name="More", exact=True)
+    if more.get_attribute("aria-expanded") != "true":
+        more.click()
+    return page.get_by_label(name)
+
+
+def test_coming_back_after_a_long_time_asks_whether_to_start_over(page, server):
+    key = stopped(server, "West 1", 2, 45)
+    page.goto(f"{server.url}/#/read/{key}")
+    expect(ask(page)).to_contain_text("You stopped on page 3 of 3, 6 weeks ago")
+    page.keyboard.press("Enter")       # Continue has the focus
+    expect(ask(page)).to_have_count(0)
+    assert "Page 3 of 3" in where(page)
+    page.goto(server.url)
+    page.goto(f"{server.url}/#/read/{key}")
+    ask(page).get_by_role("button", name="Start over").click()
+    assert "Page 1 of 3" in where(page)
+    listening(page)
+    page.keyboard.press("ArrowRight")
+    wait_until(lambda: (r := row(server, "West 1"))["page"] == 0 and r["panel"] == 1)
+    page.reload()
+    listening(page)
+    expect(ask(page)).to_have_count(0)
+
+
+def test_it_does_not_ask_sooner_or_when_that_is_switched_off(page, server):
+    page.goto(f"{server.url}/#/read/{stopped(server, 'West 1', 2, 20)}")
+    listening(page)
+    expect(ask(page)).to_have_count(0)
+    page.goto(server.url + "/#/settings/reading")
+    page.get_by_label("Ask whether to start over").uncheck()
+    wait_until(lambda: (server.store.own_settings("admin") or {}).get("ask") is False)
+    page.goto(f"{server.url}/#/read/{stopped(server, 'West 2', 2, 90)}")
+    listening(page)
+    expect(ask(page)).to_have_count(0)
+
+
+def test_a_book_asks_too(page, books):
+    books.store.save_place("admin", books.key, 1, 5, share=.5)
+    with books.store.db() as db:
+        db.execute("UPDATE progress SET updated=? WHERE comic_id=?", (time.time() - 70 * DAY, books.key))
+    page.goto(f"{books.url}/#/read/{books.key}")
+    expect(ask(page)).to_contain_text("You stopped at 50%, 2 months ago")
+    ask(page).get_by_role("button", name="Start over").click()
+    wait_until(lambda: "The start" in seen(page))
+
+
+def test_reading_without_saving(page, server):
+    key = stopped(server, "West 1", 1, 1)
+    before = tuple(row(server, "West 1"))
+    page.goto(f"{server.url}/#/read/{key}")
+    listening(page)
+    tick(page, "Do not save this time").check()
+    expect(page.get_by_text("Not saving", exact=True)).to_be_visible()
+    for _ in range(9):
+        page.get_by_role("button", name="Next", exact=True).click()
+        if page.get_by_role("dialog", name="Finished").count():
+            break
+    page.get_by_role("link", name="Read next").click()        # stays so in the next one
+    expect(page.get_by_role("region", name="West 2")).to_be_visible()
+    page.keyboard.press("ArrowRight")
+    page.wait_for_timeout(900)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    assert tuple(row(server, "West 1")) == before and row(server, "West 2")["page"] is None
+    page.goto(f"{server.url}/#/read/{row(server, 'West 2')['id']}")
+    listening(page)
+    expect(page.get_by_text("Not saving", exact=True)).to_have_count(0)
+    page.keyboard.press("ArrowRight")
+    wait_until(lambda: row(server, "West 2")["panel"] == 1)
+
+
+def test_brightness_is_kept_on_the_device(page, server, books):
+    read(page, server, "West 1")
+    def light():
+        return page.locator(".dimmer").evaluate("e => Number(getComputedStyle(e).opacity)")
+    assert light() == 0
+    slider = tick(page, "Brightness")
+    slider.focus()
+    page.keyboard.press("Home")
+    assert light() == .8
+    expect(page.get_by_role("button", name="Close", exact=True)).to_be_visible()
+    opened(page, books)
+    assert light() == .8
+
+
+def bordered(server):
+    """Three pages with wide, white margins and a blue picture."""
+    import zipfile
+    folder = server.library.parent / "uploads"
+    with zipfile.ZipFile(folder / "Wide margins.cbz", "w") as z:
+        for i in range(3):
+            im = Image.new("RGB", (900, 1200), "white")
+            ImageDraw.Draw(im).rectangle((90, 180, 809, 1019), fill=(40, 80, 200 + i))
+            out = io.BytesIO()
+            im.save(out, "PNG")
+            z.writestr(f"{i}.png", out.getvalue())
+    from panelglide.scan import scan
+    scan(server.store, server.folders, "uploads")
+
+
+def white(page):
+    """How many of the pixels from the top to the bottom, in the middle of the screen, are of the margins."""
+    size = page.viewport_size
+    im = Image.open(io.BytesIO(page.screenshot(clip={"x": size["width"] / 2, "y": 0, "width": 1, "height": size["height"]}))).convert("RGB")
+    return sum(min(im.getpixel((0, y))) > 240 for y in range(im.height))
+
+
+@pytest.mark.parametrize("view", ["Full page", "Two pages", "Scroll"])
+def test_white_margins_can_be_trimmed(page, server, view):
+    bordered(server)
+    read(page, server, "Wide margins")
+    page.get_by_role("button", name=view, exact=True).click()
+    if view == "Two pages":
+        page.get_by_role("button", name="Next", exact=True).click()
+    switch = tick(page, "Trim white margins")
+    page.keyboard.press("m")
+    page.wait_for_timeout(400)
+    if view == "Scroll":
+        before = page.locator(".sheet-of").first.bounding_box()["height"]
+        page.keyboard.press("m")
+        tick(page, "Trim white margins").check()
+        wait_until(lambda: page.locator(".sheet-of").first.bounding_box()["height"] < before * .95)
+    else:
+        x = "document.querySelector('.cut').getBoundingClientRect()"
+        ratio = f"(() => {{ const r = {x}; return r.width / r.height; }})()"
+        assert abs(page.evaluate(ratio) - .75) < .01
+        page.keyboard.press("m")
+        tick(page, "Trim white margins").check()
+        wait_until(lambda: page.evaluate(ratio) > .82)
+    page.reload()
+    listening(page)
+    assert tick(page, "Trim white margins").is_checked()
+
+
+def test_panels_have_no_margins_to_trim(page, server):
+    read(page, server, "West 1")
+    expect(tick(page, "Trim white margins")).to_have_count(0)
+
+
+def test_first_and_last_page_and_a_list_of_the_keys(page, server, books):
+    read(page, server, "West 1")
+    page.keyboard.press("End")
+    assert "Page 3 of 3" in where(page)
+    page.keyboard.press("Home")
+    assert "Page 1 of 3" in where(page)
+    page.keyboard.press("?")
+    keys = page.get_by_role("dialog", name="Keys")
+    expect(keys).to_contain_text("Add or remove a bookmark")
+    page.keyboard.press("ArrowRight")       # not under it
+    page.keyboard.press("Escape")
+    expect(keys).to_have_count(0)
+    assert "Page 1 of 3" in where(page) and "panel 1" in where(page)
+    opened(page, books)
+    page.keyboard.press("End")
+    expect(page.locator(".text h1")).to_have_text("Notes")
+    page.keyboard.press("Home")
+    expect(page.locator(".text h1")).to_have_text("The start")
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("button", name="Keys", exact=True).click()
+    expect(keys).to_contain_text("Search in the book")
+
+
+@pytest.mark.parametrize("size", [(390, 780), (780, 390)])
+def test_the_menu_fits_a_phone(page, books, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    for key in (books.key, row(books, "West 1")["id"]):
+        page.goto(f"{books.url}/#/read/{key}")
+        listening(page)
+        page.get_by_role("button", name="More", exact=True).click()
+        box = page.get_by_role("group", name="More", exact=True).bounding_box()
+        assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= size[0] and box["y"] + box["height"] <= size[1]
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_the_controls_of_a_book_have_two_rows_on_a_phone(page, books):
+    page.set_viewport_size({"width": 360, "height": 740})
+    opened(page, books)
+    assert page.locator(".controls.lower").bounding_box()["height"] < 130
+    page.get_by_role("button", name="Next", exact=True).click()
+    page.get_by_role("button", name="Back", exact=True).click()

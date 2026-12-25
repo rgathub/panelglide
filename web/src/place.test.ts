@@ -182,3 +182,22 @@ test("taking back a finish is sent before what is read after it", async () => {
   expect(unsaved("undoing")).toBe(null);
   next.close();
 });
+
+test("nothing is saved of what is read in private, and what was read before is", async () => {
+  keeper.moved(at(3)); await wait(5000);
+  keeper.moved(at(4)); keeper.silent(true); await wait(1);
+  expect(of("place")).toEqual([[at(3)], [at(4)]]);
+  expect(of("reading").length).toBe(1);
+  keeper.moved(at(5)); keeper.looked(8); keeper.active(); await wait(90_000);
+  keeper.finish(); keeper.hidden(); await wait(1);
+  expect(of("place").length).toBe(2);
+  expect(of("reading").length).toBe(1);
+  expect(of("finished")).toEqual([]);
+  expect(unsaved("a")).toBeNull();
+});
+test("saving goes on after reading in private, without the time in between", async () => {
+  keeper.silent(true); await wait(60_000);
+  keeper.silent(false); keeper.moved(at(6)); await wait(10_000); keeper.hidden();
+  expect(of("place")).toEqual([[at(6)]]);
+  expect(of("reading")).toEqual([[10, 1]]);
+});

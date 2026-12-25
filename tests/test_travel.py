@@ -24,6 +24,12 @@ def test_settings_go_with_the_account(client, kid):
     assert of(kid, "settings") is None
 
 
+def test_whether_to_ask_about_starting_over_goes_with_the_account(client):
+    sign_in(client)
+    assert client.put("/api/me/settings", json={"ask": False}).json() == {"ask": False}
+    assert client.put("/api/me/settings", json={"ask": "no way"}).status_code == 422
+
+
 def test_only_what_was_sent_changes(client):
     sign_in(client)
     assert client.put("/api/me/settings", json={"view": "two"}).json() == {"view": "two"}

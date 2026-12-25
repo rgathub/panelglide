@@ -63,6 +63,11 @@ export async function keepPlace(comic: string, spot: Spot) {
   void renew(comic);
 }
 
+/** Whether what is opened next is read without saving too, as "Read next" was pressed while that was on. Asking ends it. */
+let carried = false;
+export const carry = (on: boolean) => { carried = on; };
+export const wasCarried = () => { const on = carried; carried = false; return on; };
+
 export class Keeper {
   private waiting: Job | null = null;
   /** Takes back a finish. It goes before `waiting`, which must not replace it. */
@@ -83,6 +88,8 @@ export class Keeper {
   private page: number | null = null;       // the last one counted
   private landed: { page: number; together: number } | null = null;     // where the slider was left
 
+  private off = false;
+
   /** `onSaved` hears false when the place could not be saved, and true once it is. */
   constructor(comic: string, private send: Send, private onSaved: (saved: boolean) => void) {
     const before = keepers.get(comic);
@@ -97,11 +104,21 @@ export class Keeper {
     this.later(0);
   }
 
+  /** While on, nothing that is read is saved. What was read before still is. */
+  silent(on: boolean) {
+    if (on === this.off) return;
+    if (on) { this.count(); void this.flush(); this.sendTime(true); }
+    this.counted = this.input = Date.now();
+    this.landed = null;
+    this.off = on;
+  }
+
   /** The newest that is not on the server yet. */
   next() { return this.waiting ?? this.undo; }
 
   /** The slider is on this page. It counts as read once the reader goes on from it. */
   looked(page: number, together = 1) {
+    if (this.off) return;
     this.active();
     this.landed = { page, together };
   }
@@ -118,6 +135,7 @@ export class Keeper {
 
   /** `read` is false for a place chosen with the slider, see `looked`. `together` is how many pages are shown there. */
   moved(spot: Spot, read = true, together = 1) {
+    if (this.off) return;
     this.active();
     if (read) { this.landing(); this.read(spot.page, together); }
     const job = { spot, at: Date.now() };
@@ -127,6 +145,7 @@ export class Keeper {
   }
 
   finish() {
+    if (this.off) return;
     this.active();
     this.landing();
     this.waiting = { spot: "finished", at: Date.now() };
@@ -192,7 +211,7 @@ export class Keeper {
 
   private count() {
     const now = Date.now();
-    if (this.visible) this.seconds += Math.max(0, Math.min(now, this.input + IDLE) - this.counted) / 1000;
+    if (this.visible && !this.off) this.seconds += Math.max(0, Math.min(now, this.input + IDLE) - this.counted) / 1000;
     this.counted = now;
   }
 

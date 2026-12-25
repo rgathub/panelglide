@@ -2,8 +2,8 @@ import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { LEAD, near, pageAt, panelAt, type Row, rows, WIDEST } from "../scrolling";
 import { panelNear, type Size, stops } from "../steps";
-import type { Comic, Page, Spot } from "../types";
-import { usePicture, useSharp } from "./stage";
+import type { Box, Comic, Page, Spot } from "../types";
+import { Picture, useCut, usePicture, useSharp } from "./stage";
 import { screenSize } from "./width";
 
 /** Room below the last page. Scrolling through it finishes the comic. */
@@ -12,25 +12,27 @@ const AFTER = 160;
 export type Rolling = { /** Brings a page, or a panel of a long one, to the top. */ go: (to: Spot) => void; /** Scrolls by this many screens. */ by: (screens: number) => void; /** From the room below the last page, back to its end. */ up: () => void };
 type Props = {
   comic: Comic; pages: Page[]; sizes: (Size | undefined)[]; at: Spot; handle: RefObject<Rolling | null>; onSize: (number: number, size: Size) => void;
+  /** What is shown of a page, see `Sheet` of the stage. */ cut: (number: number) => Box | null | undefined; onCut: (number: number, cut: Box | null) => void;
   /** Scrolled to here by hand. */ onMove: (to: Spot) => void; onEnd: () => void; onInput: () => void;
   onTap: () => void; /** With the panel under the tap, or the nearest. */ onTwice: (to: Spot) => void; /** One tap, or the second in a short time. */ tapped: (once: () => void, twice: () => void) => void;
 };
 
-function Sheet({ comic, page, number, row, width, onSize }: { comic: Comic; page: Page | undefined; number: number; row: Row; width: number; onSize: Props["onSize"] }) {
-  const picture = usePicture(comic, { page, number }, true, false, onSize, width);
-  useSharp(comic, picture, width);
+function Sheet({ comic, page, number, row, width, cut, onSize, onCut }: { cut: Box | null | undefined; onCut: Props["onCut"]; comic: Comic; page: Page | undefined; number: number; row: Row; width: number; onSize: Props["onSize"] }) {
+  const across = width / (cut?.w ?? 1), picture = usePicture(comic, { page, number, cut }, true, false, onSize, across);
+  useSharp(comic, picture, across);
+  useCut(picture, onCut);
   return (
     <div class="sheet-of" data-page={number} style={{ top: `${row.top}px`, height: `${row.height}px`, width: `${width}px` }}>
       {picture.state === "failed" ? (
         <div class="lost" role="alert"><p>Page {number + 1} did not load</p>
           <button class="button" onClick={(e) => { e.stopPropagation(); picture.load(); }}>Try again</button></div>
-      ) : <img src={picture.source} alt={`Page ${number + 1}`} draggable={false} onError={picture.failed} onLoad={(e) => picture.loaded(e.currentTarget)} />}
+      ) : <Picture of={picture} />}
     </div>
   );
 }
 
 /** The pages below each other, to scroll through. Only those near the screen hold a picture. */
-export function Roll({ comic, pages, sizes, at, handle, onSize, onMove, onEnd, onInput, onTap, onTwice, tapped }: Props) {
+export function Roll({ comic, pages, sizes, at, handle, cut, onSize, onCut, onMove, onEnd, onInput, onTap, onTwice, tapped }: Props) {
   const [screen, setScreen] = useState(screenSize);
   const width = Math.min(screen.w, WIDEST), high = screen.h;
   const all = useMemo(() => rows(sizes, width), [sizes, width]);
@@ -107,7 +109,7 @@ export function Roll({ comic, pages, sizes, at, handle, onSize, onMove, onEnd, o
     });
   };
   const shown = [];
-  for (let n = loaded[0]; n <= loaded[1]; n++) shown.push(<Sheet key={n} comic={comic} page={pages[n]} number={n} row={all[n]!} width={width} onSize={onSize} />);
+  for (let n = loaded[0]; n <= loaded[1]; n++) shown.push(<Sheet key={n} comic={comic} page={pages[n]} number={n} row={all[n]!} width={width} cut={cut(n)} onSize={onSize} onCut={onCut} />);
   return (
     <div class="roll" ref={box} onScroll={scrolled} onPointerDown={() => { pressed.current = true; }} onClick={click}>
       <div class="rolled" style={{ height: `${height}px`, width: `${width}px` }}>

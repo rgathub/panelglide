@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, pageUrl } from "../api";
+import { marginsOf } from "../margins";
 import { type Frame, frame, imageWidth, MAX_SCALE, type Size } from "../steps";
 import { screenSize, widthFor } from "./width";
 import type { Box, Comic, Page } from "../types";
 
 type Free = { x: number; y: number; scale: number };
-type Sheet = { page: Page | undefined; number: number };
+/** `cut` is what is shown of it: all with null, and undefined until its margins are known. */
+export type Sheet = { page: Page | undefined; number: number; cut?: Box | null };
 type Props = {
   comic: Comic; /** The pages from left to right: one, or two side by side. */ sheets: Sheet[]; box: Box | null; full: boolean; /** Whether the controls show, which a whole page is not to be behind. */ bars: boolean;
   /** The size of a page that came without one. */ onSize: (number: number, size: Size) => void;
+  /** What is left of a page without its margins. */ onCut: (number: number, cut: Box | null) => void;
   onTap: (x: number) => void; onInput: () => void; onSkip: () => void; onBack: () => void; onClose: () => void;
 };
 
@@ -19,7 +22,7 @@ export function usePicture(comic: Comic, sheet: Sheet | undefined, full: boolean
   const [width, setWidth] = useState(() => (across ? imageWidth(Math.min(across * devicePixelRatio, page?.width || Infinity), 1) : widthFor(page, full, half)));
   const [source, setSource] = useState(() => pageUrl(comic, number, width));
   const [state, setState] = useState<"loading" | "shown" | "failed">(sheet ? "loading" : "shown");
-  const [tries, setTries] = useState(0);
+  const [tries, setTries] = useState(0), picture = useRef<HTMLImageElement | null>(null);
   const load = () => {
     setState("loading");
     setTries((n) => n + 1);
@@ -35,11 +38,29 @@ export function usePicture(comic: Comic, sheet: Sheet | undefined, full: boolean
     }
   };
   const loaded = (image: HTMLImageElement) => {
+    picture.current = image;
     const found = { w: image.naturalWidth, h: image.naturalHeight };
     if (!size) { setSize(found); onSize(number, found); }
     setState("shown");
   };
-  return { sheet, size, width, setWidth, source, setSource, state, load, failed, loaded };
+  return { sheet, size, width, setWidth, source, setSource, state, load, failed, loaded, picture };
+}
+
+/** Looks for the margins of a picture once it is there, if they are wanted. Nothing is painted before. */
+export function useCut({ sheet, state, picture }: ReturnType<typeof usePicture>, onCut: Props["onCut"]) {
+  const wanted = !!sheet && sheet.cut === undefined && state === "shown";
+  useLayoutEffect(() => { if (wanted && picture.current) onCut(sheet!.number, marginsOf(picture.current)); }, [wanted]);
+}
+
+/** The picture of a page, or what is left of it. */
+export function Picture({ of, sync, style }: { of: ReturnType<typeof usePicture>; sync?: boolean; style?: { width: string } }) {
+  const cut = of.sheet?.cut;
+  return (
+    <span class="cut" style={style}>
+      <img src={of.source} alt={`Page ${of.sheet!.number + 1}`} draggable={false} decoding={sync ? "sync" : undefined} onError={of.failed} onLoad={(e) => of.loaded(e.currentTarget)}
+        style={cut === undefined ? { visibility: "hidden" } : cut ? { position: "absolute", left: `${(-100 * cut.x) / cut.w}%`, top: `${(-100 * cut.y) / cut.h}%`, width: `${100 / cut.w}%`, height: `${100 / cut.h}%` } : undefined} />
+    </span>
+  );
 }
 
 /** Enlarged further than the picture is sharp: fetches a better one, and swaps it in once it is ready. `shown` is its width on the screen. */
@@ -58,13 +79,16 @@ export function useSharp(comic: Comic, { sheet, width, setWidth, setSource, stat
 }
 
 /** One page, or two side by side: glides to the box, and can be zoomed and moved by hand. Give it a new key for other pages. */
-export function Stage({ comic, sheets, box, full, bars, onSize, onTap, onInput, onSkip, onBack, onClose }: Props) {
+export function Stage({ comic, sheets, box, full, bars, onSize, onCut, onTap, onInput, onSkip, onBack, onClose }: Props) {
   const [screen, setScreen] = useState(screenSize);
   const pair = sheets.length > 1;
   const one = usePicture(comic, sheets[0], full, pair, onSize), other = usePicture(comic, sheets[1], full, pair, onSize);
   const pictures = pair ? [one, other] : [one];
+  useCut(one, onCut);
+  useCut(other, onCut);
+  const left = ({ size, sheet }: typeof one) => size && { w: size.w * (sheet?.cut?.w ?? 1), h: size.h * (sheet?.cut?.h ?? 1) };
   // Two pages are as high as each other. Until both are known, one is taken to be like the other
-  const known = one.size ?? other.size, shapes = known ? pictures.map(({ size }) => (size ?? known).w / (size ?? known).h) : [];
+  const known = left(one) ?? left(other), shapes = known ? pictures.map((p) => { const size = left(p) ?? known; return size.w / size.h; }) : [];
   const broad = shapes.reduce((sum, s) => sum + s, 0);
   const natural: Size | null = !known ? null : pair ? { w: broad * known.h, h: known.h } : known;
   const [free, setFree] = useState<Free | null>(null);
@@ -101,7 +125,7 @@ export function Stage({ comic, sheets, box, full, bars, onSize, onTap, onInput, 
     setFree(null);
   }, [spot, full]);
 
-  const across = (i: number) => (view && shapes[i] ? (view.w * view.scale * shapes[i]) / broad : 0);
+  const across = (i: number) => (view && shapes[i] ? (view.w * view.scale * shapes[i]) / broad / (sheets[i]?.cut?.w ?? 1) : 0);
   useSharp(comic, one, across(0));
   useSharp(comic, other, across(1));
 
@@ -177,8 +201,7 @@ export function Stage({ comic, sheets, box, full, bars, onSize, onTap, onInput, 
           width: `${view.w}px`, height: `${view.h}px`, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
         } : { visibility: "hidden" }}>
           {pictures.map((p, i) => (
-            <img key={i} src={p.source} alt={`Page ${p.sheet!.number + 1}`} draggable={false} decoding="sync" onError={p.failed} onLoad={(e) => p.loaded(e.currentTarget)}
-              style={pair && broad ? { width: `${(100 * shapes[i]!) / broad}%` } : undefined} />
+            <Picture key={i} of={p} sync style={pair && broad ? { width: `${(100 * shapes[i]!) / broad}%` } : undefined} />
           ))}
           <div class={box && !free ? "hole" : "hole off"} style={{
             left: `${hole.x * 100}%`, top: `${hole.y * 100}%`, width: `${hole.w * 100}%`, height: `${hole.h * 100}%`,

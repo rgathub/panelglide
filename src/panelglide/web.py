@@ -182,6 +182,7 @@ class OwnSettings(BaseModel, extra="forbid"):
     day: LookName = Field(None)
     night: LookName = Field(None)
     view: Opening = Field(None)
+    ask: bool = Field(None)     # whether to start over, after a long time
     strips: Literal["panels", "scroll"] | None = Field(None)
     book: BookSettings = Field(None)
 
