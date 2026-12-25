@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-25
+
+Update a library without finding panels, and many fixes from a review of the whole app. Your data is kept, and nobody has to sign in again.
+
 New: Rescan without panels, in Settings, Libraries. It takes in new, changed and moved files and their details, and leaves finding the panels of those
 comics until you press Rescan, or Find panels on the page of one. The daily scan leaves them too.
 
