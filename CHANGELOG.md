@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
-Coming from 1.6, a copy of the old database is saved in `/data` first, as `panelglide-before-v29.db`.
+## [1.7.0] - 2026-12-25
+
+Look up a word in a book, give authors a photo and a short text, and read with more comfort. Coming from 1.6, your data is kept, nobody has to sign in
+again, and a copy of the old database is saved in `/data` first, as `panelglide-before-v29.db`.
 
 - An author's page can have a photo, the years of their life and a short text, and the list of authors shows the photo. Whoever may edit details can
   write them, or look the author up in Wikipedia and Open Library. The admin turns that on in Settings, Match, and can look up all authors at once.
