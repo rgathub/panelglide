@@ -48,6 +48,9 @@ function AuthorWindow({ name, now, onClose, onSaved }: { name: string; now: Auth
   const [found, setFound] = useState<AuthorFound | null>(null);
   /** The text is a person's, so choosing someone leaves it. */
   const [mine, setMine] = useState(!!now.text && (!now.source || now.edited));
+  /** Who the text was taken from in this window, also when it was changed since. */
+  const [from, setFrom] = useState<AuthorFound | null>(null);
+  const take = (who: AuthorFound) => { setText(who.text); setMine(false); setFrom(who.text ? who : null); };
   const [asked, setAsked] = useState(name), [results, setResults] = useState<AuthorFound[] | null>(null), [looking, setLooking] = useState(false);
   const [link, setLink] = useState(""), [fetching, setFetching] = useState(false);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState(""), [leaving, setLeaving] = useState(false);
@@ -84,7 +87,7 @@ function AuthorWindow({ name, now, onClose, onSaved }: { name: string; now: Auth
   const lookUp = () => attempt(setLooking, async () => { setResults(null); setResults(await api<AuthorFound[]>(`author/search?${of(name)}&q=${encodeURIComponent(asked.trim())}`)); });
   const use = (who: AuthorFound) => {
     setFound(who);
-    if (!mine || !text.trim()) { setText(who.text); setMine(false); }
+    if (!mine || !text.trim()) take(who);
     if (who.years) setYears(who.years);
     if (who.photo) setPhoto("found");
     else if (photo === "found") setPhoto("keep");
@@ -97,7 +100,8 @@ function AuthorWindow({ name, now, onClose, onSaved }: { name: string; now: Auth
   });
   const save = () => attempt(setBusy, async () => {
     // The words first: if the person chosen cannot be had any more, nothing is saved
-    await api(`author?${of(name)}`, { method: "PUT", body: { text, years, found: found && { provider: found.provider, id: found.id }, photo: photo instanceof File ? "keep" : photo } });
+    const [words, who] = [from, found].map((f) => f && { provider: f.provider, id: f.id });
+    await api(`author?${of(name)}`, { method: "PUT", body: { text, years, words, found: who, photo: photo instanceof File ? "keep" : photo } });
     if (photo instanceof File) await api(`author/photo?${of(name)}`, { method: "PUT", file: photo });
     dropGuard();
     await onSaved();
@@ -136,10 +140,10 @@ function AuthorWindow({ name, now, onClose, onSaved }: { name: string; now: Auth
             </div>
             <div class="words">
               <label>About the author
-                <textarea class="field" rows={9} maxLength={5000} value={text} onInput={(e) => { setText(e.currentTarget.value); setMine(true); }} />
+                <textarea class="field" rows={9} maxLength={5000} value={text} onInput={(e) => { setText(e.currentTarget.value); setMine(true); if (!e.currentTarget.value.trim()) setFrom(null); }} />
               </label>
               {found && mine && !!text.trim() && text !== found.text && !!found.text && (
-                <p class="asking" role="status"><span>Your words stay.</span><button type="button" class="button" onClick={() => { setText(found.text); setMine(false); }}>Take the found text</button></p>
+                <p class="asking" role="status"><span>Your words stay.</span><button type="button" class="button" onClick={() => take(found)}>Take the found text</button></p>
               )}
               <label>Years<input class="field" value={years} maxLength={40} placeholder="1948–2015" onInput={(e) => setYears(e.currentTarget.value)} /></label>
               <div class="adding">

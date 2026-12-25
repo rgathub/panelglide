@@ -204,13 +204,13 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   // Looking back at the last page does not make a finished comic unfinished
   const done = useRef(false);
   const finished = useRef(unsaved(comic.id) === "finished" || (!unsaved(comic.id) && !!comic.finished));
-  /** The last place that was read, not only looked at with the slider. */
+  /** The last place that was read, not only looked at with the slider. None of what was read without saving. */
   const reached = useRef<Spot | null>(null);
   const move = (to: Spot, read = true, /** How many pages went by on the way. */ passed = 0) => {
     const together = around(to.page), place = { page: together[0]!, panel: to.panel }, end = together.at(-1)!;
     setAt(to);
     setWritingAt("");
-    reached.current = read ? place : null;
+    reached.current = read && !silent ? place : null;
     if (read && !silent) forgetEarly(comic.id);
     if (!read) keeper.current?.looked(place.page, together.length);
     if (done.current && end === pages.length - 1) return;

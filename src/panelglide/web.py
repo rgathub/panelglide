@@ -473,7 +473,8 @@ class Found(BaseModel):
 class AboutAuthor(BaseModel):
     text: Annotated[str, AfterValidator(_whole)] = Field(max_length=LONGEST_TEXT)
     years: Annotated[str, AfterValidator(_whole)] = Field(max_length=40)
-    found: Found | None = None      # who was chosen from a look-up
+    words: Found | None = None      # who the text is from, if it was looked up now
+    found: Found | None = None      # the same for the photo
     photo: Literal["keep", "none", "found"] = "keep"
 
 
@@ -1397,8 +1398,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/author", status_code=204, dependencies=editors)
     def write_author(body: AboutAuthor, name=Depends(known)):
-        found = (body.found.provider, body.found.id) if body.found else None
-        matched(lambda: people.save(name, body.text.strip(), body.years.strip(), found, body.photo))
+        words, found = ((who.provider, who.id) if who else None for who in (body.words, body.found))
+        matched(lambda: people.save(name, body.text.strip(), body.years.strip(), words, found, body.photo))
 
     @app.put("/api/author/photo", status_code=204, dependencies=editors)
     async def own_photo(request: Request, name=Depends(known)):

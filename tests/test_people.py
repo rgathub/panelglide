@@ -1,6 +1,7 @@
 """Author pages: photo, years and text, and looking them up. No request leaves the computer: answers are canned."""
 import io
 import json
+import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
@@ -16,6 +17,7 @@ from panelglide.scan import scan
 from panelglide.web import create_app
 
 NAME = "An Author"
+WHO = {"provider": "wikipedia", "id": "7"}
 
 
 def article(key, title, *, born=1948, died=None, index=1, also=(), image=None, more="", text="An author is a writer."):
@@ -164,7 +166,7 @@ def test_all_of_them_go_slowly_and_one_does_not_wait_for_them(open_app):
 
 def test_choosing_one(open_app, store):  # noqa: F811
     client = on(open_app(Web([ONE], [on_commons("A_1.jpg")])))
-    chosen = {"text": "An author is a writer.", "years": "1948–2015", "found": {"provider": "wikipedia", "id": "7"}, "photo": "found"}
+    chosen = {"text": "An author is a writer.", "years": "1948–2015", "words": WHO, "found": WHO, "photo": "found"}
     assert client.put("/api/author", params={"name": NAME}, json=chosen).status_code == 204
     now = of(client)
     assert (now["text"], now["years"], now["source"], now["link"], now["edited"]) == (
@@ -184,6 +186,23 @@ def test_choosing_one(open_app, store):  # noqa: F811
     now = of(client)
     assert (now["source"], now["link"], now["photo"], now["credit"], now["edited"]) == ("", "", "", None, False)
     assert not list((store.data / "authors").iterdir()) and client.get("/api/author/photo", params={"name": NAME}).status_code == 404
+
+
+def test_ones_own_words_are_never_credited_to_a_site(open_app):
+    client = on(open_app(Web([ONE], [on_commons("A_1.jpg")])))
+    mine = {"text": "My own words.", "years": "1948–2015", "found": WHO, "photo": "found"}
+    assert client.put("/api/author", params={"name": NAME}, json=mine).status_code == 204
+    now = of(client)
+    assert (now["text"], now["source"], now["link"], now["edited"]) == ("My own words.", "", "", False)
+    assert now["credit"]["by"] == "Pat Lens"        # the photo still is
+    # Found words with a change are from there, and changed. Taking them away and writing one's own later are not
+    client.put("/api/author", params={"name": NAME}, json={"text": "An author is a writer. True.", "years": "", "words": WHO, "photo": "keep"})
+    now = of(client)
+    assert (now["source"], now["edited"]) == ("Wikipedia", True) and now["photo"]
+    client.put("/api/author", params={"name": NAME}, json={"text": "", "years": "", "photo": "keep"})
+    client.put("/api/author", params={"name": NAME}, json={"text": "Mine.", "years": "", "photo": "keep"})
+    now = of(client)
+    assert (now["text"], now["source"], now["edited"]) == ("Mine.", "", False) and now["credit"]
 
 
 def test_a_photo_that_does_not_come_saves_nothing(open_app):
@@ -260,6 +279,46 @@ def test_it_waits_when_the_site_asks(open_app):
     client = on(open_app(web))
     client.post("/api/authors/lookup")
     assert finish(client)["found"] == 1
+
+
+@pytest.mark.parametrize("answer", ["refused", "error"])
+def test_an_author_that_always_fails_does_not_hold_up_the_others(open_app, answer):
+    web = Web([ONE])
+
+    def failing(url, **more):
+        if "intitle%3A%22B%22" in url:
+            web.asked.append(url)
+            if answer == "error":
+                raise FetchError("en.wikipedia.org answered 500", 500)
+            return b'{"error": {"code": "search-title-disallowed"}}', "application/json"
+        return web(url, **more)
+    client = on(open_app(failing))
+    # B comes first
+    client.people._left = lambda left=client.people._left: sorted(left(), key=lambda r: r["name"] != "B")
+    client.post("/api/authors/lookup")
+    now = finish(client)
+    assert now["found"] == 1 and now["check"] == ["B"] and now["looked"] == 2
+    assert sum("intitle%3A%22B%22" in u for u in web.asked) == 3
+
+
+def test_starting_right_after_stopping(open_app):
+    web, held, go = Web([ONE], [on_commons("A_1.jpg")]), threading.Event(), threading.Event()
+
+    def slow(url, **more):
+        if not held.is_set():
+            held.set()
+            assert go.wait(10)
+        return web(url, **more)
+    client = on(open_app(slow))
+    client.post("/api/authors/lookup")
+    assert held.wait(10)
+    client.delete("/api/authors/lookup")
+    assert not client.get("/api/authors/lookup").json()["running"]
+    client.post("/api/authors/lookup")
+    assert client.get("/api/authors/lookup").json()["running"]
+    go.set()
+    now = finish(client)
+    assert now["looked"] == 2 and now["found"] == 1
 
 
 def test_turning_it_off_stops_it(open_app):

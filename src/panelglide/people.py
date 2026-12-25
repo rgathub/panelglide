@@ -9,6 +9,7 @@ import threading
 import time
 import unicodedata
 import uuid
+from collections import Counter, deque
 from urllib.parse import quote, urlencode
 
 from PIL import Image
@@ -28,6 +29,7 @@ TEXT, LONGEST = 1200, 5000      # characters: of a found text, and of one that a
 PHOTO = (500, 700)
 SHELF_LIFE, SHELF = 600, 50      # seconds, and people, that a look-up is remembered for choosing one
 PAUSE, LONGEST_PAUSE = 60, 3600     # seconds, when a site asks to be called less
+TRIES = 3       # of an author, when it is not the site that asks to wait
 SLOWLY = 6.5      # seconds between two requests to a site for all authors: Wikipedia allows about ten a minute
 CHECK = 200      # names in the list of those to look at
 EMPTY = {"text": "", "years": "", "photo": "", "source": "", "link": "", "credit": None, "edited": False}
@@ -95,6 +97,7 @@ class People:
         self._known, self._lock = {}, threading.Lock()      # who was found lately, by provider and id
         self._saving = threading.Lock()
         self._stop, self._thread, self._starting = threading.Event(), None, threading.Lock()
+        self._mine = threading.local()      # `stopping` in the thread that looks up all of them
         self._problem = ""
 
     # What is kept
@@ -140,7 +143,7 @@ class People:
                 values["photo"] = self._keep(name, picture)
             if not values["photo"]:
                 values["credit"] = None
-            if not values["text"] and not values["credit"]:
+            if not values["text"]:
                 values["source"] = values["link"] = ""
             values["edited"] = bool(values["edited"] and values["source"])
             with self.store.db() as db:
@@ -169,15 +172,16 @@ class People:
         """A person's own photo."""
         self._write(name, {"credit": None}, "person", data)
 
-    def save(self, name, text, years, found, photo):
-        """What a person wrote or chose. `found`: provider and id of who was chosen. `photo`: "keep", "none" or "found"."""
+    def save(self, name, text, years, words, found, photo):
+        """What a person wrote or chose. `words`: provider and id of who the text is from, if it was looked up now. `found`: the same for the
+        photo. `photo`: "keep", "none" or "found"."""
         values, picture = {"text": text, "years": years}, None
-        if found:
-            who = self._again(*found)
+        if found and photo == "found" and (who := self._again(*found))["photo"]:
+            picture = self._fetched(who["photo"])
+            values["credit"] = {k: v for k, v in who["photo"].items() if k != "url"}
+        if words:
+            who = self._again(*words)
             values |= {"source": NAMES[who["provider"]], "link": who["link"], "edited": text != who["text"]}
-            if photo == "found" and who["photo"]:
-                picture = self._fetched(who["photo"])
-                values["credit"] = {k: v for k, v in who["photo"].items() if k != "url"}
         elif text != self.one(name)["text"]:
             values["edited"] = True
         if photo == "none":
@@ -207,16 +211,19 @@ class People:
 
     def _json(self, url, name):
         """One request at a time, and slowly when it is for all authors."""
-        site, all_of_them = "library" if url.startswith(LIBRARY) else "wiki", threading.current_thread() is self._thread
+        site, stopping = "library" if url.startswith(LIBRARY) else "wiki", getattr(self._mine, "stopping", None)
+        all_of_them = stopping is not None
         while True:
+            if all_of_them and stopping.is_set():
+                raise MatchError("Stopped")
             self._turn.acquire()
             left = self._last.get(site, float("-inf")) + (self._slowly if all_of_them else self._wait) - time.monotonic()
             if left <= 0:
                 break
             self._turn.release()        # someone who waits for an answer goes first
-            if all_of_them and self._stop.wait(left):
-                raise MatchError("Stopped")
-            if not all_of_them:
+            if all_of_them:
+                stopping.wait(left)
+            else:
                 time.sleep(left)
         try:
             try:
@@ -347,46 +354,53 @@ class People:
     def status(self):
         rows = self._left()
         count = {state: sum(r["state"] == state for r in rows) for state in ("", "found", "check", "none", "person")}
-        thread = self._thread
-        return {"on": self.on, "running": bool(thread and thread.is_alive()), "of": len(rows), "looked": len(rows) - count[""], "found": count["found"],
+        return {"on": self.on, "running": self._running(), "of": len(rows), "looked": len(rows) - count[""], "found": count["found"],
                 "none": count["none"], "own": count["person"], "unsure": count["check"], "check": [r["name"] for r in rows if r["state"] == "check"][:CHECK],
                 "problem": self._problem}
+
+    def _running(self):
+        return bool(self._thread and self._thread.is_alive() and not self._stop.is_set())
 
     def start(self):
         """Looks up all authors that were not yet, slowly. What is done stays done, also after a restart."""
         self._ready()
         with self._starting:
-            if self._thread and self._thread.is_alive():
+            if self._running():
                 return
             self._stop, self._problem = threading.Event(), ""
-            self._thread = threading.Thread(target=self._all, args=(self._stop,), daemon=True)
+            self._thread = threading.Thread(target=self._all, args=(self._stop,), daemon=True)      # one that was stopped may still wait for its last answer
             self._thread.start()
 
     def stop(self):
         self._stop.set()
 
     def _all(self, stopping):
+        self._mine.stopping = stopping
         rows = self._left()
-        names = [r["name"] for r in rows if not r["state"]] or [r["name"] for r in rows if r["state"] in ("check", "none")]
-        pause = self._pause
-        for name in names:
-            while not stopping.is_set():
-                try:
-                    self._sure(name)
-                    self._problem, pause = "", self._pause
-                    break
-                except MatchError as e:
-                    if stopping.is_set():
-                        return
-                    self._problem = str(e)      # asked to wait, or not reachable
-                    stopping.wait(pause)
-                    pause = min(2 * pause, LONGEST_PAUSE)
-                except Exception as e:      # one answer nobody thought of must not end it
-                    self._problem = f"{name} could not be looked up: {type(e).__name__}"
-                    self._write(name, {}, "check")
-                    break
-            if stopping.is_set():
-                return
+        names = deque([r["name"] for r in rows if not r["state"]] or [r["name"] for r in rows if r["state"] in ("check", "none")])
+        pause, failed = self._pause, Counter()
+        while names and not stopping.is_set():
+            name = names.popleft()
+            try:
+                self._sure(name)
+                self._problem, pause = "", self._pause
+            except MatchError as e:
+                if stopping.is_set():
+                    return
+                self._problem = str(e)
+                if isinstance(e, TooMany):
+                    names.appendleft(name)
+                else:       # not reachable, or only this name fails: the others go first, and after some tries a person looks at it
+                    failed[name] += 1
+                    if failed[name] < TRIES:
+                        names.append(name)
+                    else:
+                        self._write(name, {}, "check")
+                stopping.wait(pause)
+                pause = min(2 * pause, LONGEST_PAUSE)
+            except Exception as e:      # one answer nobody thought of must not end it
+                self._problem = f"{name} could not be looked up: {type(e).__name__}"
+                self._write(name, {}, "check")
 
     def _sure(self, name):
         """Saves the one it must be: the only person with this exact name, whose article names one of the titles."""

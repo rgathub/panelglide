@@ -97,6 +97,40 @@ def test_reading_without_saving(page, server):
     wait_until(lambda: row(server, "West 2")["panel"] == 1)
 
 
+def test_what_was_read_without_saving_stays_unsaved_after_switching_it_off(page, server, books):
+    stopped(server, "West 1", 0, 1)
+    before = tuple(row(server, "West 1"))
+    read(page, server, "West 1")
+    tick(page, "Do not save this time").check()
+    for _ in range(9):
+        if "Page 3 of 3" in where(page):
+            break
+        page.get_by_role("button", name="Next", exact=True).click()
+    assert "Page 3 of 3" in where(page)
+    tick(page, "Do not save this time").uncheck()
+    page.get_by_role("button", name="Close", exact=True).click()
+    page.wait_for_timeout(900)
+    assert tuple(row(server, "West 1")) == before
+    books.store.save_place("admin", books.key, 0, 0, share=0)
+    opened(page, books)
+    tick(page, "Do not save this time").check()
+    page.keyboard.press("End")
+    expect(page.locator(".text h1")).to_have_text("Notes")
+    for _ in range(20):
+        if "This is the " in seen(page):
+            break
+        page.keyboard.press("PageDown")
+        page.wait_for_timeout(40)
+    assert "This is the " in seen(page)
+    page.keyboard.press("m")        # turning a page hides the controls
+    tick(page, "Do not save this time").uncheck()
+    page.get_by_role("button", name="Close", exact=True).click()
+    page.wait_for_timeout(900)
+    with books.store.db() as db:
+        now = db.execute("SELECT page, finished FROM progress WHERE comic_id=?", (books.key,)).fetchone()
+    assert (now["page"], now["finished"]) == (0, None)
+
+
 def test_brightness_is_kept_on_the_device(page, server, books):
     read(page, server, "West 1")
     def light():

@@ -135,7 +135,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
     if (here.screen !== before.screen || here.screens !== before.screens || here.part !== before.part || here.panel !== before.panel) setShown(here);
     if (how === "opened" || how === "quiet") return;
     const { at: { chapter }, sizes, known } = latest.current, place = { page: chapter, panel: here.panel, upto: here.upto, ...(known && { share: overall(sizes, chapter, here.part) }) };
-    reached.current = how === "read" ? place : null;
+    reached.current = how === "read" && !latest.current.silent ? place : null;       // none of what was read without saving
     if (how === "read" && !latest.current.silent) forgetEarly(comic.id);
     else keeper.current?.looked(chapter);
     if (done.current && chapter === end && here.part === 1) return;      // looking back at the end does not make it unfinished

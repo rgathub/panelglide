@@ -4,7 +4,7 @@ import io
 import pytest
 from PIL import Image
 from test_people import Web, article, on_commons
-from test_reader import browser, page, server  # noqa: F401 (fixtures)
+from test_reader import browser, page, server, wait_until  # noqa: F401 (fixtures)
 
 from panelglide.people import People
 
@@ -71,7 +71,7 @@ def test_choosing_someone_and_saving(page, server):  # noqa: F811
     page.goto(server.url + "/#/authors")
     card = page.locator(".fan-card", has_text=NAME)
     expect(card.locator("img.portrait")).to_be_visible()
-    assert card.locator("img.portrait").evaluate("i => i.naturalWidth") > 0
+    wait_until(lambda: card.locator("img.portrait").evaluate("i => i.naturalWidth") > 0)
     assert page.problems == []
 
 
@@ -83,6 +83,12 @@ def test_ones_own_words_stay_when_someone_is_chosen(page, server):  # noqa: F811
     expect(dialog(page).get_by_text("Your words stay")).to_be_visible()
     dialog(page).get_by_role("button", name="Take the found text").click()
     expect(dialog(page).get_by_label("About the author")).to_have_value(WORDS)
+    dialog(page).get_by_label("About the author").fill("")
+    dialog(page).get_by_label("About the author").fill("My own words.")
+    dialog(page).get_by_role("button", name="Save").click()
+    expect(dialog(page)).to_have_count(0)
+    expect(page.locator(".credits")).to_contain_text("Photo by Pat Lens")        # only the photo is from there
+    expect(page.locator(".credits")).not_to_contain_text("From")
 
 
 def test_ones_own_photo_and_taking_it_away(page, server):  # noqa: F811
