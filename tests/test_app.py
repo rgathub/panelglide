@@ -20,7 +20,7 @@ from panelglide.order import Box
 from panelglide.pages import PageCache
 from panelglide.scan import LibraryUnavailable, from_names, scan
 from panelglide.store import MAX_ATTEMPTS, Store
-from panelglide.web import create_app
+from panelglide.web import Scanner, create_app
 
 OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:title>Good, Vol. 1</dc:title><dc:creator>An Author</dc:creator><dc:subject>Manga</dc:subject>
@@ -345,27 +345,83 @@ def test_without_a_setting_85_percent_is_enough(client, store, library):
     assert found["pages"][0]["mode"] == "full" and found["unsure_pages"] == len(found["pages"])
 
 
-def test_a_rescan_finds_the_panels_of_older_comics_again(client, store, library):
-    sign_in(client)
-    comic = work(store, library)["id"]
+@pytest.fixture
+def rescanning(store, library):
+    """Signed in, with scans that are done when the answer comes, and all comics done."""
+    scanner = Scanner(store, library.parent)
+    scanner.start = scanner.run
+    scanner.run()
+    c = TestClient(create_app(store, library.parent, "secret", scanner=scanner))
+    sign_in(c)
+    for _ in rows(store):
+        work(store, library)
+    return c
 
-    def older():
-        return client.get("/api/status").json()["libraries"][0]["older"]
 
-    def rescan():
-        assert client.post("/api/libraries/main/scan").status_code == 202
-        return store.comic(comic)["state"]
-    store.set_finding(True)
-    assert older() == 0 and rescan() == "done"
+def older(client):
+    return client.get("/api/status").json()["libraries"][0]["older"]
+
+
+def from_before(store):
+    """As version 1.3 left the comics."""
     with store.db() as db:
-        db.execute("UPDATE comics SET splits=NULL")         # as version 1.3 left it
+        return db.execute("UPDATE comics SET splits=NULL").rowcount
+
+
+def rescan(client):
+    assert client.post("/api/libraries/main/scan").status_code == 202
+
+
+def states(store):
+    return {title: (r["state"], r["priority"]) for title, r in rows(store).items()}
+
+
+def test_a_rescan_finds_the_panels_of_older_comics_again(rescanning, store):
+    client = rescanning
+    done = states(store)
+    assert older(client) == 0 and {state for state, _ in done.values()} == {"done"}
+    rescan(client)
+    assert states(store) == done
+    count = from_before(store)
     store.set_finding(False)
-    assert older() == 1 and rescan() == "done"           # none while the finder is off
+    rescan(client)
+    assert older(client) == count == len(done) and states(store) == done           # none while the finder is off
     store.set_finding(True)
-    assert rescan() == "queued" and store.asked(comic) and older() == 0
-    assert client.get(f"/api/comics/{comic}").json()["pages"][0]["mode"] == "panels"      # those from before serve meanwhile
+    client.post("/api/scan")
+    assert states(store) == done          # nor by the scans of every day
+    rescan(client)
+    assert older(client) == 0 and set(states(store).values()) == {("queued", -1)}
+    for comic in rows(store).values():
+        assert store.asked(comic["id"])
+        assert client.get(f"/api/comics/{comic['id']}").json()["pages"][0]["mode"] == "panels"      # those from before serve meanwhile
     store.set_finding(False)
-    assert store.comic(comic)["state"] == "done" and older() == 1
+    assert {state for state, _ in states(store).values()} == {"done"} and older(client) == count
+
+
+def test_an_older_comic_that_fails_is_not_tried_at_every_rescan(rescanning, store):
+    client = rescanning
+    count = from_before(store)
+    rescan(client)
+    for _ in range(count):
+        store.fail(store.claim()["id"], "2 of 2 pages could not be read")
+    assert {(r["state"], r["splits"], bool(r["error"])) for r in rows(store).values()} == {("done", None, True)}
+    assert older(client) == 0
+    rescan(client)
+    assert {state for state, _ in states(store).values()} == {"done"}
+    one = rows(store)["Other Vol. 3"]["id"]
+    client.post(f"/api/comics/{one}/process")           # on its page it can still be tried
+    assert store.comic(one)["state"] == "queued"
+
+
+def test_a_new_file_does_not_wait_behind_all_others(rescanning, store, library):
+    client = rescanning
+    from_before(store)
+    make_comic(library / "B" / "Other Vol. 3 (2)" / "other - B.cbz", pages=3, colour=77)
+    rescan(client)
+    assert states(store) == {"Good, Vol. 1": ("queued", -1), "Other Vol. 3": ("queued", 0)}
+    make_comic(library / "A" / "Good (1)" / "good.cbz", pages=3, colour=78)      # also while it waits to be found again
+    rescan(client)
+    assert states(store)["Good, Vol. 1"] == ("queued", 0)
 
 
 def test_panels_of_one_comic_while_its_library_is_off(client, store, library):

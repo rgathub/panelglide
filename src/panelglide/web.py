@@ -444,6 +444,8 @@ class Scanner:
             try:
                 for what, n in scan(self.store, self.folders, one["id"]).items():
                     counts[what] = counts.get(what, 0) + n
+                if one["id"] in wanted:         # a Rescan of this library, not one of all. After it, so that new files are not behind these
+                    self.store.find_again(one["id"])
             except Exception as e:
                 errors[one["id"]] = str(e)
         error = "; ".join(f"{one['name']}: {errors[one['id']]}" if len(libraries) > 1 else errors[one["id"]]
@@ -896,9 +898,6 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.post("/api/libraries/{library_id}/scan", status_code=202, dependencies=admins)
     def scan_library(key=Depends(shelf)):
-        """Look for changed files. Also finds the panels again of comics from before the finder saved how sure it is, if it is on here."""
-        if any(one["id"] == key and one["finding"] for one in store.libraries()):
-            store.find_again(key)
         scanner.start(key)
 
     @app.post("/api/libraries/{library_id}/contents", status_code=202, dependencies=admins)
@@ -927,7 +926,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                     missing[r[0]] = missing.get(r[0], 0) + r[3]
                 else:
                     counts.setdefault(r[0], {})[r[1]] = r[3]
-            older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.state='done' AND c.missing=0 AND c.splits IS NULL AND {shown} "
+            older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.state='done' AND c.missing=0 AND c.splits IS NULL AND c.error='' AND {shown} "
                                     "GROUP BY c.library", values).fetchall())
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
         scanned = store.get("scan") or {}

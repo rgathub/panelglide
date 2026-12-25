@@ -1106,9 +1106,11 @@ class Store:
         self.set(f"splitting:{library}", {"sure": sure})
 
     def find_again(self, library):
-        """Find the panels again of the comics that were done before the finder saved how sure it is, after all others. Returns how many."""
+        """Find the panels again of the comics that were done before the finder saved how sure it is, after all others, if it is on
+        in this library. Not of those where that failed before: their page says why, and can try again. Returns how many."""
         with self.db() as db:
-            old = db.execute("SELECT * FROM comics WHERE library=? AND kind='comic' AND state='done' AND missing=0 AND splits IS NULL", (library,)).fetchall()
+            old = db.execute("SELECT c.* FROM comics c JOIN libraries l ON l.id=c.library WHERE l.id=? AND l.finding=1 AND c.kind='comic' "
+                             "AND c.state='done' AND c.missing=0 AND c.splits IS NULL AND c.error=''", (library,)).fetchall()
         for one in old:
             self._mark_file(one)
         asked = []
