@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-24
+
+Find comics by more of what is known about them, look back at what you read, and choose or make the look of the app, the same on all your devices.
+Coming from 1.5, your data is kept, nobody has to sign in again, and a copy of the old database is saved in `/data` first, as
+`panelglide-before-v28.db`.
+
 - Comics have characters, teams, story arcs, a language and an ISBN, read from `ComicInfo.xml`, Calibre and EPUB files. Match finds them too, and
   Edit details can change them. On a comic's page each leads to the others that share it.
 - More filters: those above, from one year to another, when you last read it, and your own columns of Calibre. Only the admin sees those

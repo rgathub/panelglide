@@ -115,7 +115,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
 
-These are the newest release. A release such as `v1.5.0` also has `1.5.0`, `1.5` and, for NVIDIA, `1.5.0-cuda` and `1.5-cuda`.
+These are the newest release. A release such as `v1.6.0` also has `1.6.0`, `1.6` and, for NVIDIA, `1.6.0-cuda` and `1.6-cuda`.
 
 To build them yourself:
 
@@ -127,8 +127,8 @@ docker build -t panelglide .
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:1.5.0
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.5.0
+image=ghcr.io/rgathub/panelglide:1.6.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.6.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -350,7 +350,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.5.0`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.6.0`. The published images are exactly the ones that were checked.
 
 ## License
 
