@@ -254,11 +254,13 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
   };
 
   // The listeners below stay in place, and always find the newest step
+  /** What View says. */
+  const viewed: Opening = scroll ? "scroll" : two ? "two" : none ? "full" : view;
   const always = async (on: boolean) => {
     const before = opens;
-    setOpens(on ? chosen : undefined);
+    setOpens(on ? viewed : undefined);
     try {
-      await api(`comics/${comic.id}/view`, { method: "PUT", body: { view: on ? chosen : null } });
+      await api(`comics/${comic.id}/view`, { method: "PUT", body: { view: on ? viewed : null } });
       setProblem("");
     } catch (e) {
       setOpens(before);
@@ -357,7 +359,7 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
         </span>
         <span class="where" dir="ltr">{position}</span>
         {none && <small class="no-panels" dir="ltr">{waiting(comic) ? "Panels not found yet" : "No panels found"}</small>}
-        <span dir="ltr"><Choose label="View" value={scroll ? "scroll" : two ? "two" : none ? "full" : view} choices={choices} onChange={change} /></span>
+        <span dir="ltr"><Choose label="View" value={viewed} choices={choices} onChange={change} /></span>
         {!ended && (
           // The note has the focus next, not the page
           <button class="button to-mark" dir="ltr" aria-pressed={!!mine} onClick={(e) => { e.stopPropagation(); bookmark(); }}>
@@ -368,7 +370,7 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
           <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => { setMenu(true); setMore(!more); }}><Dots /></button>
           {more && (
             <span class={rtl ? "further-menu left" : "further-menu"} role="group" aria-label="More">
-              <label class="always"><input type="checkbox" checked={opens === chosen} onChange={(e) => always(e.currentTarget.checked)} />Always this view for this {comic.series_key ? "series" : "comic"}</label>
+              <label class="always"><input type="checkbox" checked={!!opens && (opens === chosen || opens === viewed)} onChange={(e) => always(e.currentTarget.checked)} />Always this view for this {comic.series_key ? "series" : "comic"}</label>
               {two && <button class="button" onClick={() => {
                 const starts = shift(sizes, shifted, first);
                 setShifted(starts);

@@ -44,6 +44,14 @@ export function shades(c: Colors) {
     "--l0": mix(bg, text, 0.09), "--l1": mix(bg, accent, 0.3), "--l2": mix(bg, accent, 0.52), "--l3": mix(bg, accent, 0.76), "--l4": accent,
     "color-scheme": day ? "light" : "dark",
   };
+  /** As it is, or as much nearer to the text as it takes to be seen. */
+  const seen = (ink: string, least: number, on: string[]) => {
+    for (let share = 0; share < 1; share += 0.05) if (on.every((g) => contrast(mix(ink, text, share), g) >= least)) return mix(ink, text, share);
+    return text;
+  };
+  found["--bad"] = seen(found["--bad"], LEAST, grounds(found));
+  found["--finished"] = seen(found["--finished"], 3, [bg]);
+  found["--star"] = seen(found["--star"], 3, grounds(found));
   // As pale as can still be read
   for (let share = 0.35; !found["--soft"]; share -= 0.05) {
     const soft = mix(text, bg, Math.max(share, 0));

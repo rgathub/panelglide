@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS comic_teams (comic_id TEXT, position INTEGER, name TE
 CREATE TABLE IF NOT EXISTS comic_arcs (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
 CREATE TABLE IF NOT EXISTS saved_filters (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, library TEXT NOT NULL, name TEXT NOT NULL, home INTEGER NOT NULL,
   view TEXT NOT NULL, created REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS own_settings (user_id TEXT PRIMARY KEY, settings TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS own_settings (user_id TEXT PRIMARY KEY, settings TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, colors TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS views (user_id TEXT, library TEXT, series TEXT, comic_id TEXT, view TEXT NOT NULL, PRIMARY KEY (user_id, library, series, comic_id));
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
@@ -268,9 +268,9 @@ CREATE TABLE IF NOT EXISTS saved_filters (id TEXT PRIMARY KEY, user_id TEXT NOT 
 DELETE FROM comic_info;
 DELETE FROM epubs;
 """
-# `at` counts the changes. A view is of a series in a library, or of one comic that has none
+# A view is of a series in a library, or of one comic that has none
 TO_VERSION_28 = """
-CREATE TABLE IF NOT EXISTS own_settings (user_id TEXT PRIMARY KEY, settings TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS own_settings (user_id TEXT PRIMARY KEY, settings TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS looks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, colors TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS views (user_id TEXT, library TEXT, series TEXT, comic_id TEXT, view TEXT NOT NULL, PRIMARY KEY (user_id, library, series, comic_id));
 """
@@ -764,14 +764,18 @@ class Store:
 
     def own_settings(self, user_id):
         with self.db() as db:
-            row = db.execute("SELECT * FROM own_settings WHERE user_id=?", (user_id,)).fetchone()
-        return {**json.loads(row["settings"]), "at": row["at"]} if row else None
+            row = db.execute("SELECT settings FROM own_settings WHERE user_id=?", (user_id,)).fetchone()
+        return json.loads(row["settings"]) if row else None
 
-    def save_settings(self, user_id, settings):
-        """Returns the number of this change, by which a device knows whether it has the newest."""
+    def save_settings(self, user_id, change):
+        """Only what is in `change` changes, so that two devices do not undo each other. Returns all of them."""
         with self.db() as db:
-            return db.execute("INSERT INTO own_settings VALUES (?,?,1) ON CONFLICT(user_id) DO UPDATE SET settings=excluded.settings, at=at+1 RETURNING at",
-                              (user_id, json.dumps(settings))).fetchone()[0]
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT settings FROM own_settings WHERE user_id=?", (user_id,)).fetchone()
+            now = json.loads(row["settings"]) if row else {}
+            now = {**now, **change, **({"book": {**now.get("book", {}), **change["book"]}} if "book" in change else {})}
+            db.execute("INSERT OR REPLACE INTO own_settings (user_id, settings) VALUES (?,?)", (user_id, json.dumps(now)))
+        return now
 
     def looks(self, user_id):
         with self.db() as db:

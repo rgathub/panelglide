@@ -97,7 +97,8 @@ except those the admin opened. Saved filters are kept on the server, but what th
 there is one set of rules.
 
 Settings that go with the account (`travel.ts`, `own_settings`) are kept on each device too, so that the app opens in the right look, also without a
-connection. The server counts the changes, and a device takes whatever is newer than what it has, unless a change of its own still has to be sent.
+connection. A device also remembers what the account had when it last heard, and sends only what was changed since. The server puts that into what it
+has, so two devices do not undo each other.
 Looks are only colors: `looks.ts` works out all the others from four, and checks that they can be read. The server takes nothing but colors, never CSS.
 
 Star ratings are of two kinds: `comics.stars` is what the files say, here with Calibre before `ComicInfo.xml`, as one's own rating

@@ -20,7 +20,7 @@ def other(browser, server):
 
 
 def saved(server, **want):
-    wait_until(lambda: (mine := server.store.own_settings("admin")) and all(mine[k] == v for k, v in want.items()))
+    wait_until(lambda: (mine := server.store.own_settings("admin")) and all(mine.get(k) == v for k, v in want.items()))
 
 
 def arrives(tab, server):
@@ -128,6 +128,33 @@ def test_make_change_copy_and_delete_a_look(page, server, other):
     expect(page.get_by_role("button", name="Plum", exact=True)).to_have_attribute("aria-pressed", "true")
 
 
+@pytest.mark.parametrize("look", ["Wood", "Daylight"])
+def test_a_look_made_from_another(page, server, look):
+    page.goto(server.url + READING)
+    page.get_by_role("group", name="Look").get_by_role("button", name=look).click()
+    page.get_by_role("button", name="Make your own").click()
+    form = page.get_by_role("form", name="New look")
+    form.get_by_label("Name").fill("Night")
+    for name, value in (("Background", "#101820"), ("Text", "#f0f0f0"), ("Buttons and links", "#ffd080")):
+        color(form, name, value)
+    expect(form.get_by_text("hard to read")).to_have_count(0)
+    form.get_by_role("button", name="Save look").click()
+    expect(page.get_by_role("button", name="Night", exact=True)).to_have_attribute("aria-pressed", "true")
+
+
+def test_two_open_devices_do_not_undo_each_other(page, server, other):
+    arrives(other, server)
+    other.goto(server.url + READING)
+    views = other.get_by_role("group", name="Open comics in")
+    expect(views).to_be_visible()
+    other.wait_for_load_state("networkidle")
+    page.goto(server.url + READING)
+    page.get_by_role("button", name="Midnight").click()
+    saved(server, shelves="midnight")
+    views.get_by_role("button", name="Full pages").click()
+    saved(server, shelves="midnight", view="full")
+
+
 def test_the_way_back_from_colors_that_are_hard_to_read_can_be_read(page, server):
     page.goto(server.url + READING)
     page.get_by_role("button", name="Make your own").click()
@@ -141,6 +168,20 @@ def test_the_way_back_from_colors_that_are_hard_to_read_can_be_read(page, server
             const back = (n) => { const c = getComputedStyle(n).backgroundColor; return c === 'rgba(0, 0, 0, 0)' ? back(n.parentElement) : c; };
             const [a, b] = [light(getComputedStyle(e).color), light(back(e))].sort((x, y) => y - x);
             return (a + .05) / (b + .05); }""") >= 4.5
+
+
+def test_an_answer_that_comes_while_making_a_look_leaves_it_on(page, server):
+    held = []
+    page.route("**/api/me", lambda r: held.append(r) if page.locator(".look-making").count() == 0 and page.url.endswith("reading") else r.continue_())
+    page.evaluate("location.hash = '#/settings/reading'")
+    page.get_by_role("button", name="Make your own").click()
+    color(page, "Background", "#301030")
+    wait_until(lambda: page.evaluate(BACK) == "#301030")
+    assert held
+    with page.expect_response("**/api/me"):
+        held.pop().continue_()
+    page.wait_for_timeout(200)
+    assert page.evaluate(BACK) == "#301030"
 
 
 def test_leaving_while_making_a_look_brings_the_old_one_back(page, server):
@@ -186,6 +227,16 @@ def test_a_view_for_a_series(page, server):
     page.get_by_role("button", name="Always opens in Full pages. Open as usual again").click()
     read(page, server, "West 2")
     expect(page.get_by_role("group", name="View").get_by_role("button", name="Panels")).to_have_attribute("aria-pressed", "true")
+
+
+def test_the_view_that_is_shown_is_the_one_kept(page, server):
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET state='queued' WHERE title='Waiting'")
+    read(page, server, "Waiting")
+    expect(page.get_by_role("group", name="View").get_by_role("button", name="Full page")).to_have_attribute("aria-pressed", "true")
+    always(page).check()
+    waiting = row(server, "Waiting")["id"]
+    wait_until(lambda: page.evaluate("id => fetch('/api/comics/' + id).then(r => r.json()).then(c => c.opens)", waiting) == "full")
 
 
 def test_a_view_that_was_not_saved_says_so(page, server):

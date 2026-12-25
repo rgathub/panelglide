@@ -38,7 +38,7 @@ import { SettingsPage } from "./screens/settings";
 import { More, StatsPage } from "./screens/stats";
 import { Upload } from "./screens/upload";
 import { remember, settings, sizeCovers, wear } from "./settings";
-import { meet, send } from "./travel";
+import { arrive, asking } from "./travel";
 import type { Me } from "./types";
 
 function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] }) {
@@ -76,13 +76,12 @@ function markOf([, , at, page, panel]: string[]) {
 }
 
 /** Keeps the choices of one person from the next one on this device, and has those of their account. */
-function arrived(me: Me) {
+function arrived(me: Me, /** Its settings are the newest. */ counts: boolean) {
   actAs(me.id);
-  const { change, send: first } = meet(settings, me.id, me.settings);
+  if (counts || settings.user !== me.id) arrive(me.id, me.settings);
   if (settings.user !== me.id) remember({ user: me.id, filters: [], library: "" });
-  remember({ ...change, name: me.name, looks: Object.fromEntries(me.looks.map(({ id, ...look }) => [id, look])) });
+  remember({ name: me.name, looks: Object.fromEntries(me.looks.map(({ id, ...look }) => [id, look])) });
   wear();
-  if (first) void send();
 }
 
 // After an update, an open app gets the new one
@@ -102,8 +101,8 @@ function App() {
   onSignIn(setSignedOut);
   const refresh = async () => {
     try {
-      const now = await api<Me>("me", keeperOf() ? { timeout: 5000 } : {});
-      arrived(now);
+      const counts = asking(), now = await api<Me>("me", keeperOf() ? { timeout: 5000 } : {});
+      arrived(now, counts());
       setAway(false);
       setAwayNow(false);
       if (was.current !== false) void connected(now);

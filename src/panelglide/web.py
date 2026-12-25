@@ -167,23 +167,23 @@ Color = Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$"), AfterValidator(str.lo
 
 
 class BookSettings(BaseModel, extra="forbid"):
-    font: Literal["serif", "sans", "literata", "lora", "atkinson", "dyslexic"]
-    align: Literal["start", "justify"]
-    lines: Literal["tight", "normal", "loose"]
-    margins: Literal["narrow", "normal", "wide"]
-    paper: Literal["light", "sepia", "dark"]
-    flow: Literal["pages", "scroll"]
+    font: Literal["serif", "sans", "literata", "lora", "atkinson", "dyslexic"] = Field(None)
+    align: Literal["start", "justify"] = Field(None)
+    lines: Literal["tight", "normal", "loose"] = Field(None)
+    margins: Literal["narrow", "normal", "wide"] = Field(None)
+    paper: Literal["light", "sepia", "dark"] = Field(None)
+    flow: Literal["pages", "scroll"] = Field(None)
 
 
 class OwnSettings(BaseModel, extra="forbid"):
-    """What goes with the account, as `Travels` in the web app."""
-    shelves: LookName
-    follow: bool
-    day: LookName
-    night: LookName
-    view: Opening
-    strips: Literal["panels", "scroll"] | None
-    book: BookSettings
+    """What goes with the account, as `Travels` in the web app. Only what was sent changes."""
+    shelves: LookName = Field(None)
+    follow: bool = Field(None)
+    day: LookName = Field(None)
+    night: LookName = Field(None)
+    view: Opening = Field(None)
+    strips: Literal["panels", "scroll"] | None = Field(None)
+    book: BookSettings = Field(None)
 
 
 class Look(BaseModel, extra="forbid"):
@@ -777,7 +777,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.put("/api/me/settings")
     def save_own_settings(body: OwnSettings, me=Depends(user)):
-        return {"at": store.save_settings(me["id"], body.model_dump())}
+        return store.save_settings(me["id"], body.model_dump(exclude_unset=True))
 
     def saved_look(me, body, key=None):
         try:

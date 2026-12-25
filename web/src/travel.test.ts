@@ -1,51 +1,96 @@
-import { beforeAll, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { Settings } from "./settings";
 
-let T: typeof import("./travel"), S: typeof import("./settings");
+let T: typeof import("./travel"), S: typeof import("./settings"), A: typeof import("./api");
+const asked: { body: Record<string, unknown> }[] = [];
+let answer: (body: Record<string, unknown>) => Promise<unknown>;
 beforeAll(async () => {
+  const el = { style: { removeProperty() {}, setProperty() {} }, dataset: {}, toggleAttribute() {} };
+  vi.stubGlobal("document", { body: el, documentElement: el, querySelector: () => null });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
   vi.stubGlobal("localStorage", { getItem: () => null, setItem() {} });
+  A = await import("./api");
+  vi.spyOn(A, "api").mockImplementation(((_: string, { body }: { body: Record<string, unknown> }) => { asked.push({ body }); return answer(body); }) as typeof A.api);
   S = await import("./settings");
   T = await import("./travel");
 });
+beforeEach(() => { asked.length = 0; });
 const local = (change: Partial<Settings> = {}): Settings => ({ ...S.DEFAULTS, user: "me", ...change });
-const server = (change: Partial<Settings> = {}, at = 5) => ({ ...T.travels(local(change)), at });
+const server = (change: Partial<Settings> = {}) => T.travels(local(change));
+const book = (change: Partial<Settings["book"]>) => ({ ...S.DEFAULTS.book, ...change });
 
 test("text and cover size stay on the device", () => {
   expect(T.travels(local())).not.toHaveProperty("covers");
   expect(T.travels(local()).book).not.toHaveProperty("size");
 });
 test("the first device with choices of its own gives them to the account", () => {
-  expect(T.meet(local({ shelves: "wood" }), "me", null)).toEqual({ change: {}, send: true });
-  expect(T.meet(local(), "me", null)).toEqual({ change: {}, send: false });
+  expect(T.meet(local({ shelves: "wood" }), "me", null).send).toBe(true);
+  expect(T.meet(local(), "me", null).send).toBe(false);
 });
 test("a new device takes what the account has", () => {
-  const { change, send } = T.meet(local({ book: { ...S.DEFAULTS.book, size: 6 } }), "me", server({ shelves: "wood", book: { ...S.DEFAULTS.book, size: 1, font: "lora" } }));
+  const { change, send } = T.meet(local({ book: book({ size: 6 }) }), "me", server({ shelves: "wood", book: book({ size: 1, font: "lora" }) }));
   expect(send).toBe(false);
-  expect(change).toMatchObject({ shelves: "wood", at: 5, book: { font: "lora", size: 6 } });
+  expect(change).toMatchObject({ shelves: "wood", book: { font: "lora", size: 6 } });
 });
 test("a device that was set up another way before stays apart", () => {
   expect(T.meet(local({ shelves: "wood" }), "me", server({ view: "scroll" }))).toEqual({ change: { apart: true }, send: false });
-  expect(T.meet(local({ shelves: "wood" }), "me", server({ shelves: "wood" }))).toMatchObject({ change: { at: 5 }, send: false });
-  expect(T.meet(local({ shelves: "wood", apart: true }), "me", server({ view: "scroll" }, 9))).toEqual({ change: {}, send: false });
+  expect(T.meet(local({ shelves: "wood", apart: true }), "me", server({ view: "scroll" }))).toEqual({ change: {}, send: false });
 });
-test("the newest counts, and a late answer does not undo a change", () => {
-  expect(T.meet(local({ at: 4, shelves: "wood" }), "me", server({ shelves: "midnight" })).change).toMatchObject({ shelves: "midnight", at: 5 });
-  expect(T.meet(local({ at: 6, shelves: "wood" }), "me", server({ shelves: "midnight" }))).toEqual({ change: {}, send: false });
-  expect(T.meet(local({ at: 4, shelves: "wood", unsent: true }), "me", server({ shelves: "midnight" }))).toEqual({ change: {}, send: true });
+test("what was changed here and what was changed elsewhere both count", () => {
+  const { change, send } = T.meet(local({ base: server(), view: "scroll", book: book({ font: "lora" }) }), "me", server({ shelves: "midnight", book: book({ paper: "sepia" }) }));
+  expect(change).toMatchObject({ shelves: "midnight", view: "scroll", book: { font: "lora", paper: "sepia" } });
+  expect(send).toBe(true);
 });
-test("no longer apart takes the account's", () => {
-  expect(T.meet(local({ at: -1, shelves: "wood" }), "me", server({ shelves: "midnight" })).change).toMatchObject({ shelves: "midnight" });
-  expect(T.meet(local({ at: -1, shelves: "wood" }), "me", null).send).toBe(true);
+test("a server restored from a copy counts too", () => {
+  expect(T.meet(local({ base: server({ shelves: "wood" }), shelves: "wood" }), "me", server({ shelves: "midnight" }))).toMatchObject({ change: { shelves: "midnight" }, send: false });
+});
+test("what the server lacks is as usual", () => {
+  expect(T.meet(local(), "me", { shelves: "wood" })).toMatchObject({ change: { shelves: "wood", view: "panels", book: { font: "serif" } }, send: false });
 });
 test("someone else on this device has their own", () => {
-  const theirs = local({ shelves: "wood", view: "two", apart: true, unsent: true, at: 7 });
-  expect(T.meet(theirs, "you", server({ shelves: "midnight" }, 2)).change).toMatchObject({ shelves: "midnight", at: 2, apart: false, unsent: false, view: "panels" });
-  expect(T.meet(theirs, "you", null)).toMatchObject({ change: { shelves: "slate", view: "panels", at: 0, apart: false, unsent: false }, send: false });
+  const theirs = local({ shelves: "wood", view: "two", apart: true });
+  expect(T.meet(theirs, "you", server({ shelves: "midnight" })).change).toMatchObject({ shelves: "midnight", apart: false, view: "panels" });
+  expect(T.meet(theirs, "you", null)).toMatchObject({ change: { shelves: "slate", view: "panels", apart: false }, send: false });
+});
+test("only what changed is sent, and the size of text is not", async () => {
+  S.remember(local({ base: server() }));
+  S.remember({ book: book({ size: 7 }) });
+  await T.send();
+  expect(asked).toEqual([]);
+  answer = async (body) => ({ ...server({ shelves: "midnight" }), ...body });
+  S.remember({ view: "scroll" });
+  await T.send();
+  expect(asked).toEqual([{ body: { view: "scroll" } }]);
+  expect(S.settings).toMatchObject({ shelves: "midnight", view: "scroll", book: { size: 7 } });
+});
+test("a change made while another is sent is sent too", async () => {
+  S.remember(local({ base: server() }));
+  let has = { ...server() };
+  answer = async (body) => { if (asked.length === 1) S.remember({ view: "two" }); return has = { ...has, ...body }; };
+  S.remember({ view: "scroll" });
+  await T.send();
+  expect(asked.map((a) => a.body)).toEqual([{ view: "scroll" }, { view: "two" }]);
+  expect(S.settings.view).toBe("two");
+});
+test("what the server refuses is given up, what does not reach it is kept", async () => {
+  S.remember(local({ base: server(), view: "scroll" }));
+  answer = () => Promise.reject(new TypeError("no connection"));
+  await T.send();
+  expect(S.settings.view).toBe("scroll");
+  answer = () => Promise.reject(new A.Refused("no", 422));
+  await T.send();
+  expect(S.settings.view).toBe("panels");
+});
+test("an answer from before a change was sent does not count", async () => {
+  S.remember(local({ base: server(), view: "scroll" }));
+  const early = T.asking();
+  answer = async (body) => ({ ...server(), ...body });
+  await T.send();
+  expect([early(), T.asking()()]).toEqual([false, true]);
 });
 test("a look that is gone is Slate", () => {
   const own = { x1: { name: "Mine", background: "#000000", text: "#ffffff", accent: "#ffffff", shelf: "#333333" } };
   expect(S.lookNow(local({ shelves: "x1", looks: own }), true)).toBe("x1");
-  expect(S.lookNow(local({ shelves: "x2", looks: own }), true)).toBe("slate");
+  for (const shelves of ["x2", "constructor"]) expect(S.lookNow(local({ shelves, looks: own }), true)).toBe("slate");
   expect([true, false].map((dark) => S.lookNow(local({ follow: true, day: "newsprint", night: "midnight" }), dark))).toEqual(["midnight", "newsprint"]);
 });

@@ -56,3 +56,11 @@ describe("a look as text", () => {
     for (const text of ["", "Mine", "PanelGlide look: Mine #262b34 #eeebe3 #8fd0ea", "PanelGlide look: Mine #262b34 #eeebe3 #8fd0ea url(x)", "PanelGlide look: #262b34 #eeebe3 #8fd0ea #3d4654"]) expect(fromText(text), text).toBeNull();
   });
 });
+
+it("problems and the finished mark can be seen on any look that can be saved", () => {
+  for (const [background, text] of [["#a0c0ff", "#000000"], ["#7a1010", "#ffffff"], ["#e8b0a0", "#000000"], ["#103020", "#ffffff"]] as const) {
+    const s = shades(mended({ name: "x", background, text, accent: text, shelf: background }));
+    for (const on of ["--bg", "--frame", "--field"] as const) expect(contrast(s["--bad"]!, s[on]!)).toBeGreaterThanOrEqual(LEAST);
+    expect(contrast(s["--finished"]!, s["--bg"]!)).toBeGreaterThanOrEqual(3);
+  }
+});

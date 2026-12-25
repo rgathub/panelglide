@@ -4,7 +4,7 @@ import { api } from "../api";
 import { Asking } from "../cards";
 import { asText, fromText, LOOK_NAMES, LOOKS, mended, type Own, shades, unreadable } from "../looks";
 import { useMe } from "../me";
-import { lookNow, settings, wear } from "../settings";
+import { lookNow, settings, tryOn, wear } from "../settings";
 import { share } from "../travel";
 
 /** Slate and Wood are in style.css, so their small pictures have these. */
@@ -13,7 +13,11 @@ const SMALL: Record<string, Own> = {
   wood: { name: "Wood", background: "#2c221a", text: "#f3ebdf", accent: "#ecbb76", shelf: "#8f653c" },
 };
 const names = (): Record<string, string> => ({ ...LOOK_NAMES, ...Object.fromEntries(Object.entries(settings.looks).map(([id, l]) => [id, l.name])) });
-const colorsOf = (id: string): Own => settings.looks[id] ?? SMALL[id] ?? { name: names()[id]!, ...(LOOKS as Record<string, Omit<Own, "name">>)[id]! };
+/** Only what someone can choose. The rest of a look that comes with the app would stay as it is under other colors. */
+function colorsOf(id: string): Own {
+  const { background, text, accent, shelf } = settings.looks[id] ?? SMALL[id] ?? (LOOKS as Record<string, Omit<Own, "name">>)[id]!;
+  return { name: names()[id]!, background, text, accent, shelf };
+}
 
 function Preview({ id }: { id: string }) {
   const s = shades(id in LOOKS ? (LOOKS as Record<string, Parameters<typeof shades>[0]>)[id]! : colorsOf(id));
@@ -29,8 +33,8 @@ const COLORS = { background: "Background", text: "Text", accent: "Buttons and li
 function Making({ start, id, onDone }: { start: Own; /** Changes this one. */ id?: string; onDone: (id?: string) => Promise<void> }) {
   const [look, setLook] = useState(start), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), first = useRef<HTMLInputElement>(null);
   const hard = unreadable(look);
-  useEffect(() => { first.current?.focus(); return () => wear(); }, []);
-  useEffect(() => wear(look), [look]);
+  useEffect(() => { first.current?.focus(); return () => tryOn(); }, []);
+  useEffect(() => tryOn(look), [look]);
   const save = async () => {
     setBusy(true);
     try {

@@ -20,10 +20,17 @@ def of(c, *names):
 
 def test_settings_go_with_the_account(client, kid):
     assert of(client, "settings", "looks") == [None, []]
-    assert client.put("/api/me/settings", json=SETTINGS).json() == {"at": 1}
-    assert of(client, "settings") == {**SETTINGS, "at": 1}
-    assert client.put("/api/me/settings", json={**SETTINGS, "view": "two"}).json() == {"at": 2}
-    assert of(client, "settings")["view"] == "two" and of(kid, "settings") is None
+    assert client.put("/api/me/settings", json=SETTINGS).json() == of(client, "settings") == SETTINGS
+    assert of(kid, "settings") is None
+
+
+def test_only_what_was_sent_changes(client):
+    sign_in(client)
+    assert client.put("/api/me/settings", json={"view": "two"}).json() == {"view": "two"}
+    client.put("/api/me/settings", json=SETTINGS)
+    changed = client.put("/api/me/settings", json={"strips": "panels", "book": {"paper": "dark"}}).json()
+    assert changed == of(client, "settings") == {**SETTINGS, "strips": "panels", "book": {**SETTINGS["book"], "paper": "dark"}}
+    assert client.put("/api/me/settings", json={"shelves": None}).status_code == 422
 
 
 @pytest.mark.parametrize("change", [{"view": "sideways"}, {"shelves": "url(x)"}, {"shelves": "x" * 41}, {"strips": "two"}, {"book": {**SETTINGS["book"], "font": "comic sans"}}, {"css": "x"}])
@@ -104,5 +111,5 @@ def test_the_upgrade_from_27(store):
     with again.db() as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == 28 and db.execute("SELECT count(*) FROM comics").fetchone()[0] == before
     again.save_settings("admin", SETTINGS)
-    assert again.own_settings("admin")["at"] == 1
+    assert again.own_settings("admin") == SETTINGS
     assert sqlite3.connect(store.data / "panelglide-before-v28.db").execute("PRAGMA user_version").fetchone()[0] == 27
