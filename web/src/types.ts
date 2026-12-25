@@ -74,7 +74,7 @@ export type Tag = { id: string; name: string; comics: number; users: string[] };
 /** All genres, and those the admin gave another name, or none to leave them out. */
 export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; scanning: boolean; error: string | null;
+  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** Panels are looked for in it. */ finding: boolean; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; scanning: boolean; error: string | null;
     /** Looking for the chapters of its books, since the server started. */ chapters: { active: boolean; done: number; of: number; made: number } | null;
     /** One's own of Calibre. `yes`: on how many it is ticked, if it is a yes or no. `open`: everyone sees it. */ columns: { name: string; comics: number; yes: number | null; open: boolean }[] }[];
   /** Folders in the comics folder that are not libraries yet. */
@@ -134,8 +134,8 @@ export type Year = {
 
 export type Status = {
   /** `running` while panels are looked for in it. */
-  /** `sure`: how sure the finder must be of a page to split it, in percent. `older`: comics done before it saved how sure it is. */
-  libraries: { id: string; name: string; running: boolean; sure: number; older: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; error: string | null }[];
+  /** `sure`: how sure the finder must be of a page to split it, in percent. `older`: comics done before it saved how sure it is. `later`: those that a Rescan without panels found. */
+  libraries: { id: string; name: string; running: boolean; sure: number; older: number; later: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; error: string | null }[];
   /** The one comic that is worked on now, of all libraries. */
   current: (Pick<Comic, "id" | "title" | "page_count" | "pages_done"> & { library: string }) | null; pages_per_minute: number | null;
   worker: { device?: string; warning?: string } | null;

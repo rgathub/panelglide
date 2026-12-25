@@ -335,6 +335,9 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const sheets = (rtl ? [...shown].reverse() : shown).map((number) => ({ page: pages[number], number, cut: cutOf(number) }));
   const choices = { ...(!none && { panels: t("Panels") }), ...((!strips || none) && { full: t("Full page") }), ...(!strips && broad && { two: t("Two pages") }), scroll: t("Scroll") } as Record<Opening, string>;
   const fixing = me.fix && comic.state === "done" && !ended ? shown.filter((n) => pages[n]?.width && pages[n]?.height) : [];
+  // Those who could fix the panels see why they cannot yet
+  const finding = !me.fix || ended || !comic.finding ? "" : comic.state === "queued" ? t("Waiting to find panels") : comic.state !== "processing" ? ""
+    : comic.page_count ? t("Finding panels: {{done}} of {{count}} pages", { done: comic.pages_done, count: comic.page_count }) : t("Finding panels");
   return (
     <div class={menu ? "reader" : "reader hushed"} ref={root} tabIndex={-1} role="region" aria-label={comic.title}>
       <div inert={editing !== null || !!over}>
@@ -361,6 +364,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
         {silent && <span class="unsaving">{t("Not saving")}</span>}
         <span class="here" aria-hidden="true">{position}</span>
         {problem && <p class="problem" role="alert">{problem}</p>}
+        {finding && <span class="fixing"><span role="status">{finding}</span></span>}
         {!!fixing.length && (
           <span class="fixing">
             {/* By place, not by page, so that the focus stays on it when the page is turned */}

@@ -1578,5 +1578,13 @@
   "this image has no {{name}} support, using the CPU": "इस इमेज में {{name}} का सपोर्ट नहीं है, CPU का इस्तेमाल हो रहा है",
   "{{name}} GPU unavailable, using the CPU: {{value}}": "{{name}} GPU उपलब्ध नहीं है, CPU का इस्तेमाल हो रहा है: {{value}}",
   "{{name}} could not be looked up: {{value}}": "{{name}} की जानकारी नहीं ढूँढी जा सकी: {{value}}",
-  "This EPUB is copy-protected, so it cannot be opened": "यह EPUB कॉपी से सुरक्षित है, इसलिए इसे खोला नहीं जा सकता"
+  "This EPUB is copy-protected, so it cannot be opened": "यह EPUB कॉपी से सुरक्षित है, इसलिए इसे खोला नहीं जा सकता",
+  "Rescan {{name}} without finding panels": "पैनल ढूँढे बिना {{name}} को फिर से स्कैन करें",
+  "Rescan without panels": "बिना पैनल के फिर से स्कैन करें",
+  "Looks for files and details only. The panels of new and changed comics wait until you press Rescan, or Find panels on the page of one": "सिर्फ़ फ़ाइलें और जानकारी देखता है। नई और बदली हुई कॉमिक्स के पैनल तब तक नहीं ढूँढे जाते, जब तक आप “फिर से स्कैन करें” या किसी कॉमिक के पृष्ठ पर “पैनल ढूँढें” न दबाएँ",
+  "{{count}} comics wait until you press Rescan._one": "{{count}} कॉमिक “फिर से स्कैन करें” दबाने का इंतज़ार कर रही है।",
+  "{{count}} comics wait until you press Rescan._other": "{{count}} कॉमिक्स “फिर से स्कैन करें” दबाने का इंतज़ार कर रही हैं।",
+  "Finding panels: {{done}} of {{count}} pages_one": "पैनल ढूँढे जा रहे हैं: {{count}} में से {{done}} पृष्ठ",
+  "Finding panels: {{done}} of {{count}} pages_other": "पैनल ढूँढे जा रहे हैं: {{count}} में से {{done}} पृष्ठ",
+  "Waiting to find panels": "पैनल ढूँढे जाने का इंतज़ार है"
 }

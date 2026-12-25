@@ -416,7 +416,7 @@ def test_the_panel_finder_of_one_library(page, server):
     expect(switch).not_to_be_checked()
     wait_until(lambda: not server.store.finding())
     with page.expect_response(lambda r: r.url.endswith(f"/api/libraries/{key}/scan")) as asked:
-        page.get_by_role("button", name="Rescan Manga").click()
+        page.get_by_role("button", name="Rescan Manga", exact=True).click()
     assert asked.value.status == 202
     page.set_viewport_size({"width": 375, "height": 900})
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
@@ -440,7 +440,7 @@ def test_rescanned_is_not_said_without_knowing(page, server):
     expect(there).to_be_visible()
     page.route("**/api/libraries", lambda r: r.abort())
     with page.expect_response(lambda r: r.url.endswith("/scan")):
-        there.get_by_role("button", name="Rescan Uploads").click()
+        there.get_by_role("button", name="Rescan Uploads", exact=True).click()
     page.wait_for_timeout(500)
     expect(there.get_by_text("Rescanned.")).to_have_count(0)
     page.problems.clear()
@@ -456,7 +456,7 @@ def test_rescan_a_library_for_changed_details(page, server):
     page.goto(server.url + "/#/settings/libraries")
     there = page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text=re.compile("^Uploads"))
     (folder / "metadata.opf").write_text(OPF.replace("</metadata>", "<dc:publisher>Changed House</dc:publisher></metadata>"), "utf-8")
-    there.get_by_role("button", name="Rescan Uploads").click()
+    there.get_by_role("button", name="Rescan Uploads", exact=True).click()
     expect(there.get_by_text("Rescanned.")).to_be_visible(timeout=15_000)
     assert publisher() == "Changed House"
 
@@ -473,11 +473,11 @@ def test_a_problem_with_a_library_leads_to_where_it_can_be_solved(page, server):
     expect(there).to_be_focused()
     expect(there).to_be_in_viewport()
     expect(there.get_by_text("The folder A/B cannot be read")).to_be_visible()
-    there.get_by_role("button", name="Rescan Manga").click()
+    there.get_by_role("button", name="Rescan Manga", exact=True).click()
     expect(there).to_be_focused()       # the button cannot be pressed for now
     expect(there.get_by_text("cannot be read")).to_have_count(0)
     expect(there.get_by_text("Rescanned.")).to_be_visible(timeout=15_000)
-    expect(there.get_by_role("button", name="Rescan Manga")).to_be_enabled()
+    expect(there.get_by_role("button", name="Rescan Manga", exact=True)).to_be_enabled()
     page.go_back()
     expect(page.get_by_role("heading", name="Panel finder")).to_be_visible()
     expect(row.get_by_role("link", name="See Manga in Libraries")).to_have_count(0)
@@ -537,7 +537,7 @@ def test_a_rescan_brings_older_comics_in_line(page, server):
     expect(row.get_by_text("1 older comic does not follow this yet. Switch on Find panels in new comics, then press Rescan to find its panels again.")).to_be_visible()
     row.get_by_role("switch", name="Find panels in new comics").click()
     expect(row.get_by_text("Rescan finds its panels again.")).to_be_visible()
-    row.get_by_role("button", name="Rescan Comics").click()
+    row.get_by_role("button", name="Rescan Comics", exact=True).click()
     wait_until(lambda: server.store.comic(one)["state"] != "done")
     expect(row.get_by_text("older comic")).to_have_count(0)
 
@@ -785,3 +785,39 @@ def test_the_keyboard_works_in_the_sign_in_over_an_open_menu(page, server):
     page.keyboard.press("Tab")
     expect(form.get_by_label("Password")).to_be_focused()
     page.problems.clear()       # the browser logs the refusal
+
+
+def test_rescan_without_finding_panels(page, server):
+    """What is new can be read whole, and its panels are found when one asks for it."""
+    page.goto(server.url + "/#/settings/libraries")
+    row = page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text=re.compile("^Uploads"))
+    quiet = row.get_by_role("button", name="Rescan Uploads without finding panels")
+    expect(row).to_be_visible()
+    library = next(one["id"] for one in server.store.libraries() if one["name"] == "Uploads")
+    server.store.set_finding(False)
+    page.reload()
+    expect(row).to_be_visible()
+    expect(quiet).to_have_count(0)      # it is what Rescan does then
+    server.store.set_finding(True, library)
+    page.reload()
+    try:
+        make_comic(server.uploads / "Quiet" / "Quiet.cbz", colour=33)
+        quiet.click()
+        expect(row.get_by_text("Rescanned. New and changed files are in.")).to_be_visible(timeout=15_000)
+        assert server.store.claim() is None
+
+        page.goto(server.url + "/#/settings/panels")
+        finder = page.get_by_role("group", name="Uploads")
+        expect(finder).to_contain_text("1 comic waits until you press Rescan.")
+        expect(finder).not_to_contain_text("Getting ready.")
+        page.goto(server.url + "/#/comic/" + next(r["id"] for r in server.store.library({"id": "admin"}) if r["title"] == "Quiet"))
+        expect(page.get_by_role("button", name="Find panels", exact=True)).to_be_visible()
+
+        page.goto(server.url + "/#/settings/libraries")
+        row.get_by_role("button", name="Rescan Uploads", exact=True).click()
+        expect(row.get_by_text("Rescanned. New and changed files are in.")).to_be_visible(timeout=15_000)
+        assert server.store.claim()["title"] == "Quiet"
+        page.set_viewport_size({"width": 375, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    finally:
+        server.store.set_finding(False)

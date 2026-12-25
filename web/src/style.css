@@ -440,6 +440,7 @@ kbd { padding: 1px 8px; font: inherit; font-size: 14px; background: var(--field)
 .sizes { display: flex; flex: none; } .sizes .button + .button { border-left: 0; border-radius: 0 4px 4px 0; } .sizes .button:first-child { border-radius: 4px 0 0 4px; } .sizes .button:disabled { opacity: .45; }
 .further { flex: none; }
 .fixing { flex: none; margin-left: auto; display: flex; gap: 8px; }
+.fixing [role=status] { padding: 0 6px; font-size: 14px; color: var(--soft); }
 .further-menu { width: max-content; position: absolute; right: 12px; bottom: calc(100% + 10px); max-width: calc(100% - 24px); max-height: calc(100dvh - 150px); overflow-y: auto; display: grid; gap: 8px; padding: 10px; background: var(--frame); border: 1px solid var(--ledge); border-radius: 6px; box-shadow: 0 8px 24px #000a; } .further-menu.left { right: auto; left: 12px; } .further-menu .choose button { white-space: nowrap; }
 
 /* Books */

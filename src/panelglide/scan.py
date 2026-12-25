@@ -447,6 +447,7 @@ def _set_kind(db, comic_id, entry, before):
         db.execute("UPDATE progress SET page=0, panel=0, share=NULL, upto=NULL WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM bookmarks WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM highlights WHERE comic_id=?", (comic_id,))
+        db.execute("DELETE FROM settings WHERE key='later:' || ?", (comic_id,))
     if entry["kind"] == "book":
         db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0, splits=NULL WHERE id=?", (entry["chapters"], comic_id))
 
@@ -686,8 +687,13 @@ def _keep_sent(store, comic_id, on_disk, sent):
                 db.execute("INSERT OR IGNORE INTO corrected VALUES (?,?,?)", (comic_id, field, json.dumps(on_disk[key])))
 
 
-def scan(store, folders, library=MAIN):
-    """Looks through one library. Returns counts of what changed."""
+def _wait(db, comic_id):
+    """The panels of this comic are not looked for until someone asks for it."""
+    db.execute("INSERT OR REPLACE INTO settings SELECT 'later:' || id, 'true' FROM comics WHERE id=? AND kind='comic' AND state='queued'", (comic_id,))
+
+
+def scan(store, folders, library=MAIN, panels=True):
+    """Looks through one library. Returns counts of what changed. Without `panels`, those of what is new or changed wait, see `Store.claim`."""
     key, folders = library, Folders.of(folders)
     with store.db() as db:
         folder = db.execute("SELECT folder FROM libraries WHERE id=?", (key,)).fetchone()[0]
@@ -767,7 +773,7 @@ def scan(store, folders, library=MAIN):
             continue
         with store.db() as db:
             db.execute("BEGIN IMMEDIATE")   # nobody corrects it meanwhile
-            now = db.execute("SELECT path, missing FROM comics WHERE id=?", (old["id"],)).fetchone()
+            now = db.execute("SELECT path, missing, state FROM comics WHERE id=?", (old["id"],)).fetchone()
             if now["path"] != relative or now["missing"] == 2 != old["missing"]:
                 continue    # an upload took its name, or it was deleted meanwhile
             entry = keep(db, old["id"], entry)
@@ -787,6 +793,9 @@ def scan(store, folders, library=MAIN):
                 counts["changed"] += 1
                 db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, priority=max(priority, 0), cover_page=? "
                            "WHERE id=? AND kind='comic'", (entry["cover_page"], old["id"]))
+            # One that was in line stays there, unless its file was gone
+            if not panels and (old["missing"] or now["state"] in ("done", "failed")):
+                _wait(db, old["id"])
     with store.db() as db:
         db.execute("DELETE FROM left_out WHERE library=?", (key,))
         db.executemany("INSERT INTO left_out VALUES (?,?,?,?,?,?)", left)
@@ -810,7 +819,9 @@ def scan(store, folders, library=MAIN):
                 continue
         if before:
             gone = [r for r in gone if r["id"] != before["id"]]
-        if _place(store, key, entry, before)[1]:
+        # One that was in line and only moved stays there
+        waits = not panels and (not before or before["missing"] or before["kind"] != entry["kind"])
+        if _place(store, key, entry, before, after=_wait if waits else lambda db, comic_id: None)[1]:
             counts["moved" if before else "added"] += 1
     with store.db() as db:
         db.execute("DELETE FROM comic_info WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")

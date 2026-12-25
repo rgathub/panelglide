@@ -111,7 +111,7 @@ E-readers and comic apps that know OPDS, such as KOReader, can open your library
 
 ## Fixing panels
 
-Open the page in the reader, show the controls and press Fix panels, at the top right. The panel finder must be done with the comic first.
+Open the page in the reader, show the controls and press Fix panels, at the top right. The panel finder must be done with the comic first. Until then, the place of the button says how far it is.
 
 The admin can let other users do this too: in Settings, Users, tick "May find a comic’s panels again, fix them, and set the reading direction, for everyone". They can then also press Find panels and Find panels again on the page of a comic they can see. What they change is changed for everyone.
 
@@ -137,7 +137,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
 
-These are the newest release. A release such as `v1.9.1` also has `1.9.1`, `1.9` and, for NVIDIA, `1.9.1-cuda` and `1.9-cuda`.
+These are the newest release. A release such as `v1.10.0` also has `1.10.0`, `1.10` and, for NVIDIA, `1.10.0-cuda` and `1.10-cuda`.
 
 To build them yourself:
 
@@ -149,8 +149,8 @@ docker build -t panelglide .
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:1.9.1
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.9.1
+image=ghcr.io/rgathub/panelglide:1.10.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.10.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -185,7 +185,7 @@ Good to know:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
-- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics from before version 1.4, once. On a server whose disks sleep, a scan can wake them.
+- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics from before version 1.4, once. Rescan without panels, next to it, takes in only files and details: the panels of the new and changed comics wait until you press Rescan, or Find panels on the page of one. Until then they open as whole pages. On a server whose disks sleep, a scan can wake them.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid
@@ -441,7 +441,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.9.1`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.10.0`. The published images are exactly the ones that were checked.
 
 ## License
 

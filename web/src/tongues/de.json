@@ -1578,5 +1578,13 @@
   "this image has no {{name}} support, using the CPU": "Dieses Image unterstützt {{name}} nicht, es rechnet der Prozessor (CPU)",
   "{{name}} GPU unavailable, using the CPU: {{value}}": "{{name}}-Grafikkarte nicht verfügbar, es rechnet der Prozessor (CPU): {{value}}",
   "{{name}} could not be looked up: {{value}}": "{{name}} konnte nicht nachgeschlagen werden: {{value}}",
-  "This EPUB is copy-protected, so it cannot be opened": "Dieses EPUB ist kopiergeschützt und kann deshalb nicht geöffnet werden"
+  "This EPUB is copy-protected, so it cannot be opened": "Dieses EPUB ist kopiergeschützt und kann deshalb nicht geöffnet werden",
+  "Rescan {{name}} without finding panels": "{{name}} neu scannen, ohne Panels zu erkennen",
+  "Rescan without panels": "Neu scannen ohne Panels",
+  "Looks for files and details only. The panels of new and changed comics wait until you press Rescan, or Find panels on the page of one": "Sucht nur nach Dateien und Details. Die Panels neuer und geänderter Comics warten, bis du „Neu scannen“ drückst oder „Panels erkennen“ auf der Seite eines Comics",
+  "{{count}} comics wait until you press Rescan._one": "{{count}} Comic wartet, bis du „Neu scannen“ drückst.",
+  "{{count}} comics wait until you press Rescan._other": "{{count}} Comics warten, bis du „Neu scannen“ drückst.",
+  "Finding panels: {{done}} of {{count}} pages_one": "Panels werden erkannt: {{done}} von {{count}} Seite",
+  "Finding panels: {{done}} of {{count}} pages_other": "Panels werden erkannt: {{done}} von {{count}} Seiten",
+  "Waiting to find panels": "Wartet auf die Erkennung der Panels"
 }

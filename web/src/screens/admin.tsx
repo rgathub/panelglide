@@ -355,9 +355,9 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
     row.current.scrollIntoView({ block: "center" });
     row.current.focus({ preventScroll: true });
   }, [asked, !data]);
-  const look = async (id: string) => {
+  const look = async (id: string, panels = true) => {
     try {
-      await api(`libraries/${id}/scan`, { method: "POST" });
+      await api(`libraries/${id}/scan${panels ? "" : "?panels=false"}`, { method: "POST" });
       setProblem("");
       await reload();
       return setAsking((all) => [...all.filter((a) => a !== id), id]);        // it is going by now
@@ -401,6 +401,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
                   : t("Looking for chapters: {{done}} of {{count}} books", { done: l.chapters.done, count: l.chapters.of })}</small>}</span>
               <div>
                 <button type="button" class={l.error && !l.scanning ? "button main" : "button"} aria-label={t("Rescan {{name}}", { name: l.name })} title={t("Looks for new, changed and moved files, and reads their details again. Where the panel finder is on, it also finds the panels again of comics from before version 1.4")} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.scanning ? t("Scanning") : t("Rescan")}</button>
+                {l.finding && <button type="button" class="button" aria-label={t("Rescan {{name}} without finding panels", { name: l.name })} title={t("Looks for files and details only. The panels of new and changed comics wait until you press Rescan, or Find panels on the page of one")} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id, false); }}>{t("Rescan without panels")}</button>}
                 {!!l.books && <button type="button" class="button" aria-label={l.chapters?.active ? t("Stop finding chapters in {{name}}", { name: l.name }) : t("Find chapters in {{name}}", { name: l.name })} onClick={() => chapters(l.id, !l.chapters?.active)}>{l.chapters?.active ? t("Stop") : t("Find chapters")}</button>}
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
                 <Asking button={t("Remove")} what={t("Remove {{name}}", { name: l.name })} sure={t("Remove {{name}}", { name: l.name })} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>{t("This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it all back.")}</Asking>

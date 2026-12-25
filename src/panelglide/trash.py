@@ -383,7 +383,7 @@ class Trash:
             raise Problem(409, "Its files could not be put back, so they are still in the trash") from e
         self._drop(root, folder)
         if not known or sum(f["path"].lower().endswith(".epub") for f in row["files"]) > 1:
-            self.scanner.start(row["library"])
+            self.scanner.start(row["library"], panels=None)
 
     def _note_back(self, row):
         """Returns whether the title is in its library again. Else a scan has to find it."""
