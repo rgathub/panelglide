@@ -38,6 +38,7 @@ import { SettingsPage } from "./screens/settings";
 import { More, StatsPage } from "./screens/stats";
 import { Upload } from "./screens/upload";
 import { remember, settings, sizeCovers, wear } from "./settings";
+import { meet, send } from "./travel";
 import type { Me } from "./types";
 
 function Screen({ route: [place = "", id = "", value = ""] }: { route: string[] }) {
@@ -74,11 +75,14 @@ function markOf([, , at, page, panel]: string[]) {
   return at === "at" && Number.isInteger(spot.page) && Number.isInteger(spot.panel) && spot.page >= 0 && spot.panel >= 0 ? spot : null;
 }
 
-/** Keeps the choices of one person from the next one on this device. */
+/** Keeps the choices of one person from the next one on this device, and has those of their account. */
 function arrived(me: Me) {
   actAs(me.id);
+  const { change, send: first } = meet(settings, me.id, me.settings);
   if (settings.user !== me.id) remember({ user: me.id, filters: [], library: "" });
-  remember({ name: me.name });
+  remember({ ...change, name: me.name, looks: Object.fromEntries(me.looks.map(({ id, ...look }) => [id, look])) });
+  wear();
+  if (first) void send();
 }
 
 // After an update, an open app gets the new one

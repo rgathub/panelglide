@@ -1,10 +1,11 @@
-/** Choices remembered on this device. */
+/** Choices remembered on this device. Some go with the account too, see travel.ts. */
 import type { Filter, Sort } from "./library";
 import { LOOK_NAMES, LOOKS, type Own, shades } from "./looks";
 import type { View } from "./steps";
 
 /** How a comic opens: "two" shows two pages side by side where there is room, else one. "scroll" has the pages below each other. */
 export type Opening = View | "two" | "scroll";
+export const OPENINGS: Record<Opening, string> = { panels: "Panels", full: "Full pages", two: "Two pages", scroll: "Scroll" };
 /** Strips have no other: one is as wide as the screen already, and never has another beside it. */
 export type OpenStrips = "panels" | "scroll";
 /** The text of a strip is small on an upright phone, where a panel fills the width. */
@@ -15,7 +16,6 @@ export const COVER_SIZES = [0.65, 0.8, 1, 1.3, 1.65];
 export const TEXT_SIZES = [14, 16, 18, 20, 22, 25, 28, 32, 38];
 /** The fonts for books. The first two are of the device and of the app, the others come with the app and load when chosen. */
 export const FONTS = { serif: "Serif", sans: "Sans serif", literata: "Literata", lora: "Lora", atkinson: "Atkinson Hyperlegible", dyslexic: "OpenDyslexic" };
-/** How books look on this device. */
 export type BookLook = {
   /** A place in TEXT_SIZES. */ size: number; font: keyof typeof FONTS; align: "start" | "justify"; lines: "tight" | "normal" | "loose"; margins: "narrow" | "normal" | "wide";
   paper: "light" | "sepia" | "dark"; flow: "pages" | "scroll";
@@ -25,9 +25,10 @@ const MOST_SHIFTED = 200;
 export type Settings = {
   book: BookLook;
   view: Opening; /** The same for comic strips, once it was chosen. See `openStrips`. */ strips?: OpenStrips; /** A place in COVER_SIZES. */ covers: number; /** Comics whose pages pair up another way, see `spreads`. */ shifted: Record<string, number[]>; /** The look: a key of LOOK_NAMES, or the id of one in `looks`. */ shelves: string; /** Changes with the device between `day` and `night` instead. */ follow: boolean; day: string; night: string; /** Those this person made. */ looks: Record<string, Own>; sort: Sort; descending: boolean; filters: Filter[]; /** Of the random order. */ seed: number; group: boolean;
+  /** Has settings of its own, whatever the account has. */ apart: boolean; /** The number of the account's settings that these are. 0: never heard of them, -1: takes any. */ at: number; /** Changed here since. */ unsent: boolean;
   library: string; /** Whose filter and library these are, and their name. */ user: string; name: string;
 };
-const DEFAULTS: Settings = { book: { size: 3, font: "serif", align: "start", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, view: "panels", covers: 2, shifted: {}, shelves: "slate", follow: false, day: "daylight", night: "slate", looks: {}, sort: "title", descending: false, filters: [], seed: 0, group: false, library: "", user: "", name: "" };
+export const DEFAULTS: Settings = { book: { size: 3, font: "serif", align: "start", lines: "normal", margins: "normal", paper: "dark", flow: "pages" }, view: "panels", covers: 2, shifted: {}, shelves: "slate", follow: false, day: "daylight", night: "slate", looks: {}, sort: "title", descending: false, filters: [], seed: 0, group: false, apart: false, at: 0, unsent: false, library: "", user: "", name: "" };
 
 function read(): Settings {
   try {

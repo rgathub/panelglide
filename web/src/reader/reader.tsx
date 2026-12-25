@@ -81,7 +81,7 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
     return newer === "finished" ? open(pages, null, true) : open(pages, newer ?? comic.place, !newer && !!comic.finished, me.whole_page);
   });
   const [strips] = useState(() => isStrips(pages.map((p) => (p.width && p.height ? { w: p.width, h: p.height } : undefined))));
-  const [chosen, setChosen] = useState<Opening>(() => (strips ? openStrips() : settings.view)), [broad, setBroad] = useState(innerWidth > innerHeight);
+  const [chosen, setChosen] = useState<Opening>(() => (comic.opens && (!strips || comic.opens === "panels" || comic.opens === "scroll") ? comic.opens : strips ? openStrips() : settings.view)), [opens, setOpens] = useState(comic.opens), [broad, setBroad] = useState(innerWidth > innerHeight);
   // Two pages need a screen that is wider than high. On another one, one is shown
   const scroll = chosen === "scroll", two = chosen === "two" && broad, view: View = chosen === "panels" ? "panels" : "full";
   const [seen, setSeen] = useState<Record<number, Size>>({}), [shifted, setShifted] = useState(settings.shifted[comic.id] ?? []);
@@ -254,8 +254,18 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
   };
 
   // The listeners below stay in place, and always find the newest step
-  const further = me.fix || two;
-  const closeMore = more && further && (() => { setMore(false); opener.current?.focus(); });
+  const always = async (on: boolean) => {
+    const before = opens;
+    setOpens(on ? chosen : undefined);
+    try {
+      await api(`comics/${comic.id}/view`, { method: "PUT", body: { view: on ? chosen : null } });
+      setProblem("");
+    } catch (e) {
+      setOpens(before);
+      setProblem(`The view was not saved: ${(e as Error).message}`);
+    }
+  };
+  const closeMore = more && (() => { setMore(false); opener.current?.focus(); });
   const latest = useRef({ step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last });
   latest.current = { step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last };
   useEffect(() => () => clearTimeout(waited.current), []);
@@ -354,21 +364,20 @@ function Reading({ comic, anew, marked, reload, onRate, onGone }: { onRate: (sta
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z" /></svg><span>Bookmark</span>
           </button>
         )}
-        {further && (
-          <span class="further" dir="ltr">
-            <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => { setMenu(true); setMore(!more); }}><Dots /></button>
-            {more && (
-              <span class={rtl ? "further-menu left" : "further-menu"} role="group" aria-label="More">
-                {two && <button class="button" onClick={() => {
-                  const starts = shift(sizes, shifted, first);
-                  setShifted(starts);
-                  rememberShifted(comic.id, starts);
-                }}>Shift pages by one</button>}
-                {me.fix && <Direction value={comic.direction} onChange={turn} />}
-              </span>
-            )}
-          </span>
-        )}
+        <span class="further" dir="ltr">
+          <button class="button icon" ref={opener} aria-label="More" title="More" aria-expanded={more} onClick={() => { setMenu(true); setMore(!more); }}><Dots /></button>
+          {more && (
+            <span class={rtl ? "further-menu left" : "further-menu"} role="group" aria-label="More">
+              <label class="always"><input type="checkbox" checked={opens === chosen} onChange={(e) => always(e.currentTarget.checked)} />Always this view for this {comic.series_key ? "series" : "comic"}</label>
+              {two && <button class="button" onClick={() => {
+                const starts = shift(sizes, shifted, first);
+                setShifted(starts);
+                rememberShifted(comic.id, starts);
+              }}>Shift pages by one</button>}
+              {me.fix && <Direction value={comic.direction} onChange={turn} />}
+            </span>
+          )}
+        </span>
       </div>
       </div>
       {editing !== null && <Editor comic={comic} number={editing} onDone={async (changed) => {

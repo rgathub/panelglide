@@ -1,3 +1,6 @@
+import type { Own as Look } from "./looks";
+import type { Opening } from "./settings";
+import type { Traveled } from "./travel";
 export type Direction = "ltr" | "rtl";
 export type Box = { x: number; y: number; w: number; h: number };
 export type Spot = { page: number; panel: number; /** Of a book: how far in all its text, from 0 to 1. */ share?: number | null; /** And the last paragraph that begins on the screen. */ upto?: number; /** Kept in place of having finished by closing it near the end. */ undo?: boolean };
@@ -7,7 +10,7 @@ export type Comic = {
   position: number; direction: Direction; state: "queued" | "processing" | "done" | "failed"; missing: boolean;
   error: string; page_count: number; pages_done: number; unsure_pages: number; publisher: string; year: number | null;
   library: string; genres: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; /** Of its file, in bytes. */ size: number; /** The details it is without. */ lacks: string[]; cover_version: string; place: Spot | null; started: number | null;
-  finished: number | null; updated: number | null;
+  finished: number | null; updated: number | null; /** How its series opens for this user, or it, if there is no series. */ opens?: Opening;
   /** This user hid it, or its series, from what Home continues, and has not read on since. */ hidden: boolean; series_hidden: boolean;
   /** The youngest it is for, if it has a rating. */ age: number | null; /** What its file says. */ age_file: number | null; /** By the admin, not by its file. */ rated: boolean;
   /** These are only there when it has some. `sorts`: how names of its authors sort, where that is not by the last word. `published`: the date, when more than the year is known. */
@@ -52,7 +55,7 @@ export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "o
 /** `shared`: other comics are in this folder too, so only files with the name of this one are listed. Only the admin is told. `problem`: why nothing can be deleted. */
 export type BesideFiles = { folder: string; shared: boolean; files: BesideFile[]; problem: string | null };
 
-export type Me = { id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** Closing a comic on its last pages finishes it. */ near_end: boolean; download: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; version: string; /** For the admin: the release that is newer. */ update: { version: string; url: string } | null; libraries: { id: string; name: string; upload: boolean }[] };
+export type Me = { /** What goes with the account, see travel.ts. */ settings: Traveled; looks: (Look & { id: string })[];  id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** Closing a comic on its last pages finishes it. */ near_end: boolean; download: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; version: string; /** For the admin: the release that is newer. */ update: { version: string; url: string } | null; libraries: { id: string; name: string; upload: boolean }[] };
 export type User = {
   id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; download: boolean; all_libraries: boolean; libraries: string[];
   tag_access: "all" | "only" | "except"; tags: string[]; /** How many they can see. */ comics: number;

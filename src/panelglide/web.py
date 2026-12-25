@@ -161,6 +161,44 @@ class Preferences(BaseModel):
     near_end: bool = Field(None)        # closing a comic on its last pages finishes it
 
 
+Opening = Literal["panels", "full", "two", "scroll"]
+LookName = Annotated[str, Field(pattern="^[a-z0-9]{1,40}$")]        # of a look in the web app, or the id of one's own
+Color = Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$"), AfterValidator(str.lower)]
+
+
+class BookSettings(BaseModel, extra="forbid"):
+    font: Literal["serif", "sans", "literata", "lora", "atkinson", "dyslexic"]
+    align: Literal["start", "justify"]
+    lines: Literal["tight", "normal", "loose"]
+    margins: Literal["narrow", "normal", "wide"]
+    paper: Literal["light", "sepia", "dark"]
+    flow: Literal["pages", "scroll"]
+
+
+class OwnSettings(BaseModel, extra="forbid"):
+    """What goes with the account, as `Travels` in the web app."""
+    shelves: LookName
+    follow: bool
+    day: LookName
+    night: LookName
+    view: Opening
+    strips: Literal["panels", "scroll"] | None
+    book: BookSettings
+
+
+class Look(BaseModel, extra="forbid"):
+    """Only colors, never CSS."""
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    background: Color
+    text: Color
+    accent: Color
+    shelf: Color
+
+
+class SeriesView(BaseModel):
+    view: Opening | None
+
+
 class Place(BaseModel):
     page: int = Field(ge=0, le=100_000)
     panel: int = Field(0, ge=0, le=10_000)
@@ -722,6 +760,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
                 "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]),
                 "must_change": bool(me["must_change"]), "version": updates.version,
                 "update": updates.newer() if me["id"] == ADMIN else None,       # nobody else can update it
+                "settings": None if me["must_change"] else store.own_settings(me["id"]), "looks": [] if me["must_change"] else store.looks(me["id"]),
                 "libraries": [{"id": one["id"], "name": one["name"], "upload": one["id"] in into} for one in mine]}
 
     @app.put("/api/me/password", status_code=204)
@@ -735,6 +774,32 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/me/preferences", status_code=204)
     def own_preferences(body: Preferences, me=Depends(user)):
         store.save_preferences(me["id"], **body.model_dump(exclude_unset=True))
+
+    @app.put("/api/me/settings")
+    def save_own_settings(body: OwnSettings, me=Depends(user)):
+        return {"at": store.save_settings(me["id"], body.model_dump())}
+
+    def saved_look(me, body, key=None):
+        try:
+            key = store.save_look(me["id"], body.name, body.model_dump(exclude={"name"}), key)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+        if not key:
+            raise HTTPException(404, "There is no such look")
+        return key
+
+    @app.post("/api/me/looks")
+    def add_look(body: Look, me=Depends(user)):
+        return {"id": saved_look(me, body)}
+
+    @app.put("/api/me/looks/{look_id}", status_code=204)
+    def change_look(look_id: str, body: Look, me=Depends(user)):
+        saved_look(me, body, look_id)
+
+    @app.delete("/api/me/looks/{look_id}", status_code=204)
+    def delete_look(look_id: str, me=Depends(user)):
+        if not store.delete_look(me["id"], look_id):
+            raise HTTPException(404, "There is no such look")
 
     @app.get("/api/me/sessions")
     def own_sessions(request: Request, me=Depends(user)):
@@ -1519,6 +1584,11 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/comics/{comic_id}/direction", status_code=204, dependencies=fixers)
     def direction(body: Direction, comic=Depends(wanted)):
         store.set_direction(comic["id"], body.direction)
+
+    @app.put("/api/comics/{comic_id}/view", status_code=204)
+    def view_of_series(body: SeriesView, comic=Depends(wanted), me=Depends(user)):
+        """How its series opens for this user."""
+        store.set_view(me["id"], comic, body.view)
 
     @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=fixers)
     def process(comic=Depends(readable)):

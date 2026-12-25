@@ -31,7 +31,7 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 | Zoom | Pinch or mouse wheel, then drag; the next step ends it. Not in Scroll |
 | Close | Escape |
 
-In the controls, View chooses between panels, full pages, two pages and scroll. Settings, Reading sets how comics open on this device.
+In the controls, View chooses between panels, full pages, two pages and scroll. Settings, Reading sets how comics open. For a series that needs another view, press ⋮ in the reader, then "Always this view for this series"; the menu of the series can undo it.
 
 - **Scroll** has the pages below each other, for comic strips and long, narrow pages. Double-tap a page to see it panel to panel, and double-tap the middle of the screen to go back. Comics that are mostly wide strips open this way by themselves, except on an upright phone, which shows their panels. They have only these two views; Strips, in Settings, Reading, changes that. Scrolling past the last page finishes the comic.
 - **Two pages** are side by side, as in the printed comic, and right to left in manga. The cover and wide pictures stand alone. If the pairs are off by one, press ⋮, then "Shift pages by one"; this device remembers it for that comic. An upright phone or a narrow window shows one page. Until a comic's panels are found, the shapes of its pages are only known as they load, so a pair may rearrange once.
@@ -39,6 +39,10 @@ In the controls, View chooses between panels, full pages, two pages and scroll. 
 - **To see each page whole** after its last panel, switch that on in the same place. Both are kept for each user, on every device.
 
 − and + in the library set the size of covers, on this device.
+
+**The look** is in Settings, Reading: Slate, Wood, Daylight, Midnight or Newsprint, or one look while your device is in light mode and another in dark mode. "Make your own" starts from the look you have and lets you choose four colors. It does not save colors that are hard to read, and offers the nearest that can be read. "Copy as text" gives you a line that someone else can paste under "Add from text". Each user has their own, up to 20. Around the pages of a comic it is always dark.
+
+**On all your devices**, the look, how comics open, and the font, paper, spacing, margins and layout of books are the same. The size of covers and of a book's text is set on each device. For a device that needs other settings, such as an e-reader, switch on "Use other settings on this device" in Settings, Reading.
 
 ### Books
 
