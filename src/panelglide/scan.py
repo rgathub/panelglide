@@ -11,11 +11,12 @@ from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
+from . import __version__
 from .access import rule
 from .accounts import ADMIN
 from .archive import ArchiveError, read_comicinfo
 from .codes import isbn, language
-from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, no_author, write
+from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, look_again, no_author, write
 from .epub import is_one, look
 from .libraries import MAIN, MARKER, Folders, is_text
 from .lists import fill
@@ -241,7 +242,7 @@ def metadata(path, relative, info=None, opf=True, inside=None):
     """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then what is `inside` an EPUB, then its name."""
     found, there = _calibre(path, relative, opf, inside or {})
     own, info = found["stars"], dict(info or {})
-    unread = info.pop("unread", False)
+    unread = info.pop("unread", False) or found.pop("unread", False)
     found.update(info)
     if own:
         found["stars"] = own        # one's own in Calibre says more than that of a community
@@ -268,9 +269,10 @@ def _calibre(path, relative, opf, inside):
     except OSError:
         pass
     beside = _opf(path.with_name("metadata.opf")) if opf else {}
+    unread = beside.pop("unread", False)
     known = _over(inside, beside)
     found["from_folder"] = bool(found["creators"]) and "creators" not in known
-    found.update(known)
+    found.update(known, unread=unread)
     return found, bool(beside)
 
 
@@ -298,14 +300,16 @@ def told(store, path, mark, opf):
 
 
 def _opf(opf):
-    """The details in a metadata.opf, only those it has."""
+    """The details in a metadata.opf, only those it has. `unread` if it is there but cannot be read now."""
     found = {}
     try:
         if opf.stat().st_size > MAX_OPF:
             return found
         return _package(parsed(opf.read_bytes()))
-    except (OSError, ValueError):
+    except (FileNotFoundError, NotADirectoryError, ValueError):
         return found
+    except OSError:
+        return {"unread": True}
 
 
 def _package(root):
@@ -589,40 +593,46 @@ def _place(store, library, entry, before, stale=None, after=lambda db, comic_id:
 
     With `stale`, this file was uploaded and just took its name, so any other comic there is gone. So are those with these ids, even if
     they are the same file. `after` is called before all this is saved, so that it is saved with it or not at all."""
-    comic_id = before["id"] if before else uuid.uuid4().hex
     with store.db() as db:
         db.execute("BEGIN IMMEDIATE")
-        there = db.execute("SELECT id, missing, size, fingerprint FROM comics WHERE library=? AND path=?", (library, entry["path"])).fetchone()
-        other = stale is not None and there and there["id"] != comic_id and (
-            there["id"] in stale or (there["size"], there["fingerprint"]) != (entry["size"], entry["fingerprint"]))
-        if there and not there["missing"] and not other:    # an upload or another scan was faster
-            if stale is not None:
-                db.execute("UPDATE comics SET uploaded=1 WHERE id=?", (there["id"],))
-                after(db, there["id"])
-            return there["id"], False
-        if there and there["id"] != comic_id:   # one that is gone leaves its name to this one
-            db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE id=?", (there["id"],))
-        entry = keep(db, comic_id, entry, library)
-        values = {**_values(entry), "id": comic_id, "library": library, "uploaded": stale is not None}
-        if before and before["library"] != library:     # who could see it in a library that was removed may see its new one
-            db.execute("INSERT OR IGNORE INTO user_libraries SELECT u.user_id, ? FROM user_libraries u JOIN libraries l "
-                       "ON l.id=u.library_id WHERE l.id=? AND l.removed=1", (library, before["library"]))
-        if before and before["library"] != library:
-            _take_twins(db, comic_id, before)
-        if before:
-            db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
-            _set_kind(db, comic_id, entry, before)
-        else:
-            db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, series, "
-                       "series_index, direction, added, description, publisher, year, cover, cover_page, age, stars, uploaded, kind, language, isbn, published, sorts, own, more) VALUES (:id, :library, "
-                       ":path, :size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
-                       ":added, :description, :publisher, :year, :cover, :cover_page, :age, :stars, :uploaded, :kind, :language, :isbn, coalesce(:published, ''), coalesce(:sorts, ''), coalesce(:own, ''), coalesce(:more, ''))",
-                       {**values, "added": values["added"] or time.time()})
-            _set_kind(db, comic_id, entry, None)
-            # The admin rated this same file before, as another copy or one that was deleted
-            db.execute("UPDATE comics SET age_set=(SELECT max(age_set) FROM comics WHERE size=:size AND fingerprint=:fingerprint) WHERE id=:id", values)
-        _save_lists(db, comic_id, entry)
-        after(db, comic_id)
+        return _put(db, library, entry, before, stale, after)
+
+
+def _put(db, library, entry, before, stale=None, after=lambda db, comic_id: None):
+    """What `_place` does, in a transaction that can have more of them."""
+    comic_id = before["id"] if before else uuid.uuid4().hex
+    there = db.execute("SELECT id, missing, size, fingerprint FROM comics WHERE library=? AND path=?", (library, entry["path"])).fetchone()
+    other = stale is not None and there and there["id"] != comic_id and (
+        there["id"] in stale or (there["size"], there["fingerprint"]) != (entry["size"], entry["fingerprint"]))
+    if there and not there["missing"] and not other:    # an upload or another scan was faster
+        if stale is not None:
+            db.execute("UPDATE comics SET uploaded=1 WHERE id=?", (there["id"],))
+            after(db, there["id"])
+        return there["id"], False
+    if there and there["id"] != comic_id:   # one that is gone leaves its name to this one
+        db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE id=?", (there["id"],))
+    entry = keep(db, comic_id, entry, library)
+    values = {**_values(entry), "id": comic_id, "library": library, "uploaded": stale is not None}
+    if before and before["library"] != library:     # who could see it in a library that was removed may see its new one
+        db.execute("INSERT OR IGNORE INTO user_libraries SELECT u.user_id, ? FROM user_libraries u JOIN libraries l "
+                   "ON l.id=u.library_id WHERE l.id=? AND l.removed=1", (library, before["library"]))
+    if before and before["library"] != library:
+        _take_twins(db, comic_id, before)
+    if before:
+        db.execute(f"UPDATE comics SET library=:library, path=:path, mtime=:mtime, {DETAILS}, uploaded=:uploaded, missing=0 WHERE id=:id", values)
+        _set_kind(db, comic_id, entry, before)
+    else:
+        db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, series, "
+                   "series_index, direction, added, description, publisher, year, cover, cover_page, age, stars, uploaded, kind, language, isbn, published, sorts, own, more) VALUES (:id, :library, "
+                   ":path, :size, :mtime, :fingerprint, :title, :authors, :series, :series_index, :direction, "
+                   ":added, :description, :publisher, :year, :cover, :cover_page, :age, :stars, :uploaded, :kind, :language, :isbn, coalesce(:published, ''), coalesce(:sorts, ''), coalesce(:own, ''), coalesce(:more, ''))",
+                   {**values, "added": values["added"] or time.time()})
+        _set_kind(db, comic_id, entry, None)
+        # The admin rated this same file before, as another copy or one that was deleted
+        db.execute("UPDATE comics SET age_set=(SELECT max(age_set) FROM comics WHERE size=:size AND fingerprint=:fingerprint) WHERE id=:id", values)
+    _save_lists(db, comic_id, entry)
+    look_again(db, comic_id)
+    after(db, comic_id)
     return comic_id, True
 
 
@@ -696,6 +706,63 @@ def _wait(db, comic_id):
     db.execute("INSERT OR REPLACE INTO settings SELECT 'later:' || id, 'true' FROM comics WHERE id=? AND kind='comic' AND state='queued'", (comic_id,))
 
 
+def _seen(path, relative, mark, kind):
+    """All that the details of this file come from. While that is the same, a scan does not read them again. None if it cannot be told now.
+
+    What people change is not among it: corrections are kept as they are, and after another change `look_again` asks for a new look."""
+    def stat(name):
+        try:
+            found = path.with_name(name).stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return None
+        return found.st_size, found.st_mtime_ns, found.st_ctime_ns     # the last one also tells of a change that kept the date
+    try:
+        return [__version__, relative, mark, kind, stat("metadata.opf"), stat("cover.jpg")]
+    except OSError:
+        return None
+
+
+def _mark(seen, uploaded):
+    return json.dumps([*seen, uploaded])       # an upload has no author from its folder
+
+
+def _note(db, comic_id, seen, uploaded, entry):
+    """Remember what the details came from, unless some of it could not be read."""
+    if seen and not entry["unread"]:
+        db.execute("INSERT OR REPLACE INTO looked VALUES (?,?)", (comic_id, _mark(seen, uploaded)))
+    else:
+        look_again(db, comic_id)
+
+
+def _update(db, old, entry, seen, panels):
+    """Save what a scan found of a title that it knew. Returns whether it is another file."""
+    mark, mtime = entry["fingerprint"], entry["mtime"]
+    now = db.execute("SELECT path, missing, state, uploaded, kind FROM comics WHERE id=?", (old["id"],)).fetchone()
+    if now["path"] != entry["path"] or now["missing"] == 2 != old["missing"] or now["kind"] != old["kind"]:
+        return False    # an upload took its name, it was deleted, or someone said that it is a book or a comic meanwhile
+    entry = keep(db, old["id"], entry)
+    if old["fingerprint"] != mark:      # what was known without a metadata.opf was about another file
+        entry.update({name: entry[name] or "" for name in EXTRAS})
+    elif entry["own"] is None and entry["more"]:        # nor is there one now: the numbers of other sites that it told stay
+        ids = (_json(db.execute("SELECT more FROM comics WHERE id=?", (old["id"],)).fetchone()[0]) or {}).get("ids")
+        if ids:
+            entry["more"] = json.dumps({"ids": ids, **_json(entry["more"])}, ensure_ascii=False)
+    # Another file, or one that came back, was put there by someone, so it is not ours to delete
+    db.execute("UPDATE comics SET uploaded=0 WHERE id=? AND (missing<>0 OR fingerprint<>? OR mtime<>?)", (old["id"], mark, mtime))
+    db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
+               "WHERE id=:id", {**_values(entry), "id": old["id"]})
+    _save_lists(db, old["id"], entry)
+    _set_kind(db, old["id"], entry, old)
+    if old["fingerprint"] != mark:
+        db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, priority=max(priority, 0), cover_page=? "
+                   "WHERE id=? AND kind='comic'", (entry["cover_page"], old["id"]))
+    # One that was in line stays there, unless its file was gone
+    if not panels and (old["missing"] or now["state"] in ("done", "failed")):
+        _wait(db, old["id"])
+    _note(db, old["id"], seen, now["uploaded"], entry)
+    return old["fingerprint"] != mark
+
+
 def scan(store, folders, library=MAIN, panels=True):
     """Looks through one library. Returns counts of what changed. Without `panels`, those of what is new or changed wait, see `Store.claim`."""
     key, folders = library, Folders.of(folders)
@@ -711,6 +778,7 @@ def scan(store, folders, library=MAIN, panels=True):
         kinds = {**dict(db.execute("SELECT fingerprint, kind FROM epubs").fetchall()), **dict(db.execute(
             "SELECT k.fingerprint, k.kind FROM epub_kinds k JOIN epubs e ON e.fingerprint=k.fingerprint WHERE e.kind<>'locked'").fetchall())}
         said = {r[0] for r in db.execute("SELECT fingerprint FROM epub_kinds")}
+        looked = dict(db.execute("SELECT k.comic_id, k.mark FROM looked k JOIN comics c ON c.id=k.comic_id WHERE c.library=?", (key,)).fetchall())
     found, new, skipped, moved, left = set(), [], [], [], []
 
     def same_as(row, size, mtime):
@@ -727,8 +795,16 @@ def scan(store, folders, library=MAIN, panels=True):
             size, mtime = stat.st_size, int(stat.st_mtime)
             if size and not any(same_as(rows.get(relative), size, mtime) and rows[relative]["fingerprint"] in kinds for rows in (known, out)):
                 unseen.append((path, size))
-    marks = _look_at(store, unseen)
-    for path, twin in files:
+    marks, ready = _look_at(store, unseen), []
+
+    def save():
+        """Many together, as each transaction waits for the disk."""
+        with store.db() as db:
+            db.execute("BEGIN IMMEDIATE")   # nobody corrects them meanwhile
+            counts["changed"] += sum(_update(db, *each, panels) for each in ready)
+        ready.clear()
+
+    def look(path, twin):
         relative = path.relative_to(library).as_posix()
         old = known.get(relative)
         try:
@@ -746,17 +822,18 @@ def scan(store, folders, library=MAIN, panels=True):
             elif relative in known:
                 found.add(relative)
             print(f"skipped {relative}: {e}", flush=True)
-            continue
+            return
         if not size:
             found.add(relative)
-            continue    # an upload takes its name just before its file is there
+            return      # an upload takes its name just before its file is there
+        kind = None
         if path.suffix.lower() == EPUB:
             kind = kinds.get(mark)
             try:
                 kind = kind or _epub(store, path, mark)["kind"]
             except FileNotFoundError:
                 moved.append(path)
-                continue
+                return
             except (ArchiveError, OSError) as e:
                 print(f"cannot read {relative}: {e}", flush=True)
                 kind = "broken"
@@ -769,37 +846,24 @@ def scan(store, folders, library=MAIN, panels=True):
                 if kind == "twin" and old and old["missing"] != 2:
                     with store.db() as db:
                         db.execute("UPDATE comics SET missing=2, uploaded=0 WHERE id=? AND path=?", (old["id"], relative))
-                continue
+                return
         found.add(relative)
+        seen = _seen(path, relative, mark, kind)        # before it is read, so that a change meanwhile is seen the next time
+        if seen and old and not old["missing"] and same_as(old, size, mtime) and looked.get(old["id"]) == _mark(seen, old["uploaded"]):
+            return
         entry = {"path": relative, "size": size, "mtime": mtime, "fingerprint": mark, **described(store, path, relative, mark)}
         if not old or (old["missing"] == 2 and old["fingerprint"] != mark):     # another file than the one that was deleted
-            new.append(entry)
-            continue
-        with store.db() as db:
-            db.execute("BEGIN IMMEDIATE")   # nobody corrects it meanwhile
-            now = db.execute("SELECT path, missing, state FROM comics WHERE id=?", (old["id"],)).fetchone()
-            if now["path"] != relative or now["missing"] == 2 != old["missing"]:
-                continue    # an upload took its name, or it was deleted meanwhile
-            entry = keep(db, old["id"], entry)
-            if old["fingerprint"] != mark:      # what was known without a metadata.opf was about another file
-                entry.update({name: entry[name] or "" for name in EXTRAS})
-            elif entry["own"] is None and entry["more"]:        # nor is there one now: the numbers of other sites that it told stay
-                ids = (_json(db.execute("SELECT more FROM comics WHERE id=?", (old["id"],)).fetchone()[0]) or {}).get("ids")
-                if ids:
-                    entry["more"] = json.dumps({"ids": ids, **_json(entry["more"])}, ensure_ascii=False)
-            # Another file, or one that came back, was put there by someone, so it is not ours to delete
-            db.execute("UPDATE comics SET uploaded=0 WHERE id=? AND (missing<>0 OR fingerprint<>? OR mtime<>?)", (old["id"], mark, mtime))
-            db.execute(f"UPDATE comics SET size=:size, mtime=:mtime, fingerprint=:fingerprint, {DETAILS}, missing=0 "
-                       "WHERE id=:id", {**_values(entry), "id": old["id"]})
-            _save_lists(db, old["id"], entry)
-            _set_kind(db, old["id"], entry, old)
-            if old["fingerprint"] != mark:
-                counts["changed"] += 1
-                db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, priority=max(priority, 0), cover_page=? "
-                           "WHERE id=? AND kind='comic'", (entry["cover_page"], old["id"]))
-            # One that was in line stays there, unless its file was gone
-            if not panels and (old["missing"] or now["state"] in ("done", "failed")):
-                _wait(db, old["id"])
+            new.append((entry, seen))
+            return
+        ready.append((old, entry, seen))
+
+    try:
+        for path, twin in files:
+            look(path, twin)
+            if len(ready) >= TOGETHER:
+                save()
+    finally:        # what was read before an error counts
+        save()
     with store.db() as db:
         db.execute("DELETE FROM left_out WHERE library=?", (key,))
         db.executemany("INSERT INTO left_out VALUES (?,?,?,?,?,?)", left)
@@ -810,23 +874,37 @@ def scan(store, folders, library=MAIN, panels=True):
                                     all(r["uploaded"] for r in known.values() if not r["missing"])):
         raise LibraryUnavailable("The library folder is empty, so nothing was changed. Is it mounted?")
     gone = [r for p, r in known.items() if p not in found]
-    held = []
-    for entry in new:
+    held, taken, ready = [], set(), []
+
+    def place():
+        with store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for entry, seen, before, waits in ready:
+                comic_id, needed = _put(db, key, entry, before, after=_wait if waits else lambda db, comic_id: None)
+                if needed:
+                    counts["moved" if before else "added"] += 1
+                    _note(db, comic_id, seen, before["uploaded"] if before else 0, entry)
+        ready.clear()
+
+    for entry, seen in new:
         if not (library / entry["path"]).exists():
             continue    # deleted meanwhile
         same = (entry["size"], entry["fingerprint"])
         before = next((r for r in gone if (r["size"], r["fingerprint"]) == same), None)
         if not before:
-            before, left = _elsewhere(store, folders, key, same)
+            before, left = _elsewhere(store, folders, key, same, lambda r: r["id"] not in taken)
             if before and not left:
                 held.append(before["library"])
                 continue
         if before:
             gone = [r for r in gone if r["id"] != before["id"]]
+            taken.add(before["id"])
         # One that was in line and only moved stays there
         waits = not panels and (not before or before["missing"] or before["kind"] != entry["kind"])
-        if _place(store, key, entry, before, after=_wait if waits else lambda db, comic_id: None)[1]:
-            counts["moved" if before else "added"] += 1
+        ready.append((entry, seen, before, waits))
+        if len(ready) >= TOGETHER:
+            place()
+    place()
     with store.db() as db:
         db.execute("DELETE FROM comic_info WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")
         db.execute("DELETE FROM made_contents WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")

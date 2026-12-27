@@ -3,7 +3,7 @@ import os
 import stat
 from pathlib import PurePath
 
-from .details import hold
+from .details import hold, look_again
 from .scan import described, without_opf
 from .uploads import Problem
 
@@ -110,6 +110,8 @@ def delete(store, folders, comic, name, size, modified):
                 hold(db, comic["id"], *entries)
             if cover:
                 db.execute("UPDATE comics SET cover=0 WHERE id=?", (comic["id"],))
+            if entries or cover:
+                look_again(db, comic["id"])
             target.unlink()
     except FileNotFoundError as e:
         raise Problem(404, "This file is not there any more") from e

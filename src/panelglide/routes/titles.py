@@ -12,7 +12,7 @@ from ..bodies import Direction, Panels, SeriesDirection, SeriesHidden, SeriesVie
 from ..details import CREATORS, with_authors
 from ..like import like
 from ..pages import page_names
-from ..shelves import entries, following, home, series_key
+from ..shelves import entries, filled, following, home, outline, series_key
 
 
 def add(app, parts):
@@ -25,7 +25,9 @@ def add(app, parts):
 
     @app.get("/api/home")
     def home_shelves(request: Request, library: str | None = None, me=Depends(user)):
-        shelves = home(entries(store.library(me, library)), date.today())
+        chosen = home(outline(store.outline(me, library)), date.today())
+        ids = list({c["id"]: None for _, found in chosen for c in found})
+        shelves = [(name, found) for name, found in filled(chosen, entries(store.library(me, library, only=ids))) if found]
         return listing(request, [{"name": name, "comics": [{**c, "stop": stop(store, c)} for c in found] if name == "Continue reading" else found}
                                  for name, found in shelves])
 

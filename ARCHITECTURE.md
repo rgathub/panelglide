@@ -104,6 +104,11 @@ as missing, not removed. A library whose folder is empty or not mounted is left 
 nobody can tell then whether its comics are really gone. If files move while a scan is under way, it
 goes on, marks nothing as missing, and says to look again. A title whose file is missing answers 410, not 404, so that devices keep their copy of it.
 
+A scan reads the details of a title only when something they come from is new: its file, name or folder, `metadata.opf` or
+`cover.jpg` beside it (by size and dates), or the version of the app. `looked` has all that as it was when the title was last read
+(`_seen` in `scan.py`). What cannot be read for a moment is not remembered, so the next scan tries again. A change that relies on
+the next scan, such as undoing another name for an author, calls `details.look_again`. Titles are saved 500 at a time.
+
 Details come from the file name and folder, then what an EPUB says about itself, then Calibre's `metadata.opf`, then the
 `ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over
 all of them, and the scan notes what it found beneath it, so that a correction can be undone.

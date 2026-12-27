@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+Makes large libraries quicker. The first scan after this update reads the details of every title once more. After that, a scan reads only what is new or changed.
+
+Changed:
+
+- A scan reads the details of a title again only when its file, its `metadata.opf` or its `cover.jpg` changed, or after an update of the app, and it saves many
+  titles at a time.
+- Home reads only a little about each title, and everything only about the titles that it shows.
+
 ## [1.10.3] - 2026-12-27
 
 Fixes ways in which your place, a bookmark's note, or titles kept on a device could be lost. Your data is kept, and nobody has to sign in again.
