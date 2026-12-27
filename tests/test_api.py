@@ -10,7 +10,7 @@ from helpers import give, rows, sign_in
 
 from panelglide.scan import scan
 
-FIELDS = {"id", "kind", "title", "series", "number", "authors", "genres", "publisher", "year", "library", "pages", "direction", "size", "added_at", "progress"}
+FIELDS = {"id", "kind", "title", "series", "number", "authors", "genres", "tags", "publisher", "year", "library", "pages", "direction", "size", "added_at", "progress"}
 ROOT = Path(__file__).parents[1]
 TIME = re.compile(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 
@@ -79,6 +79,7 @@ def test_one(api, store, library):
     found = api.get(f"comics/{comic['id']}").json()
     assert found.keys() == FIELDS | {"description"} and api.get("comics").json()["items"][0].keys() == FIELDS
     assert (found["title"], found["series"], found["number"], found["authors"], found["pages"], found["direction"]) == ("Good, Vol. 1", "Good", 1, ["An Author"], 2, "rtl")
+    assert found["genres"] == [] and found["tags"] == ["Manga"]
     assert found["progress"] is None and TIME.fullmatch(found["added_at"])
     with store.db() as db:
         db.execute("UPDATE comics SET series='', publisher='', year=NULL")

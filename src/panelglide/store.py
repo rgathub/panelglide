@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS progress (user_id TEXT, comic_id TEXT, page INTEGER N
   panel INTEGER NOT NULL DEFAULT 0, started REAL, finished REAL, share REAL, upto INTEGER, PRIMARY KEY (user_id, comic_id));
 CREATE TABLE IF NOT EXISTS comic_tags (comic_id TEXT, position INTEGER, tag TEXT NOT NULL,
   PRIMARY KEY (comic_id, position));
+CREATE TABLE IF NOT EXISTS comic_labels (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
 CREATE TABLE IF NOT EXISTS comic_authors (comic_id TEXT, position INTEGER, name TEXT NOT NULL,
   PRIMARY KEY (comic_id, position));
 CREATE TABLE IF NOT EXISTS corrected (comic_id TEXT, field TEXT, found TEXT NOT NULL, PRIMARY KEY (comic_id, field));
@@ -111,7 +112,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 31    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 32    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -123,6 +124,7 @@ VERSION = 31    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 26: keys for other apps, and what KOReader synced. 27: more details to find comics by, and saved filters
                 # 28: settings that go with the account, looks people made, and the view of a series
                 # 29: authors. 30: the trash, and copies of a title that are meant to be there
+                # 31: names of authors, series and publishers, and looking up many titles. 32: the tags of the files, apart from genres
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -308,8 +310,17 @@ ALTER TABLE collections ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS collection_gaps (id INTEGER PRIMARY KEY, collection_id TEXT NOT NULL, position INTEGER NOT NULL,
   series TEXT NOT NULL, number TEXT NOT NULL, volume TEXT NOT NULL, year TEXT NOT NULL);
 """
+# The tags of the files were among the genres (`comic_tags`). The next scan parts them, also in
+# what was corrected, which `part:` marks. What EPUBs say were all tags; a ComicInfo.xml with some is read again
+TO_VERSION_32 = """
+CREATE TABLE IF NOT EXISTS comic_labels (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
+DELETE FROM comic_info WHERE json_extract(found, '$.tags') IS NOT NULL;
+UPDATE epubs SET found=json_set(json_remove(found, '$.details.tags'), '$.details.labels', json_extract(found, '$.details.tags')) WHERE json_extract(found, '$.details.tags') IS NOT NULL;
+INSERT OR REPLACE INTO settings SELECT 'part:' || comic_id, 'true' FROM corrected WHERE field='genres';
+"""
 MOST_FILTERS = 50
 MOST_LOOKS = 20
+FROM_FILES = "SELECT comic_id, tag AS name FROM comic_tags UNION ALL SELECT comic_id, name FROM comic_labels"     # genres and tags, which are renamed alike
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
 FORGOTTEN = "EXISTS (SELECT 1 FROM forgotten f WHERE f.library=o.library AND f.path=o.path AND f.size=o.size AND f.mtime=o.mtime)"
 FEW = 500
@@ -358,7 +369,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -595,7 +606,7 @@ class Store:
     # --- reading ---
 
     def library(self, user, library=None, beside=None, only=None):
-        """Every comic the user may see, with their place, its genres and authors, and for the admin its tags. With `beside`, only this comic and its series, and with `only` those with these ids."""
+        """Every comic the user may see, with their place, its genres, authors and the tags of its file (`labels`), and for the admin the admin's own `tags`. With `beside`, only this comic and its series, and with `only` those with these ids."""
         allowed, values = rule(user, library)
         if only is not None:
             allowed, values = f"c.id IN ({','.join('?' * len(only))}) AND {allowed}", [*only, *values]
@@ -630,7 +641,7 @@ class Store:
                 r["unsure_pages"] -= sum(_split(sure, asked.get(r["library"], SURENESS)) for sure in json.loads(r["splits"]))
             # Comics from before the upgrade have no author rows until the next scan
             r["authors"] = lists["authors"].get(r["id"]) or ([r["authors"]] if r["authors"] else [])
-            for name in ("genres", "tags", *details.NAMED):
+            for name in ("genres", "labels", "tags", *details.NAMED):
                 r[name] = lists[name].get(r["id"], [])
             r["sorts"], r["own"] = r["sorts"] and json.loads(r["sorts"]), r["own"] and json.loads(r["own"])
             if r["own"] and user["id"] != ADMIN:
@@ -1228,21 +1239,21 @@ class Store:
                 db.executemany("INSERT OR REPLACE INTO ratings VALUES (?,?,?,?)", [(user["id"], c, stars, now) for c in chosen])
 
     def genres(self):
-        """Every genre in use, and those that the admin changed."""
+        """Every genre and tag of the files in use, and those that the admin changed."""
         with self.db() as db:
-            used = [r[0] for r in db.execute("SELECT DISTINCT tag FROM comic_tags t JOIN comics c ON c.id=t.comic_id "
+            used = [r[0] for r in db.execute(f"SELECT DISTINCT t.name FROM ({FROM_FILES}) t JOIN comics c ON c.id=t.comic_id "
                                              "JOIN libraries l ON l.id=c.library WHERE l.removed=0 AND c.missing<2")]
             changed = [dict(r) for r in db.execute("SELECT genre, name FROM genre_rules WHERE genre<>name")]
         return {"genres": sorted(used, key=str.casefold), "changed": sorted(changed, key=lambda g: g["genre"].casefold())}
 
     def name_genre(self, genre, name):
-        """Give a genre another name in all comics, also later ones, or leave it out if there is none.
+        """Give a genre, or a tag of the files, another name in all comics, also later ones, or leave it out if there is none.
 
         False if there is no such genre. ValueError if the name is that of a genre that was changed itself."""
         key, wanted = folded(genre), folded(name)
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            spelled = [r[0] for r in db.execute("SELECT tag FROM comic_tags GROUP BY tag ORDER BY count(*) DESC, tag")]
+            spelled = [r[0] for r in db.execute(f"SELECT name FROM ({FROM_FILES}) GROUP BY name ORDER BY count(*) DESC, name")]
             if not any(folded(s) == key for s in spelled):
                 return False
             rules = {r["key"]: r["name"] for r in db.execute("SELECT * FROM genre_rules")}
@@ -1255,13 +1266,14 @@ class Store:
                 db.execute("UPDATE genre_rules SET name=? WHERE key=?", (name, k))
             db.execute("INSERT INTO genre_rules VALUES (?,?,?) ON CONFLICT (key) DO UPDATE SET name=excluded.name",
                        (key, genre if genre in spelled else next(s for s in spelled if folded(s) == key), name))
-            for r in db.execute("SELECT DISTINCT comic_id FROM comic_tags").fetchall():
-                now = details.read(db, r[0])["genres"]
-                if (new := details.renamed(now, {key: name})) != now:
-                    details.write(db, r[0], "genres", new)
-            for r in db.execute("SELECT comic_id, found FROM corrected WHERE field='genres'").fetchall():
-                db.execute("UPDATE corrected SET found=? WHERE comic_id=? AND field='genres'",
-                           (json.dumps(details.renamed(json.loads(r["found"]), {key: name})), r["comic_id"]))
+            for r in db.execute(f"SELECT DISTINCT comic_id FROM ({FROM_FILES})").fetchall():
+                values = details.read(db, r[0])
+                for field in ("genres", "labels"):
+                    if (new := details.renamed(values[field], {key: name})) != values[field]:
+                        details.write(db, r[0], field, new)
+            for r in db.execute("SELECT * FROM corrected WHERE field IN ('genres', 'labels')").fetchall():
+                db.execute("UPDATE corrected SET found=? WHERE comic_id=? AND field=?",
+                           (json.dumps(details.renamed(json.loads(r["found"]), {key: name})), r["comic_id"], r["field"]))
         return True
 
     def undo_genre(self, genre):

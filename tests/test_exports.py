@@ -72,7 +72,7 @@ def listed(c, *ids):
 
 def test_the_list(client, novel):
     one = titles(client)["one"]["id"]
-    client.put(f"/api/comics/{one}/details", json={"title": 'Привет, "you"', "authors": ["Ann", "Bo Ek"], "series": "S", "series_index": 2, "genres": ["War", "SF"],
+    client.put(f"/api/comics/{one}/details", json={"title": 'Привет, "you"', "authors": ["Ann", "Bo Ek"], "series": "S", "series_index": 2, "genres": ["War", "SF"], "labels": ["Loan"],
                                                    "publisher": "=1+1", "year": 1994, "language": "en"})
     client.put(f"/api/comics/{one}/finished", json={"finished": True})
     tag = client.post("/api/tags", json={"name": "Mine"}).json()["id"]
@@ -81,14 +81,14 @@ def test_the_list(client, novel):
     assert (first["Title"], first["Kind"]) == ("Novel", "Book")
     assert (second["Title"], second["Authors"], second["Series"], second["Number"], second["Kind"], second["Genres"]) == ('Привет, "you"', "Ann; Bo Ek", "S", "2", "Comic", "War; SF")
     assert (second["Publisher"], second["Published"], second["Language"], second["Progress"]) == ("'=1+1", "1994", "en", "100%")
-    assert len(second["Finished"]) == 10 and second["Tags"] == "Mine" and second["File"].endswith("one.cbz") and int(second["Size in bytes"]) > 0
+    assert len(second["Finished"]) == 10 and second["Tags"] == "Loan" and second["My tags"] == "Mine" and second["File"].endswith("one.cbz") and int(second["Size in bytes"]) > 0
 
 
 def test_what_a_child_gets_in_the_list(client, kid, novel):
     one = titles(client)["one"]["id"]
     give(client, kid, one)
     row, = listed(kid, novel, one)
-    assert row["Title"] == "one" and "Tags" not in row and "File" not in row
+    assert row["Title"] == "one" and "My tags" not in row and "File" not in row
 
 
 @pytest.mark.parametrize("text, safe", [("=A1", "'=A1"), ("+1", "'+1"), ("-1", "'-1"), ("@x", "'@x"), ("\tx", "'\tx"), (" =1", "' =1"), ("＝1", "'＝1"), ("a=b", "a=b"), ("x;=1+1", "x;'=1+1"), ("x; @y", "x;' @y"), ("x\n=1", "x\n'=1"), ("Ann; Bo", "Ann; Bo"), ("", ""), (5, 5), (None, "")])

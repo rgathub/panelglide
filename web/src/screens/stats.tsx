@@ -92,6 +92,7 @@ export function StatsPage() {
       </section>
       <div class="tops">
         <Top name={t("Top genres")} list={s.top_genres} href={(g) => to("library", "genre", g)} />
+        <Top name={t("Top tags")} list={s.top_tags} href={(g) => to("library", "label", g)} />
         <Top name={t("Top authors")} list={s.top_authors} href={(a) => to("authors", a)} />
       </div>
     </div>

@@ -788,6 +788,14 @@
             "type": "array",
             "title": "Genres"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Of its file or Calibre. Not those that the admin gave it in PanelGlide"
+          },
           "publisher": {
             "anyOf": [
               {
@@ -858,6 +866,7 @@
           "number",
           "authors",
           "genres",
+          "tags",
           "publisher",
           "year",
           "library",
@@ -925,6 +934,14 @@
             },
             "type": "array",
             "title": "Genres"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Of its file or Calibre. Not those that the admin gave it in PanelGlide"
           },
           "publisher": {
             "anyOf": [
@@ -1007,6 +1024,7 @@
           "number",
           "authors",
           "genres",
+          "tags",
           "publisher",
           "year",
           "library",

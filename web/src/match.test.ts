@@ -4,7 +4,7 @@ import { apply, differing, emptyTitle, searchFor } from "./match";
 import type { Result, Values } from "./types";
 
 const VALUES: Values = {
-  title: "A", authors: ["Ann"], series: "", series_index: null, publisher: "P", year: null, genres: ["Horror"], description: "", roles: [], characters: [], teams: [], arcs: [], language: "", isbn: "",
+  title: "A", authors: ["Ann"], series: "", series_index: null, publisher: "P", year: null, genres: ["Horror"], labels: [], description: "", roles: [], characters: [], teams: [], arcs: [], language: "", isbn: "",
 };
 const RESULT: Result = {
   provider: "comicvine", id: "77", title: "Dark", authors: ["Ann One", "Bo Two"], series: "Night Watch", series_index: 4, publisher: "Big House",

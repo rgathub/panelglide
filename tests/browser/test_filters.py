@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from screen import button, cards, chips, edit, expect, row, shelf, show, wait_until
+from screen import button, cards, chips, edit, expect, row, shelf, show, sort, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -74,7 +74,8 @@ def test_more_filters(page, server):
     show(page, "read:week")
     assert cards(page) == ["West 2"]
     button(page, "Clear all").click()
-    show(page, "find:years")
+    button(page, "Show: All comics").click()
+    page.get_by_role("menuitem", name="Year").click()
     page.get_by_label("From year").fill("1990")
     page.get_by_label("To year").fill("1995")
     page.keyboard.press("Enter")
@@ -107,7 +108,7 @@ def test_a_saved_filter(page, server, width):
     page.goto(server.url + "/#/library")
     expect(button(page, "Save filter")).to_have_count(0)
     show(page, "character:Echo")
-    page.get_by_label("Sort by").select_option("year")
+    sort(page, "year")
     button(page, "Save filter").click()
     page.get_by_label("Name of the filter").fill("With Echo")
     page.get_by_role("checkbox", name="Show on Home").check()
@@ -123,7 +124,7 @@ def test_a_saved_filter(page, server, width):
     page.reload()
     shelf(page, "With Echo").get_by_role("link", name="With Echo", exact=True).click()
     expect(chips(page)).to_contain_text("Echo")
-    expect(page.get_by_label("Sort by")).to_have_value("year")
+    expect(button(page, "Sort by: Year")).to_be_visible()
     assert cards(page) == ["West 2", "West 1"]
     # Changed, and saved again
     expect(button(page, "Save changes")).to_have_count(0)

@@ -1,6 +1,6 @@
 """Several filters, more ways to sort, genres with another name, and clearing comics whose files are gone."""
 import pytest
-from screen import button, cards, chips, edit, expect, show, wait_until
+from screen import button, cards, chips, edit, expect, show, sort, wait_until
 
 from panelglide.scan import scan
 
@@ -38,7 +38,7 @@ def test_the_filter_from_before_stays(page, server):
 
 def test_shuffle(page, server):
     page.goto(server.url + "/#/library")
-    page.get_by_label("Sort by").select_option("random")
+    sort(page, "random")
     expect(button(page, "Shuffle")).to_be_visible()
     titles = lambda: page.locator("main .card").evaluate_all("all => all.map((c) => c.title)")
     first = titles()
@@ -52,8 +52,8 @@ def test_shuffle(page, server):
     assert titles() != first and sorted(titles()) == sorted(first)
 
 
-def genres(server, title):
-    return [c["genres"] for c in server.store.library(server.store.user("admin")) if c["title"] == title][0]
+def genres(server, title, of="genres"):
+    return [c.get(of) for c in server.store.library(server.store.user("admin")) if c["title"] == title][0]
 
 
 def test_rename_merge_remove_and_undo_a_genre(page, server):
@@ -69,18 +69,19 @@ def test_rename_merge_remove_and_undo_a_genre(page, server):
     button(page, "Rename War").click()
     page.get_by_label("New name for War").fill("tales")
     button(page, "Save").click()
-    expect(page.get_by_text("There is already a genre Tales")).to_be_visible()
+    expect(page.get_by_text("There is already Tales")).to_be_visible()
     assert genres(server, "West 1") == ["War"]
     button(page, "Merge into Tales").click()
     expect(page.get_by_role("link", name="War", exact=True)).to_have_count(0)
-    assert genres(server, "West 1") == genres(server, "East 1") == ["Tales"]
-    page.locator("section", has=page.locator("#from-genres")).get_by_role("button", name="Remove Tales").click()
-    button(page, "Remove Tales").click()
+    assert genres(server, "West 1") == genres(server, "East 1", "labels") == ["Tales"]
+    section = page.locator("section", has=page.locator("#from-genre"))
+    section.get_by_role("button", name="Remove Tales").click()
+    button(section, "Remove Tales").click()
     expect(page.get_by_text("Left out")).to_have_count(3)      # also under the name it had for a while
-    assert genres(server, "East 1") == []
+    assert not genres(server, "West 1") and not genres(server, "East 1", "labels")
     button(page, "Undo Manga").click()
     expect(page.get_by_text("Manga comes back")).to_be_visible()
-    wait_until(lambda: genres(server, "East 1") == ["Manga"])
+    wait_until(lambda: genres(server, "East 1", "labels") == ["Manga"])
 
 
 @pytest.mark.parametrize("width", [1440, 375])

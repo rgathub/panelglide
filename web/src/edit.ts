@@ -6,13 +6,13 @@ import type { Field, Values } from "./types";
 export type Names = { list: string[]; text: string };
 /** Numbers stay as typed, so that "1.0" can become "1.05". */
 export type Draft = {
-  title: string; authors: Names; series: string; series_index: string; publisher: string; year: string; genres: Names; description: string;
+  title: string; authors: Names; series: string; series_index: string; publisher: string; year: string; genres: Names; labels: Names; description: string;
   roles: [string, string][];
   characters: Names; teams: Names; arcs: Names; language: string; isbn: string;
 };
-const FIELDS: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "description", "roles", "characters", "teams", "arcs", "language", "isbn"];
+const FIELDS: Field[] = ["title", "authors", "series", "series_index", "publisher", "year", "genres", "labels", "description", "roles", "characters", "teams", "arcs", "language", "isbn"];
 /** Fields that hold names. */
-export const LISTS = ["authors", "genres", "characters", "teams", "arcs"] as const;
+export const LISTS = ["authors", "genres", "labels", "characters", "teams", "arcs"] as const;
 export type ListField = (typeof LISTS)[number];
 export const isList = (f: Field): f is ListField => (LISTS as readonly Field[]).includes(f);
 
@@ -29,7 +29,7 @@ export function toggled(roles: [string, string][], name: string, role: string): 
 
 const fold = (name: string) => name.toLowerCase();
 /** These are told apart by commas. The name of an author can have one in it. */
-export const COMMAS: Partial<Record<Field, boolean>> = { genres: true, characters: true, teams: true, arcs: true };
+export const COMMAS: Partial<Record<Field, boolean>> = { genres: true, labels: true, characters: true, teams: true, arcs: true };
 
 /** The names with what is in the box added, each once. */
 export function all(field: Field, { list, text }: Names): string[] {
@@ -56,7 +56,7 @@ export function valuesOf(d: Draft): Values {
     if (author !== undefined && !roles.some(([n, r]) => n === author && r === role)) roles.push([author, role]);
   }
   roles.sort((a, b) => order(a[1]) - order(b[1]));      // as the server keeps them
-  return { ...d, authors, roles, genres: all("genres", d.genres), characters: all("characters", d.characters), teams: all("teams", d.teams), arcs: all("arcs", d.arcs), isbn: d.isbn.trim(), series_index: number(d.series_index), year: number(d.year) };
+  return { ...d, authors, roles, genres: all("genres", d.genres), labels: all("labels", d.labels), characters: all("characters", d.characters), teams: all("teams", d.teams), arcs: all("arcs", d.arcs), isbn: d.isbn.trim(), series_index: number(d.series_index), year: number(d.year) };
 }
 
 /** Only the fields that differ, so that nobody else's change to another field is undone. */

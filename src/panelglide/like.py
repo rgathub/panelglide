@@ -1,4 +1,4 @@
-"""More like this: other titles that share authors, characters, teams or genres with one. What few titles have says more than what most have."""
+"""More like this: other titles that share authors, characters, teams, genres or tags with one. What few titles have says more than what most have."""
 import math
 from collections import Counter
 from zlib import crc32
@@ -8,7 +8,7 @@ from .checkup import bare
 from .details import LISTS
 from .shelves import entries
 
-WORTH = {"authors": 3, "characters": 3, "teams": 2, "genres": 1.5}
+WORTH = {"authors": 3, "characters": 3, "teams": 2, "genres": 1.5, "labels": 1.5}
 ENOUGH = .75        # together, or there is no telling whether they are alike
 MOST, BY_ONE = 12, 4
 FIRST = 300         # of the best, before those of the same series and author are left out
@@ -29,7 +29,7 @@ def like(store, me, comic):
             for keys in having.values():
                 rare = 1 - math.log(len(keys)) / math.log(total) if total > 1 else 0
                 for key in keys:
-                    scores[key] += worth * (rare if kind == "genres" else max(rare, .4))      # in a small library a name is never rare
+                    scores[key] += worth * (rare if kind in ("genres", "labels") else max(rare, .4))      # in a small library a name is never rare
     del scores[comic["id"]]
     best = [key for key, score in scores.most_common(FIRST) if score >= ENOUGH]
     if not best:

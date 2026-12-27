@@ -220,8 +220,9 @@ def comicinfo(data):
     if creators := split(*CREATORS):
         found["creators"] = creators
         found["roles"] = [[name, role] for role in CREATORS for name in split(role)]
-    if tags := split("Genre", "Tags"):
-        found["tags"] = tags
+    for key, name in (("genres", "Genre"), ("labels", "Tags")):
+        if names := split(name):
+            found[key] = names
     if (age := AGES.get(re.sub(r"[^a-z0-9]", "", values.get("AgeRating", "").lower()))) is not None:
         found["age"] = age
     if stars := _stars(values.get("CommunityRating"), 5):
@@ -258,7 +259,7 @@ def metadata(path, relative, info=None, opf=True, inside=None):
 
 def _calibre(path, relative, opf, inside):
     found = from_names(relative)
-    found.update(creators=[found["authors"]] if found["authors"] else [], tags=[], description="", publisher="",
+    found.update(creators=[found["authors"]] if found["authors"] else [], genres=[], labels=[], description="", publisher="",
                  year=None, added=None, cover=0, cover_page=None, age=None, stars=None, language="", isbn="", published="", **{name: [] for name in NAMED})
     try:
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
@@ -318,7 +319,7 @@ def _package(root):
     if creators := texts("creator"):
         creators = [c for c in creators if c != "Unknown"]  # what Calibre writes when there is none
         found["authors"], found["creators"] = ", ".join(creators), creators
-    found["tags"] = list(dict.fromkeys(texts("subject")))
+    found["labels"] = list(dict.fromkeys(texts("subject")))     # Calibre calls them tags
     found["description"] = "\n\n".join(filter(None, map(plain, texts("description")[:1])))
     found["publisher"] = next(iter(texts("publisher")), "")
     # Calibre writes the year 101 for an unknown date
@@ -480,7 +481,8 @@ def _values(entry):
 
 
 def _save_lists(db, comic_id, entry):
-    write(db, comic_id, "genres", entry["tags"])
+    write(db, comic_id, "genres", entry["genres"])
+    write(db, comic_id, "labels", entry["labels"])
     write(db, comic_id, "authors", entry["creators"])
     write(db, comic_id, "roles", entry.get("roles", ()))
     for name in NAMED:

@@ -63,6 +63,7 @@ class Comic(BaseModel):
     number: float | None = Field(description="In the series. Not always whole")
     authors: list[str]
     genres: list[str]
+    tags: list[str] = Field(description="Of its file or Calibre. Not those that the admin gave it in PanelGlide")
     publisher: str | None
     year: int | None
     library: str = Field(description="The id of its library")
@@ -122,7 +123,7 @@ def _progress(c):
 
 def _shown(c, kind=Comic, **more):
     same = {k: c[k] for k in ("id", "kind", "title", "authors", "genres", "year", "library", "pages", "direction", "size")}
-    return kind(**same, series=c["series"] or None, number=c["series_index"], publisher=c["publisher"] or None, added_at=_time(c["added"]), progress=_progress(c), **more)
+    return kind(**same, tags=c["labels"], series=c["series"] or None, number=c["series_index"], publisher=c["publisher"] or None, added_at=_time(c["added"]), progress=_progress(c), **more)
 
 
 def _links(path, limit, offset, total, **values):

@@ -17,17 +17,21 @@ def written(server, authors):
 def test_an_author_among_many_is_found_by_typing(page, server):
     written(server, {"Plain": [f"Writer {n}" for n in range(70)] + ["Élan Vital"]})
     page.goto(server.url + "/#/library")
-    show = page.get_by_label("Show", exact=True)
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
-    assert show.locator("option", has_text="Writer").count() == 0
-    show.select_option("find:author")
+    page.get_by_role("button", name="Show: All comics").click()
+    page.get_by_role("menuitem", name="Author").click()
     field = page.get_by_label("Find an author")
     expect(field).to_be_focused()
     field.fill("elan")
-    page.get_by_role("button", name="Élan Vital", exact=True).click()
+    expect(page.get_by_role("menu", name="Author").get_by_role("menuitemcheckbox")).to_have_text(["Élan Vital"])
+    page.keyboard.press("Enter")
     expect(page.get_by_role("button", name="Remove filter Élan Vital")).to_be_visible()
     expect(field).to_have_count(0)
-    show.select_option("genre:Manga")       # a few stay in the menu
+    page.get_by_role("button", name="Show: Élan Vital").click()
+    page.get_by_role("menuitem", name="Tag").click()
+    expect(page.get_by_role("menuitemcheckbox", name="Manga")).to_be_visible()
+    expect(page.locator(".drop-find")).to_have_count(0)       # not for a few
+    page.get_by_role("menuitemcheckbox", name="Manga").click()
     expect(page.get_by_role("button", name="Remove filter Manga")).to_be_visible()
 
 

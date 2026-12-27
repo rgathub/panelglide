@@ -46,13 +46,13 @@ def add(app, parts):
     def libraries():
         added, left, columns = store.libraries(), store.count_left_out(), store.columns()
         scanned = store.get("scan") or {}
-        errors, going = scanned.get("errors") or {}, scanned.get("libraries", []) if scanned.get("active") else []
+        errors = scanned.get("errors") or {}
         return {"libraries": [{"id": one["id"], "name": one["name"], "folder": one["folder"], "comics": one["comics"],
                                "upload": not uploads.problem(one),
                                "books": one["books"], "finding": bool(one["finding"]), "left_out": left.get(one["id"], 0),
                                "missing": one["missing"], "skipped": store.get(f"skipped:{one['id']}", 0),
                                "chapters": finder.state(one["id"]), "columns": columns.get(one["id"], []),
-                               "scanning": one["id"] in going or scanner.waits(one["id"]), "error": errors.get(one["id"])} for one in added],
+                               "scanning": scanner.waits(one["id"]), "in_line": scanner.in_line(one["id"]), "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added]),
                 "writable": folders.writable(), "scan_hours": store.get("scan_hours", SCAN_HOURS)}
 
@@ -173,9 +173,8 @@ def add(app, parts):
                                     "GROUP BY c.library", values).fetchall())
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
         scanned = store.get("scan") or {}
-        going = scanned.get("libraries", []) if scanned.get("active") else []
         return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"]), "older": older.get(one["id"], 0), "later": later.get(one["id"], 0), "counts": counts.get(one["id"], {}),
-                               "missing": missing.get(one["id"], 0), "scanning": one["id"] in going or scanner.waits(one["id"]),
+                               "missing": missing.get(one["id"], 0), "scanning": scanner.waits(one["id"]), "in_line": scanner.in_line(one["id"]),
                                "error": (scanned.get("errors") or {}).get(one["id"])} for one in store.libraries()],
                 "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,
                 "pages_per_minute": store.get("speed"), "worker": store.get("worker")}

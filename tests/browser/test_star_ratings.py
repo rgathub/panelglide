@@ -1,6 +1,6 @@
 """Star ratings, and the look of books."""
 import pytest
-from screen import button, cards, expect, keep, opened, row, seen, wait_until
+from screen import button, cards, expect, keep, opened, row, seen, show, sort, wait_until
 
 pytestmark = pytest.mark.browser
 ADMIN = {"id": "admin"}
@@ -58,13 +58,13 @@ def test_sort_filter_and_rate_several(page, server):
     button(page, "Done").click()
     server.store.give_stars(ADMIN, [row(server, "West 1")["id"]], 5)
     page.reload()
-    page.get_by_label("Sort by").select_option("rating")
+    sort(page, "rating")
     expect(page.locator(".rated").first).to_have_text("★ 5")
     assert cards(page)[:3] == ["West 1", "Plain", "West 2"]
-    page.get_by_label("Show", exact=True).select_option("stars:4")
+    show(page, "stars:4")
     expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()
     expect(page.get_by_role("list", name="Filters")).to_contain_text("4 stars and up")
-    page.get_by_label("Show", exact=True).select_option("stars:")
+    show(page, "stars:")
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_visible()
     page.goto(server.url + "/#/stats")
     rated = page.get_by_role("region", name="Your year").locator("section", has_text="Rated highest")

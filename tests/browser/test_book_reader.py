@@ -3,7 +3,7 @@ import re
 
 import pytest
 from epubs import comic, epub
-from screen import ADMIN, expect, novel, opened, place, quiet, seen, wait_until
+from screen import ADMIN, expect, novel, opened, place, quiet, seen, show, wait_until
 
 from panelglide.scan import scan
 
@@ -193,7 +193,7 @@ def test_books_beside_comics_and_what_was_left_out(page, server):
     page.get_by_role("combobox", name="Library").select_option(label="Uploads")
     page.goto(f"{server.url}/#/library")
     expect(page.get_by_role("heading", name="2 titles")).to_be_visible()
-    page.get_by_role("combobox", name="Show").select_option(label="Books")
+    show(page, "kind:book")
     expect(page.get_by_role("heading", name="1 of 2 titles")).to_be_visible()
     quiet(page, "422")
 

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arrange, arrangeAuthors, called, countGenres, filterComics, groupSeries, groupsOf, letterOf, progress, readOf, search, sortComics, suggest, withFilter } from "./library";
+import { arrange, arrangeAuthors, called, countNames, filterComics, groupSeries, groupsOf, letterOf, progress, readOf, search, sortComics, suggest, withFilter } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
@@ -90,6 +90,14 @@ test("each filter", () => {
   const by = (kind: string, value = "") => ids(filterComics(list, [{ kind, value } as never]));
   expect(ids(filterComics(list, []))).toEqual(["a", "b", "c", "d"]);
   expect(by("genre", "Manga")).toEqual(["a"]);
+  const filed = [comic("x", { genres: ["War"], labels: ["Loan", "Spies"] }), comic("y", { genres: ["Loan"] }), comic("z")];
+  expect(filterComics(filed, [{ kind: "label", value: "Loan" }]).map((c) => c.id)).toEqual(["x"]);
+  expect(filterComics(filed, [{ kind: "genre", value: "Loan" }]).map((c) => c.id)).toEqual(["y"]);
+  expect(filterComics(filed, [{ kind: "genre", value: "Spies" }]).map((c) => c.id)).toEqual(["x"]);      // saved when it was a genre
+  // What the other filters left does not decide whether it is one
+  const some = filed.map((c) => (c.id === "x" ? { ...c, labels: ["Loan"], finished: 1 } : c));
+  for (const filters of [[{ kind: "show", value: "finished" }, { kind: "genre", value: "Loan" }], [{ kind: "genre", value: "Loan" }, { kind: "show", value: "finished" }]] as never[])
+    expect(filterComics(some, filters)).toEqual([]);
   expect(by("tag", "t")).toEqual(["a"]);
   expect(by("tag")).toEqual(["b", "c", "d"]);
   expect(by("author", "B")).toEqual(["a"]);
@@ -112,7 +120,7 @@ test("grouping keeps volume order, the place of the first, and comics without a 
 
 test("genres are counted once for each comic", () => {
   const list = [{ genres: ["Manga", "Fantasy", "Manga"] }, { genres: ["Fantasy"] }, { genres: [] }] as unknown as Comic[];
-  expect(countGenres(list)).toEqual([["Fantasy", 2], ["Manga", 1]]);
+  expect(countNames(list, "genres")).toEqual([["Fantasy", 2], ["Manga", 1]]);
 });
 
 test("how far a series is, by the volumes that have a file", () => {

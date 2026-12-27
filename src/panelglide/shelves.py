@@ -60,7 +60,7 @@ def entries(rows):
                                    "pages_done", "unsure_pages", "publisher", "year", "library", "genres", "tags", "added", "started",
                                    "finished", "updated", "size", "kind")}
         entry["lacks"] = [name for name, value in (("series", key), ("number", not key or r["series_index"] is not None), ("author", r["authors"]),
-                                                   ("year", r["year"]), ("publisher", r["publisher"]), ("genre", r["genres"]),
+                                                   ("year", r["year"]), ("publisher", r["publisher"]), ("genre", r["genres"] or r.get("labels")),
                                                    ("description", r["description"]),
                                                    ("cover", r.get("cover") or r.get("own_cover") or r.get("cover_page") is not None)) if not value]
         entry.update(series="", series_spelled=series_name(r["series"]), series_key=key, position=0, missing=bool(r["missing"]),
@@ -70,7 +70,7 @@ def entries(rows):
         entry.update(age=r.get("age") if r.get("age_set") is None else r["age_set"], age_file=r.get("age"), rated=r.get("age_set") is not None,
                      stars=r.get("own_stars"), stars_file=r.get("stars"))
         # Only what there is, as a long list has these for each comic. A date of another year than the one in use is not about it
-        entry.update({name: value for name in ("characters", "teams", "arcs", "language", "sorts", "own", "opens") if (value := r.get(name))})
+        entry.update({name: value for name in ("labels", "characters", "teams", "arcs", "language", "sorts", "own", "opens") if (value := r.get(name))})
         if (day := r.get("published")) and day[:4] == str(r["year"]):
             entry["published"] = day
         since = r.get("hidden_at")

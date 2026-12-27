@@ -88,15 +88,15 @@ def catalog(store, me, comics):
     if admin:
         tags = {t["id"]: t["name"] for t in store.tags()}
     out = io.StringIO()
-    names = ["Title", "Authors", "Series", "Number", "Kind", "Genres", "Publisher", "Published", "Language", "ISBN", "Age rating", "My stars", "Progress", "Finished",
-             "Pages", "Size in bytes", "Added", *(["Tags", "File"] if admin else [])]
+    names = ["Title", "Authors", "Series", "Number", "Kind", "Genres", "Tags", "Publisher", "Published", "Language", "ISBN", "Age rating", "My stars", "Progress", "Finished",
+             "Pages", "Size in bytes", "Added", *(["My tags", "File"] if admin else [])]
     sheet = csv.writer(out)
     sheet.writerow(names)
     wanted = [rows[key] for key in dict.fromkeys(comics) if key in rows]
     for r, e in zip(wanted, entries(wanted)):
         number = e["series_index"]
         line = [e["title"], "; ".join(e["authors"]), e["series_spelled"], int(number) if number is not None and number == int(number) else number, "Book" if e["kind"] == "book" else "Comic",
-                "; ".join(e["genres"]), e["publisher"], r["published"] or e["year"], r["language"], r["isbn"], e["age"], e["stars"], _progress(e), _day(e["finished"]),
+                "; ".join(e["genres"]), "; ".join(e.get("labels", ())), e["publisher"], r["published"] or e["year"], r["language"], r["isbn"], e["age"], e["stars"], _progress(e), _day(e["finished"]),
                 "" if e["kind"] == "book" else e["page_count"] or "", e["size"], _day(e["added"])]
         if admin:
             line += ["; ".join(sorted(tags[t] for t in e["tags"] if t in tags)), r["path"]]

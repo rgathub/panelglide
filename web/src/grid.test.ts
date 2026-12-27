@@ -8,7 +8,7 @@ const comic = (id: string, more: Partial<Comic> = {}) => ({
 const rows = [rowOf(comic("a")), rowOf(comic("b", { series: "", series_spelled: "", series_index: null })), rowOf(comic("c", { genres: [] }))];
 
 test("a row holds what can be typed", () => {
-  expect(rows[0]).toEqual({ id: "a", title: "A", series: "S", series_index: "1", year: "2000", publisher: "P", authors: "Ann", genres: "Horror", characters: "", teams: "", arcs: "", language: "" });
+  expect(rows[0]).toEqual({ id: "a", title: "A", series: "S", series_index: "1", year: "2000", publisher: "P", authors: "Ann", genres: "Horror", labels: "", characters: "", teams: "", arcs: "", language: "" });
 });
 
 test("only changed rows and fields are sent, as values", () => {

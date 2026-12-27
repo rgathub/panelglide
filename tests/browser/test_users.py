@@ -3,7 +3,7 @@ import re
 
 import pytest
 from helpers import OPF, make_comic
-from screen import BESIDE, NEW, cards, expect, fact, make_kid, read, row, sign_in, sign_out, wait_until
+from screen import BESIDE, NEW, cards, expect, fact, make_kid, read, row, show, sign_in, sign_out, wait_until
 
 from panelglide.scan import scan
 
@@ -40,7 +40,11 @@ def test_tag_a_series_and_make_a_child_profile(page, server):
     page.get_by_role("link", name="Library").click()
     assert cards(page) == ["West 1", "West 2"]
     expect(page.get_by_role("button", name="Select")).to_be_visible()       # to mark and to collect
-    assert "Tag" not in page.get_by_label("Show", exact=True).inner_text()
+    page.get_by_role("button", name="Show: All comics").click()
+    page.get_by_role("menuitem", name="Tag").click()
+    expect(page.get_by_role("menu", name="Tag").get_by_role("menuitemcheckbox")).to_have_text(["Comics"])       # of the files, not the admin's
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
     page.get_by_role("combobox", name="Search").fill("w")
     expect(page.locator("#found a").first).to_be_visible()
     assert "East" not in page.locator("#found").inner_text()
@@ -166,12 +170,12 @@ def test_select_comics_in_the_library_and_tag_them(page, server):
     page.evaluate("scrollTo(0, 0)")
     expect(page.get_by_text("3 selected")).to_be_in_viewport()
     page.set_viewport_size({"width": 1440, "height": 860})
-    page.get_by_label("Show", exact=True).select_option("tag:")
+    show(page, "tag:")
     expect(page.get_by_role("heading", name="3 of 5 comics")).to_be_visible()
     page.get_by_role("button", name="Group series").click()
     page.get_by_role("checkbox", name="West", exact=True).check()
     expect(page.get_by_text("2 selected")).to_be_visible()
-    page.get_by_label("Show", exact=True).select_option(label="Kid")
+    show(page, f"tag:{server.store.tags()[0]['id']}")
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_visible()
     page.get_by_role("button", name="Select", exact=True).click()
     page.get_by_role("link", name="Plain").click(position=BESIDE)
@@ -687,9 +691,9 @@ def test_a_short_part_of_settings_does_not_scroll(page, server):
     assert page.evaluate("document.documentElement.scrollHeight") == 860
 
 
-def test_genres_are_tags_too(page, server):
+def test_tags_of_files_beside_the_admins_own(page, server):
     key = make_kid(server, "Plain")
-    server.store.tag(server.store.save_tag("comics"), [row(server, "West 2")["id"]], True)       # its genre is Comics
+    server.store.tag(server.store.save_tag("comics"), [row(server, "West 2")["id"]], True)       # its file has the tag Comics
     west = f"{server.url}/#/comic/{row(server, 'West 1')['id']}"
     page.goto(west)
     expect(fact(page, "Tags")).to_have_text("Comics")
@@ -703,27 +707,27 @@ def test_genres_are_tags_too(page, server):
     expect(fact(page, "Tags")).to_have_text("comics")       # once, as the admin's own
     # Beside the admin's own under Settings, and only those can be chosen for a user
     page.goto(server.url + "/#/settings/tags")
-    found = page.get_by_role("region", name="From genres")
+    found = page.get_by_role("region", name="From your files")
     expect(found.get_by_role("listitem")).to_have_text(["Comics2 comicsRenameRemove", "Manga1 comicRenameRemove"])
     page.goto(f"{server.url}/#/settings/users/{key}")
     expect(page.get_by_role("group", name="Tags").get_by_label("Kid")).to_be_checked()
     expect(page.get_by_role("group", name="Tags").get_by_label("Manga")).to_have_count(0)
 
 
-def test_a_genre_opens_nothing_to_a_child(page, server):
+def test_a_tag_of_a_file_opens_nothing_to_a_child(page, server):
     make_kid(server, "West 1")
     sign_out(page, server)
     sign_in(page, NEW, "Kid")
     page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
     expect(fact(page, "Tags")).to_have_text("Comics")       # not Kid: only the admin sees that
     fact(page, "Tags").get_by_role("link", name="Comics").click()
-    expect(page.get_by_role("heading", name="1 of 1 comic")).to_be_visible()       # West 2 has the genre, and stays hidden
+    expect(page.get_by_role("heading", name="1 of 1 comic")).to_be_visible()       # West 2 has the tag, and stays hidden
 
 
-def test_from_genres_is_about_the_library_in_the_top_bar(page, server):
+def test_tags_of_files_are_about_the_library_in_the_top_bar(page, server):
     page.goto(server.url + "/#/settings/tags")
-    found = page.get_by_role("region", name="From genres")
-    expect(found.get_by_text("in Comics are tags too")).to_be_visible()
+    found = page.get_by_role("region", name="From your files")
+    expect(found.get_by_text("Listed are those in Comics.")).to_be_visible()
     found.get_by_role("link", name="Comics").click()
     expect(page.get_by_role("link", name="West 2").first).to_be_visible()
     assert set(cards(page)) == {"West 1", "West 2"}       # as many as it said
@@ -739,7 +743,7 @@ def test_genres_that_do_not_load_say_so(page, server):
     page.route("**/api/comics*", lambda route: route.fulfill(status=500, json={"detail": "Broken"}))
     page.goto(server.url + "/#/settings/tags")
     page.reload()       # Home had them already
-    expect(page.get_by_role("region", name="From genres").get_by_role("alert")).to_be_visible()
+    expect(page.get_by_role("alert").filter(has_text="did not load")).to_be_visible()
     page.problems.clear()       # the browser logs the refused request
 
 
