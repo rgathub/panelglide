@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-27
+
+Menus for the filters and the order in the library, and tags of your files that are kept as tags. Your data is kept, and nobody has to sign in again. The
+update changes the database, and saves a copy of it first. With many titles, the first scan after it takes a few minutes longer.
+
 New: menus in the library for what is shown and in which order. The filters are in groups, such as Genre, Author and Year, and each opens its choices
 beside it, or in its place on a phone. A long list has a box to type in, and the menu says what is on. Choose a filter again to take it off, and an order
 again to turn it round.
