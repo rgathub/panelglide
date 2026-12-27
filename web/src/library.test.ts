@@ -131,6 +131,7 @@ test("capitals make no other genre or tag", () => {
   expect(ids(filterComics(list, [{ kind: "label", value: "Élan" }]))).toEqual(["a", "c", "e"]);
   expect(ids(filterComics(list, [{ kind: "genre", value: "ÉLAN" }]))).toEqual(["a", "c", "e"]);       // from when tags were genres
   expect(sameFilter({ kind: "label", value: "Élan" }, { kind: "label", value: "élan" })).toBe(true);
+  expect(sameFilter({ kind: "label", value: "Straße" }, { kind: "label", value: "STRASSE" })).toBe(true);
   expect(sameFilter({ kind: "label", value: "Élan" }, { kind: "genre", value: "Élan" })).toBe(false);
   expect(sameFilter({ kind: "author", value: "Ann" }, { kind: "author", value: "ann" })).toBe(false);
 });

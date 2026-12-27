@@ -254,7 +254,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 
 - Put tags on a comic's page, on a series' page for all its volumes, or on the comics you select. Only the admin sees them.
 - The tags that a file has, from Calibre or `ComicInfo.xml`, show beside them for everyone, to find related comics, and are filters in the library. They never decide what someone sees; only the admin's own tags do.
-- Genres that differ only in capitals, such as Manga and manga, count as one, and so do tags. The name is shown as most titles have it.
+- Genres that differ only in capitals, such as Manga and manga, count as one, and so do tags. Lists show the name as most titles have it, and a title's own page as its file does.
 - The admin can rename, merge or remove a genre or a tag of the files in Settings, under Tags. That holds for every library and for comics added later, and can be undone there. Your files are not changed.
 - An age limit on a profile hides comics rated older, and comics without a rating unless you allow them. It comes on top of the tags and libraries.
 - Rate comics where you tag them: Everyone, 10+, Teen 13+, Mature 17+ or Adults 18+. Until you do, the AgeRating in a comic's `ComicInfo.xml` counts, if there is one. So a file can show itself to someone with a limit, within their tags and libraries.
