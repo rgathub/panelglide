@@ -4,7 +4,7 @@ import stat
 from pathlib import PurePath
 
 from .details import hold
-from .scan import without_opf
+from .scan import described, without_opf
 from .uploads import Problem
 
 COMICS = (".cbz", ".cbr")
@@ -102,11 +102,12 @@ def delete(store, folders, comic, name, size, modified):
         if (file["size"], file["modified"]) != (size, modified):
             raise Problem(409, "This file has changed since the list was opened, so it was not deleted")
         target = folders.path(comic).with_name(name)
-        cover, entry = _is(target, "cover.jpg"), without_opf(store, folders.path(comic), comic) if _is(target, "metadata.opf") else None
+        cover, path, opf = _is(target, "cover.jpg"), folders.path(comic), _is(target, "metadata.opf")
+        entries = (described(store, path, comic["path"], comic["fingerprint"]), without_opf(store, path, comic)) if opf else None
         with store.db() as db:      # both or neither
             db.execute("BEGIN IMMEDIATE")
-            if entry:
-                hold(db, comic["id"], entry)
+            if entries:
+                hold(db, comic["id"], *entries)
             if cover:
                 db.execute("UPDATE comics SET cover=0 WHERE id=?", (comic["id"],))
             target.unlink()

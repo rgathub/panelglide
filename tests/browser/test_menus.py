@@ -154,7 +154,7 @@ def test_escape_closes_the_menu_from_its_button(page, server):
 
 
 def test_a_name_that_is_a_genre_and_a_tag_says_that_both_change(page, server):
-    edit(server, "West 1", genres=["Manga"])        # a tag in the file of East 1
+    edit(server, "West 1", genres=["manga"])        # "Manga" is a tag in the file of East 1
     page.goto(server.url + "/#/settings/tags")
     said = page.get_by_text("There is a genre and a tag with this name. Both change.")
     files = page.get_by_role("region", name="From your files")

@@ -201,8 +201,10 @@ def _library(db, comic_id):
 
 def _part(db, comic_id, entry):
     """Genres that were corrected while the tags of the files were among them. Those that the file has as tags become tags, and what was taken off stays off."""
-    kept = read(db, comic_id)["genres"]
-    for field, value in (("genres", [n for n in kept if n not in entry["labels"] or n in entry["genres"]]), ("labels", [n for n in entry["labels"] if n in kept])):
+    now = read(db, comic_id)
+    kept, typed = now["genres"], now["labels"] if "labels" in found(db, comic_id) else []       # tags typed since the update
+    labels = [n for n in entry["labels"] if n in kept or n in typed]
+    for field, value in (("genres", [n for n in kept if n not in entry["labels"] or n in entry["genres"]]), ("labels", labels + [n for n in typed if n not in labels])):
         write(db, comic_id, field, value)
         if value == entry[field]:
             db.execute("DELETE FROM corrected WHERE comic_id=? AND field=?", (comic_id, field))
@@ -220,7 +222,8 @@ def keep(db, comic_id, entry, library=""):
     if known := rules(db, library or _library(db, comic_id)):
         entry = fitted(entry, known, "creators")
         entry["authors"] = ", ".join(entry["creators"]) or entry["authors"]
-    if db.execute("DELETE FROM settings WHERE key='part:' || ?", (comic_id,)).rowcount:
+    # Not while its ComicInfo.xml cannot be read, as that may have tags
+    if not entry.get("unread") and db.execute("DELETE FROM settings WHERE key='part:' || ?", (comic_id,)).rowcount:
         _part(db, comic_id, entry)
     corrected = found(db, comic_id)
     if not corrected:
@@ -234,8 +237,9 @@ def keep(db, comic_id, entry, library=""):
     return entry
 
 
-def hold(db, comic_id, entry):
-    """Keep the details in use, as corrections, where a scan would find something else from now on: `entry`."""
+def hold(db, comic_id, before, entry):
+    """Keep the details in use, as corrections, where a scan would find something else from now on: `entry`, and not `before` any more."""
+    keep(db, comic_id, before)      # parts what was corrected before the update, while the tags are known
     now, entry = read(db, comic_id), keep(db, comic_id, entry)
     for field in FIELDS:
         value = entry[SCANNED.get(field, field)]

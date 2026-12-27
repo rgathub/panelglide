@@ -1,9 +1,12 @@
 import json
 from datetime import datetime, timezone
 
-from helpers import rows, sign_in, work
+from helpers import rows, sign_in, with_info, work
 from PIL import Image
 
+from panelglide import files
+from panelglide.details import change
+from panelglide.libraries import Folders
 from panelglide.scan import scan
 from panelglide.store import Store
 
@@ -154,3 +157,58 @@ def test_a_correction_that_only_took_nothing_off_is_none_any_more(store, library
     scan(store, library.parent)
     now, found = store.details(comic["id"])
     assert (now["genres"], now["labels"], found) == ([], tags, {})
+
+
+def as_before(store, comic_id, genres, found):
+    """As version 31 had it: the tags of the files among the genres, which were corrected."""
+    with store.db() as db:
+        db.execute("DELETE FROM comic_labels")
+        db.execute("DELETE FROM comic_tags WHERE comic_id=?", (comic_id,))
+        db.execute("DELETE FROM comic_info")      # as the update does, where it has tags
+        db.executemany("INSERT INTO comic_tags VALUES (?,?,?)", [(comic_id, i, name) for i, name in enumerate(genres)])
+        db.execute("INSERT INTO corrected VALUES (?,'genres',?)", (comic_id, json.dumps(found)))
+        db.execute("PRAGMA user_version=31")
+    return Store(store.data)
+
+
+def test_corrected_genres_wait_for_a_file_that_cannot_be_read(store, library, monkeypatch):
+    (library / "A/Good (1)/metadata.opf").unlink()
+    with_info(library / "A/Good (1)/good.cbz", "<ComicInfo><Title>Tagged</Title><Genre>Drama</Genre><Tags>Manga, Horror</Tags></ComicInfo>")
+    scan(store, library.parent)
+    key = rows(store)["Tagged"]["id"]
+    store = as_before(store, key, ["Drama", "Manga"], ["Drama", "Manga", "Horror"])
+
+    def fails(path):
+        raise OSError("the share is away")
+    with monkeypatch.context() as m:
+        m.setattr("panelglide.scan.read_comicinfo", fails)
+        scan(store, library.parent)
+        assert store.details(key)[0]["genres"] == ["Drama", "Manga"]
+    scan(store, library.parent)
+    now, found = store.details(key)
+    assert (now["genres"], now["labels"]) == (["Drama"], ["Manga"]) and found == {"labels": ["Manga", "Horror"]}
+
+
+def test_a_tag_typed_before_the_first_scan_stays(store, library):
+    write(library, OPF)
+    scan(store, library.parent)
+    key = rows(store)["Good, Vol. 1"]["id"]
+    store = as_before(store, key, ["Manga", "Fantasy"], ["Manga", "Fantasy", "Horror"])
+    with store.db() as db:
+        change(db, key, {"labels": ["Mine"]})
+    scan(store, library.parent)
+    now, found = store.details(key)
+    assert (now["genres"], now["labels"]) == ([], ["Manga", "Fantasy", "Mine"]) and found == {"labels": ["Manga", "Fantasy", "Horror"]}
+
+
+def test_corrected_genres_are_parted_before_their_file_is_deleted(store, library):
+    write(library, OPF)
+    scan(store, library.parent)
+    key = rows(store)["Good, Vol. 1"]["id"]
+    store = as_before(store, key, ["Manga", "Heist"], ["Manga", "Fantasy", "Horror"])
+    folders, comic = Folders(library.parent), store.comic(key)
+    file = next(f for f in files.files(store, folders, comic)["files"] if f["name"] == "metadata.opf")
+    files.delete(store, folders, comic, "metadata.opf", file["size"], file["modified"])
+    scan(store, library.parent)
+    now, _ = store.details(key)
+    assert (now["genres"], now["labels"]) == (["Heist"], ["Manga"])
