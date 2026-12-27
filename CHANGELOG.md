@@ -7,7 +7,8 @@ Fixed:
 - Titles kept on a device, with the places, bookmarks and highlights that were not sent yet, were removed when a reverse proxy, such as Traefik, answered "not
   found" while PanelGlide was stopped. That now counts as no connection, and only PanelGlide itself can say that a title is gone.
 - On a connection that hangs, the place of a title that is not kept on the device was no longer saved, and nothing said so. It is now sent again after 15
-  seconds, and the reader says that the place is not saved yet.
+  seconds, and the reader says that the place is not saved yet. Marking a title as finished or unread no longer waits without end either.
+- An upload started again from the beginning, or stopped for good, when a reverse proxy answered "not found" for a moment. It now goes on where it was.
 
 ## [1.10.2] - 2026-12-27
 

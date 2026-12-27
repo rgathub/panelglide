@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { dropPlace, Keeper, unsaved } from "./place";
+import { dropPlace, keepPlace, Keeper, unsaved } from "./place";
 
 let ids: string[], repeats: string[], calls: unknown[][], fail: boolean, saved: boolean[], keeper: Keeper;
 const answer = (...call: unknown[]) => { calls.push(call); return fail ? Promise.reject(new Error("offline")) : Promise.resolve(); };
@@ -200,4 +200,15 @@ test("saving goes on after reading in private, without the time in between", asy
   keeper.silent(false); keeper.moved(at(6)); await wait(10_000); keeper.hidden();
   expect(of("place")).toEqual([[at(6)]]);
   expect(of("reading")).toEqual([[10, 1]]);
+});
+test("taking back a finish on a connection that hangs goes on trying", async () => {
+  const limit = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => AbortSignal.abort(new DOMException("", "TimeoutError")));
+  vi.stubGlobal("fetch", (_: string, { signal }: RequestInit) => new Promise((_, no) => { if (signal?.aborted) no(signal.reason); }));
+  const kept = keepPlace("a", at(3));
+  await wait(1000);
+  await kept;
+  expect(limit).toHaveBeenCalledWith(15_000);
+  expect(of("place")).toEqual([[{ ...at(3), undo: true }]]);
+  limit.mockRestore();
+  vi.unstubAllGlobals();
 });
