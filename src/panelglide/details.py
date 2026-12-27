@@ -199,6 +199,17 @@ def _library(db, comic_id):
     return row[0] if row else ""
 
 
+def _part(db, comic_id, entry):
+    """Genres that were corrected while the tags of the files were among them. Those that the file has as tags become tags, and what was taken off stays off."""
+    kept = read(db, comic_id)["genres"]
+    for field, value in (("genres", [n for n in kept if n not in entry["labels"] or n in entry["genres"]]), ("labels", [n for n in entry["labels"] if n in kept])):
+        write(db, comic_id, field, value)
+        if value == entry[field]:
+            db.execute("DELETE FROM corrected WHERE comic_id=? AND field=?", (comic_id, field))
+        else:
+            db.execute("INSERT OR IGNORE INTO corrected VALUES (?,?,?)", (comic_id, field, json.dumps(entry[field])))
+
+
 def keep(db, comic_id, entry, library=""):
     """What a scan should save: the entry it made, but with the corrections. Notes what it found beneath them."""
     row = db.execute("SELECT uploaded FROM comics WHERE id=?", (comic_id,)).fetchone()
@@ -209,6 +220,8 @@ def keep(db, comic_id, entry, library=""):
     if known := rules(db, library or _library(db, comic_id)):
         entry = fitted(entry, known, "creators")
         entry["authors"] = ", ".join(entry["creators"]) or entry["authors"]
+    if db.execute("DELETE FROM settings WHERE key='part:' || ?", (comic_id,)).rowcount:
+        _part(db, comic_id, entry)
     corrected = found(db, comic_id)
     if not corrected:
         return entry

@@ -121,15 +121,15 @@ const kindOf = (f: Filter) => (f.kind === "own" ? `own ${ownOf(f.value)?.[0]}` :
 export const withFilter = (filters: Filter[], one: Filter): Filter[] =>
   filters.some((f) => kindOf(f) === kindOf(one)) ? filters.map((f) => (kindOf(f) === kindOf(one) ? one : f)) : [...filters, one];
 
-/** The comics that all the filters let through. */
-export const filterComics = (list: Comic[], filters: Filter[], now = Date.now() / 1000): Comic[] => filters.reduce((left, f) => filtered(left, f, now), list);
+/** The comics that all the filters let through. `all` are those of the library, where `list` is only some of them. */
+export const filterComics = (list: Comic[], filters: Filter[], now = Date.now() / 1000, all = list): Comic[] => filters.reduce((left, f) => filtered(left, f, now, all), list);
 
 const DAYS = { week: 7, month: 31, year: 366 };
 
-function filtered(list: Comic[], { kind, value }: Filter, now: number): Comic[] {
+function filtered(list: Comic[], { kind, value }: Filter, now: number, all: Comic[]): Comic[] {
   const [from, to] = kind === "years" ? value.split("-") : [], own = kind === "own" ? ownOf(value) : null;
   // A filter that was saved, or a link, from when the tags of files were genres
-  const tag = kind === "genre" && !list.some((c) => c.genres.includes(value));
+  const tag = kind === "genre" && !all.some((c) => c.genres.includes(value));
   return list.filter((c) => {
     switch (kind) {
       case "genre": return tag ? !!c.labels?.includes(value) : c.genres.includes(value);

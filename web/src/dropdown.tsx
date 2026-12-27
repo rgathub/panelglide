@@ -119,7 +119,13 @@ export function Dropdown({ label, now, active, rows, single }: Props) {
   return (
     <div class="drop" ref={box} onFocusOut={(e) => { if (open && e.relatedTarget && !box.current!.contains(e.relatedTarget as Node)) close(false); }}>
       <button type="button" ref={button} class="button drop-button" aria-haspopup="menu" aria-expanded={open} aria-label={`${label}: ${now}`} data-active={active || undefined}
-        onClick={() => (open ? close() : setOpen(true))} onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}>
+        onClick={() => (open ? close() : setOpen(true))} onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && !open) setOpen(true);
+          else if (e.key === "Escape" && open) close();       // Shift and Tab lead here from a box to type in
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}>
         <span>{now}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
       </button>
       {open && !instead && (

@@ -138,3 +138,31 @@ def test_a_library_that_waits_for_its_scan_says_so(page, server):
         expect(page.get_by_text("Scanning", exact=True)).to_have_count(1)
         expect(page.get_by_text("Waiting", exact=True)).to_have_count(1)
     assert len(names) >= 2
+
+
+def test_escape_closes_the_menu_from_its_button(page, server):
+    """Shift and Tab lead there from a box to type in."""
+    page.goto(server.url + "/#/library")
+    button(page, "Show: All comics").click()
+    menu = page.get_by_role("menu", name="Show")
+    expect(menu).to_be_visible()
+    button(page, "Show: All comics").focus()
+    expect(menu).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+    expect(button(page, "Show: All comics")).to_be_focused()
+
+
+def test_a_name_that_is_a_genre_and_a_tag_says_that_both_change(page, server):
+    edit(server, "West 1", genres=["Manga"])        # a tag in the file of East 1
+    page.goto(server.url + "/#/settings/tags")
+    said = page.get_by_text("There is a genre and a tag with this name. Both change.")
+    files = page.get_by_role("region", name="From your files")
+    button(files, "Remove Manga").click()
+    expect(said).to_be_visible()
+    button(files, "Cancel").click()
+    button(files, "Rename Manga").click()
+    expect(said).to_be_visible()
+    button(files, "Cancel").click()
+    button(files, "Rename Comics").click()
+    expect(said).to_have_count(0)

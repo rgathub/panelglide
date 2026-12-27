@@ -1681,5 +1681,6 @@
   "{{what}} could not be marked: {{why}}": "No se ha podido marcar {{what}}: {{why}}",
   "{{what}} will count as finished today in Stats.": "Contará como terminado hoy en Estadísticas: {{what}}.",
   "{{when}}: {{what}}": "{{when}}: {{what}}",
-  "{{year}}s": "Década de {{year}}"
+  "{{year}}s": "Década de {{year}}",
+  "There is a genre and a tag with this name. Both change.": "Hay un género y una etiqueta con este nombre. Cambian los dos."
 }

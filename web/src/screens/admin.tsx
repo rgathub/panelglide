@@ -215,7 +215,7 @@ function Renamed({ name, onName }: { name: string; onName: (name: string) => Pro
 }
 
 /** A genre or a tag of the files, to give it another name or leave it out. Says first when it becomes one with another. */
-function GenreRow({ kind, name, n, one, all, onChange }: { kind: "genre" | "label"; name: string; /** What it is on. */ one: "comic" | "title"; n: number; all: string[]; onChange: () => Promise<unknown> }) {
+function GenreRow({ kind, name, n, one, all, both, onChange }: { kind: "genre" | "label"; name: string; /** What it is on. */ one: "comic" | "title"; n: number; all: string[]; /** There is a genre and a tag with this name, and they change together. */ both: boolean; onChange: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false), [into, setInto] = useState(""), [problem, setProblem] = useState("");
   const field = useRef<HTMLInputElement>(null), opener = useReturn(open);
   const close = () => { setOpen(false); setInto(""); setProblem(""); };
@@ -253,10 +253,12 @@ function GenreRow({ kind, name, n, one, all, onChange }: { kind: "genre" | "labe
             <input ref={(el) => { if (el && !field.current) el.focus(); field.current = el; }} class="field" aria-label={t("New name for {{name}}", { name })} list="all-genres" defaultValue={name} maxLength={100} required />
             <button class="button">{t("Save")}</button>
             <button type="button" class="button" onClick={close}>{t("Cancel")}</button>
+            {both && <p>{t("There is a genre and a tag with this name. Both change.")}</p>}
             {problem && <p class="problem" role="alert">{problem}</p>}
           </form>
         )}
         {!open && <Asking button={t("Remove")} what={t("Remove {{name}}", { name })} sure={t("Remove {{name}}", { name })} onYes={() => put("")}>
+          {both && `${t("There is a genre and a tag with this name. Both change.")} `}
           {one === "title" ? t("It is taken off all titles, also ones added later. You can undo it here.") : t("It is taken off all comics, also ones added later. You can undo it here.")}
         </Asking>}
       </div>
@@ -300,7 +302,7 @@ export function Tags() {
           <h2 id={`from-${kind}`}>{heading}</h2>
           <p>{kind === "genre" ? t("Genres come from the ComicInfo.xml in a comic, from Match, or from you.") : t("These tags come from Calibre and from the files themselves.")} {where && t("Listed are those in {{library}}.", { library: where })} {t("They never decide what a user sees. A new name counts in every library, also for what is added later. Your files stay as they are.")}</p>
           <ul class="rows">
-            {names.map(([name, n]) => <GenreRow key={name} kind={kind} one={one} name={name} n={n} all={known?.genres ?? []} onChange={changed} />)}
+            {names.map(([name, n]) => <GenreRow key={name} kind={kind} one={one} name={name} n={n} all={known?.genres ?? []} both={parts.every(([, , of]) => of.some(([other]) => other === name))} onChange={changed} />)}
           </ul>
         </section>
       ))}

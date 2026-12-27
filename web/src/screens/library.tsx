@@ -44,7 +44,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
 
   const shown = useMemo(() => {
     const all = data ?? [];
-    const found = filterComics(kind === "search" ? search(all, value).comics : all, filters);
+    const found = filterComics(kind === "search" ? search(all, value).comics : all, filters, undefined, all);
     return sortComics(found, sort, descending, seed);
   }, [data, kind, value, filters, sort, descending, seed]);
   const [fault, setFault] = useState("");

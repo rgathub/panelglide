@@ -94,6 +94,10 @@ test("each filter", () => {
   expect(filterComics(filed, [{ kind: "label", value: "Loan" }]).map((c) => c.id)).toEqual(["x"]);
   expect(filterComics(filed, [{ kind: "genre", value: "Loan" }]).map((c) => c.id)).toEqual(["y"]);
   expect(filterComics(filed, [{ kind: "genre", value: "Spies" }]).map((c) => c.id)).toEqual(["x"]);      // saved when it was a genre
+  // What the other filters left does not decide whether it is one
+  const some = filed.map((c) => (c.id === "x" ? { ...c, labels: ["Loan"], finished: 1 } : c));
+  for (const filters of [[{ kind: "show", value: "finished" }, { kind: "genre", value: "Loan" }], [{ kind: "genre", value: "Loan" }, { kind: "show", value: "finished" }]] as never[])
+    expect(filterComics(some, filters)).toEqual([]);
   expect(by("tag", "t")).toEqual(["a"]);
   expect(by("tag")).toEqual(["b", "c", "d"]);
   expect(by("author", "B")).toEqual(["a"]);

@@ -310,11 +310,13 @@ ALTER TABLE collections ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS collection_gaps (id INTEGER PRIMARY KEY, collection_id TEXT NOT NULL, position INTEGER NOT NULL,
   series TEXT NOT NULL, number TEXT NOT NULL, volume TEXT NOT NULL, year TEXT NOT NULL);
 """
-# The tags of the files were among the genres (`comic_tags`). The next scan parts them. What EPUBs say were all tags; a ComicInfo.xml with some is read again
+# The tags of the files were among the genres (`comic_tags`). The next scan parts them, also in
+# what was corrected, which `part:` marks. What EPUBs say were all tags; a ComicInfo.xml with some is read again
 TO_VERSION_32 = """
 CREATE TABLE IF NOT EXISTS comic_labels (comic_id TEXT, position INTEGER, name TEXT NOT NULL, PRIMARY KEY (comic_id, position));
 DELETE FROM comic_info WHERE json_extract(found, '$.tags') IS NOT NULL;
 UPDATE epubs SET found=json_set(json_remove(found, '$.details.tags'), '$.details.labels', json_extract(found, '$.details.tags')) WHERE json_extract(found, '$.details.tags') IS NOT NULL;
+INSERT OR REPLACE INTO settings SELECT 'part:' || comic_id, 'true' FROM corrected WHERE field='genres';
 """
 MOST_FILTERS = 50
 MOST_LOOKS = 20

@@ -1589,5 +1589,6 @@
   "{{what}} could not be marked: {{why}}": "मार्क नहीं हो पाया: {{what}}: {{why}}",
   "{{what}} will count as finished today in Stats.": "आँकड़ों में आज पूरा पढ़ा गिना जाएगा: {{what}}।",
   "{{when}}: {{what}}": "{{when}}: {{what}}",
-  "{{year}}s": "{{year}} का दशक"
+  "{{year}}s": "{{year}} का दशक",
+  "There is a genre and a tag with this name. Both change.": "इस नाम की एक विधा और एक टैग दोनों हैं। दोनों बदलेंगे।"
 }

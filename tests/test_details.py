@@ -1,9 +1,11 @@
+import json
 from datetime import datetime, timezone
 
 from helpers import rows, sign_in, work
 from PIL import Image
 
 from panelglide.scan import scan
+from panelglide.store import Store
 
 OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:title>Good, Vol. 1</dc:title><dc:creator>Ann A</dc:creator><dc:creator>Bo B</dc:creator>
@@ -116,3 +118,39 @@ def test_a_series_number_must_be_a_number(client, store, library):
     assert rows(store)["Good, Vol. 1"]["series_index"] is None
     sign_in(client)
     assert client.get("/api/comics").status_code == 200
+
+
+def test_genres_corrected_before_the_tags_had_their_place(store, library):
+    """Up to version 31 the tags of the files were among the genres. What was taken off, added or kept there stays so."""
+    write(library, OPF)
+    scan(store, library.parent)
+    comic, tags, _ = details(store, "Good, Vol. 1")
+    assert tags == ["Manga", "Fantasy", "Horror"]
+    with store.db() as db:      # as it was: Horror taken off, and Heist typed
+        db.execute("DELETE FROM comic_labels")
+        db.executemany("INSERT INTO comic_tags VALUES (?,?,?)", [(comic["id"], i, name) for i, name in enumerate(("Manga", "Fantasy", "Heist"))])
+        db.execute("INSERT INTO corrected VALUES (?,'genres',?)", (comic["id"], json.dumps(tags)))
+        db.execute("PRAGMA user_version=31")
+    store = Store(store.data)
+    for _ in range(2):
+        scan(store, library.parent)
+        now, found = store.details(comic["id"])
+        assert (now["genres"], now["labels"]) == (["Heist"], ["Manga", "Fantasy"])
+        assert found == {"genres": [], "labels": ["Manga", "Fantasy", "Horror"]}
+    with store.db() as db:
+        assert not db.execute("SELECT 1 FROM settings WHERE key LIKE 'part:%'").fetchone()
+
+
+def test_a_correction_that_only_took_nothing_off_is_none_any_more(store, library):
+    write(library, OPF)
+    scan(store, library.parent)
+    comic, tags, _ = details(store, "Good, Vol. 1")
+    with store.db() as db:
+        db.execute("DELETE FROM comic_labels")
+        db.executemany("INSERT INTO comic_tags VALUES (?,?,?)", [(comic["id"], i, name) for i, name in enumerate(tags)])
+        db.execute("INSERT INTO corrected VALUES (?,'genres','[\"Manga\"]')", (comic["id"],))
+        db.execute("PRAGMA user_version=31")
+    store = Store(store.data)
+    scan(store, library.parent)
+    now, found = store.details(comic["id"])
+    assert (now["genres"], now["labels"], found) == ([], tags, {})
