@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from screen import button, cards, chips, edit, expect, row, shelf, show, sort, wait_until
+from screen import button, chips, edit, expect, row, shelf, show, shows, sort, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -35,7 +35,7 @@ def test_the_page_of_a_comic_leads_to_others(page, server, width):
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     facts.get_by_role("link", name="Echo").click()
     expect(chips(page).get_by_role("listitem").first).to_have_text("Echo×")
-    assert cards(page) == ["West 1", "West 2"]
+    shows(page, ["West 1", "West 2"])
     page.goto(f"{server.url}/#/comic/{row(server, 'Plain')['id']}")
     expect(page.get_by_role("heading", name="Plain")).to_be_visible()
     for name in ("Characters", "Teams", "Story arcs", "Language", "ISBN", "Links"):
@@ -67,12 +67,12 @@ def test_more_filters(page, server):
     server.store.save_place("admin", row(server, "West 2")["id"], 1, 0)
     page.goto(server.url + "/#/library")
     show(page, "character:Ronin")
-    assert cards(page) == ["West 1"]
+    shows(page, ["West 1"])
     button(page, "Clear all").or_(button(page, "Remove filter Ronin")).first.click()
     show(page, "language:fr")
     expect(chips(page)).to_contain_text("French")
     show(page, "read:week")
-    assert cards(page) == ["West 2"]
+    shows(page, ["West 2"])
     button(page, "Clear all").click()
     button(page, "Show: All comics").click()
     page.get_by_role("menuitem", name="Year").click()
@@ -80,7 +80,7 @@ def test_more_filters(page, server):
     page.get_by_label("To year").fill("1995")
     page.keyboard.press("Enter")
     expect(chips(page)).to_contain_text("1990 to 1995")
-    assert cards(page) == ["West 1"]
+    shows(page, ["West 1"])
 
 
 def test_own_columns(page, server):
@@ -89,7 +89,7 @@ def test_own_columns(page, server):
     page.goto(server.url + "/#/library")
     show(page, 'own:["Read",true]')
     expect(chips(page)).to_contain_text("Read: yes")
-    assert cards(page) == ["Plain"]
+    shows(page, ["Plain"])
     page.goto(server.url + "/#/settings/libraries")
     page.get_by_text("Calibre columns").click()
     page.get_by_role("checkbox", name="Everyone sees Read").check()
@@ -125,7 +125,7 @@ def test_a_saved_filter(page, server, width):
     shelf(page, "With Echo").get_by_role("link", name="With Echo", exact=True).click()
     expect(chips(page)).to_contain_text("Echo")
     expect(button(page, "Sort by: Year")).to_be_visible()
-    assert cards(page) == ["West 2", "West 1"]
+    shows(page, ["West 2", "West 1"])
     # Changed, and saved again
     expect(button(page, "Save changes")).to_have_count(0)
     show(page, "team:The Watch")
@@ -140,12 +140,12 @@ def test_a_saved_filter(page, server, width):
     button(page, "Clear all").click()
     expect(button(page, "Rename")).to_have_count(0)
     show(page, f"saved:{server.store.filters('admin')[0]['id']}")
-    assert cards(page) == ["West 1"]
+    shows(page, ["West 1"])
     button(page, "Delete").click()
     button(page, "Delete the filter").click()
     expect(button(page, "Rename")).to_have_count(0)
     assert server.store.filters("admin") == []
-    assert cards(page) == ["West 1"]        # the list stays
+    shows(page, ["West 1"])        # the list stays
 
 
 def test_a_name_that_is_taken_and_an_empty_shelf(page, server):

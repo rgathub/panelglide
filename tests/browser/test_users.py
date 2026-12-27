@@ -3,7 +3,7 @@ import re
 
 import pytest
 from helpers import OPF, make_comic
-from screen import BESIDE, NEW, cards, expect, fact, make_kid, read, row, show, sign_in, sign_out, wait_until
+from screen import BESIDE, NEW, cards, expect, fact, make_kid, read, row, show, shows, sign_in, sign_out, wait_until
 
 from panelglide.scan import scan
 
@@ -38,7 +38,7 @@ def test_tag_a_series_and_make_a_child_profile(page, server):
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     assert "East" not in page.content() and "Plain" not in page.content()
     page.get_by_role("link", name="Library").click()
-    assert cards(page) == ["West 1", "West 2"]
+    shows(page, ["West 1", "West 2"])
     expect(page.get_by_role("button", name="Select")).to_be_visible()       # to mark and to collect
     page.get_by_role("button", name="Show: All comics").click()
     page.get_by_role("menuitem", name="Tag").click()

@@ -1,6 +1,6 @@
 """The menus over the library: what is shown, and in which order."""
 import pytest
-from screen import button, cards, chips, edit, expect, row, row_of, show, sign_in, sort
+from screen import button, cards, chips, edit, expect, row, row_of, show, shows, sign_in, sort
 
 pytestmark = pytest.mark.browser
 
@@ -29,7 +29,7 @@ def test_a_row_leads_to_a_menu_beside_it(page, server, width):
     tags.get_by_role("menuitemcheckbox", name="Manga").click()
     expect(main).to_have_count(0)
     expect(button(page, "Show: Manga")).to_be_focused()
-    assert cards(page) == ["East 1"]
+    shows(page, ["East 1"])
     # Another of its kind takes its place, and one of another kind is added
     show(page, "label:Comics")
     expect(chips(page).get_by_role("listitem")).to_have_text(["Comics×"])
@@ -100,7 +100,7 @@ def test_the_same_order_once_more_turns_it_round(page, server):
     before = cards(page)
     sort(page, "title")
     expect(button(page, "Sorted high to low")).to_be_visible()
-    assert cards(page) == before[::-1]
+    shows(page, before[::-1])
     sort(page, "added")
     expect(button(page, "Sort by: Date added")).to_be_visible()
     button(page, "Sort by: Date added").click()
@@ -118,7 +118,7 @@ def test_genres_and_tags_as_the_files_have_them(page, server):
     expect(page.get_by_role("menu", name="Tag").get_by_role("menuitemcheckbox")).to_have_text(["Comics", "Kid (your own)", "Manga", "No tag of your own"])
     row_of(page, "label:Comics").click()
     show(page, "genre:War")
-    assert cards(page) == ["West 1"]
+    shows(page, ["West 1"])
 
 
 def test_a_library_that_waits_for_its_scan_says_so(page, server):
