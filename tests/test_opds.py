@@ -88,11 +88,11 @@ def test_from_the_start_to_a_comic(reader, store):
 
 def test_an_entry(reader, store, signed):
     comic = rows(store)["Good, Vol. 1"]["id"]
-    signed.put(f"/api/comics/{comic}/details", json={"publisher": "Some & Co", "year": 1999, "description": "First.\n\nSecond <b>.", "genres": ["Manga"]})
+    signed.put(f"/api/comics/{comic}/details", json={"publisher": "Some & Co", "year": 1999, "description": "First.\n\nSecond <b>.", "genres": ["War", "Manga"]})
     [entry] = reader.feed("/opds/search?q=good").iter(A + "entry")
     assert (entry.findtext(A + "id"), entry.find(A + "author").findtext(A + "name")) == (f"urn:panelglide:comic:{comic}", "An Author")
     assert entry.findtext(D + "publisher") == "Some & Co" and entry.findtext(D + "issued") == "1999"
-    assert [c.get("label") for c in entry.findall(A + "category")] == ["Manga"]
+    assert [c.get("label") for c in entry.findall(A + "category")] == ["War", "Manga"]      # each once, though Calibre has Manga too
     assert entry.find(A + "content").get("type") == "text" and "Good, number 1" in entry.findtext(A + "content") and "Second <b>." in entry.findtext(A + "content")
     found = links(entry)
     for size in ("http://opds-spec.org/image", "http://opds-spec.org/image/thumbnail"):

@@ -83,17 +83,15 @@ export function Saving({ all, view, linked, onChange }: { all: SavedFilter[]; vi
 }
 
 /** From one year to another. Either can be left out. */
-export function Years({ onPick, onClose }: { onPick: (years: string) => void; onClose: () => void }) {
+export function Years({ onPick }: { onPick: (years: string) => void }) {
   const [from, setFrom] = useState(""), [to, setTo] = useState(""), value = yearsOf(from, to);
-  const field = (label: string, now: string, set: (text: string) => void, first = false) => (
-    <input ref={(el) => { if (first && el && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="field" inputMode="numeric" maxLength={4} autocomplete="off" aria-label={label} placeholder={label} value={now} onInput={(e) => set(e.currentTarget.value)} />
+  const field = (label: string, now: string, set: (text: string) => void) => (
+    <input class="field" inputMode="numeric" maxLength={4} autocomplete="off" aria-label={label} placeholder={label} value={now} onInput={(e) => set(e.currentTarget.value)} />
   );
   return (
-    <form class="naming years" aria-label={t("Filter by years")} onSubmit={(e) => { e.preventDefault(); if (value) { onPick(value); focusTitle(); } }}
-      onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); focusTitle(); } }}>
-      {field(t("From year"), from, setFrom, true)}{field(t("To year"), to, setTo)}
+    <form class="years" aria-label={t("Filter by years")} onSubmit={(e) => { e.preventDefault(); if (value) onPick(value); }}>
+      {field(t("From year"), from, setFrom)}{field(t("To year"), to, setTo)}
       <button class="button main" disabled={!value}>{t("Show")}</button>
-      <button type="button" class="button" onClick={() => { onClose(); focusTitle(); }}>{t("Cancel")}</button>
     </form>
   );
 }

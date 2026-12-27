@@ -339,4 +339,4 @@ def test_the_upgrade_keeps_a_copy(store, tmp_path):
     again = Store(store.data)
     with again.db() as db:
         assert db.execute("SELECT count(*) FROM authors").fetchone()[0] == 0
-    assert (store.data / "panelglide-before-v31.db").is_file()
+    assert (store.data / "panelglide-before-v32.db").is_file()

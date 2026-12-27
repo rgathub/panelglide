@@ -48,7 +48,7 @@ def stats(db, user, library, today, series_key):
     return {
         "comics": comics, "books": int(books), "pages": int(pages), "counted": int(counted), "bytes": int(size), "series": series,
         "authors": db.execute(f"SELECT count(DISTINCT name) FROM comic_authors WHERE comic_id IN ({here})", values).fetchone()[0],
-        "top_genres": top("comic_tags", "tag"), "top_authors": top("comic_authors", "name"),
+        "top_genres": top("comic_tags", "tag"), "top_tags": top("comic_labels", "name"), "top_authors": top("comic_authors", "name"),
         "finished": {"all": finished, "year": int(this_year)}, "today": today.isoformat(),
         "days": [d for d in by_day if d["day"] >= since], "run": {"now": now, "longest": longest},
     }
@@ -84,7 +84,7 @@ def in_year(db, user, year, today):
             "days": sum(d["seconds"] >= COUNTED for d in days), "run": runs([d["day"] for d in days if d["seconds"] >= COUNTED], today)[1],
             "months": months, "finished": len(finished), "covers": finished,
             "top_series": top("c.series", "comics c ON c.id=r.comic_id"), "top_authors": top("a.name", "comic_authors a ON a.comic_id=r.comic_id"),
-            "top_genres": top("g.tag", "comic_tags g ON g.comic_id=r.comic_id")}
+            "top_genres": top("g.tag", "comic_tags g ON g.comic_id=r.comic_id"), "top_tags": top("g.name", "comic_labels g ON g.comic_id=r.comic_id")}
 
 
 def of_title(db, user, comic_id):

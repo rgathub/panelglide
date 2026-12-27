@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+New: menus in the library for what is shown and in which order. The filters are in groups, such as Genre, Author and Year, and each opens its choices
+beside it, or in its place on a phone. A long list has a box to type in, and the menu says what is on. Choose a filter again to take it off, and an order
+again to turn it round.
+
+Changed: genres and tags are kept as the files have them. Tags of Calibre and of EPUB files, and the Tags in a `ComicInfo.xml`, were shown as genres; now they
+are tags, with their own place in the library's filters, in Edit details, on a comic's page, in the stats, the spreadsheet and the API. The first scan after the
+update sorts them out by itself. They still never decide what someone sees: only the tags you give in PanelGlide do. In the spreadsheet those are now in "My tags".
+
+Changed: while libraries are scanned one after another, one whose turn has not come says Waiting, and one that is done no longer says Scanning.
+
 ## [1.10.0] - 2026-12-25
 
 Update a library without finding panels, and many fixes from a review of the whole app. Your data is kept, and nobody has to sign in again.

@@ -5,7 +5,7 @@ import re
 import time
 
 import pytest
-from screen import ADMIN, BESIDE, BLUE, GREEN, RED, YELLOW, Detector, expect, finish_reading, fixer, further, listening, middle, read, row, sign_in, tap, wait_until, where
+from screen import ADMIN, BESIDE, BLUE, GREEN, RED, YELLOW, Detector, expect, finish_reading, fixer, further, listening, middle, read, row, show, sign_in, tap, wait_until, where
 
 from panelglide import worker
 
@@ -169,9 +169,9 @@ def test_search_filter_sort_and_group(page, server):
     page.get_by_role("group", name="Authors").get_by_role("option", name="Zoë Kravić").click()
     expect(page.get_by_role("heading", name="Zoë Kravić, 3 comics")).to_be_visible()
     page.goto(server.url + "/#/library")
-    page.get_by_label("Show", exact=True).select_option("genre:Manga")
+    show(page, "label:Manga")
     expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()
-    page.get_by_label("Show", exact=True).select_option("")
+    show(page, "")
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
     page.get_by_role("button", name="Group series").click()
     expect(page.locator(".fan-card")).to_have_count(2)

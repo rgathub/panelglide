@@ -1,6 +1,6 @@
 """Rating comics by age, and the limit of a user."""
 import pytest
-from screen import NEW, button, cards, expect, menu, row, sign_in, sign_out, wait_until
+from screen import NEW, button, cards, expect, menu, row, show, sign_in, sign_out, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -62,7 +62,7 @@ def test_no_limit_again(page, server):
 def test_work_through_the_comics_without_a_rating(page, server):
     rate(server, 0, "West 1")
     page.goto(server.url + "/#/library")
-    page.get_by_label("Show", exact=True).select_option("age:")
+    show(page, "age:")
     expect(page.get_by_role("heading", name="4 of 5 comics")).to_be_visible()
     button(page, "Select").click()
     for title in ("East 1", "Plain"):
@@ -72,7 +72,7 @@ def test_work_through_the_comics_without_a_rating(page, server):
     bar.get_by_role("group", name="Age rating").get_by_role("button", name="Mature 17+").click()
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_visible()
     expect(bar).to_contain_text("0 selected")
-    page.get_by_label("Show", exact=True).select_option("age:17")
+    show(page, "age:17")
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_visible()
     assert cards(page) == ["East 1", "Plain"]
 
@@ -107,7 +107,7 @@ def test_rate_from_a_cover_on_a_phone(browser, server):
 
 def test_the_keyboard_goes_on_after_rating_what_then_leaves_the_list(page, server):
     page.goto(server.url + "/#/library")
-    page.get_by_label("Show", exact=True).select_option("age:")
+    show(page, "age:")
     button(page, "Select").click()
     page.get_by_role("checkbox", name="Plain").check()
     bar = page.get_by_role("group", name="Selected comics")

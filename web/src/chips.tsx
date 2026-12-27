@@ -9,8 +9,8 @@ type Props = {
 };
 
 const fold = (s: string) => s.toLowerCase();
-const ADD: Record<ListField, string> = { authors: t("Add an author"), genres: t("Add a genre"), characters: t("Add a character"), teams: t("Add a team"), arcs: t("Add a story arc") };
-const SUGGESTED: Record<ListField, string> = { authors: t("Suggested authors"), genres: t("Suggested genres"), characters: t("Suggested characters"), teams: t("Suggested teams"), arcs: t("Suggested arcs") };
+const ADD: Record<ListField, string> = { authors: t("Add an author"), genres: t("Add a genre"), labels: t("Add a tag"), characters: t("Add a character"), teams: t("Add a team"), arcs: t("Add a story arc") };
+const SUGGESTED: Record<ListField, string> = { authors: t("Suggested authors"), genres: t("Suggested genres"), labels: t("Suggested tags"), characters: t("Suggested characters"), teams: t("Suggested teams"), arcs: t("Suggested arcs") };
 
 export function Chips({ field, names, options, onNames, roles, onRoles }: Props) {
   const id = useId(), box = useRef<HTMLInputElement>(null);

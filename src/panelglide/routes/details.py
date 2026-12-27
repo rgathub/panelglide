@@ -98,7 +98,7 @@ def add(app, parts):
         same = body.model_dump(include={"series", "publisher", "year", "language"}, exclude_unset=True)
 
         def changes(i, now):
-            lists = {name: change.on(now[name]) for name in ("authors", "genres", *NAMED) if (change := getattr(body, name))}
+            lists = {name: change.on(now[name]) for name in ("authors", "genres", "labels", *NAMED) if (change := getattr(body, name))}
             numbered = body.number_from is not None and same.get("series", now["series"])      # a number is one in a series
             return {**same, **lists, **({"series_index": body.number_from + i} if numbered else {})}
         if not store.edit(me, body.comics, changes):

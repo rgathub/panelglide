@@ -16,7 +16,7 @@ OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http:
 def details(store, title):
     comic = rows(store)[title]
     with store.db() as db:
-        tags = [r[0] for r in db.execute("SELECT tag FROM comic_tags WHERE comic_id=? ORDER BY position", (comic["id"],))]
+        tags = [r[0] for r in db.execute("SELECT name FROM comic_labels WHERE comic_id=? ORDER BY position", (comic["id"],))]
         names = [r[0] for r in db.execute("SELECT name FROM comic_authors WHERE comic_id=? ORDER BY position", (comic["id"],))]
     return comic, tags, names
 
@@ -33,6 +33,7 @@ def test_scan_reads_the_details(store, library):
     assert (comic["publisher"], comic["year"]) == ("Del Rey", 2006)
     assert comic["added"] == datetime(2022, 1, 31, 9, tzinfo=timezone.utc).timestamp()
     assert names == ["Ann A", "Bo B"] and tags == ["Manga", "Fantasy", "Horror"]
+    assert store.details(comic["id"])[0]["genres"] == []      # Calibre has tags, and no genres
 
 
 def test_next_scan_fills_in_existing_comics_and_drops_old_tags(store, library):

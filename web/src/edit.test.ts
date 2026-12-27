@@ -3,7 +3,7 @@ import { all, changes, draftOf, ROLES, toggled, valuesOf } from "./edit";
 import type { Values } from "./types";
 
 const VALUES: Values = {
-  title: "A", authors: ["Ann"], series: "S", series_index: 1, publisher: "P", year: null, genres: ["Horror"], description: "", roles: [], characters: [], teams: [], arcs: [], language: "", isbn: "",
+  title: "A", authors: ["Ann"], series: "S", series_index: 1, publisher: "P", year: null, genres: ["Horror"], labels: [], description: "", roles: [], characters: [], teams: [], arcs: [], language: "", isbn: "",
 };
 
 test("what is left in the box counts, once, and only genres are split at commas", () => {

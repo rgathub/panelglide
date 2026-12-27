@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, Refused, useLoad } from "../api";
 import { Asking, Choose, focused, NameForm, Notice, useReturn, Unready } from "../cards";
 import { heard } from "../heard";
-import { countGenres } from "../library";
+import { countNames } from "../library";
 import { useComics, useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { Say } from "../say";
@@ -214,8 +214,8 @@ function Renamed({ name, onName }: { name: string; onName: (name: string) => Pro
   );
 }
 
-/** A genre, to give it another name or leave it out. Says first when it becomes one with another. */
-function GenreRow({ name, n, one, all, onChange }: { name: string; /** What it is on. */ one: "comic" | "title"; n: number; all: string[]; onChange: () => Promise<unknown> }) {
+/** A genre or a tag of the files, to give it another name or leave it out. Says first when it becomes one with another. */
+function GenreRow({ kind, name, n, one, all, onChange }: { kind: "genre" | "label"; name: string; /** What it is on. */ one: "comic" | "title"; n: number; all: string[]; onChange: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false), [into, setInto] = useState(""), [problem, setProblem] = useState("");
   const field = useRef<HTMLInputElement>(null), opener = useReturn(open);
   const close = () => { setOpen(false); setInto(""); setProblem(""); };
@@ -234,11 +234,11 @@ function GenreRow({ name, n, one, all, onChange }: { name: string; /** What it i
   };
   return (
     <li>
-      <span><a href={to("library", "genre", name)}>{name}</a><small>{some(n, one)}</small></span>
+      <span><a href={to("library", kind, name)}>{name}</a><small>{some(n, one)}</small></span>
       <div>
         {!open ? <button type="button" class="button" ref={opener} aria-label={t("Rename {{name}}", { name })} onClick={() => setOpen(true)}>{t("Rename")}</button> : into ? (
           <div class="asking">
-            <span>{t("There is already a genre {{name}}. The two become one.", { name: into })}</span>
+            <span>{t("There is already {{name}}. The two become one.", { name: into })}</span>
             <button type="button" class="button" onClick={() => save(into)}>{t("Merge into {{name}}", { name: into })}</button>
             <button type="button" class="button" ref={focused} onClick={() => setInto("")}>{t("Cancel")}</button>
           </div>
@@ -268,7 +268,7 @@ export function Tags() {
   const { data, error, reload } = useLoad<Tag[]>("tags"), { data: comics, error: unread, reload: again } = useComics(), { me, library } = useMe();
   const { data: known, reload: recount } = useLoad<Genres>("genres"), [undoing, setUndoing] = useState("");
   const changed = () => Promise.all([again(), recount()]), one = comics?.some((c) => c.kind === "book") ? "title" : "comic";
-  const genres = countGenres(comics ?? []), where = me.libraries.find((l) => l.id === library)?.name;
+  const parts = [["genre", t("Genres"), countNames(comics ?? [], "genres")], ["label", t("From your files"), countNames(comics ?? [], "labels")]] as const, where = me.libraries.find((l) => l.id === library)?.name;
   useScroll(!!data && !!(comics || unread));
   if (!data) return <Unready title={t("The tags did not load")} error={error} />;
   return (
@@ -293,25 +293,21 @@ export function Tags() {
           ))}
         </ul>
       </section>
-      {!!(genres.length || (unread && !comics)) && (
-        <section aria-labelledby="from-genres">
-          <h2 id="from-genres">{t("From genres")}</h2>
-          {unread && !comics && <p class="problem" role="alert">{t("The genres did not load: {{error}}", { error: unread })}</p>}
-          <p>{one === "title"
-            ? where ? t("The genres of the titles in {{library}} are tags too, to find related ones. They never decide what a user sees. A new name counts in every library, also for titles added later. Your files stay as they are.", { library: where })
-              : t("The genres of the titles are tags too, to find related ones. They never decide what a user sees. A new name counts in every library, also for titles added later. Your files stay as they are.")
-            : where ? t("The genres of the comics in {{library}} are tags too, to find related ones. They never decide what a user sees. A new name counts in every library, also for comics added later. Your files stay as they are.", { library: where })
-              : t("The genres of the comics are tags too, to find related ones. They never decide what a user sees. A new name counts in every library, also for comics added later. Your files stay as they are.")}</p>
-          <datalist id="all-genres">{known?.genres.map((g) => <option key={g} value={g} />)}</datalist>
+      <datalist id="all-genres">{known?.genres.map((g) => <option key={g} value={g} />)}</datalist>
+      {unread && !comics && <p class="problem" role="alert">{t("The genres and tags of the files did not load: {{error}}", { error: unread })}</p>}
+      {[...parts].reverse().map(([kind, heading, names]) => !!names.length && (
+        <section key={kind} aria-labelledby={`from-${kind}`}>
+          <h2 id={`from-${kind}`}>{heading}</h2>
+          <p>{kind === "genre" ? t("Genres come from the ComicInfo.xml in a comic, from Match, or from you.") : t("These tags come from Calibre and from the files themselves.")} {where && t("Listed are those in {{library}}.", { library: where })} {t("They never decide what a user sees. A new name counts in every library, also for what is added later. Your files stay as they are.")}</p>
           <ul class="rows">
-            {genres.map(([name, n]) => <GenreRow key={name} one={one} name={name} n={n} all={known?.genres ?? []} onChange={changed} />)}
+            {names.map(([name, n]) => <GenreRow key={name} kind={kind} one={one} name={name} n={n} all={known?.genres ?? []} onChange={changed} />)}
           </ul>
         </section>
-      )}
+      ))}
       {!!(known?.changed.length || undoing) && (
         <section aria-labelledby="changed-genres">
-          <h2 id="changed-genres">{t("Changed genres")}</h2>
-          <p>{t("Undo brings back what the files say, once they are scanned. Genres typed by hand stay as they are now.")}</p>
+          <h2 id="changed-genres">{t("Changed genres and tags")}</h2>
+          <p>{t("Undo brings back what the files say, once they are scanned. What was typed by hand stays as it is now.")}</p>
           <ul class="rows">
             {known?.changed.map(({ genre, name }) => (
               <li key={genre}>
@@ -395,12 +391,12 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
             <li key={l.id} tabIndex={-1} {...(l.id === asked ? { ref: row, class: "asked" } : {})}>
               <span>{l.name}<small>{[l.folder.toLowerCase() !== l.name.toLowerCase() && t("Folder {{folder}}", { folder: l.folder }), (l.comics || !l.books) && some(l.comics), !!l.books && t("{{count}} books", { count: l.books }),
                 l.upload && t("takes uploads"), !!l.skipped && t("{{count}} folders skipped", { count: l.skipped })].filter(Boolean).join(", ")}</small>
-                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{t("{{count}} comics missing", { count: l.missing })}</a></small>}{l.error && !l.scanning && <small class="problem">{sentence(heard(l.error))}</small>}<small aria-live="polite">{l.scanning ? t("Looking for new, changed and moved files.") : asking.includes(l.id) && !l.error && !error && t("Rescanned. New and changed files are in.")}</small>
+                {!!l.missing && <small><a href="#/library/show/missing" onClick={() => pick(l.id)}>{t("{{count}} comics missing", { count: l.missing })}</a></small>}{l.error && !l.scanning && <small class="problem">{sentence(heard(l.error))}</small>}<small aria-live="polite">{l.in_line ? t("Waiting for another library.") : l.scanning ? t("Looking for new, changed and moved files.") : asking.includes(l.id) && !l.error && !error && t("Rescanned. New and changed files are in.")}</small>
                 {l.chapters && <small role="status">{!l.chapters.active ? t("Chapters found in {{count}} books", { count: l.chapters.made })
                   : l.chapters.made ? t("Looking for chapters: {{done}} of {{count}} books, found in {{made}}", { done: l.chapters.done, count: l.chapters.of, made: l.chapters.made })
                   : t("Looking for chapters: {{done}} of {{count}} books", { done: l.chapters.done, count: l.chapters.of })}</small>}</span>
               <div>
-                <button type="button" class={l.error && !l.scanning ? "button main" : "button"} aria-label={t("Rescan {{name}}", { name: l.name })} title={t("Looks for new, changed and moved files, and reads their details again. Where the panel finder is on, it also finds the panels again of comics from before version 1.4")} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.scanning ? t("Scanning") : t("Rescan")}</button>
+                <button type="button" class={l.error && !l.scanning ? "button main" : "button"} aria-label={t("Rescan {{name}}", { name: l.name })} title={t("Looks for new, changed and moved files, and reads their details again. Where the panel finder is on, it also finds the panels again of comics from before version 1.4")} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.in_line ? t("Waiting") : l.scanning ? t("Scanning") : t("Rescan")}</button>
                 {l.finding && <button type="button" class="button" aria-label={t("Rescan {{name}} without finding panels", { name: l.name })} title={t("Looks for files and details only. The panels of new and changed comics wait until you press Rescan, or Find panels on the page of one")} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id, false); }}>{t("Rescan without panels")}</button>}
                 {!!l.books && <button type="button" class="button" aria-label={l.chapters?.active ? t("Stop finding chapters in {{name}}", { name: l.name }) : t("Find chapters in {{name}}", { name: l.name })} onClick={() => chapters(l.id, !l.chapters?.active)}>{l.chapters?.active ? t("Stop") : t("Find chapters")}</button>}
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />

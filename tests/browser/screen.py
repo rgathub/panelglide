@@ -1,6 +1,7 @@
 """What the browser tests do on the screen, and the comics they do it with."""
 import hashlib
 import io
+import json
 import re
 import time
 import zipfile
@@ -224,7 +225,22 @@ def finish_reading(page):
 
 
 def show(page, value):
-    page.get_by_label("Show", exact=True).select_option(value)
+    """Chooses in the menu of the library, as "label:Manga" for a tag of the files, or nothing for everything."""
+    page.get_by_role("button", name=re.compile("^Show: ")).click()
+    if value:
+        kind = value.split(":")[0]
+        row_of(page, f"own {json.loads(value[4:])[0]}" if kind == "own" else {"label": "tag"}.get(kind, kind)).click()
+    row_of(page, value).click()
+
+
+def row_of(page, key):
+    """A row of the menu that is open."""
+    return page.locator(f".drop-panel [data-key={json.dumps(key)}]")
+
+
+def sort(page, by):
+    page.get_by_role("button", name=re.compile("^Sort by: ")).click()
+    row_of(page, by).click()
 
 
 def chips(page):

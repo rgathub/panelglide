@@ -100,7 +100,7 @@ def _title(entry, c, download):
         _add(entry, "publisher", c["publisher"], DC)
     if c["year"]:
         _add(entry, "issued", c["year"], DC)
-    for genre in c["genres"]:
+    for genre in dict.fromkeys([*c["genres"], *c["labels"]]):
         _add(entry, "category", term=genre, label=genre)
     number = f", number {c['series_index']:g}" if c["series_index"] is not None else ""
     _add(entry, "content", "\n\n".join(filter(None, (c["series"] and f"{c['series']}{number}", c["description"]))), type="text")

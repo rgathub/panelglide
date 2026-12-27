@@ -126,7 +126,7 @@ Corrections are kept apart from the panels found, in `/data/corrections`, so fin
 
 ## Editing details
 
-Edit details on a comic's page corrects its title, authors, series and number, publisher, year, genres, description and cover. The cover can be any page of the comic, a picture of your own, or one you make: "Make a cover" takes a page or one of its panels, a style and a colour from the picture, and puts the title, number and author on it. On a series page, or after selecting comics, it changes several comics at once: only the fields you switch on, all comics or none.
+Edit details on a comic's page corrects its title, authors, series and number, publisher, year, genres, tags, description and cover. The cover can be any page of the comic, a picture of your own, or one you make: "Make a cover" takes a page or one of its panels, a style and a colour from the picture, and puts the title, number and author on it. On a series page, or after selecting comics, it changes several comics at once: only the fields you switch on, all comics or none.
 
 Corrections are kept in the database, never in your files, and a scan does not undo them. Each corrected field shows what the scan found, with a button to use that again. The admin can let other users edit, for everyone, in their profile. They can only edit comics they can see.
 
@@ -253,8 +253,8 @@ The admin adds people under Settings, Users. A profile decides which comics some
 | All comics | Everything in their libraries |
 
 - Put tags on a comic's page, on a series' page for all its volumes, or on the comics you select. Only the admin sees them.
-- A comic's genres, from Calibre or `ComicInfo.xml`, show among its tags for everyone, to find related comics. They never decide what someone sees; of the tags, only the admin's own do.
-- The admin can rename, merge or remove a genre in Settings, under Tags. That holds for every library and for comics added later, and can be undone there. Your files are not changed.
+- The tags that a file has, from Calibre or `ComicInfo.xml`, show beside them for everyone, to find related comics, and are filters in the library. They never decide what someone sees; only the admin's own tags do.
+- The admin can rename, merge or remove a genre or a tag of the files in Settings, under Tags. That holds for every library and for comics added later, and can be undone there. Your files are not changed.
 - An age limit on a profile hides comics rated older, and comics without a rating unless you allow them. It comes on top of the tags and libraries.
 - Rate comics where you tag them: Everyone, 10+, Teen 13+, Mature 17+ or Adults 18+. Until you do, the AgeRating in a comic's `ComicInfo.xml` counts, if there is one. So a file can show itself to someone with a limit, within their tags and libraries.
 - In the library, "No rating" under Show lists what is left to rate.
@@ -344,7 +344,7 @@ The admin can delete any title: with Delete on its page, or several with Select 
 
 ### Check-up
 
-Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, and titles without a cover file, an author, a year, a genre, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. It also shows names that differ only in capitals, accents or punctuation, such as two spellings of a publisher, to make them one. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage.
+Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, and titles without a cover file, an author, a year, a genre or tag, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. It also shows names that differ only in capitals, accents or punctuation, such as two spellings of a publisher, to make them one. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage.
 
 ## New releases
 
@@ -352,7 +352,7 @@ The version is at the bottom of the menu at the left, on a phone under More, and
 
 For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
 
-What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v31.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
+What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v32.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
 
 ## Match
 
@@ -385,17 +385,17 @@ Texts from Wikipedia are under [CC BY-SA](https://creativecommons.org/licenses/b
 
 ## Details of a comic
 
-Each detail, such as the title, series, number, authors, publisher, year, description or genres, comes from the first of these that has it:
+Each detail, such as the title, series, number, authors, publisher, year, description, genres or tags, comes from the first of these that has it:
 
 1. What you typed in Edit details. It stays through scans, until you go back to what was found.
-2. The `ComicInfo.xml` inside the file. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, and the comic's page says what each did. Its Genre and Tags are the genres, and a page with the type FrontCover the cover.
-3. Calibre's `metadata.opf` beside the file.
-4. What an EPUB says about itself.
+2. The `ComicInfo.xml` inside the file. Its creators (writer, penciller, inker, colorist, letterer, cover artist, editor) are the authors, and the comic's page says what each did. Its Genre gives the genres and its Tags the tags, and a page with the type FrontCover the cover.
+3. Calibre's `metadata.opf` beside the file. Its tags are tags.
+4. What an EPUB says about itself. Its subjects are tags.
 5. The file and folder names, such as `Author/Series v03.cbz`.
 
 To leave out a folder inside a library, such as one with extras, put a file named `.ignore` in it. Scans then skip it with all that is in it. Comics that were already found there show as missing until you take the file away.
 
-Comics whose files are gone stay in the library, marked as missing. Choose Missing in the library's filter, then Clear missing comics, to take them off the lists. Places, reading time and tags stay in the database, and come back with the same file.
+Comics whose files are gone stay in the library, marked as missing. Choose Status, Missing in the library's filter, then Clear missing comics, to take them off the lists. Places, reading time and tags stay in the database, and come back with the same file.
 
 **Characters, teams, story arcs, language and ISBN** come from the same places, and from Match. Each is a filter in the library, and a link on the comic's page. The full publication date sorts the titles of one year, and authors can go by last name.
 
@@ -407,7 +407,7 @@ Comics whose files are gone stay in the library, marked as missing. Choose Missi
 
 **Details to take along:** Download, then With details, on a title's page, gives you a copy of the file with the details as they are in PanelGlide: in the `ComicInfo.xml` of a CBZ, or inside an EPUB. A CBR cannot be written, so it comes in a ZIP with a `metadata.opf` beside it. For a whole library, or what a filter shows, the admin presses ⤓, then Details for other apps: a ZIP with a `metadata.opf` for each title, in the folders of the library, and the covers you chose. Calibre and others read these. Nothing is written into the library.
 
-**A list for a spreadsheet:** ⤓ in the library, on a computer, saves what is shown there, with the filters and in the same order, as a CSV file. It has the details, and your own stars and progress. The admin's also has tags and where each file is.
+**A list for a spreadsheet:** ⤓ in the library, on a computer, saves what is shown there, with the filters and in the same order, as a CSV file. It has the details, and your own stars and progress. The admin's also has their own tags and where each file is.
 
 **Star ratings** are each user's own, from 1 to 5: on a title's page, when you finish it, or for several with Select. Press the same star again to take it back. Until you rate a title, it has the rating of its file: Calibre's, or else the CommunityRating in `ComicInfo.xml`. The library can be sorted and filtered by it. Your ratings are never written to the files.
 

@@ -47,7 +47,7 @@ def titles(c, library=None):
 
 def test_folders_that_can_be_added(client, folders, tmp_path):
     assert client.get("/api/libraries").json() == {
-        "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "books": 0, "finding": False, "left_out": 0, "missing": 0, "skipped": 0, "scanning": False, "chapters": None, "columns": [], "error": None}],
+        "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "books": 0, "finding": False, "left_out": 0, "missing": 0, "skipped": 0, "scanning": False, "in_line": False, "chapters": None, "columns": [], "error": None}],
         "available": ["data", "empty", "manga"],
         "writable": True, "scan_hours": 24}
     for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path), "loose.cbz", "/uploads"):
@@ -419,11 +419,25 @@ def test_scans_asked_for_during_a_scan(client, store, folders, monkeypatch):
         seen.append(library)
         if len(seen) == 1:
             scanner.run(key)
-            assert scanner.waits(key)
+            assert scanner.waits(key) and scanner.in_line(key)
+            assert scanner.waits("main") and not scanner.in_line("main")
+        else:
+            assert scanner.waits(key) and not scanner.in_line(key) and not scanner.waits("main")
         return {}
     monkeypatch.setattr("panelglide.scanner.scan", fake)
     scanner.run("main")
     assert seen == ["main", key] and not scanner.waits(key)
+
+
+def test_a_scan_of_all_says_which_library_it_is_at(client, store, folders, monkeypatch):
+    key, seen = add(client), []
+    scanner = Scanner(store, folders)
+    monkeypatch.setattr("panelglide.scanner.scan", lambda _, __, library, *___: seen.append([(scanner.waits(one), scanner.in_line(one)) for one in ("main", key)]) or {})
+    scanner.run()
+    waiting, going, done = (True, True), (True, False), (False, False)
+    order = [one["id"] for one in store.libraries()]
+    assert seen == ([[going, waiting], [done, going]] if order[0] == "main" else [[waiting, going], [going, done]])
+    assert not scanner.waits("main") and not scanner.waits(key) and not scanner.in_line(key)
 
 
 def test_the_upload_page_asks_about_its_own_library(client, store):

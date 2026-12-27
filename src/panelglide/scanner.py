@@ -14,7 +14,8 @@ class Scanner:
     def __init__(self, store, library):
         self.store, self.folders, self.lock, self.wanted = store, Folders.of(library), threading.Lock(), set()
         self.panels = {}        # of those wanted, by library, what is asked, see `run`
-        self.asking, self.changed, self.doing = threading.Lock(), threading.Event(), set()
+        self.asking, self.changed, self.doing = threading.Lock(), threading.Event(), set()     # `doing`: what is left of the scan that goes on
+        self.now = None         # the library that is looked through
 
     def _want(self, library, panels):
         with self.asking:       # of what is asked for one library, a Rescan with panels counts most
@@ -38,7 +39,7 @@ class Scanner:
                 if wanted:
                     self._scan(wanted, panels)
             finally:
-                self.doing = set()
+                self.doing, self.now = set(), None
                 self.lock.release()
 
     @contextlib.contextmanager
@@ -57,6 +58,10 @@ class Scanner:
         """Whether a scan of this library was asked for and is not done yet."""
         return bool((self.wanted | self.doing) & {library, None})
 
+    def in_line(self, library):
+        """Whether it waits because another library is looked through first."""
+        return self.now not in (None, library) and self.waits(library)
+
     def _scan(self, wanted, panels):
         libraries = self.store.libraries()
         chosen = [one for one in libraries if None in wanted or one["id"] in wanted]
@@ -64,8 +69,9 @@ class Scanner:
         errors = {key: error for key, error in ((self.store.get("scan") or {}).get("errors") or {}).items()
                   if any(one["id"] == key for one in libraries if one not in chosen)}
         self.store.set("scan", {"active": True, "libraries": [one["id"] for one in chosen], "errors": errors})
-        counts = {}
+        counts, self.doing = {}, {one["id"] for one in chosen}
         for one in chosen:
+            self.now = one["id"]
             rescan = panels.get(one["id"])
             try:
                 if rescan:
@@ -76,6 +82,7 @@ class Scanner:
                     self.store.find_again(one["id"])
             except Exception as e:
                 errors[one["id"]] = str(e)
+            self.doing = self.doing - {one["id"]}
         error = "; ".join(f"{one['name']}: {errors[one['id']]}" if len(libraries) > 1 else errors[one["id"]]
                           for one in libraries if one["id"] in errors) or None
         self.store.set("scan", {"active": False, "finished": time.time(), "counts": counts, "error": error, "errors": errors})

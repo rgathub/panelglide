@@ -8,12 +8,13 @@ from .shelves import composed, folded, series_key, series_name
 
 COLUMNS = ("title", "series", "series_index", "publisher", "year", "description", "language", "isbn")
 NAMED = ("characters", "teams", "arcs")     # story arcs
-LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag"), **{name: (f"comic_{name}", "name") for name in NAMED}}
+# `labels`: the tags that the files give, such as those of Calibre. The admin's own tags, which decide what users see, are no details
+LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag"), "labels": ("comic_labels", "name"), **{name: (f"comic_{name}", "name") for name in NAMED}}
 CREATORS = ("Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor")
 FIELDS = (*COLUMNS, *LISTS, "roles")    # roles: [name, role] pairs, a role one of CREATORS
 # The names that the admin can change in all titles, and the field with them
 KINDS = {"authors": "authors", "series": "series", "publishers": "publisher"}
-SCANNED = {"authors": "creators", "genres": "tags"}     # what the scan calls them
+SCANNED = {"authors": "creators"}     # what the scan calls them
 
 
 def with_authors(authors, pairs):
@@ -92,7 +93,7 @@ def mend(db):
 
 
 def renamed(genres, rules):
-    """These genres by the names the admin gave them: `rules` has the new one by the old one without capitals."""
+    """These genres, or tags of the files, by the names the admin gave them: `rules` has the new one by the old one without capitals."""
     once = {}
     for genre in genres:
         if name := rules.get(folded(genre), genre):
@@ -204,7 +205,7 @@ def keep(db, comic_id, entry, library=""):
     if row and row[0] and entry.get("from_folder"):
         entry = no_author(entry)
     if genres := {r[0]: r[1] for r in db.execute("SELECT key, name FROM genre_rules")}:
-        entry = {**entry, "tags": renamed(entry["tags"], genres)}
+        entry = {**entry, **{field: renamed(entry[field], genres) for field in ("genres", "labels")}}
     if known := rules(db, library or _library(db, comic_id)):
         entry = fitted(entry, known, "creators")
         entry["authors"] = ", ".join(entry["creators"]) or entry["authors"]

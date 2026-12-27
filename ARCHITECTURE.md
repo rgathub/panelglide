@@ -185,7 +185,7 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
   so there is a second hash, of that, which opens nothing but the place sync.
 - **What a user sees** depends on their libraries, on the tags the admin gave comics, and on
   their age limit. `access.rule` turns that into one SQL condition, which every query for comics
-  uses. Genres come from files, so they never decide access.
+  uses. Genres, and the tags that files have (`labels` in the code), never decide access.
 - **Files are not trusted.** Pages, pictures and details have size limits. XML with a DOCTYPE
   is refused in `ComicInfo.xml` and `metadata.opf`. In an EPUB it may have one, but without
   entities or defaults. RAR files are read by 7-Zip in its own

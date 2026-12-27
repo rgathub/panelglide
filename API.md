@@ -38,7 +38,7 @@ A problem is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) JSON, `applicati
 | `kind` | `comic` or `book` |
 | `title` | |
 | `series`, `number` | The number does not have to be whole |
-| `authors`, `genres` | Lists of names |
+| `authors`, `genres`, `tags` | Lists of names. The tags are those of the file or Calibre, not those the admin gave in PanelGlide |
 | `publisher`, `year` | |
 | `library` | The id of its library |
 | `pages` | Pages of a comic, or parts of a book. 0 when the file cannot be read |
