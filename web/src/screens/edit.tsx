@@ -2,7 +2,7 @@
 import { t } from "../i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
-import { api, Refused, useLoad } from "../api";
+import { api, Refused, refusedWith, useLoad } from "../api";
 import { changes, type Draft, draftOf, type ListField, valuesOf } from "../edit";
 import { Chips } from "../chips";
 import { FilesTab } from "./files";
@@ -93,7 +93,7 @@ export function EditComic({ id, ...shown }: { id: string } & Shown) {
   useEffect(() => {
     // Not from the last visit: the form must start from what is saved now
     if (me.edit) api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => { setDetails(d); shown.onTitle(d.values.title); },
-      (e: Error) => setError(e instanceof Refused && e.status === 404 ? t("This comic is not available any more.") : e.message));
+      (e: Error) => setError(refusedWith(e, 404) ? t("This comic is not available any more.") : e.message));
   }, [id, loaded]);
   if (!me.edit) return <p class="problem">{t("Only the admin can give you the right to edit details.")}</p>;
   if (error) return <p class="problem" role="alert">{error}</p>;

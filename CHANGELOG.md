@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+Fixed:
+
+- Titles kept on a device, with the places, bookmarks and highlights that were not sent yet, were removed when a reverse proxy, such as Traefik, answered "not
+  found" while PanelGlide was stopped. That now counts as no connection, and only PanelGlide itself can say that a title is gone.
+- On a connection that hangs, the place of a title that is not kept on the device was no longer saved, and nothing said so. It is now sent again after 15
+  seconds, and the reader says that the place is not saved yet.
+
 ## [1.10.2] - 2026-12-27
 
 Genres and tags whose names differ only in capitals now count as one. Your data is kept, and nobody has to sign in again.

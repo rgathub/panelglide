@@ -1,7 +1,7 @@
 /** Comics and books kept on this device, to read without a connection. The service worker, sw.ts, answers with their pages. */
 import { t } from "./i18n";
 import { useEffect, useState } from "preact/hooks";
-import { api, coverUrl, pageUrl, Refused, track, unreachable } from "./api";
+import { api, coverUrl, pageUrl, Refused, refusedWith, track, unreachable } from "./api";
 import { type Job, overlay, Queue, dayOf } from "./queue";
 import { widthFor } from "./reader/width";
 import type { Contents } from "./book";
@@ -199,7 +199,7 @@ export const setAway = (on: boolean) => { away = on; };
 export const isAway = () => away || !navigator.onLine;
 
 /** It is still in the library, and its file can come back. */
-const isMissing = (e: unknown) => e instanceof Refused && e.status === 410;
+const isMissing = (e: unknown) => refusedWith(e, 410);
 const NEVER = [400, 404, 422];
 const going = new Map<string, Promise<unknown>>();
 /** Done when no place of this kept comic is on its way to the server. */
@@ -214,7 +214,7 @@ const queue = new Queue(globalThis.localStorage, (j: Job) => {
     : api(`${path}/place`, { ...options, method: "PUT", body: () => ({ ...(j.spot as object), age: age() }) });
   going.set(j.comic, sent.catch(() => {}));
   return sent;
-}, (e) => e instanceof Refused && NEVER.includes(e.status));
+}, (e) => refusedWith(e, ...NEVER));
 
 const sendMark = (comic: string, page: number, panel: number, note: string | null, options = {}) =>
   api(`${pathOf(comic)}/bookmarks/${page}/${panel}`, { ...options, ...(note === null ? { method: "DELETE" as const } : { method: "PUT" as const, body: { note } }) });
@@ -276,7 +276,7 @@ export async function renew(id: string) {
       if (c.kind === "book") await saveContents(id, await api<Contents>(`${pathOf(id)}/contents`, { timeout: 15_000 }));
     }
   } catch (e) {
-    if (e instanceof Refused && e.status === 404) await forget(id);     // deleted, or hidden from this user
+    if (refusedWith(e, 404)) await forget(id);     // deleted, or hidden from this user
   }
 }
 
@@ -293,7 +293,7 @@ export async function openComic(id: string) {
       return overlay(c, queue.jobs());
     } catch (e) {
       if (!unreachable(e) && !isMissing(e)) {
-        if (e instanceof Refused && e.status === 404) await forget(id);
+        if (refusedWith(e, 404)) await forget(id);
         throw e;
       }
     }
