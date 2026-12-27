@@ -240,12 +240,13 @@ def comicinfo(data):
 def metadata(path, relative, info=None, opf=True, inside=None):
     """What is known about a comic: from its ComicInfo.xml `info`, then the files Calibre wrote beside it, then what is `inside` an EPUB, then its name."""
     found, there = _calibre(path, relative, opf, inside or {})
-    own = found["stars"]
-    found.update(info or {})
+    own, info = found["stars"], dict(info or {})
+    unread = info.pop("unread", False)
+    found.update(info)
     if own:
         found["stars"] = own        # one's own in Calibre says more than that of a community
     found = {name: composed(value) for name, value in found.items()}
-    found["from_folder"] = found["from_folder"] and "creators" not in (info or {})
+    found["from_folder"] = found["from_folder"] and "creators" not in info
     found["authors"] = ", ".join(found["creators"])
     found.setdefault("roles", [])
     # Without a metadata.opf, what it said before stays: None
@@ -254,6 +255,7 @@ def metadata(path, relative, info=None, opf=True, inside=None):
     for name, value in (("sorts", sorts), ("own", found.pop("own", None)), ("more", more)):
         found[name] = composed(json.dumps(value, ensure_ascii=False)) if value else "" if there else None
     found["published"] = found["published"] or ("" if there else None)
+    found["unread"] = unread
     return found
 
 
@@ -292,7 +294,7 @@ def without_opf(store, path, comic):
 
 def told(store, path, mark, opf):
     """What the files say themselves: the ComicInfo.xml in the comic, then this metadata.opf."""
-    return {name: composed(value) for name, value in {**_over(_epub(store, path, mark)["details"], _opf(opf)), **_info(store, path, mark)}.items()}
+    return {name: composed(value) for name, value in {**_over(_epub(store, path, mark)["details"], _opf(opf)), **_info(store, path, mark)}.items() if name != "unread"}
 
 
 def _opf(opf):
@@ -465,7 +467,7 @@ def _info(store, path, mark):
         print(f"no ComicInfo.xml read from {path.name}: {e}", flush=True)
         with store.db() as db:      # not kept, so it is tried again. Until then its age rating stays, as that decides who sees it
             age = db.execute("SELECT max(age) FROM comics WHERE fingerprint=?", (mark,)).fetchone()[0]
-        return {} if age is None else {"age": age}
+        return {"unread": True} if age is None else {"unread": True, "age": age}
     with store.db() as db:
         db.execute("INSERT OR REPLACE INTO comic_info VALUES (?,?)", (mark, json.dumps(found)))
     return found

@@ -302,7 +302,7 @@ export function Tags() {
           <h2 id={`from-${kind}`}>{heading}</h2>
           <p>{kind === "genre" ? t("Genres come from the ComicInfo.xml in a comic, from Match, or from you.") : t("These tags come from Calibre and from the files themselves.")} {where && t("Listed are those in {{library}}.", { library: where })} {t("They never decide what a user sees. A new name counts in every library, also for what is added later. Your files stay as they are.")}</p>
           <ul class="rows">
-            {names.map(([name, n]) => <GenreRow key={name} kind={kind} one={one} name={name} n={n} all={known?.genres ?? []} both={parts.every(([, , of]) => of.some(([other]) => other === name))} onChange={changed} />)}
+            {names.map(([name, n]) => <GenreRow key={name} kind={kind} one={one} name={name} n={n} all={known?.genres ?? []} both={!!known?.both.includes(name)} onChange={changed} />)}
           </ul>
         </section>
       ))}

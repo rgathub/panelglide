@@ -72,7 +72,7 @@ export type Device = { id: string; device: string; used: number | null; current:
 export type Key = { id: string; name: string; created: number; expires: number | null; used: number | null };
 export type Tag = { id: string; name: string; comics: number; users: string[] };
 /** All genres and tags of the files, and those the admin gave another name, or none to leave them out. */
-export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };
+export type Genres = { genres: string[]; /** Those that are a genre and a tag, in any library. */ both: string[]; changed: { genre: string; name: string }[] };
 export type Libraries = {
   libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** Panels are looked for in it. */ finding: boolean; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; /** Or it will be soon. */ scanning: boolean; /** After another library. */ in_line: boolean; error: string | null;
     /** Looking for the chapters of its books, since the server started. */ chapters: { active: boolean; done: number; of: number; made: number } | null;

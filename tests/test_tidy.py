@@ -157,7 +157,7 @@ def test_a_genre_gets_another_name_for_good(client, library):
     with_info(library / "C" / "new.cbz", info("HORROR"), pages=4)
     client.scanner.run()
     assert genres(client, "new") == ["Fear"] and genres(client, "one")[0] == "Fear"
-    assert client.get("/api/genres").json() == {"genres": ["Comics", "Comics & Graphic Novels", "Fear", "Manga"], "changed": [{"genre": "Horror", "name": "Fear"}]}
+    assert client.get("/api/genres").json() == {"genres": ["Comics", "Comics & Graphic Novels", "Fear", "Manga"], "both": [], "changed": [{"genre": "Horror", "name": "Fear"}]}
     details = client.get(f"/api/comics/{comics(client)['one']['id']}/details").json()
     assert details["found"] == {}       # not a correction
     assert client.post("/api/genres/undo", json={"genre": "horror"}).status_code == 204
@@ -256,4 +256,4 @@ def test_upgrade_from_16(tmp_path):
         db.execute(change)
     db.commit()
     db.close()
-    assert Store(tmp_path).genres() == {"genres": [], "changed": []}
+    assert Store(tmp_path).genres() == {"genres": [], "both": [], "changed": []}

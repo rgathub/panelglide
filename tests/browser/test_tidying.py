@@ -1,6 +1,6 @@
 """Several filters, more ways to sort, genres with another name, and clearing comics whose files are gone."""
 import pytest
-from screen import button, cards, chips, edit, expect, show, sort, wait_until
+from screen import button, chips, edit, expect, show, shows, sort, wait_until
 
 from panelglide.scan import scan
 
@@ -15,14 +15,14 @@ def test_several_filters(page, server, width):
     page.goto(server.url + "/#/library/genre/War")
     expect(chips(page).get_by_role("listitem")).to_have_text(["War×"])
     show(page, "decade:1990")
-    assert cards(page) == ["West 1"]
+    shows(page, ["West 1"])
     page.goto(server.url + "/#/library")
     expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()        # remembered
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     chips(page).get_by_role("button", name="Remove filter 1990s").click()
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_focused()
     show(page, "lacks:year")
-    assert cards(page) == ["West 2"]
+    shows(page, ["West 2"])
     chips(page).get_by_role("button", name="Clear all").click()
     expect(chips(page)).to_have_count(0)
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
@@ -33,7 +33,7 @@ def test_the_filter_from_before_stays(page, server):
     page.goto(server.url + "/#/library")
     page.reload()
     expect(chips(page).get_by_role("listitem")).to_have_text(["Manga×"])
-    assert cards(page) == ["East 1"]
+    shows(page, ["East 1"])
 
 
 def test_shuffle(page, server):

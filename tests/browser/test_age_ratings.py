@@ -1,6 +1,6 @@
 """Rating comics by age, and the limit of a user."""
 import pytest
-from screen import NEW, button, cards, expect, menu, row, show, sign_in, sign_out, wait_until
+from screen import NEW, button, expect, menu, row, show, shows, sign_in, sign_out, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -43,7 +43,7 @@ def test_a_child_with_an_age_limit(page, server):
     sign_out(page, server)
     sign_in(page, NEW, "Kid")
     page.goto(server.url + "/#/library")
-    assert cards(page) == ["Plain", "Waiting", "West 1", "West 2"]
+    shows(page, ["Plain", "Waiting", "West 1", "West 2"])
     page.goto(f"{server.url}/#/comic/{row(server, 'West 1')['id']}")
     expect(page.locator("dl").get_by_text("10+", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Age rating")).to_have_count(0)
@@ -74,7 +74,7 @@ def test_work_through_the_comics_without_a_rating(page, server):
     expect(bar).to_contain_text("0 selected")
     show(page, "age:17")
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_visible()
-    assert cards(page) == ["East 1", "Plain"]
+    shows(page, ["East 1", "Plain"])
 
 
 def test_go_back_to_what_the_file_says(page, server):

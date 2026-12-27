@@ -271,6 +271,11 @@ def cards(page):
     return page.locator("main .card > small:first-of-type").all_text_contents()
 
 
+def shows(page, titles):
+    """The list has just these, in this order, or will in a moment: it is drawn anew shortly after a click."""
+    expect(page.locator("main .card > small:first-of-type")).to_have_text(titles)
+
+
 def fact(page, name):
     """What a comic's page says beside this name."""
     return page.locator("dl dt", has_text=name).locator("xpath=following-sibling::dd[1]")
