@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-Makes large libraries quicker. The first scan after this update reads the details of every title once more. After that, a scan reads only what is new or changed.
+## [1.10.4] - 2026-12-27
+
+Makes large libraries quicker. Your data is kept, and nobody has to sign in again. The first scan after this update reads the details of every title once more. After that, a scan reads only what is new or changed.
 
 Changed:
 
