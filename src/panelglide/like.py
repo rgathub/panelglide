@@ -1,4 +1,5 @@
 """More like this: other titles that share authors, characters, teams, genres or tags with one. What few titles have says more than what most have."""
+import json
 import math
 from collections import Counter
 from zlib import crc32
@@ -6,7 +7,7 @@ from zlib import crc32
 from .access import rule
 from .checkup import bare
 from .details import LISTS
-from .shelves import entries
+from .shelves import entries, folded
 
 WORTH = {"authors": 3, "characters": 3, "teams": 2, "genres": 1.5, "labels": 1.5}
 ENOUGH = .75        # together, or there is no telling whether they are alike
@@ -22,10 +23,13 @@ def like(store, me, comic):
         total = db.execute(f"SELECT count(*) FROM comics c WHERE c.missing=0 AND {allowed}", values).fetchone()[0]
         for kind, worth in WORTH.items():
             table, column = LISTS[kind]
-            having = {}
-            for key, name in db.execute(f"SELECT DISTINCT x.comic_id, x.{column} FROM {table} x JOIN comics c ON c.id=x.comic_id WHERE x.{column} IN "
-                                        f"(SELECT {column} FROM {table} WHERE comic_id=?) AND c.missing=0 AND {allowed}", (comic["id"], *values)):
-                having.setdefault(name, []).append(key)
+            having, names = {}, {r[0]: r[0] for r in db.execute(f"SELECT {column} FROM {table} WHERE comic_id=?", (comic["id"],))}
+            if names and kind in ("genres", "labels"):      # capitals make no other one
+                own = {folded(name) for name in names}
+                names = {r[0]: folded(r[0]) for r in db.execute(f"SELECT DISTINCT {column} FROM {table}") if folded(r[0]) in own}
+            for key, name in db.execute(f"SELECT x.comic_id, x.{column} FROM {table} x JOIN comics c ON c.id=x.comic_id WHERE x.{column} IN "
+                                        f"(SELECT value FROM json_each(?)) AND c.missing=0 AND {allowed}", (json.dumps(list(names)), *values)):
+                having.setdefault(names[name], set()).add(key)
             for keys in having.values():
                 rare = 1 - math.log(len(keys)) / math.log(total) if total > 1 else 0
                 for key in keys:

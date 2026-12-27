@@ -137,7 +137,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
 
-These are the newest release. A release such as `v1.10.1` also has `1.10.1`, `1.10` and, for NVIDIA, `1.10.1-cuda` and `1.10-cuda`.
+These are the newest release. A release such as `v1.10.2` also has `1.10.2`, `1.10` and, for NVIDIA, `1.10.2-cuda` and `1.10-cuda`.
 
 To build them yourself:
 
@@ -149,8 +149,8 @@ docker build -t panelglide .
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:1.10.1
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.10.1
+image=ghcr.io/rgathub/panelglide:1.10.2
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.10.2
 ```
 
 Docker and Unraid do not check this themselves.
@@ -254,6 +254,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 
 - Put tags on a comic's page, on a series' page for all its volumes, or on the comics you select. Only the admin sees them.
 - The tags that a file has, from Calibre or `ComicInfo.xml`, show beside them for everyone, to find related comics, and are filters in the library. They never decide what someone sees; only the admin's own tags do.
+- Genres that differ only in capitals, such as Manga and manga, count as one, and so do tags. Lists show the name as most titles have it, and a title's own page as its file does.
 - The admin can rename, merge or remove a genre or a tag of the files in Settings, under Tags. That holds for every library and for comics added later, and can be undone there. Your files are not changed.
 - An age limit on a profile hides comics rated older, and comics without a rating unless you allow them. It comes on top of the tags and libraries.
 - Rate comics where you tag them: Everyone, 10+, Teen 13+, Mature 17+ or Adults 18+. Until you do, the AgeRating in a comic's `ComicInfo.xml` counts, if there is one. So a file can show itself to someone with a limit, within their tags and libraries.
@@ -441,7 +442,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.10.1`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.10.2`. The published images are exactly the ones that were checked.
 
 ## License
 

@@ -46,6 +46,19 @@ def folded(name):
     return composed(composed(name).casefold())
 
 
+def as_one(rows):
+    """From (name, title, amount) rows: each name with the sum of its titles, the most first. Capitals make no other name, and it is spelled as in most titles."""
+    keys, found = {}, {}
+    for name, title, amount in rows:
+        if (key := keys.get(name)) is None:
+            key = keys[name] = folded(name)
+        spelled, titles = found.setdefault(key, ({}, {}))
+        spelled[name] = spelled.get(name, 0) + 1
+        titles[title] = amount
+    names = [(min(spelled, key=lambda n: (-spelled[n], n)), sum(titles.values()), key) for key, (spelled, titles) in found.items()]
+    return [(name, n) for name, n, _ in sorted(names, key=lambda x: (-x[1], x[2]))]
+
+
 @lru_cache(20_000)     # every list asks for each of them
 def series_key(raw):
     return folded(series_name(raw))

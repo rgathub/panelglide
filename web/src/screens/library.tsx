@@ -3,7 +3,7 @@ import { useMemo, useState } from "preact/hooks";
 import { listed } from "../opened";
 import { api, useLoad } from "../api";
 import { Asking, Card, Empty, Fan, focusTitle, Notice, Unready } from "../cards";
-import { called, filterComics, type Filter, type Group, groupSeries, groupsOf, LACKS, search, SHOWS, sortComics } from "../library";
+import { called, filterComics, type Filter, type Group, groupSeries, groupsOf, LACKS, sameFilter, search, SHOWS, sortComics } from "../library";
 import { useComics, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
@@ -21,7 +21,6 @@ function useTags() {
   return me.admin ? data ?? [] : [];
 }
 
-const same = (a: Filter, b: Filter) => a.kind === b.kind && a.value === b.value;
 /** From an address, if it is one. */
 const asked = (kind: string, value: string) =>
   (["author", "genre", "label", "publisher", "tag", "character", "team", "arc", "language"].includes(kind) || (kind === "show" && (SHOWS as readonly string[]).includes(value)) || (kind === "lacks" && value in LACKS) ? { kind, value } as Filter : null);
@@ -130,7 +129,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         <ul class="filters" aria-label={t("Filters")}>
           {filters.map((f) => {
             const name = nameOf(f, tags);
-            return <li key={`${f.kind} ${f.value}`}>{name}<button type="button" aria-label={t("Remove filter {{name}}", { name })} onClick={() => { setFilters(filters.filter((other) => !same(other, f))); focusTitle(); }}>×</button></li>;
+            return <li key={`${f.kind} ${f.value}`}>{name}<button type="button" aria-label={t("Remove filter {{name}}", { name })} onClick={() => { setFilters(filters.filter((other) => !sameFilter(other, f))); focusTitle(); }}>×</button></li>;
           })}
           {filters.length > 1 && <li class="all"><button type="button" onClick={() => { setFilters([]); focusTitle(); }}>{t("Clear all")}</button></li>}
         </ul>

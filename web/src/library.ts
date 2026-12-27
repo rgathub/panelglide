@@ -108,12 +108,26 @@ export function sortComics(list: Comic[], by: Sort, descending: boolean, seed = 
   }).map(({ c }) => c);
 }
 
-/** The genres of these comics, or the tags of their files, and how many have each. */
+/** Capitals make no other genre or tag. By way of capitals, as "ß" and "SS" are the same to the server too. */
+const fold = (name: string) => name.toUpperCase().toLowerCase();
+
+/** The genres of these comics, or the tags of their files, and how many have each. Those that differ in capitals are one, spelled as most have it. */
 export function countNames(list: Comic[], of: "genres" | "labels"): [string, number][] {
-  const found = new Map<string, number>();
-  for (const c of list) for (const g of new Set(c[of])) found.set(g, (found.get(g) ?? 0) + 1);
-  return [...found].sort(([a], [b]) => compare(a, b));
+  const found = new Map<string, { n: number; spelled: Map<string, number> }>();
+  for (const c of list) {
+    const seen = new Set<string>();
+    for (const name of c[of] ?? []) {
+      const key = fold(name), one = found.get(key) ?? { n: 0, spelled: new Map() };
+      found.set(key, one);
+      one.spelled.set(name, (one.spelled.get(name) ?? 0) + 1);
+      if (!seen.has(key)) one.n++;
+      seen.add(key);
+    }
+  }
+  return [...found.values()].map(({ n, spelled }): [string, number] => [[...spelled].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))[0]![0], n]).sort(([a], [b]) => compare(a, b));
 }
+
+export const sameFilter = (a: Filter, b: Filter) => a.kind === b.kind && (a.value === b.value || ((a.kind === "genre" || a.kind === "label") && fold(a.value) === fold(b.value)));
 
 /** Each of one's own columns is a kind of filter. */
 const kindOf = (f: Filter) => (f.kind === "own" ? `own ${ownOf(f.value)?.[0]}` : f.kind);
@@ -129,11 +143,12 @@ const DAYS = { week: 7, month: 31, year: 366 };
 function filtered(list: Comic[], { kind, value }: Filter, now: number, all: Comic[]): Comic[] {
   const [from, to] = kind === "years" ? value.split("-") : [], own = kind === "own" ? ownOf(value) : null;
   // A filter that was saved, or a link, from when the tags of files were genres
-  const tag = kind === "genre" && !all.some((c) => c.genres.includes(value));
+  const wanted = fold(value), has = (names?: string[]) => !!names?.some((name) => fold(name) === wanted);
+  const tag = kind === "genre" && !all.some((c) => has(c.genres));
   return list.filter((c) => {
     switch (kind) {
-      case "genre": return tag ? !!c.labels?.includes(value) : c.genres.includes(value);
-      case "label": return !!c.labels?.includes(value);
+      case "genre": return has(tag ? c.labels : c.genres);
+      case "label": return has(c.labels);
       case "tag": return value ? c.tags.includes(value) : !c.tags.length;
       case "author": return c.authors.includes(value);
       case "character": return !!c.characters?.includes(value);

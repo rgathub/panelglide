@@ -8,7 +8,7 @@ import { Chips } from "../chips";
 import { FilesTab } from "./files";
 import { MakeCover, type Words } from "./making";
 import { MatchTab } from "./match";
-import { compare } from "../library";
+import { compare, countNames } from "../library";
 import { languages, named } from "../languages";
 import { useMe } from "../me";
 import { goTo, leaveGuarded, useGuard } from "../route";
@@ -20,7 +20,7 @@ const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort(c
 function useSuggestions() {
   const { data = [] } = useLoad<Comic[]>("comics");
   return useMemo(() => ({
-    authors: unique(data.flatMap((c) => c.authors)), genres: unique(data.flatMap((c) => c.genres)), labels: unique(data.flatMap((c) => c.labels ?? [])),
+    authors: unique(data.flatMap((c) => c.authors)), genres: countNames(data, "genres").map(([name]) => name), labels: countNames(data, "labels").map(([name]) => name),
     series: unique(data.map((c) => c.series)), publisher: unique(data.map((c) => c.publisher)),
     characters: unique(data.flatMap((c) => c.characters ?? [])), teams: unique(data.flatMap((c) => c.teams ?? [])), arcs: unique(data.flatMap((c) => c.arcs ?? [])),
     language: unique(data.map((c) => c.language ?? "")),
