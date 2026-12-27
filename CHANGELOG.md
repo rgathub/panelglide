@@ -4,7 +4,7 @@
 
 ## [1.10.3] - 2026-12-27
 
-Fixes two ways in which your place, and titles kept on a device, could be lost. Your data is kept, and nobody has to sign in again.
+Fixes ways in which your place, a bookmark's note, or titles kept on a device could be lost. Your data is kept, and nobody has to sign in again.
 
 Fixed:
 

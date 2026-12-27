@@ -250,9 +250,20 @@ export const putReading = (comic: string, seconds: number, pages: number, id?: s
 export const dropWaitingPlace = (comic: string) => queue.dropPlace(comic);
 
 const inLine = new Map<string, Promise<unknown>>();
-/** Sends the changes of one bookmark or highlight one after the other: together, the older one could arrive last and win. */
+/** Lets those go that wait for the one before. */
+const held = new Set<() => void>();
+// The page may be closing: sent together they may still arrive in order, and later not at all
+globalThis.addEventListener?.("pagehide", () => { for (const go of held) go(); });
+/** Sends the changes of one bookmark or highlight one after the other: together, the older one could arrive last and win.
+ * There is no time limit, as the server can still do later what this gave up on. */
 function after(key: string, send: () => Promise<unknown>) {
-  const before = inLine.get(key), sent = before ? before.then(send, send) : send();
+  const before = inLine.get(key);
+  const turn = before && new Promise<void>((done) => {
+    const go = () => { held.delete(go); done(); };
+    held.add(go);
+    before.then(go, go);
+  });
+  const sent = turn ? turn.then(send) : send();
   inLine.set(key, sent);
   const done = () => { if (inLine.get(key) === sent) inLine.delete(key); };
   sent.then(done, done);
@@ -261,14 +272,14 @@ function after(key: string, send: () => Promise<unknown>) {
 
 /** Sets a bookmark or its note, or removes it with nothing as the note. */
 export async function mark(comic: string, page: number, panel: number, note: string | null) {
-  if (!isKept(comic)) return after(`mark/${comic}/${page}/${panel}`, () => sendMark(comic, page, panel, note, { timeout: 15_000 }));
+  if (!isKept(comic)) return after(`mark/${comic}/${page}/${panel}`, () => sendMark(comic, page, panel, note, { keepalive: true }));
   queue.put({ kind: "mark", comic, page, panel, note, at: Date.now() });
   void sendWaiting();
 }
 
 /** Sets a highlight, or removes it with nothing in its place. */
 export async function setLight(comic: string, id: string, light: Light | null) {
-  if (!isKept(comic)) return after(`light/${comic}/${id}`, () => sendLight(comic, id, light, { timeout: 15_000 }));
+  if (!isKept(comic)) return after(`light/${comic}/${id}`, () => sendLight(comic, id, light, { keepalive: true }));
   queue.put({ kind: "light", comic, id, light, at: Date.now() });
   void sendWaiting();
 }
