@@ -3,7 +3,7 @@ import re
 
 import pytest
 from epubs import comic, epub
-from screen import ADMIN, expect, novel, opened, place, quiet, seen, show, wait_until
+from screen import ADMIN, again_with, expect, novel, opened, place, quiet, seen, show, wait_until
 
 from panelglide.scan import scan
 
@@ -97,8 +97,7 @@ def test_the_look_stays_and_so_does_the_paragraph(page, books):
 
 
 def test_as_a_scroll(page, books):
-    page.evaluate("() => localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.panelglide ?? '{}'), book: { flow: 'scroll' } }))")
-    page.reload()
+    again_with(page, book={"flow": "scroll"})
     opened(page, books)
     page.wait_for_timeout(700)
     assert place(books) is None

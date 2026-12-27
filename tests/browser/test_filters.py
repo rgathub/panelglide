@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from screen import button, chips, edit, expect, row, shelf, show, shows, sort, wait_until
+from screen import again_with, button, chips, edit, expect, row, shelf, show, shows, sort, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -120,8 +120,7 @@ def test_a_saved_filter(page, server, width):
     mine = shelf(page, "With Echo")
     expect(mine.locator(".card")).to_have_count(2)
     assert mine.locator(".card").evaluate_all("all => all.map((c) => c.title)") == ["West 2", "West 1"]
-    page.evaluate("localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.getItem('panelglide')), filters: [], sort: 'title', descending: false }))")
-    page.reload()
+    again_with(page, filters=[], sort="title", descending=False)
     shelf(page, "With Echo").get_by_role("link", name="With Echo", exact=True).click()
     expect(chips(page)).to_contain_text("Echo")
     expect(button(page, "Sort by: Year")).to_be_visible()

@@ -1,6 +1,6 @@
 """Several filters, more ways to sort, genres with another name, and clearing comics whose files are gone."""
 import pytest
-from screen import button, chips, edit, expect, show, shows, sort, wait_until
+from screen import again_with, button, chips, edit, expect, show, shows, sort, wait_until
 
 from panelglide.scan import scan
 
@@ -29,9 +29,8 @@ def test_several_filters(page, server, width):
 
 
 def test_the_filter_from_before_stays(page, server):
-    page.evaluate("localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.getItem('panelglide')), filters: undefined, filter: { kind: 'genre', value: 'Manga' } }))")
     page.goto(server.url + "/#/library")
-    page.reload()
+    again_with(page, filters=None, filter={"kind": "genre", "value": "Manga"})
     expect(chips(page).get_by_role("listitem")).to_have_text(["Manga×"])
     shows(page, ["East 1"])
 

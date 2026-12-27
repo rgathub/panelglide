@@ -1,6 +1,6 @@
 """Star ratings, and the look of books."""
 import pytest
-from screen import button, cards, expect, keep, opened, row, seen, show, sort, wait_until
+from screen import again_with, button, cards, expect, keep, opened, row, seen, show, sort, wait_until
 
 pytestmark = pytest.mark.browser
 ADMIN = {"id": "admin"}
@@ -105,8 +105,7 @@ def test_fonts_come_when_they_are_chosen(page, books, name, family):
 
 
 def test_other_fonts_do_not_move_the_text(page, books):
-    page.evaluate("() => localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.panelglide ?? '{}'), book: { flow: 'scroll' } }))")
-    page.reload()
+    again_with(page, book={"flow": "scroll"})
     opened(page, books)
     page.wait_for_timeout(500)
     page.mouse.move(700, 400)
@@ -125,9 +124,7 @@ def test_a_chosen_font_is_there_without_a_connection(page, books):
     page.reload()
     wait_until(lambda: page.evaluate("navigator.serviceWorker.controller !== null"))
     assert page.evaluate(saved) == []       # not all of them for everyone
-    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible()      # else the app, still starting, saves its own settings over these
-    page.evaluate("() => localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.panelglide ?? '{}'), book: { font: 'literata' } }))")
-    page.reload()
+    again_with(page, book={"font": "literata"})
     opened(page, books)
     wait_until(lambda: any("literata-latin-wght-normal" in p for p in page.evaluate(saved)))
     assert not any("lora" in p for p in page.evaluate(saved))
