@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 from helpers import give, rows, sign_in, work
 
+from panelglide.shelves import as_one
 from panelglide.stats import runs
 
 TODAY = date(2026, 12, 19)
@@ -131,3 +132,9 @@ def test_a_comic_finished_without_a_connection_keeps_its_time(client, store, lib
     with store.db() as db:
         assert abs(db.execute("SELECT finished FROM finishes").fetchone()[0] - (time.time() - 3600)) < 60
     assert finish(0) == 204 and client.get(f"/api/comics/{comic}").json()["finished"]
+
+
+def test_names_that_differ_in_capitals_are_one():
+    rows = [("Manga", "a", 5), ("manga", "a", 5), ("manga", "b", 2), ("manga", "c", 1), ("War", "a", 5), ("Art", "d", 5)]
+    assert as_one(rows) == [("manga", 8), ("Art", 5), ("War", 5)]       # a title with both counts once
+    assert as_one([]) == []

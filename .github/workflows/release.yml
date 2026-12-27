@@ -1,4 +1,4 @@
-# Publishes a new version from its tag, such as v1.10.1.
+# Publishes a new version from its tag, such as v1.10.2.
 name: Release
 
 on:

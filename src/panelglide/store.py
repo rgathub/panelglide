@@ -1241,11 +1241,12 @@ class Store:
     def genres(self):
         """Every genre and tag of the files in use, which of them are `both`, whatever their capitals, and those that the admin changed."""
         with self.db() as db:
-            used = [r[0] for r in db.execute(f"SELECT DISTINCT t.name FROM ({FROM_FILES}) t JOIN comics c ON c.id=t.comic_id "
-                                             "JOIN libraries l ON l.id=c.library WHERE l.removed=0 AND c.missing<2")]
+            used = [r[0] for r in db.execute(f"SELECT t.name FROM ({FROM_FILES}) t JOIN comics c ON c.id=t.comic_id "
+                                             "JOIN libraries l ON l.id=c.library WHERE l.removed=0 AND c.missing<2 GROUP BY t.name ORDER BY count(*) DESC, t.name")]
             genres, tags = ({folded(r[0]) for r in db.execute(f"SELECT DISTINCT {name} FROM {table}")} for name, table in (("tag", "comic_tags"), ("name", "comic_labels")))
             changed = [dict(r) for r in db.execute("SELECT genre, name FROM genre_rules WHERE genre<>name")]
-        return {"genres": sorted(used, key=str.casefold), "both": [n for n in used if folded(n) in genres & tags], "changed": sorted(changed, key=lambda g: g["genre"].casefold())}
+        spelled = {folded(n): n for n in reversed(used)}.values()       # as in most titles
+        return {"genres": sorted(spelled, key=str.casefold), "both": [n for n in used if folded(n) in genres & tags], "changed": sorted(changed, key=lambda g: g["genre"].casefold())}
 
     def name_genre(self, genre, name):
         """Give a genre, or a tag of the files, another name in all comics, also later ones, or leave it out if there is none.

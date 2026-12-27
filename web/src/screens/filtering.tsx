@@ -5,7 +5,7 @@ import { AGES, ageName } from "../ages";
 import { type Category, type Choice, Dropdown } from "../dropdown";
 import { columnsOf, ownFilter, ownName, said } from "../finding";
 import { named } from "../languages";
-import { byName, compare, decade, type Filter, type Lack, LACKS, ownOf, READ, SHOWS, type Sort, SORTS, withFilter } from "../library";
+import { byName, compare, countNames, decade, type Filter, type Lack, LACKS, ownOf, READ, sameFilter, SHOWS, type Sort, SORTS, withFilter } from "../library";
 import type { Comic, SavedFilter, Tag } from "../types";
 import { Years } from "./saving";
 
@@ -19,7 +19,6 @@ const NAMES = {
   character: [t("Character"), t("Find a character"), (c: Comic) => c.characters ?? []], team: [t("Team"), t("Find a team"), (c: Comic) => c.teams ?? []], arc: [t("Story arc"), t("Find a story arc"), (c: Comic) => c.arcs ?? []],
 } as const;
 const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1);
-const same = (a: Filter, b: Filter) => a.kind === b.kind && a.value === b.value;
 
 export const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
   switch (kind) {
@@ -45,15 +44,16 @@ export const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
 type Filtering = { comics: Comic[]; tags: Tag[]; admin: boolean; saved: SavedFilter[]; filters: Filter[]; onFilters: (next: Filter[]) => void; onSaved: (one: SavedFilter) => void };
 export function FilterMenu({ comics: all, tags, admin, saved, filters, onFilters, onSaved }: Filtering) {
   const options = useMemo(() => ({
-    names: (Object.keys(NAMES) as (keyof typeof NAMES)[]).map((kind) => [kind, unique(all.flatMap((c) => NAMES[kind][2](c) as string[]), byName)] as const).filter(([, names]) => names.length),
+    names: (Object.keys(NAMES) as (keyof typeof NAMES)[]).map((kind) => [kind, kind === "genre" || kind === "label" ? countNames(all, kind === "genre" ? "genres" : "labels").map(([name]) => name).sort(byName)
+      : unique(all.flatMap((c) => NAMES[kind][2](c) as string[]), byName)] as const).filter(([, names]) => names.length),
     language: unique(all.map((c) => c.language ?? "")).sort((a, b) => compare(named(a), named(b))), own: columnsOf(all), decade: unique(all.map((c) => (c.year === null ? "" : decade(c.year)))).reverse(),
     lacks: (Object.keys(LACKS) as Lack[]).filter((l) => all.some((c) => c.lacks.includes(l))),
     books: all.some((c) => c.kind === "book"), comics: all.some((c) => c.kind === "comic"),
   }), [all]);
   // Choosing what is on already takes it off
   const choice = (f: Filter, name = nameOf(f, tags)): Choice => {
-    const checked = filters.some((other) => same(other, f));
-    return { key: `${f.kind}:${f.value}`, name, checked, pick: () => onFilters(checked ? filters.filter((other) => !same(other, f)) : withFilter(filters, f)) };
+    const checked = filters.some((other) => sameFilter(other, f));
+    return { key: `${f.kind}:${f.value}`, name, checked, pick: () => onFilters(checked ? filters.filter((other) => !sameFilter(other, f)) : withFilter(filters, f)) };
   };
   const category = (kinds: Filter["kind"][], name: string, values: () => Filter[], find = t("Search")): Category => {
     const on = filters.find((f) => kinds.includes(f.kind));

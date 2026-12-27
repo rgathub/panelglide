@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-27
+
+Genres and tags whose names differ only in capitals now count as one. Your data is kept, and nobody has to sign in again.
+
+Changed: Manga and manga are one genre, or one tag, in the library's filters, in the stats, in Settings, Tags, in More like this and in the OPDS catalog. The
+name is shown as most titles have it, and choosing it finds them all, also from a filter that was saved. Your files, and what is stored about them, keep their
+own spelling. A genre and a tag with the same name stay two things.
+
 ## [1.10.1] - 2026-12-27
 
 Menus for the filters and the order in the library, and tags of your files that are kept as tags. Your data is kept, and nobody has to sign in again. The

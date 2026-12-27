@@ -166,3 +166,17 @@ def test_a_name_that_is_a_genre_and_a_tag_says_that_both_change(page, server):
     button(files, "Cancel").click()
     button(files, "Rename Comics").click()
     expect(said).to_have_count(0)
+
+
+def test_capitals_make_no_other_genre(page, server):
+    edit(server, "West 1", genres=["War"])
+    edit(server, "West 2", genres=["war"])
+    edit(server, "East 1", genres=["war"])
+    page.goto(server.url + "/#/library/genre/War")
+    expect(page.get_by_role("heading", name="3 of 5 comics")).to_be_visible()
+    button(page, "Show: War").click()
+    row_of(page, "genre").click()
+    expect(row_of(page, "genre:war")).to_have_attribute("aria-checked", "true")
+    expect(row_of(page, "genre:War")).to_have_count(0)
+    row_of(page, "genre:war").click()
+    expect(page.get_by_role("heading", name="5 comics", exact=True)).to_be_visible()

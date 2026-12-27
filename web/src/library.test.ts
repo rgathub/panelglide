@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arrange, arrangeAuthors, called, countNames, filterComics, groupSeries, groupsOf, letterOf, progress, readOf, search, sortComics, suggest, withFilter } from "./library";
+import { arrange, arrangeAuthors, called, countNames, filterComics, groupSeries, groupsOf, letterOf, progress, readOf, sameFilter, search, sortComics, suggest, withFilter } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
@@ -121,6 +121,18 @@ test("grouping keeps volume order, the place of the first, and comics without a 
 test("genres are counted once for each comic", () => {
   const list = [{ genres: ["Manga", "Fantasy", "Manga"] }, { genres: ["Fantasy"] }, { genres: [] }] as unknown as Comic[];
   expect(countNames(list, "genres")).toEqual([["Fantasy", 2], ["Manga", 1]]);
+});
+
+test("capitals make no other genre or tag", () => {
+  const list = [comic("a", { genres: ["Manga"], labels: ["Élan"] }), comic("b", { genres: ["manga", "Manga"] }), comic("c", { genres: ["manga"], labels: ["élan"] }), comic("d", { genres: ["manga"] }), comic("e", { labels: ["élan"] })];
+  expect(countNames(list, "genres")).toEqual([["manga", 4]]);      // as most have it
+  expect(countNames(list, "labels")).toEqual([["élan", 3]]);
+  for (const value of ["Manga", "manga", "MANGA"]) expect(ids(filterComics(list, [{ kind: "genre", value }]))).toEqual(["a", "b", "c", "d"]);
+  expect(ids(filterComics(list, [{ kind: "label", value: "Élan" }]))).toEqual(["a", "c", "e"]);
+  expect(ids(filterComics(list, [{ kind: "genre", value: "ÉLAN" }]))).toEqual(["a", "c", "e"]);       // from when tags were genres
+  expect(sameFilter({ kind: "label", value: "Élan" }, { kind: "label", value: "élan" })).toBe(true);
+  expect(sameFilter({ kind: "label", value: "Élan" }, { kind: "genre", value: "Élan" })).toBe(false);
+  expect(sameFilter({ kind: "author", value: "Ann" }, { kind: "author", value: "ann" })).toBe(false);
 });
 
 test("how far a series is, by the volumes that have a file", () => {
