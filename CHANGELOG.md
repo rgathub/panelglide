@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.10.3] - 2026-12-27
+
+Fixes two ways in which your place, and titles kept on a device, could be lost. Your data is kept, and nobody has to sign in again.
+
 Fixed:
 
 - Titles kept on a device, with the places, bookmarks and highlights that were not sent yet, were removed when a reverse proxy, such as Traefik, answered "not
