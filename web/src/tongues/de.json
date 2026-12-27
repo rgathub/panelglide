@@ -586,7 +586,7 @@
   "Never": "Nie",
   "Never read": "Nie gelesen",
   "New collection": "Neue Sammlung",
-  "New files are looked for after those of another library.": "Neue Dateien werden nach denen einer anderen Bibliothek gesucht.",
+  "New files are looked for after those of another library.": "Nach neuen Dateien wird erst gesucht, wenn eine andere Bibliothek durchsucht ist.",
   "New folder…": "Neuer Ordner…",
   "New in series": "Neu in Serien",
   "New key": "Neuer Schlüssel",

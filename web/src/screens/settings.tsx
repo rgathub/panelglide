@@ -161,7 +161,7 @@ function PanelFinder() {
           const books = !total && !l.missing && comics.some((c) => c.library === l.id && c.kind === "book");
           const doing = current ? t("{{title}}: page {{page}} of {{pages}}.", { title: current.title, page: current.pages_done, pages: current.page_count || "?" })
             : !l.running ? (!left ? t("Off, so new comics get no panels.") : t("Off, {{count}} comics without panels.", { count: left }))
-            : !left ? (total && !waits ? t("Nothing left to do.") : "") : s.current ? t("Waiting for another library.") : t("Getting ready.");
+            : !left ? (total && !waits && !l.scanning ? t("Nothing left to do.") : "") : s.current ? t("Waiting for another library.") : t("Getting ready.");
           const failed = comics.filter((c) => c.library === l.id && c.state === "failed" && !c.missing);
           return (
             <li key={l.id} role="group" aria-label={l.name}>
