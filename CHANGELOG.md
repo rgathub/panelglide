@@ -2,12 +2,15 @@
 
 ## [Unreleased]
 
-Makes large libraries quicker. The first scan after this update reads the details of every title once more. After that, a scan reads only what is new or changed.
+## [1.10.4] - 2026-12-27
+
+Makes large libraries quicker. Your data is kept, and nobody has to sign in again. The first scan after this update reads the details of every title once more. After that, most scans read only what is new or changed.
 
 Changed:
 
-- A scan reads the details of a title again only when its file, its `metadata.opf` or its `cover.jpg` changed, or after an update of the app, and it saves many
-  titles at a time.
+- A scan no longer reads the details of every title again, only of those where something they come from changed, such as the file, its name, its
+  `metadata.opf` or its `cover.jpg`. After an update of the app, or when an author, a series, a publisher or a genre gets another name, it reads all of them once.
+- A scan saves many titles at a time.
 - Home reads only a little about each title, and everything only about the titles that it shows.
 
 ## [1.10.3] - 2026-12-27
