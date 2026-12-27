@@ -161,6 +161,11 @@ def change(db, comic_id, values, back=()):
             db.execute("DELETE FROM corrected WHERE comic_id=? AND field=?", (comic_id, field))
 
 
+def look_again(db, comic_id=None):
+    """The next scan reads the details of this title again, or of all, also when its files are unchanged."""
+    db.execute("DELETE FROM looked WHERE comic_id=? OR ? IS NULL", (comic_id, comic_id))
+
+
 def _plain(field, value):
     return json.dumps(sorted(map(list, value)) if field == "roles" else value)
 

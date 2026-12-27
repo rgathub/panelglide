@@ -86,13 +86,48 @@ def entries(rows):
         entry.update({name: value for name in ("labels", "characters", "teams", "arcs", "language", "sorts", "own", "opens") if (value := r.get(name))})
         if (day := r.get("published")) and day[:4] == str(r["year"]):
             entry["published"] = day
-        since = r.get("hidden_at")
-        entry.update(first_finished=r.get("first_finished"), hidden=since is not None and entry["place"] is not None and not r["finished"] and since >= r["updated"], series_hidden=False)
+        entry.update(first_finished=r.get("first_finished"), hidden=_hidden(r), series_hidden=False)
         found.append(entry)
-        if key:
-            groups.setdefault((r["library"], key), []).append((series_name(r["series"]), entry, r.get("series_hidden_at")))
-        else:
-            entry["series_index"] = None
+        _grouped(groups, r, entry)
+    _in_order(groups)
+    return found
+
+
+def outline(rows):
+    """What `home` needs to know of all comics, from the rows of `store.outline`."""
+    found, groups = [], {}
+    for r in rows:
+        entry = {name: r[name] for name in ("id", "library", "title", "series_index", "added", "started", "finished", "updated", "first_finished")}
+        entry.update(series="", series_key=series_key(r["series"]), position=0, missing=bool(r["missing"]), place=r["page"] is not None, hidden=_hidden(r), series_hidden=False)
+        found.append(entry)
+        _grouped(groups, r, entry)
+    _in_order(groups)
+    return found
+
+
+def filled(shelves, comics):
+    """These shelves of an outline with the comics themselves. What a comic has from the rest of its series is in the outline only.
+
+    One that was marked as unread, or hidden from the user, since the outline is left out."""
+    known = {c["id"]: c for c in comics}
+    return [(name, [{**known[c["id"]], **{k: c[k] for k in ("series", "series_index", "position", "series_hidden")}} for c in found if c["id"] in known and (known[c["id"]]["place"] or not c["place"])])
+            for name, found in shelves]
+
+
+def _hidden(r):
+    since = r.get("hidden_at")
+    return since is not None and r["page"] is not None and not r["finished"] and since >= r["updated"]
+
+
+def _grouped(groups, r, entry):
+    if entry["series_key"]:
+        groups.setdefault((r["library"], entry["series_key"]), []).append((series_name(r["series"]), entry, r.get("series_hidden_at")))
+    else:
+        entry["series_index"] = None
+
+
+def _in_order(groups):
+    """Give each comic its place in its series, whose name is the most common spelling."""
     for group in groups.values():
         spellings = Counter(name for name, _, _ in group)
         numbers = Counter(e["series_index"] for _, e, _ in group)
@@ -104,7 +139,6 @@ def entries(rows):
             entry.update(series=max(sorted(spellings), key=spellings.get), position=position, series_hidden=hidden)
             if numbers[entry["series_index"]] > 1:
                 entry["series_index"] = None
-    return found
 
 
 def _series(comics):

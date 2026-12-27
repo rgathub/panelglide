@@ -412,7 +412,7 @@ Comics whose files are gone stay in the library, marked as missing. Choose Statu
 
 **Star ratings** are each user's own, from 1 to 5: on a title's page, when you finish it, or for several with Select. Press the same star again to take it back. Until you rate a title, it has the rating of its file: Calibre's, or else the CommunityRating in `ComicInfo.xml`. The library can be sorted and filtered by it. Your ratings are never written to the files.
 
-A scan only reads the comic files. It opens a file for its `ComicInfo.xml` only when the file is new or changed, and once more after some updates.
+A scan only reads the comic files. It opens a file for its `ComicInfo.xml` only when the file is new or changed, and once more after some updates. A `metadata.opf` is read again when its size or date changes, and all of them once after every update, so the first scan after an update takes longer.
 
 ## Reading direction
 

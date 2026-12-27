@@ -106,13 +106,14 @@ CREATE TABLE IF NOT EXISTS authors (name TEXT PRIMARY KEY, text TEXT NOT NULL, y
 CREATE TABLE IF NOT EXISTS trash (key TEXT PRIMARY KEY, comic_id TEXT, library TEXT NOT NULL, title TEXT NOT NULL, files TEXT NOT NULL, size INTEGER NOT NULL,
   deleted REAL NOT NULL, uploaded INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS not_twice (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS looked (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 32    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 33    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -125,6 +126,7 @@ VERSION = 32    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 28: settings that go with the account, looks people made, and the view of a series
                 # 29: authors. 30: the trash, and copies of a title that are meant to be there
                 # 31: names of authors, series and publishers, and looking up many titles. 32: the tags of the files, apart from genres
+                # 33: what a scan saw of a title, so that it is only read again when that changes
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -318,6 +320,8 @@ DELETE FROM comic_info WHERE json_extract(found, '$.tags') IS NOT NULL;
 UPDATE epubs SET found=json_set(json_remove(found, '$.details.tags'), '$.details.labels', json_extract(found, '$.details.tags')) WHERE json_extract(found, '$.details.tags') IS NOT NULL;
 INSERT OR REPLACE INTO settings SELECT 'part:' || comic_id, 'true' FROM corrected WHERE field='genres';
 """
+# What a scan saw of a title, see `scan._seen`
+TO_VERSION_33 = "CREATE TABLE IF NOT EXISTS looked (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);"
 MOST_FILTERS = 50
 MOST_LOOKS = 20
 FROM_FILES = "SELECT comic_id, tag AS name FROM comic_tags UNION ALL SELECT comic_id, name FROM comic_labels"     # genres and tags, which are renamed alike
@@ -331,6 +335,16 @@ NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND c
 def _split(sure, asked):
     """Whether a page that the finder is this `sure` of is split in a library that asks for so many percent."""
     return sure * 100 >= asked
+
+
+def _hidden(db, user):
+    """Since when this user hid what from Home."""
+    return {(r["library"], r["series"], r["comic_id"]): r["since"] for r in db.execute("SELECT * FROM hidden WHERE user_id=?", (user["id"],))}
+
+
+def _finished(db, user):
+    """When this user first finished each comic."""
+    return dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? AND finished>0 GROUP BY comic_id", (user["id"],)).fetchall())
 
 
 # Not part of the store, which is copied to the worker process
@@ -369,7 +383,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -378,6 +392,7 @@ class Store:
                 db.execute(statement)
             if old:     # version 19 stores names in one form
                 details.mend(db)
+                details.look_again(db)      # what changed here can come from the files
             db.execute(f"PRAGMA user_version={VERSION}")
 
     def _copy(self):
@@ -605,6 +620,19 @@ class Store:
 
     # --- reading ---
 
+    def outline(self, user, library=None):
+        """Every comic the user may see, in the order of `library`, with only what `shelves.outline` needs: in a large library all the rest takes long to read."""
+        allowed, values = rule(user, library)
+        with self.db() as db:
+            rows = [dict(r) for r in db.execute(
+                "SELECT c.id, c.library, c.title, c.series, c.series_index, c.added, c.missing, p.page, p.updated, p.started, p.finished FROM comics c "
+                f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? WHERE {allowed} ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], *values))]
+            hidden, first = _hidden(db, user), _finished(db, user)
+        for r in rows:
+            r["first_finished"] = first.get(r["id"])
+            r["hidden_at"], r["series_hidden_at"] = hidden.get(("", "", r["id"])), hidden.get((r["library"], series_key(r["series"]), ""))
+        return rows
+
     def library(self, user, library=None, beside=None, only=None):
         """Every comic the user may see, with their place, its genres, authors and the tags of its file (`labels`), and for the admin the admin's own `tags`. With `beside`, only this comic and its series, and with `only` those with these ids."""
         allowed, values = rule(user, library)
@@ -630,10 +658,8 @@ class Store:
             if user["id"] == ADMIN:
                 for r in db.execute(f"SELECT comic_id, tag_id FROM tagged{only}", ids):
                     lists["tags"].setdefault(r[0], []).append(r[1])
-            hidden = {(r["library"], r["series"], r["comic_id"]): r["since"]
-                      for r in db.execute("SELECT * FROM hidden WHERE user_id=?", (user["id"],))}
+            hidden, first = _hidden(db, user), _finished(db, user)
             views = {(r["library"], r["series"], r["comic_id"]): r["view"] for r in db.execute("SELECT * FROM views WHERE user_id=?", (user["id"],))}
-            first = dict(db.execute("SELECT comic_id, min(finished) FROM finishes WHERE user_id=? AND finished>0 GROUP BY comic_id", (user["id"],)).fetchall())
             asked = {r["key"].partition(":")[2]: json.loads(r["value"])["sure"] for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
             opened = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='columns:' AND key<'columns;'")}
         for r in rows:
@@ -1266,6 +1292,7 @@ class Store:
             # What was changed to this genre goes along
             for k in [k for k, now in rules.items() if now and folded(now) == key]:
                 db.execute("UPDATE genre_rules SET name=? WHERE key=?", (name, k))
+            details.look_again(db)
             db.execute("INSERT INTO genre_rules VALUES (?,?,?) ON CONFLICT (key) DO UPDATE SET name=excluded.name",
                        (key, genre if genre in spelled else next(s for s in spelled if folded(s) == key), name))
             for r in db.execute(f"SELECT DISTINCT comic_id FROM ({FROM_FILES})").fetchall():
@@ -1281,6 +1308,7 @@ class Store:
     def undo_genre(self, genre):
         """The next scan brings back what the files say."""
         with self.db() as db:
+            details.look_again(db)
             return db.execute("DELETE FROM genre_rules WHERE key=?", (folded(genre),)).rowcount == 1
 
     def names(self, kind):
@@ -1290,11 +1318,13 @@ class Store:
     def change_name(self, kind, name, now, library=""):
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            details.look_again(db)
             return names.change(db, kind, name, now, library)
 
     def undo_name(self, kind, name, library=""):
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            details.look_again(db)
             return names.undo(db, kind, name, library)
 
     def clear(self, comic_ids, gone):
