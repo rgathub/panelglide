@@ -251,6 +251,7 @@ def test_a_comic_that_is_a_book(page, books):
     expect(kind).to_contain_text("A comic, whose panels are found.")
     assert books.store.comic(books.key)["kind"] == "comic"
     quiet(page, "422")
+    quiet(page, "404")       # the page behind may ask for the contents of the book that it just was
 
 
 def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):

@@ -13,6 +13,7 @@ Fixed:
 - On a connection that hangs, the place of a title that is not kept on the device was no longer saved, and nothing said so. It is now sent again after 15
   seconds, and the reader says that the place is not saved yet. Marking a title as finished or unread no longer waits without end either.
 - An upload started again from the beginning, or stopped for good, when a reverse proxy answered "not found" for a moment. It now goes on where it was.
+- The note of a new bookmark, or a change of a highlight, could get lost when the server was busy: the change before it could arrive last and win.
 - An error in the browser when a cover was held and its page left at once, on a slow device.
 
 ## [1.10.2] - 2026-12-27

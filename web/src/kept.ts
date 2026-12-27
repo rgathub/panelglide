@@ -249,16 +249,26 @@ export const putReading = (comic: string, seconds: number, pages: number, id?: s
 };
 export const dropWaitingPlace = (comic: string) => queue.dropPlace(comic);
 
+const inLine = new Map<string, Promise<unknown>>();
+/** Sends the changes of one bookmark or highlight one after the other: together, the older one could arrive last and win. */
+function after(key: string, send: () => Promise<unknown>) {
+  const before = inLine.get(key), sent = before ? before.then(send, send) : send();
+  inLine.set(key, sent);
+  const done = () => { if (inLine.get(key) === sent) inLine.delete(key); };
+  sent.then(done, done);
+  return track(sent);
+}
+
 /** Sets a bookmark or its note, or removes it with nothing as the note. */
 export async function mark(comic: string, page: number, panel: number, note: string | null) {
-  if (!isKept(comic)) return sendMark(comic, page, panel, note);
+  if (!isKept(comic)) return after(`mark/${comic}/${page}/${panel}`, () => sendMark(comic, page, panel, note, { timeout: 15_000 }));
   queue.put({ kind: "mark", comic, page, panel, note, at: Date.now() });
   void sendWaiting();
 }
 
 /** Sets a highlight, or removes it with nothing in its place. */
 export async function setLight(comic: string, id: string, light: Light | null) {
-  if (!isKept(comic)) return sendLight(comic, id, light);
+  if (!isKept(comic)) return after(`light/${comic}/${id}`, () => sendLight(comic, id, light, { timeout: 15_000 }));
   queue.put({ kind: "light", comic, id, light, at: Date.now() });
   void sendWaiting();
 }
