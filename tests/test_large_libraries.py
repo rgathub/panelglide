@@ -313,3 +313,81 @@ def test_one_that_is_no_upload_any_more_is_read_again(store, library):
             db.execute("UPDATE comics SET uploaded=? WHERE id=?", (uploaded, other))
         scan(store, library.parent)
         assert store.details(other)[0]["authors"] == names
+
+
+# --- what happens meanwhile ---
+
+def while_placing(monkeypatch, path, act):
+    """Do this once while a scan has chosen what moved, but has not saved it: when it looks whether this new file is still there."""
+    real, done = Path.exists, []
+
+    def exists(self, **more):
+        if self == path and not done:
+            done.append(1)
+            act()
+        return real(self, **more)
+    monkeypatch.setattr(Path, "exists", exists)
+    return done
+
+
+def test_an_upload_of_the_same_file_during_a_scan(store, library, monkeypatch):
+    scan(store, library.parent)
+    comic, old = rows(store)["Good, Vol. 1"]["id"], library / "A" / "Good (1)" / "good.cbz"
+    old.rename(library / "b.cbz")
+    make_comic(library / "z.cbz", colour=7)     # looked at after b.cbz
+
+    def upload():
+        shutil.copy(library / "b.cbz", library / "c.cbz")
+        assert scanning.add(store, Folders(library.parent), "main", "c.cbz", ADMIN) == comic
+    done = while_placing(monkeypatch, library / "z.cbz", upload)
+    scan(store, library.parent)
+    with store.db() as db:
+        found = {r["path"]: (r["id"] == comic, r["uploaded"]) for r in db.execute("SELECT * FROM comics WHERE missing=0")}
+    assert done and found["c.cbz"] == (True, 1) and found["b.cbz"] == (False, 0)
+
+
+def test_a_moved_one_keeps_all_it_had_when_another_file_takes_its_name(store, library, monkeypatch):
+    scan(store, library.parent)
+    comic, old = rows(store)["Good, Vol. 1"]["id"], library / "A" / "Good (1)" / "good.cbz"
+    old.rename(library / "b.cbz")
+    make_comic(library / "z.cbz", colour=7)
+
+    def upload():
+        make_comic(old, colour=50)
+        assert scanning.add(store, Folders(library.parent), "main", "A/Good (1)/good.cbz", ADMIN) != comic
+    done = while_placing(monkeypatch, library / "z.cbz", upload)
+    scan(store, library.parent)
+    assert done and store.comic(comic)["path"] == "b.cbz" and store.comic(comic)["missing"] == 0
+
+
+def test_a_cover_that_cannot_be_looked_at_for_a_moment(store, library, monkeypatch):
+    (library / "A" / "Good (1)" / "cover.jpg").write_bytes(b"a cover")
+    real, looks = Path.stat, []
+
+    def stat(self, **more):
+        if self.name == "cover.jpg" and self.parent.name == "Good (1)":
+            looks.append(1)
+            if len(looks) == 2:     # the first look is the one that is remembered
+                raise OSError(5, "Input/output error")
+        return real(self, **more)
+    with monkeypatch.context() as m:
+        m.setattr(Path, "stat", stat)
+        scan(store, library.parent)
+    assert len(looks) == 2 and not rows(store)["Good, Vol. 1"]["cover"]
+    scan(store, library.parent)
+    assert rows(store)["Good, Vol. 1"]["cover"]
+
+
+def test_home_while_a_title_is_marked_as_unread(client, store, monkeypatch):
+    sign_in(client)
+    store.save_place("admin", rows(store)["Good, Vol. 1"]["id"], 1, 0)
+    assert "Continue reading" in [one["name"] for one in client.get("/api/home").json()]
+    real = store.library
+
+    def library(*more, **named):
+        with store.db() as db:
+            db.execute("DELETE FROM progress")
+        return real(*more, **named)
+    monkeypatch.setattr(store, "library", library)
+    answer = client.get("/api/home")
+    assert answer.status_code == 200 and "Continue reading" not in [one["name"] for one in answer.json()]

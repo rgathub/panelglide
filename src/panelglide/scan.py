@@ -266,10 +266,12 @@ def _calibre(path, relative, opf, inside):
                  year=None, added=None, cover=0, cover_page=None, age=None, stars=None, language="", isbn="", published="", **{name: [] for name in NAMED})
     try:
         found["cover"] = path.with_name("cover.jpg").stat().st_mtime_ns // 1_000_000
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         pass
+    except OSError:
+        found["unread"] = True
     beside = _opf(path.with_name("metadata.opf")) if opf else {}
-    unread = beside.pop("unread", False)
+    unread = beside.pop("unread", False) or found.pop("unread", False)
     known = _over(inside, beside)
     found["from_folder"] = bool(found["creators"]) and "creators" not in known
     found.update(known, unread=unread)
@@ -880,6 +882,9 @@ def scan(store, folders, library=MAIN, panels=True):
         with store.db() as db:
             db.execute("BEGIN IMMEDIATE")
             for entry, seen, before, waits in ready:
+                now = before and db.execute("SELECT library, path, missing FROM comics WHERE id=?", (before["id"],)).fetchone()
+                if now and not now["missing"] and (now["library"], now["path"]) != (before["library"], before["path"]):
+                    before, waits = None, not panels        # an upload of the same file took it meanwhile
                 comic_id, needed = _put(db, key, entry, before, after=_wait if waits else lambda db, comic_id: None)
                 if needed:
                     counts["moved" if before else "added"] += 1

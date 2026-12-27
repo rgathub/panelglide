@@ -106,9 +106,11 @@ def outline(rows):
 
 
 def filled(shelves, comics):
-    """These shelves of an outline with the comics themselves. What a comic has from the rest of its series is in the outline only."""
+    """These shelves of an outline with the comics themselves. What a comic has from the rest of its series is in the outline only.
+
+    One that was marked as unread, or hidden from the user, since the outline is left out."""
     known = {c["id"]: c for c in comics}
-    return [(name, [{**known[c["id"]], **{k: c[k] for k in ("series", "series_index", "position", "series_hidden")}} for c in found if c["id"] in known])
+    return [(name, [{**known[c["id"]], **{k: c[k] for k in ("series", "series_index", "position", "series_hidden")}} for c in found if c["id"] in known and (known[c["id"]]["place"] or not c["place"])])
             for name, found in shelves]
 
 
