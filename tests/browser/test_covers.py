@@ -273,6 +273,24 @@ def test_a_cover_that_goes_while_it_is_held(page, server):
     page.wait_for_timeout(600)       # the page fixture fails on an error
 
 
+def test_a_cover_that_goes_before_it_could_say_how_to_clean_up(page, server):
+    # Preact runs effects only after painting, which a slow device does late
+    page.add_init_script("""const later = window.setTimeout, paint = window.requestAnimationFrame;
+        window.requestAnimationFrame = (f) => window.slow ? 0 : paint(f);
+        window.setTimeout = (f, ms, ...a) => later(f, window.slow && (ms === 35 || ms === 100) ? 3000 : ms, ...a);""")
+    page.goto(server.url + "/#/library")
+    page.reload()
+    expect(cover(page.locator("main"), "Plain")).to_be_visible()
+    page.evaluate("location.hash = '#/stats'")
+    expect(page.locator(".holder")).to_have_count(0)
+    page.wait_for_timeout(200)
+    page.evaluate("window.slow = true; location.hash = '#/library'")
+    cover(page.locator("main"), "Plain").dispatch_event("pointerdown", {"pointerType": "touch", "clientX": 200, "clientY": 200, "bubbles": True})
+    page.evaluate("location.hash = '#/stats'")
+    expect(page.locator(".holder")).to_have_count(0)
+    page.wait_for_timeout(600)       # the page fixture fails on an error
+
+
 def test_the_menu_after_a_collection(page, server):
     key = server.store.name_collection("admin", "Best")
     page.goto(server.url + "/#/library")

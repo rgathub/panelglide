@@ -1,7 +1,10 @@
 """Comics kept on the device, and the app without its server."""
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+import uvicorn
 from screen import NEW, expect, keep, listening, make_kid, row, sign_in, sign_out, wait_until
 
 from panelglide.pages import PageCache
@@ -118,6 +121,64 @@ def test_the_server_is_stopped(page, server):
     page.goto(f"{server.url}/#/read/{comic}")
     expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached(timeout=20_000)
     page.problems.clear()
+
+
+class NotFound(BaseHTTPRequestHandler):
+    """As a reverse proxy, such as Traefik, answers while the container is stopped."""
+    def do_GET(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.send_response(404)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(b"404 page not found")
+
+    do_PUT = do_POST = do_DELETE = do_GET
+
+    def log_message(self, *_):
+        pass
+
+
+def test_a_proxy_that_says_not_found_while_the_server_is_stopped_loses_nothing(page, server):
+    comic = keep(page, server)
+    wait_until(lambda: page.evaluate("navigator.serviceWorker.controller !== null"))
+    page.goto(f"{server.url}/#/read/{comic}")
+    here = page.get_by_role("status")
+    expect(here.filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached()
+    listening(page)
+    port = server.config.port
+    server.should_exit = True
+    wait_until(lambda: not any(s.is_serving() for s in server.servers))
+    time.sleep(1)
+    proxy = ThreadingHTTPServer(("127.0.0.1", port), NotFound)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        with page.expect_response(lambda r: r.url.endswith("/place") and r.status == 404):      # in the open reader
+            page.keyboard.press("ArrowRight")
+        page.wait_for_timeout(1000)
+        assert f"/kept/{comic}/pages/0" in names(page)
+        assert "place/" in (page.evaluate("localStorage.getItem('panelglide-queue')") or "")
+        page.goto("about:blank")                                                                # and opened again
+        page.goto(f"{server.url}/#/read/{comic}")
+        expect(here.filter(has_text="Page 1 of 3, panel 2 of 4")).to_be_attached(timeout=15_000)
+        assert f"/kept/{comic}/pages/0" in names(page)
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+    again = uvicorn.Server(uvicorn.Config(server.config.app, port=port, log_level="warning"))
+    thread = threading.Thread(target=again.run)
+    thread.start()
+    try:
+        wait_until(lambda: again.started)
+        page.goto("about:blank")
+        page.goto(f"{server.url}/")
+        expect(page.get_by_role("heading", name="Recently added")).to_be_visible(timeout=20_000)
+        wait_until(lambda: (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (0, 1))
+        wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue')") is None)
+        page.goto("about:blank")
+    finally:
+        again.should_exit = True
+        thread.join(10)
+    page.problems.clear()       # the browser logs each 404
 
 
 def test_keep_again_after_removing_the_last_one(page, server):

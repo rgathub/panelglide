@@ -28,16 +28,23 @@ export const onSignedOutElsewhere = (then: () => Promise<unknown>) => { onEnded 
 
 /** The server's answer to something it did not do. */
 export class Refused extends Error {
-  constructor(message: string, readonly status: number, /** The one that is not right. */ readonly field?: string, /** Of several sent at once. */ readonly row?: number) { super(message); }
+  constructor(message: string, readonly status: number, /** The one that is not right. */ readonly field?: string, /** Of several sent at once. */ readonly row?: number,
+    /** It came from what is in front of the server, such as a proxy. */ readonly foreign = false) { super(message); }
 }
 
 async function problem(response: Response) {
   const { detail, field, row } = (await response.json().catch(() => null)) ?? {};
-  return new Refused(typeof detail === "string" ? heard(detail) : t("The server answered {{status}}", { status: String(response.status) }), response.status, field, typeof row === "number" ? row : undefined);
+  return new Refused(typeof detail === "string" ? heard(detail) : t("The server answered {{status}}", { status: String(response.status) }), response.status, field, typeof row === "number" ? row : undefined,
+    response.status >= 400 && response.status < 500 && typeof detail !== "string");       // the server always says why
 }
 
+/** What says that the server is away, from a proxy or Cloudflare. The same in sw.ts */
+const AWAY = [502, 503, 504, 520, 521, 522, 523, 524, 530];
+
 /** The server was not there to answer, or what is in front of it said so. */
-export const unreachable = (e: unknown) => !(e instanceof Refused) || [502, 503, 504, 530].includes(e.status);
+export const unreachable = (e: unknown) => !(e instanceof Refused) || e.foreign || AWAY.includes(e.status);
+/** The server itself refused it with one of these. A proxy says 404 too while the server is stopped, and that must not remove anything. */
+export const refusedWith = (e: unknown, ...status: number[]) => e instanceof Refused && !e.foreign && status.includes(e.status);
 
 const changes = new Set<Promise<unknown>>();
 /** Lists wait for this change before they load. */
@@ -78,13 +85,17 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
       method, keepalive, signal: timeout ? AbortSignal.timeout(timeout) : signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
       headers: { ...(file ? { "Content-Type": "application/octet-stream" } : body !== undefined && { "Content-Type": "application/json" }), ...(who && { "PanelGlide-User": who }) },
     }).catch((e) => { if (e.name !== "AbortError") answering = false; throw e.name === "AbortError" ? e : new TypeError(t("PanelGlide cannot be reached")); }).finally(() => asked.delete(request));
-    answering = ![502, 503, 504, 530].includes(response.status);
+    answering = !AWAY.includes(response.status);
     if (response.status === 401) {
       const { ended } = (await response.json().catch(() => null)) ?? {};
       if (ended) await onEnded().catch(() => {});
       await askToSignIn();
     }
-    else if (!response.ok) throw await problem(response);
+    else if (!response.ok) {
+      const e = await problem(response);
+      answering = !unreachable(e);
+      throw e;
+    }
     else if (bytes) return response.blob() as Promise<T>;
     else return response.status === 200 ? response.json() : (null as T);
   }

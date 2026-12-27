@@ -38,7 +38,7 @@ async function quiet(comic: string) {
 /** Marks a comic as finished or unread, whatever its place was. */
 export async function setFinished(comic: string, finished: boolean) {
   await quiet(comic);
-  await api(`comics/${comic}/finished`, { method: "PUT", body: { finished } });
+  await api(`comics/${comic}/finished`, { method: "PUT", body: { finished }, timeout: SLOW });
   remarkKnown(comic, finished);
   void renew(comic);
 }
@@ -53,7 +53,7 @@ export const forgetEarly = (comic: string) => { early.delete(comic); };
 export async function keepPlace(comic: string, spot: Spot) {
   await quiet(comic);
   try {
-    await api(`comics/${comic}/place`, { method: "PUT", body: { ...spot, undo: true } });
+    await api(`comics/${comic}/place`, { method: "PUT", body: { ...spot, undo: true }, timeout: SLOW });
   } catch (e) {
     const keeper = keepers.get(comic);
     if (!keeper || !unreachable(e)) throw e;

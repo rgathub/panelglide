@@ -46,6 +46,19 @@ test("goes on after the connection was lost", async () => {
   expect(waited).toEqual([2000, 4000, 2000]);
   expect(queue.items[0]!.state).toBe("done");
 });
+test("goes on after a proxy did not find the server", async () => {
+  const away = new Refused("The server answered 404", 404, undefined, undefined, true);
+  const { send, calls } = fake({ 1: away, 2: away }), { queue, done } = run(send, file("a.cbz"));
+  await done();
+  expect(calls).toEqual(["start a.cbz", "piece 0 0 10", "piece 0 0 10", "piece 0 0 10", "finish 0"]);
+  expect(queue.items[0]!.state).toBe("done");
+});
+test("a file that is too large for the proxy is not sent again", async () => {
+  const { send, calls } = fake({ 1: new Refused("The server answered 413", 413, undefined, undefined, true) }), { queue, done } = run(send, file("a.cbz"));
+  await done();
+  expect(calls).toEqual(["start a.cbz", "piece 0 0 10", "cancel 0"]);
+  expect(queue.items[0]).toMatchObject({ state: "failed", again: false });
+});
 test("a piece whose answer was lost is not sent twice into the file", async () => {
   const { send } = fake();
   let first = true;

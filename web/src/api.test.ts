@@ -53,3 +53,16 @@ test("an answer that is not right says what it was", async () => {
   expect(error).toBeInstanceOf(Refused);
   expect([error.status, error.message]).toEqual([404, "No such comic"]);
 });
+
+test("an error page of what is in front of the server is not its answer", async () => {
+  const { api, isAnswering, Refused, refusedWith, unreachable } = await import("./api");
+  const failed = (status: number, body: unknown) => { answers = [[status, body]]; return api("comics/1").catch((e) => e); };
+  for (const status of [403, 404, 422, 502, 521]) {
+    const error = await failed(status, "404 page not found");
+    expect([error instanceof Refused, unreachable(error), refusedWith(error, 404), isAnswering()]).toEqual([true, true, false, false]);
+  }
+  for (const [status, body] of [[404, { detail: "No such comic" }], [500, "Internal Server Error"]] as const) {
+    const error = await failed(status, body);
+    expect([unreachable(error), refusedWith(error, 404), isAnswering()]).toEqual([false, status === 404, true]);
+  }
+});

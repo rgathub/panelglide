@@ -150,6 +150,21 @@ def test_place_that_cannot_be_saved_says_so(page, server):
     page.problems.clear()
 
 
+def test_place_on_a_connection_that_hangs_says_so_and_goes_again(page, server):
+    read(page, server, "West 1")
+    page.evaluate("() => { const limit = AbortSignal.timeout; AbortSignal.timeout = (ms) => limit.call(AbortSignal, ms / 10); }")
+    held = []
+    page.route("**/place", held.append)      # never answered
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_text("Place not saved yet")).to_be_visible()
+    assert held
+    page.unroute("**/place")
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_text("Place not saved yet")).to_have_count(0, timeout=8000)
+    assert row(server, "West 1")["panel"] == 2
+    page.problems.clear()
+
+
 def test_unprocessed_comic_reads_whole_and_gains_panels(page, server):
     read(page, server, "Waiting")
     assert where(page) == "Page 1 of 3"

@@ -69,6 +69,8 @@ def test_a_screen_opened_while_scrolled_down_starts_at_the_top(page, server):
     page.set_viewport_size({"width": 375, "height": 420})
     page.goto(server.url + "/#/library")
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
+    # A screen goes to its top once it is painted, which would undo this
+    page.evaluate("() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 50)))")
     page.evaluate("scrollTo(0, 9999)")
     wait_until(lambda: page.evaluate("scrollY") > 60)
     page.get_by_role("combobox", name="Search").evaluate("e => e.focus({ preventScroll: true })")
