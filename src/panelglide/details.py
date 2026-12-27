@@ -8,12 +8,13 @@ from .shelves import composed, folded, series_key, series_name
 
 COLUMNS = ("title", "series", "series_index", "publisher", "year", "description", "language", "isbn")
 NAMED = ("characters", "teams", "arcs")     # story arcs
-LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag"), **{name: (f"comic_{name}", "name") for name in NAMED}}
+# `labels`: the tags that the files give, such as those of Calibre. The admin's own tags, which decide what users see, are no details
+LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag"), "labels": ("comic_labels", "name"), **{name: (f"comic_{name}", "name") for name in NAMED}}
 CREATORS = ("Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor")
 FIELDS = (*COLUMNS, *LISTS, "roles")    # roles: [name, role] pairs, a role one of CREATORS
 # The names that the admin can change in all titles, and the field with them
 KINDS = {"authors": "authors", "series": "series", "publishers": "publisher"}
-SCANNED = {"authors": "creators", "genres": "tags"}     # what the scan calls them
+SCANNED = {"authors": "creators"}     # what the scan calls them
 
 
 def with_authors(authors, pairs):
@@ -92,7 +93,7 @@ def mend(db):
 
 
 def renamed(genres, rules):
-    """These genres by the names the admin gave them: `rules` has the new one by the old one without capitals."""
+    """These genres, or tags of the files, by the names the admin gave them: `rules` has the new one by the old one without capitals."""
     once = {}
     for genre in genres:
         if name := rules.get(folded(genre), genre):
@@ -160,6 +161,11 @@ def change(db, comic_id, values, back=()):
             db.execute("DELETE FROM corrected WHERE comic_id=? AND field=?", (comic_id, field))
 
 
+def look_again(db, comic_id=None):
+    """The next scan reads the details of this title again, or of all, also when its files are unchanged."""
+    db.execute("DELETE FROM looked WHERE comic_id=? OR ? IS NULL", (comic_id, comic_id))
+
+
 def _plain(field, value):
     return json.dumps(sorted(map(list, value)) if field == "roles" else value)
 
@@ -198,16 +204,32 @@ def _library(db, comic_id):
     return row[0] if row else ""
 
 
+def _part(db, comic_id, entry):
+    """Genres that were corrected while the tags of the files were among them. Those that the file has as tags become tags, and what was taken off stays off."""
+    now = read(db, comic_id)
+    kept, typed = now["genres"], now["labels"] if "labels" in found(db, comic_id) else []       # tags typed since the update
+    labels = [n for n in entry["labels"] if n in kept or n in typed]
+    for field, value in (("genres", [n for n in kept if n not in entry["labels"] or n in entry["genres"]]), ("labels", labels + [n for n in typed if n not in labels])):
+        write(db, comic_id, field, value)
+        if value == entry[field]:
+            db.execute("DELETE FROM corrected WHERE comic_id=? AND field=?", (comic_id, field))
+        else:
+            db.execute("INSERT OR IGNORE INTO corrected VALUES (?,?,?)", (comic_id, field, json.dumps(entry[field])))
+
+
 def keep(db, comic_id, entry, library=""):
     """What a scan should save: the entry it made, but with the corrections. Notes what it found beneath them."""
     row = db.execute("SELECT uploaded FROM comics WHERE id=?", (comic_id,)).fetchone()
     if row and row[0] and entry.get("from_folder"):
         entry = no_author(entry)
     if genres := {r[0]: r[1] for r in db.execute("SELECT key, name FROM genre_rules")}:
-        entry = {**entry, "tags": renamed(entry["tags"], genres)}
+        entry = {**entry, **{field: renamed(entry[field], genres) for field in ("genres", "labels")}}
     if known := rules(db, library or _library(db, comic_id)):
         entry = fitted(entry, known, "creators")
         entry["authors"] = ", ".join(entry["creators"]) or entry["authors"]
+    # Not while its ComicInfo.xml cannot be read, as that may have tags
+    if not entry.get("unread") and db.execute("DELETE FROM settings WHERE key='part:' || ?", (comic_id,)).rowcount:
+        _part(db, comic_id, entry)
     corrected = found(db, comic_id)
     if not corrected:
         return entry
@@ -220,8 +242,9 @@ def keep(db, comic_id, entry, library=""):
     return entry
 
 
-def hold(db, comic_id, entry):
-    """Keep the details in use, as corrections, where a scan would find something else from now on: `entry`."""
+def hold(db, comic_id, before, entry):
+    """Keep the details in use, as corrections, where a scan would find something else from now on: `entry`, and not `before` any more."""
+    keep(db, comic_id, before)      # parts what was corrected before the update, while the tags are known
     now, entry = read(db, comic_id), keep(db, comic_id, entry)
     for field in FIELDS:
         value = entry[SCANNED.get(field, field)]

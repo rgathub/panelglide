@@ -117,6 +117,7 @@ export function YourYear() {
             <Top name={t("Top series")} list={y.top_series} />
             <Top name={t("Top authors")} list={y.top_authors} href={(a) => to("authors", a)} />
             <Top name={t("Top genres")} list={y.top_genres} href={(g) => to("library", "genre", g)} />
+            <Top name={t("Top tags")} list={y.top_tags} href={(g) => to("library", "label", g)} />
             {!!y.rated.length && <section><h3>{t("Rated highest")}</h3><ol>{y.rated.map((c) => <li key={c.id}><a href={to("comic", c.id)}>{c.title}<span aria-label={t("{{stars}} of 5 stars", { stars: c.stars })}>★ {c.stars}</span></a></li>)}</ol></section>}
           </div>
           {!!y.covers.length && (

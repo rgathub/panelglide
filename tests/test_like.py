@@ -80,3 +80,13 @@ def test_only_what_one_may_see(client, add, kid):
     give(client, kid, ids["It"], ids["Seen"])
     assert like(kid, ids["It"]) == ["Seen"]
     assert kid.get(f"/api/comics/{ids['Unseen']}/like").status_code == 404
+
+
+def test_capitals_make_no_other_genre_or_tag(client, add):
+    others = {f"N{i}": dict(authors=[f"A{i}"]) for i in range(8)}
+    ids = add(It=dict(genres=["Rare"], labels=["ÉLAN"]), One=dict(genres=["rare"], labels=["élan"]), **others)
+    assert like(client, ids["It"]) == ["One"]
+    listed = client.get("/api/genres").json()
+    assert (listed["genres"], listed["both"]) == (["Rare", "ÉLAN"], [])      # each once
+    figures = client.get("/api/stats").json()
+    assert (figures["top_genres"], figures["top_tags"]) == ([["Rare", 2]], [["ÉLAN", 2]])

@@ -3,7 +3,7 @@ import re
 
 import pytest
 from epubs import comic, epub
-from screen import ADMIN, expect, novel, opened, place, quiet, seen, wait_until
+from screen import ADMIN, again_with, expect, novel, opened, place, quiet, seen, show, wait_until
 
 from panelglide.scan import scan
 
@@ -97,8 +97,7 @@ def test_the_look_stays_and_so_does_the_paragraph(page, books):
 
 
 def test_as_a_scroll(page, books):
-    page.evaluate("() => localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.panelglide ?? '{}'), book: { flow: 'scroll' } }))")
-    page.reload()
+    again_with(page, book={"flow": "scroll"})
     opened(page, books)
     page.wait_for_timeout(700)
     assert place(books) is None
@@ -193,7 +192,7 @@ def test_books_beside_comics_and_what_was_left_out(page, server):
     page.get_by_role("combobox", name="Library").select_option(label="Uploads")
     page.goto(f"{server.url}/#/library")
     expect(page.get_by_role("heading", name="2 titles")).to_be_visible()
-    page.get_by_role("combobox", name="Show").select_option(label="Books")
+    show(page, "kind:book")
     expect(page.get_by_role("heading", name="1 of 2 titles")).to_be_visible()
     quiet(page, "422")
 
@@ -251,6 +250,7 @@ def test_a_comic_that_is_a_book(page, books):
     expect(kind).to_contain_text("A comic, whose panels are found.")
     assert books.store.comic(books.key)["kind"] == "comic"
     quiet(page, "422")
+    quiet(page, "404")       # the page behind may ask for the contents of the book that it just was
 
 
 def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):

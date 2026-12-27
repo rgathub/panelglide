@@ -71,7 +71,7 @@ def test_upgrade_from_21(tmp_path):
     db.close()
     store = Store(tmp_path)
     assert store.highlight("admin", "a", ONE, **WHOLE) and store.made_contents("f") is None
-    assert (tmp_path / "panelglide-before-v31.db").is_file()
+    assert (tmp_path / "panelglide-before-v33.db").is_file()
 
 
 def test_one_made_without_a_connection_arrives_though_the_file_is_missing_now(client, novel, store):

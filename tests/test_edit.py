@@ -10,15 +10,15 @@ from PIL import Image
 from panelglide.scan import scan
 
 OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:subject>{genre}</dc:subject><dc:publisher>{publisher}</dc:publisher>
+<dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:subject>{tag}</dc:subject><dc:publisher>{publisher}</dc:publisher>
 <dc:date>{year}-01-01T00:00:00+00:00</dc:date><dc:description>{description}</dc:description>
 <meta name="calibre:series" content="{series}"/><meta name="calibre:series_index" content="{number}"/></metadata></package>"""
-FIRST = dict(title="First  one", author="Ann", genre="Manga", publisher="P1", year=2001, description="D1", series="S1", number=1)
-SECOND = dict(title="Second", author="Bo", genre="Horror", publisher="P2", year=2002, description="D2", series="S2", number=2)
+FIRST = dict(title="First  one", author="Ann", tag="Manga", publisher="P1", year=2001, description="D1", series="S1", number=1)
+SECOND = dict(title="Second", author="Bo", tag="Horror", publisher="P2", year=2002, description="D2", series="S2", number=2)
 MINE = {"title": "Mine", "authors": ["Cy, Jr.", "Di"], "series": "My series", "series_index": 7.5, "publisher": "Me", "year": 1999,
-        "genres": ["Noir"], "description": "Line\n\nline"}
+        "genres": ["Noir"], "labels": ["Night"], "description": "Line\n\nline"}
 MORE = {"characters": [], "teams": [], "arcs": [], "language": "", "isbn": ""}
-EMPTY = {**MORE, "authors": [], "series": "", "series_index": None, "publisher": "", "year": None, "genres": [], "description": "", "roles": []}
+EMPTY = {**MORE, "authors": [], "series": "", "series_index": None, "publisher": "", "year": None, "genres": [], "labels": [], "description": "", "roles": []}
 
 
 def write(library, values):
@@ -37,7 +37,7 @@ def good(client, store, library):
 
 def found_as(values):
     return {"title": values["title"], "authors": [values["author"]], "series": values["series"], "series_index": values["number"],
-            "publisher": values["publisher"], "year": values["year"], "genres": [values["genre"]], "description": values["description"], "roles": [], **MORE}
+            "publisher": values["publisher"], "year": values["year"], "genres": [], "labels": [values["tag"]], "description": values["description"], "roles": [], **MORE}
 
 
 def several(c, ids, status=204, **changes):
@@ -65,7 +65,7 @@ def test_emptied_fields_stay_empty_and_come_back(client, store, library, good):
     scan(store, library.parent)
     assert details(client, good)["values"] == {"title": FIRST["title"], **EMPTY}
     shown = client.get(f"/api/comics/{good}").json()
-    assert (shown["series"], shown["series_index"], shown["authors"], shown["genres"]) == ("", None, [], [])
+    assert (shown["series"], shown["series_index"], shown["authors"], shown["genres"], shown.get("labels")) == ("", None, [], [], None)
     put(client, good, back=list(EMPTY))
     assert details(client, good)["values"] == found_as(FIRST)
 
@@ -77,7 +77,7 @@ def test_everything_shows_the_corrected_details(client, good):
     assert client.get(f"/api/comics/{good}").json()["description"] == MINE["description"]
     figures = client.get("/api/stats").json()
     assert ["Noir", 1] in figures["top_genres"] and ["Di", 1] in figures["top_authors"]
-    assert "Manga" not in str(figures["top_genres"])
+    assert figures["top_tags"] == [["Night", 1]]
 
 
 def test_typing_the_found_value_again_is_no_correction(client, good):
@@ -174,12 +174,12 @@ def three(client, store, library, good):
 
 def test_several_at_once_change_only_what_was_asked(client, good, three):
     before = [details(client, key)["values"] for key in (good, *three)]
-    several(client, [good, *three], genres={"how": "add", "names": ["Space", "manga"]}, year=2020)
+    several(client, [good, *three], labels={"how": "add", "names": ["Space", "manga"]}, genres={"how": "add", "names": ["War"]}, year=2020)
     for key, old in zip((good, *three), before):
-        genres = ["Manga", "Space"] if key == good else ["Space", "manga"]
-        assert details(client, key)["values"] == {**old, "genres": genres, "year": 2020}
-    several(client, [good, *three], genres={"how": "remove", "names": ["MANGA"]}, publisher="All")
-    assert [details(client, key)["values"]["genres"] for key in (good, *three)] == [["Space"]] * 4
+        tags = ["Manga", "Space"] if key == good else ["Space", "manga"]
+        assert details(client, key)["values"] == {**old, "labels": tags, "genres": ["War"], "year": 2020}
+    several(client, [good, *three], labels={"how": "remove", "names": ["MANGA"]}, publisher="All")
+    assert [(v["labels"], v["genres"]) for key in (good, *three) if (v := details(client, key)["values"])] == [(["Space"], ["War"])] * 4
     several(client, three, authors={"how": "replace", "names": ["One"]})
     assert [details(client, key)["values"]["authors"] for key in (good, *three)] == [["Ann"], ["One"], ["One"], ["One"]]
 

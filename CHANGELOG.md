@@ -2,6 +2,54 @@
 
 ## [Unreleased]
 
+## [1.10.4] - 2026-12-27
+
+Makes large libraries quicker. Your data is kept, and nobody has to sign in again. The first scan after this update reads the details of every title once more. After that, most scans read only what is new or changed.
+
+Changed:
+
+- A scan no longer reads the details of every title again, only of those where something they come from changed, such as the file, its name, its
+  `metadata.opf` or its `cover.jpg`. After an update of the app, or when an author, a series, a publisher or a genre gets another name, it reads all of them once.
+- A scan saves many titles at a time.
+- Home reads only a little about each title, and everything only about the titles that it shows.
+
+## [1.10.3] - 2026-12-27
+
+Fixes ways in which your place, a bookmark's note, or titles kept on a device could be lost. Your data is kept, and nobody has to sign in again.
+
+Fixed:
+
+- Titles kept on a device, with the places, bookmarks and highlights that were not sent yet, were removed when a reverse proxy, such as Traefik, answered "not
+  found" while PanelGlide was stopped. That now counts as no connection, and only PanelGlide itself can say that a title is gone.
+- On a connection that hangs, the place of a title that is not kept on the device was no longer saved, and nothing said so. It is now sent again after 15
+  seconds, and the reader says that the place is not saved yet. Marking a title as finished or unread no longer waits without end either.
+- An upload started again from the beginning, or stopped for good, when a reverse proxy answered "not found" for a moment. It now goes on where it was.
+- The note of a new bookmark, or a change of a highlight, could get lost when the server was busy: the change before it could arrive last and win.
+- An error in the browser when a cover was held and its page left at once, on a slow device.
+
+## [1.10.2] - 2026-12-27
+
+Genres and tags whose names differ only in capitals now count as one. Your data is kept, and nobody has to sign in again.
+
+Changed: Manga and manga are one genre, or one tag, in the library's filters, in the stats, in Settings, Tags, in More like this and in the OPDS catalog. The
+lists show the name as most titles have it, and choosing it finds them all, also from a filter that was saved. Your files, and a title's own page, keep their
+own spelling. A genre and a tag with the same name stay two things.
+
+## [1.10.1] - 2026-12-27
+
+Menus for the filters and the order in the library, and tags of your files that are kept as tags. Your data is kept, and nobody has to sign in again. The
+update changes the database, and saves a copy of it first. With many titles, the first scan after it takes a few minutes longer.
+
+New: menus in the library for what is shown and in which order. The filters are in groups, such as Genre, Author and Year, and each opens its choices
+beside it, or in its place on a phone. A long list has a box to type in, and the menu says what is on. Choose a filter again to take it off, and an order
+again to turn it round.
+
+Changed: genres and tags are kept as the files have them. Tags of Calibre and of EPUB files, and the Tags in a `ComicInfo.xml`, were shown as genres; now they
+are tags, with their own place in the library's filters, in Edit details, on a comic's page, in the stats, the spreadsheet and the API. The first scan after the
+update sorts them out by itself. They still never decide what someone sees: only the tags you give in PanelGlide do. In the spreadsheet those are now in "My tags".
+
+Changed: while libraries are scanned one after another, one whose turn has not come says Waiting, and one that is done no longer says Scanning.
+
 ## [1.10.0] - 2026-12-25
 
 Update a library without finding panels, and many fixes from a review of the whole app. Your data is kept, and nobody has to sign in again.

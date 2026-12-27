@@ -5,7 +5,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from screen import button, expect, row
+from screen import button, expect, row, show
 
 pytestmark = pytest.mark.browser
 
@@ -18,7 +18,7 @@ def saved(page, press):
 
 def test_the_list_as_it_is_shown(page, server):
     page.goto(server.url + "/#/library")
-    page.get_by_label("Show", exact=True).select_option("genre:Comics")
+    show(page, "label:Comics")
     button(page, "Sorted low to high").click()
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_visible()
     button(page, "Export").click()
@@ -28,7 +28,7 @@ def test_the_list_as_it_is_shown(page, server):
 
 def test_details_to_take_along(page, server):
     page.goto(server.url + "/#/library")
-    page.get_by_label("Show", exact=True).select_option("genre:Comics")
+    show(page, "label:Comics")
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_visible()
     button(page, "Export").click()
     name, data = saved(page, lambda: button(page, "Details for other apps").click())

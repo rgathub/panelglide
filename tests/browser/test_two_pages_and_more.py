@@ -6,7 +6,7 @@ import zipfile
 
 import pytest
 from PIL import Image
-from screen import add_comic, button, expect, fixer, further, keep, listening, read, row, sign_in, wait_until
+from screen import add_comic, again_with, button, expect, fixer, further, keep, listening, read, row, sign_in, wait_until
 
 from panelglide.scan import scan
 
@@ -425,8 +425,7 @@ def test_covers_of_any_size_fit_a_phone(page, server, size):
     strip(server)
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(f"{server.url}/#/")
-    page.evaluate("n => localStorage.setItem('panelglide', JSON.stringify({...JSON.parse(localStorage.panelglide || '{}'), covers: n}))", size)
-    page.reload()
+    again_with(page, covers=size)
     page.get_by_label("Library", exact=True).first.select_option(label="Uploads")
     page.goto(f"{server.url}/#/library")
     covers = page.locator(".grid .card .cover")

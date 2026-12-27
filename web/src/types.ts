@@ -9,7 +9,7 @@ export type Comic = {
   id: string; /** A book has text, and its chapters are its pages. */ kind: "comic" | "book"; title: string; authors: string[]; series: string; /** As it is on this comic. The series has the spelling of most. */ series_spelled: string; series_key: string; series_index: number | null;
   position: number; direction: Direction; state: "queued" | "processing" | "done" | "failed"; missing: boolean;
   error: string; page_count: number; pages_done: number; unsure_pages: number; publisher: string; year: number | null;
-  library: string; genres: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; /** Of its file, in bytes. */ size: number; /** The details it is without. */ lacks: string[]; cover_version: string; place: Spot | null; started: number | null;
+  library: string; genres: string[]; /** The tags of its file or of Calibre, when it has some. They decide nothing. */ labels?: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; /** Of its file, in bytes. */ size: number; /** The details it is without. */ lacks: string[]; cover_version: string; place: Spot | null; started: number | null;
   finished: number | null; updated: number | null; /** How its series opens for this user, or it, if there is no series. */ opens?: Opening;
   /** This user hid it, or its series, from what Home continues, and has not read on since. */ hidden: boolean; series_hidden: boolean;
   /** The youngest it is for, if it has a rating. */ age: number | null; /** What its file says. */ age_file: number | null; /** By the admin, not by its file. */ rated: boolean;
@@ -37,7 +37,7 @@ export const COLORS = ["yellow", "green", "blue", "pink"] as const;
 export type Light = { id: string; chapter: number; panel: number; start: number; end: number; text: string; color: (typeof COLORS)[number]; note: string; created: number };
 
 export type Values = {
-  title: string; authors: string[]; series: string; series_index: number | null; publisher: string; year: number | null; genres: string[]; description: string;
+  title: string; authors: string[]; series: string; series_index: number | null; publisher: string; year: number | null; genres: string[]; /** Tags of the file. */ labels: string[]; description: string;
   /** What each author did: pairs of name and role. */
   roles: [string, string][];
   characters: string[]; teams: string[]; /** Story arcs. */ arcs: string[]; /** A code, such as "en". */ language: string; isbn: string;
@@ -46,7 +46,7 @@ export type Field = keyof Values;
 /** A provider of details, as the admin set it up. */
 export type Provider = { id: string; name: string; ready: boolean; needs: string[]; on: boolean };
 /** What a provider found. `full` is false when `match/<provider>/<id>` has more. */
-export type Result = Omit<Values, "roles"> & { provider: string; id: string; roles: [string, string][]; cover: string | null; full: boolean };
+export type Result = Omit<Values, "roles" | "labels"> & { /** The websites have genres only. */ labels?: string[]; provider: string; id: string; roles: [string, string][]; cover: string | null; full: boolean };
 /** `found` is what the scan found for the fields that were corrected. `version` is of the file. */
 export type Details = { kind: Comic["kind"]; /** Only these can be the other kind. */ epub: boolean; values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
 
@@ -71,10 +71,10 @@ export type Device = { id: string; device: string; used: number | null; current:
 /** A key for another app. Its text is only known when it is made. */
 export type Key = { id: string; name: string; created: number; expires: number | null; used: number | null };
 export type Tag = { id: string; name: string; comics: number; users: string[] };
-/** All genres, and those the admin gave another name, or none to leave them out. */
-export type Genres = { genres: string[]; changed: { genre: string; name: string }[] };
+/** All genres and tags of the files, and those the admin gave another name, or none to leave them out. */
+export type Genres = { genres: string[]; /** Those that are a genre and a tag, in any library. */ both: string[]; changed: { genre: string; name: string }[] };
 export type Libraries = {
-  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** Panels are looked for in it. */ finding: boolean; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; scanning: boolean; error: string | null;
+  libraries: { id: string; name: string; folder: string; comics: number; /** Comics whose files are gone. */ missing: number; /** Folders with a file named .ignore, at the last scan. */ skipped: number; books: number; /** Panels are looked for in it. */ finding: boolean; /** EPUBs that are not in it. */ left_out: number; /** It takes uploads. */ upload: boolean; /** Or it will be soon. */ scanning: boolean; /** After another library. */ in_line: boolean; error: string | null;
     /** Looking for the chapters of its books, since the server started. */ chapters: { active: boolean; done: number; of: number; made: number } | null;
     /** One's own of Calibre. `yes`: on how many it is ticked, if it is a yes or no. `open`: everyone sees it. */ columns: { name: string; comics: number; yes: number | null; open: boolean }[] }[];
   /** Folders in the comics folder that are not libraries yet. */
@@ -121,21 +121,21 @@ export type TitlePast = { started: string | null; finishes: number[]; marked: bo
 export type Past = { days: { day: string; titles: { id: string; title: string; cover_version: string; /** By the admin. */ deleted: boolean; seconds: number; pages: number; finished: boolean }[] }[]; next: string | null };
 export type Stats = {
   /** With the books. */ comics: number; books: number; pages: number; /** Comics whose pages are known. */ counted: number; bytes: number; series: number; authors: number; today: string; days: Day[];
-  top_genres: [string, number][]; top_authors: [string, number][];
+  top_genres: [string, number][]; top_tags: [string, number][]; top_authors: [string, number][];
   finished: { all: number; year: number }; run: { now: number; longest: number };
 };
 
 /** This user's reading in one year, in all libraries. */
 export type Year = {
   year: number; years: number[]; seconds: number; pages: number; days: number; run: number; /** Seconds, from January. */ months: number[]; finished: number;
-  covers: Pick<Comic, "id" | "title" | "cover_version">[]; top_series: [string, number][]; top_authors: [string, number][]; top_genres: [string, number][];
+  covers: Pick<Comic, "id" | "title" | "cover_version">[]; top_series: [string, number][]; top_authors: [string, number][]; top_genres: [string, number][]; top_tags: [string, number][];
   /** The highest that this user gave in it. */ rated: (Pick<Comic, "id" | "title" | "cover_version"> & { stars: number })[];
 };
 
 export type Status = {
   /** `running` while panels are looked for in it. */
   /** `sure`: how sure the finder must be of a page to split it, in percent. `older`: comics done before it saved how sure it is. `later`: those that a Rescan without panels found. */
-  libraries: { id: string; name: string; running: boolean; sure: number; older: number; later: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; error: string | null }[];
+  libraries: { id: string; name: string; running: boolean; sure: number; older: number; later: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; /** It is scanned after another library. */ in_line: boolean; error: string | null }[];
   /** The one comic that is worked on now, of all libraries. */
   current: (Pick<Comic, "id" | "title" | "page_count" | "pages_done"> & { library: string }) | null; pages_per_minute: number | null;
   worker: { device?: string; warning?: string } | null;

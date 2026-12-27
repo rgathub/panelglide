@@ -139,14 +139,31 @@ main:has(> .selecting) { display: flex; flex-direction: column; padding-bottom: 
 .filters button { min-width: 42px; min-height: 40px; border: 0; background: none; font-size: 20px; } .filters button:hover { color: var(--accent); }
 .narrowed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px var(--side) 0; } .narrowed .filters { padding: 0; } .narrowed .button { min-height: 40px; }
 .kept { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .kept strong { overflow-wrap: anywhere; }
-.keeping { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .naming.years .field { flex: 0 1 130px; }
+.keeping { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ledge h2 a { color: inherit; text-decoration: none; } .ledge h2 a:hover { text-decoration: underline; }
 .rows .columns { flex: 1 1 100%; } .columns summary { cursor: pointer; min-height: 40px; align-content: center; } .columns ul { padding: 0; list-style: none; }
 .columns li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; } .columns li > span { flex: 1 1 200px; overflow-wrap: anywhere; }
 .filters .all { padding: 0; border: 0; } .filters .all button { padding: 0 12px; font-size: inherit; }
 .naming { flex: 1 1 100%; } .naming .field { flex: 1 1 200px; max-width: 420px; }
-.naming ul { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; max-height: 40vh; overflow: auto; list-style: none; } .naming li .button { overflow-wrap: anywhere; }
-.naming p { color: var(--soft); }
+/* The menus of filters and orders. What a row leads to is beside it, or in its place on a narrow screen */
+.drop { position: relative; min-width: 0; } .bar:has(.drop-panel) { z-index: 6; }
+.drop svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.drop-button { justify-content: space-between; gap: 10px; width: 210px; max-width: 100%; text-align: left; } .drop-button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drop-button svg { transition: transform .15s; } .drop-button[aria-expanded=true] svg { transform: rotate(180deg); }
+.drop-button[aria-expanded=true] { border-color: var(--soft); } .drop-button[data-active] { border-color: var(--accent); color: var(--accent); }
+.sorting .drop-button { width: 180px; }
+.drop-panel { position: absolute; z-index: 6; top: calc(100% + 4px); left: 0; width: 276px; max-width: calc(100vw - 16px); padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  background: var(--frame); border: 1px solid var(--ledge); border-radius: 6px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); }
+.drop-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 7px 12px 7px 14px; background: none; border: 0; text-align: left; }
+.drop-row span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; } .drop-row b { flex: none; } .drop-row svg { width: 16px; height: 16px; color: var(--soft); }
+.drop-row small { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
+.drop-row:hover, .drop-row[aria-expanded=true], .drop-row:focus { background: var(--ledge); } .drop-row:focus-visible { outline-offset: -2px; }
+.drop-row[aria-checked=true], .drop-row[data-active] > span { color: var(--accent); }
+.drop-back { margin-bottom: 4px; font-weight: 600; border-bottom: 1px solid var(--ledge); }
+.drop-find { display: block; width: calc(100% - 16px); min-height: 40px; margin: 4px 8px 6px; } .drop-panel p { padding: 6px 14px; font-size: 14px; color: var(--soft); } .drop-panel p:empty { display: none; }
+.drop-panel .years { flex-wrap: nowrap; gap: 6px; padding: 4px 8px 8px; } .drop-panel .years .field { flex: 1 1 0; width: 0; min-height: 40px; padding: 6px 8px; } .drop-panel .years .button.main { flex: none; min-height: 40px; padding: 6px 12px; }
+@media (hover: none) { .drop-row { min-height: 44px; } }
+@media (forced-colors: active) { .drop-row:focus, .drop-row[aria-expanded=true] { outline: 2px solid Highlight; outline-offset: -2px; } }
 .bar ~ .problem { padding: 12px var(--side) 0; }
 .grid { display: grid; align-items: end; grid-template-columns: repeat(auto-fill, var(--cover)); gap: 24px 20px; padding: 20px var(--side); }
 .grid .card, .fan-card { content-visibility: auto; contain-intrinsic-size: auto var(--cover) auto calc(var(--cover) * 1.5 + 50px); }
@@ -551,8 +568,8 @@ main.away { margin: 0; padding: env(safe-area-inset-top) 0 28px; }
   /* Two rows: what is here and its size, then what is shown and how */
   .bar.of-library { gap: 8px; padding: 8px 16px; } .bar.of-library :is(h1, a.button, .by-select, .sizes) { order: -1; }
   .bar.of-library h1 { flex: 1 1 72px; } .bar.of-library .button { padding-left: 10px; padding-right: 10px; } .bar.of-library .button.icon { padding: 0; }
-  .bar.of-library select { flex: 1 1 auto; field-sizing: content; } .bar .sorting { flex: 1 1 auto; display: flex; gap: 8px; min-width: 0; } .roomy { display: none; } .bar .tight { display: inline; }
-  .bar .button.main, .bar .choose { flex: 1 1 100%; } .bar .naming.years .button { flex: 0 0 auto; } .bar .naming.years .field { flex: 1 1 100px; }
+  .bar .drop { flex: 1 1 112px; } .bar .drop-button { width: 100%; gap: 6px; } .bar .sorting .drop { flex-basis: 0; } .bar .sorting { flex: 1 1 124px; display: flex; gap: 8px; min-width: 0; } .roomy { display: none; } .bar .tight { display: inline; }
+  .bar .button.main, .bar .choose { flex: 1 1 100%; }
   .bar .choose button { flex: 1; }
   .bar.of-series h1 { flex-basis: 100%; } .bar.of-series .button.main { flex: 1 1 0; min-width: 0; }
   .covered { grid-template-columns: 110px minmax(0, 1fr); } .covered .adding { flex-wrap: wrap; } .editing .covered .adding .field { flex: 1 1 100%; }
@@ -767,7 +784,7 @@ body.windowed { overflow: hidden; }
   .bar h1, .bar:has(.choose) h1 { flex: 0 1 auto; font-size: 16px; }
   .rate button { width: 36px; } .rate button:first-child { margin-left: -5px; }
   .bar .button, .bar .button.main, .bar select, .bar .choose, .selecting .button { flex: none; min-height: 38px; padding: 6px 10px; font-size: 15px; }
-  .bar select { max-width: 200px; } .roomy { display: none; } .bar .tight { display: inline; } .bar .choose { padding: 0; } .bar .choose button { min-height: 36px; padding: 6px 10px; }
+  .bar select { max-width: 200px; } .drop-button, .sorting .drop-button { width: 160px; } .roomy { display: none; } .bar .tight { display: inline; } .bar .choose { padding: 0; } .bar .choose button { min-height: 36px; padding: 6px 10px; }
   .bar .button.icon { flex: none; width: 38px; padding: 0; }
   .bar.of-series h1 { flex: 0 1 auto; } .bar.of-series .button.main { flex: none; }
   .selecting { bottom: 0; gap: 8px; max-height: calc(100dvh - var(--top)); padding: 6px var(--side) max(6px, env(safe-area-inset-bottom)); overflow-y: auto; } .selecting p { min-width: 0; line-height: 38px; }

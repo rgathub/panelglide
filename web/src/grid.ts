@@ -3,12 +3,12 @@ import { t } from "./i18n";
 import type { Comic } from "./types";
 
 /** A row as typed: numbers stay text, names are told apart by commas. One with a comma in it is in quotes, as in CSV. */
-export type Row = { id: string; title: string; series: string; series_index: string; year: string; publisher: string; authors: string; genres: string; characters: string; teams: string; arcs: string; language: string };
+export type Row = { id: string; title: string; series: string; series_index: string; year: string; publisher: string; authors: string; genres: string; labels: string; characters: string; teams: string; arcs: string; language: string };
 export type Column = Exclude<keyof Row, "id">;
 export const COLUMNS: [Column, string][] = [["title", t("Title")], ["series", t("Series", { count: 1 })], ["series_index", t("Number")], ["year", t("Year")],
-  ["publisher", t("Publisher")], ["authors", t("Authors")], ["genres", t("Genres")],
+  ["publisher", t("Publisher")], ["authors", t("Authors")], ["genres", t("Genres")], ["labels", t("Tags")],
   ["characters", t("Characters")], ["teams", t("Teams")], ["arcs", t("Story arcs")], ["language", t("Language")]];
-export const LISTS = new Set<Column>(["authors", "genres", "characters", "teams", "arcs"]);
+export const LISTS = new Set<Column>(["authors", "genres", "labels", "characters", "teams", "arcs"]);
 export type How = "replace" | "add" | "remove";
 
 const typed = (n: number | null) => (n === null ? "" : String(n));
@@ -28,7 +28,7 @@ export const namesAs = (names: string[]) => names.map(quoted).join(", ");
 
 export const rowOf = (c: Comic): Row => ({
   id: c.id, title: c.title, series: c.series_spelled, series_index: typed(c.series_index), year: typed(c.year), publisher: c.publisher,
-  authors: namesAs(c.authors), genres: namesAs(c.genres),
+  authors: namesAs(c.authors), genres: namesAs(c.genres), labels: namesAs(c.labels ?? []),
   characters: namesAs(c.characters ?? []), teams: namesAs(c.teams ?? []), arcs: namesAs(c.arcs ?? []), language: c.language ?? "",
 });
 

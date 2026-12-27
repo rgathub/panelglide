@@ -46,7 +46,12 @@ export function Holder({ ids, name, comic: c, children }: { ids: string[]; name:
         tapping.current = e.pointerType !== "mouse";
         release();
         if (e.pointerType === "mouse" || selecting || (e.target as Element).closest("button")) return;
-        press.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { press.current = null; held.current = true; toggle(box.current!, false); }, HOLD) };
+        press.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+          press.current = null;
+          if (!box.current) return;       // it left the page before the effect above ran
+          held.current = true;
+          toggle(box.current, false);
+        }, HOLD) };
       }}
       onPointerMove={(e) => { if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > MOVED) release(); }}
       onPointerUp={release} onPointerCancel={() => { release(); tapping.current = false; }}

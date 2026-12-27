@@ -1,6 +1,6 @@
 /** Sends chosen files one after another, in pieces, and goes on by itself after a short break in the connection. */
 import { t } from "./i18n";
-import { api, Refused } from "./api";
+import { api, Refused, refusedWith } from "./api";
 import type { Sent } from "./gather";
 
 export const PIECE = 4 * 1024 * 1024;
@@ -31,9 +31,9 @@ export const server: Send = {
 };
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-/** The server said no, and would say so again. */
-const final = (e: unknown) => e instanceof Refused && e.status < 500;
 const GONE = 404;
+/** The server said no, and would say so again. A proxy that does not find the server says 404 too, but its other answers, such as 413, stay. */
+const final = (e: unknown) => e instanceof Refused && e.status < 500 && !(e.foreign && e.status === GONE);
 
 export class Queue {
   items: Item[] = [];
@@ -107,7 +107,7 @@ export class Queue {
           return;
         } catch (e) {
           // The server lost it, such as after a day: from the beginning, once
-          if (start || !(e instanceof Refused) || e.status !== GONE || !this.wanted(key)) throw e;
+          if (start || !refusedWith(e, GONE) || !this.wanted(key)) throw e;
           this.open.delete(key);
         }
       }

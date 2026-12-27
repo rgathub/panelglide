@@ -15,7 +15,7 @@ from panelglide.web import Scanner, create_app
 from panelglide.xmls import parsed
 
 MINE = {"title": "Tom & Ann <3", "authors": ["Ann Lee", "Bo, Jr."], "roles": [["Ann Lee", "Writer"], ["Bo, Jr.", "Inker"]], "series": "Saga", "series_index": 2.5,
-        "publisher": "Tor", "year": 1999, "description": "One.\n\nTwo & <three>.", "language": "en", "isbn": "9780306406157", "genres": ["Horror", "Noir"],
+        "publisher": "Tor", "year": 1999, "description": "One.\n\nTwo & <three>.", "language": "en", "isbn": "9780306406157", "genres": ["Horror", "Noir"], "labels": ["Noir", "Night"],
         "characters": ["Alana"], "teams": [], "arcs": ["The War"], "stars": 4}
 CALIBRE = """<?xml version='1.0' encoding='utf-8'?>
 <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="uuid_id" version="2.0">
@@ -33,13 +33,14 @@ CALIBRE = """<?xml version='1.0' encoding='utf-8'?>
 
 
 def same(found, wanted, skip=()):
-    names = {"creators": "authors", "tags": "genres"}
+    names = {"creators": "authors"}
     return {names.get(k, k): v for k, v in found.items() if names.get(k, k) in wanted and names.get(k, k) not in skip} == {k: v for k, v in wanted.items() if k not in skip and v}
 
 
 def test_a_new_package_says_all():
     found = _package(parsed(with_package(None, MINE)))
-    assert same(found, MINE, ("roles", "characters", "teams", "arcs", "authors", "stars")) and found["creators"] == MINE["authors"] and found["stars"] == 4
+    assert found["labels"] == ["Noir", "Night", "Horror"]      # it has no place of its own for genres
+    assert same(found, MINE, ("roles", "characters", "teams", "arcs", "authors", "stars", "genres", "labels")) and found["creators"] == MINE["authors"] and found["stars"] == 4
 
 
 def test_only_what_differs_changes_in_one_that_is_there():

@@ -139,7 +139,7 @@ def test_list_and_opened_comic(client, store, library):
     good, second, other = listed["Good, Vol. 1"], listed["good v02"], listed["Other Vol. 3"]
     assert good["series"] == second["series"] and good["series_key"] == second["series_key"] == "good"
     assert (good["position"], second["position"], second["series_index"]) == (0, 1, 2)
-    assert good["authors"] == ["An Author"] and good["genres"] == ["Manga"]
+    assert good["authors"] == ["An Author"] and good["labels"] == ["Manga"] and good["genres"] == []
     assert good["place"] is None and good["finished"] is None and good["cover_version"]
     assert "description" not in good and "path" not in good and "fingerprint" not in good
     opened = client.get("/api/comics/" + good["id"]).json()

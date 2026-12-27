@@ -2,6 +2,7 @@
 import shutil
 import sqlite3
 
+import epubs
 import pytest
 from fastapi.testclient import TestClient
 from helpers import make_comic, sign_in, with_info
@@ -156,7 +157,7 @@ def test_a_genre_gets_another_name_for_good(client, library):
     with_info(library / "C" / "new.cbz", info("HORROR"), pages=4)
     client.scanner.run()
     assert genres(client, "new") == ["Fear"] and genres(client, "one")[0] == "Fear"
-    assert client.get("/api/genres").json() == {"genres": ["Comics", "Comics & Graphic Novels", "Fear", "Manga"], "changed": [{"genre": "Horror", "name": "Fear"}]}
+    assert client.get("/api/genres").json() == {"genres": ["Comics", "Comics & Graphic Novels", "Fear", "Manga"], "both": [], "changed": [{"genre": "Horror", "name": "Fear"}]}
     details = client.get(f"/api/comics/{comics(client)['one']['id']}/details").json()
     assert details["found"] == {}       # not a correction
     assert client.post("/api/genres/undo", json={"genre": "horror"}).status_code == 204
@@ -215,6 +216,39 @@ def test_what_a_comic_lacks(client):
     assert "author" not in good["lacks"] and one["size"] > 0
 
 
+def test_a_tag_of_a_file_gets_another_name_as_a_genre_does(client, library):
+    with_info(library / "C" / "three.cbz", "<ComicInfo><Genre>War</Genre><Tags>Horror, Loan</Tags></ComicInfo>", pages=5)
+    client.scanner.run()
+    assert (genres(client, "three"), comics(client)["three"]["labels"]) == (["War"], ["Horror", "Loan"])
+    assert change(client, "Horror", "Fear") == 204 and change(client, "Loan", "") == 204
+    client.scanner.run()
+    assert comics(client)["three"]["labels"] == ["Fear"] and genres(client, "two") == ["Fear", "Comics"]
+    assert "Fear" in client.get("/api/genres").json()["genres"]
+    client.post("/api/genres/undo", json={"genre": "Loan"})
+    assert comics(client)["three"]["labels"] == ["Fear", "Loan"]
+
+
+def test_an_upgrade_parts_tags_and_genres(client, store, library):
+    """Before version 32 the tags of the files were genres."""
+    with_info(library / "C" / "three.cbz", "<ComicInfo><Genre>War</Genre><Tags>Loan</Tags></ComicInfo>", pages=5)
+    epubs.book(library / "B" / "book.epub")
+    client.scanner.run()
+    ids = {title: c["id"] for title, c in comics(client).items()}
+    with store.db() as db:
+        db.execute("UPDATE epubs SET found=json_set(json_remove(found, '$.details.labels'), '$.details.tags', json('[\"Night\"]'))")
+        db.execute("UPDATE comic_info SET found=json_set(json_remove(found, '$.labels', '$.genres'), '$.tags', json('[\"War\", \"Loan\"]')) WHERE json_extract(found, '$.labels') IS NOT NULL")
+        db.execute("INSERT INTO comic_tags VALUES (?,1,'Loan'),(?,0,'Manga')", (ids["three"], ids[GOOD]))
+        db.execute("DROP TABLE comic_labels")
+        db.execute("PRAGMA user_version=31")
+    Store(store.data)
+    client.scanner.run()
+    now = comics(client)
+    assert (now["three"]["genres"], now["three"]["labels"]) == (["War"], ["Loan"])
+    assert (now[GOOD]["genres"], now[GOOD]["labels"]) == ([], ["Manga"])
+    book, = (c for c in now.values() if c["kind"] == "book")
+    assert (book["genres"], book["labels"]) == ([], ["Night"])
+
+
 def test_upgrade_from_16(tmp_path):
     Store(tmp_path)
     db = sqlite3.connect(tmp_path / "panelglide.db")
@@ -222,4 +256,4 @@ def test_upgrade_from_16(tmp_path):
         db.execute(change)
     db.commit()
     db.close()
-    assert Store(tmp_path).genres() == {"genres": [], "changed": []}
+    assert Store(tmp_path).genres() == {"genres": [], "both": [], "changed": []}

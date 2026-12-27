@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 from helpers import give, rows, sign_in, work
 
+from panelglide.shelves import as_one
 from panelglide.stats import runs
 
 TODAY = date(2026, 12, 19)
@@ -31,6 +32,8 @@ def test_stats(client, store, library):
         db.execute("DELETE FROM comic_authors")
         db.execute("INSERT INTO comic_tags VALUES (?,0,'Fantasy'),(?,1,'Horror'),('gone',0,'Fantasy')", (done["id"],) * 2)
         db.execute("INSERT INTO comic_authors VALUES (?,0,'Ann'),('gone',0,'Bo')", (done["id"],))
+        db.execute("DELETE FROM comic_labels")
+        db.execute("INSERT INTO comic_labels VALUES (?,0,'Night'),('gone',0,'Night')", (done["id"],))
         db.executemany("INSERT INTO reading VALUES ('admin',?,?,?,?)", [
             (done["id"], today.isoformat(), 90, 4), (other, today.isoformat(), 30, 1),
             (done["id"], (today - timedelta(days=1)).isoformat(), 59, 1), (done["id"], old.isoformat(), 500, 9)])
@@ -38,7 +41,7 @@ def test_stats(client, store, library):
     store.set_finished("admin", done["id"], True)
     s = client.get("/api/stats").json()
     assert (s["comics"], s["pages"], s["counted"], s["bytes"], s["authors"]) == (1, done["page_count"], 1, done["size"], 1)
-    assert s["top_genres"] == [["Fantasy", 1], ["Horror", 1]] and s["top_authors"] == [["Ann", 1]]
+    assert s["top_genres"] == [["Fantasy", 1], ["Horror", 1]] and s["top_tags"] == [["Night", 1]] and s["top_authors"] == [["Ann", 1]]
     assert s["finished"] == {"all": 1, "year": 1}
     assert s["days"] == [{"day": (today - timedelta(days=1)).isoformat(), "seconds": 59, "pages": 1},
                          {"day": today.isoformat(), "seconds": 120, "pages": 5}]
@@ -84,7 +87,7 @@ def test_a_year(client, store, library):
     assert (y["year"], y["seconds"], y["pages"], y["days"], y["run"], y["finished"]) == (2024, 750, 13, 3, 2, 1)
     assert y["months"] == [0, 0, 660, 0, 0, 0, 90, 0, 0, 0, 0, 0]
     assert y["top_series"] == [["Good", 690]] and y["top_authors"] == [["Ann", 690]]
-    assert y["top_genres"] == [["Fantasy", 690], ["Horror", 60]]
+    assert y["top_genres"] == [["Fantasy", 690], ["Horror", 60]] and y["top_tags"] == [["Manga", 690]]
     assert [c["id"] for c in y["covers"]] == [done["id"]] and y["covers"][0]["cover_version"]
     empty = client.get("/api/stats/year", params={"year": 2010}).json()
     assert empty["seconds"] == 0 and empty["covers"] == [] and len(empty["months"]) == 12
@@ -129,3 +132,9 @@ def test_a_comic_finished_without_a_connection_keeps_its_time(client, store, lib
     with store.db() as db:
         assert abs(db.execute("SELECT finished FROM finishes").fetchone()[0] - (time.time() - 3600)) < 60
     assert finish(0) == 204 and client.get(f"/api/comics/{comic}").json()["finished"]
+
+
+def test_names_that_differ_in_capitals_are_one():
+    rows = [("Manga", "a", 5), ("manga", "a", 5), ("manga", "b", 2), ("manga", "c", 1), ("War", "a", 5), ("Art", "d", 5)]
+    assert as_one(rows) == [("manga", 8), ("Art", 5), ("War", 5)]       # a title with both counts once
+    assert as_one([]) == []

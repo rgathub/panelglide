@@ -1,6 +1,6 @@
 """Several filters, more ways to sort, genres with another name, and clearing comics whose files are gone."""
 import pytest
-from screen import button, cards, chips, edit, expect, show, wait_until
+from screen import again_with, button, chips, edit, expect, show, shows, sort, wait_until
 
 from panelglide.scan import scan
 
@@ -15,30 +15,29 @@ def test_several_filters(page, server, width):
     page.goto(server.url + "/#/library/genre/War")
     expect(chips(page).get_by_role("listitem")).to_have_text(["War×"])
     show(page, "decade:1990")
-    assert cards(page) == ["West 1"]
+    shows(page, ["West 1"])
     page.goto(server.url + "/#/library")
     expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()        # remembered
     assert page.evaluate("document.documentElement.scrollWidth") <= width
     chips(page).get_by_role("button", name="Remove filter 1990s").click()
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_focused()
     show(page, "lacks:year")
-    assert cards(page) == ["West 2"]
+    shows(page, ["West 2"])
     chips(page).get_by_role("button", name="Clear all").click()
     expect(chips(page)).to_have_count(0)
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
 
 
 def test_the_filter_from_before_stays(page, server):
-    page.evaluate("localStorage.setItem('panelglide', JSON.stringify({ ...JSON.parse(localStorage.getItem('panelglide')), filters: undefined, filter: { kind: 'genre', value: 'Manga' } }))")
     page.goto(server.url + "/#/library")
-    page.reload()
+    again_with(page, filters=None, filter={"kind": "genre", "value": "Manga"})
     expect(chips(page).get_by_role("listitem")).to_have_text(["Manga×"])
-    assert cards(page) == ["East 1"]
+    shows(page, ["East 1"])
 
 
 def test_shuffle(page, server):
     page.goto(server.url + "/#/library")
-    page.get_by_label("Sort by").select_option("random")
+    sort(page, "random")
     expect(button(page, "Shuffle")).to_be_visible()
     titles = lambda: page.locator("main .card").evaluate_all("all => all.map((c) => c.title)")
     first = titles()
@@ -52,8 +51,8 @@ def test_shuffle(page, server):
     assert titles() != first and sorted(titles()) == sorted(first)
 
 
-def genres(server, title):
-    return [c["genres"] for c in server.store.library(server.store.user("admin")) if c["title"] == title][0]
+def genres(server, title, of="genres"):
+    return [c.get(of) for c in server.store.library(server.store.user("admin")) if c["title"] == title][0]
 
 
 def test_rename_merge_remove_and_undo_a_genre(page, server):
@@ -69,18 +68,19 @@ def test_rename_merge_remove_and_undo_a_genre(page, server):
     button(page, "Rename War").click()
     page.get_by_label("New name for War").fill("tales")
     button(page, "Save").click()
-    expect(page.get_by_text("There is already a genre Tales")).to_be_visible()
+    expect(page.get_by_text("There is already Tales")).to_be_visible()
     assert genres(server, "West 1") == ["War"]
     button(page, "Merge into Tales").click()
     expect(page.get_by_role("link", name="War", exact=True)).to_have_count(0)
-    assert genres(server, "West 1") == genres(server, "East 1") == ["Tales"]
-    page.locator("section", has=page.locator("#from-genres")).get_by_role("button", name="Remove Tales").click()
-    button(page, "Remove Tales").click()
+    assert genres(server, "West 1") == genres(server, "East 1", "labels") == ["Tales"]
+    section = page.locator("section", has=page.locator("#from-genre"))
+    section.get_by_role("button", name="Remove Tales").click()
+    button(section, "Remove Tales").click()
     expect(page.get_by_text("Left out")).to_have_count(3)      # also under the name it had for a while
-    assert genres(server, "East 1") == []
+    assert not genres(server, "West 1") and not genres(server, "East 1", "labels")
     button(page, "Undo Manga").click()
     expect(page.get_by_text("Manga comes back")).to_be_visible()
-    wait_until(lambda: genres(server, "East 1") == ["Manga"])
+    wait_until(lambda: genres(server, "East 1", "labels") == ["Manga"])
 
 
 @pytest.mark.parametrize("width", [1440, 375])

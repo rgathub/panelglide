@@ -20,7 +20,7 @@ import { toTrash } from "./trash";
 type Act = (does: () => Promise<unknown>) => Promise<void>;
 const WITHOUT: Record<string, (count: number) => string> = {
   author: (count) => t("{{count}} without an author", { count }), publisher: (count) => t("{{count}} without a publisher", { count }),
-  year: (count) => t("{{count}} without a year", { count }), genre: (count) => t("{{count}} without a genre", { count }),
+  year: (count) => t("{{count}} without a year", { count }), genre: (count) => t("{{count}} without a genre or tag", { count }),
   description: (count) => t("{{count}} without a description", { count }), cover: (count) => t("{{count}} without a cover file", { count }) };
 
 function Part({ name, count, note, children }: { name: string; count: number; note: string; children: ComponentChildren }) {

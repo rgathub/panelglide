@@ -260,7 +260,7 @@ def test_tags_are_for_the_admin_and_survive_a_scan(client, store, library, kid):
     scan(store, library.parent)
     assert {c["title"]: c["tags"] for c in client.get("/api/comics").json()} == {"Good, Vol. 1": [kid.tag], "Other Vol. 3": []}
     assert kid.get("/api/comics").json()[0]["tags"] == [] and kid.get(f"/api/comics/{good}").json()["tags"] == []
-    assert kid.get("/api/comics").json()[0]["genres"] == ["Manga"]
+    assert kid.get("/api/comics").json()[0]["labels"] == ["Manga"]       # that of Calibre, which decides nothing
 
 
 def test_the_profile_lists_what_the_user_sees(client, store, kid):

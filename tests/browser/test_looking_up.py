@@ -79,6 +79,7 @@ def test_from_the_check_up_and_accept_all(page, mine):
     button(lacks, "Look up what is missing in Uploads").click()
     button(lacks.get_by_role("group", name="Look up"), "Look up all titles").click()
     expect(page.get_by_role("heading", name="Look-up")).to_be_visible()
+    expect(page.get_by_role("link", name="One", exact=True)).to_be_visible()       # so that it can go
     button(page, "Accept all sure ones").click()
     button(page, "Accept 1 title").click()       # it asked first
     expect(page.get_by_role("link", name="One", exact=True)).to_have_count(0)

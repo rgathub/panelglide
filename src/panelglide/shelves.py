@@ -46,6 +46,19 @@ def folded(name):
     return composed(composed(name).casefold())
 
 
+def as_one(rows):
+    """From (name, title, amount) rows: each name with the sum of its titles, the most first. Capitals make no other name, and it is spelled as in most titles."""
+    keys, found = {}, {}
+    for name, title, amount in rows:
+        if (key := keys.get(name)) is None:
+            key = keys[name] = folded(name)
+        spelled, titles = found.setdefault(key, ({}, {}))
+        spelled[name] = spelled.get(name, 0) + 1
+        titles[title] = amount
+    names = [(min(spelled, key=lambda n: (-spelled[n], n)), sum(titles.values()), key) for key, (spelled, titles) in found.items()]
+    return [(name, n) for name, n, _ in sorted(names, key=lambda x: (-x[1], x[2]))]
+
+
 @lru_cache(20_000)     # every list asks for each of them
 def series_key(raw):
     return folded(series_name(raw))
@@ -60,7 +73,7 @@ def entries(rows):
                                    "pages_done", "unsure_pages", "publisher", "year", "library", "genres", "tags", "added", "started",
                                    "finished", "updated", "size", "kind")}
         entry["lacks"] = [name for name, value in (("series", key), ("number", not key or r["series_index"] is not None), ("author", r["authors"]),
-                                                   ("year", r["year"]), ("publisher", r["publisher"]), ("genre", r["genres"]),
+                                                   ("year", r["year"]), ("publisher", r["publisher"]), ("genre", r["genres"] or r.get("labels")),
                                                    ("description", r["description"]),
                                                    ("cover", r.get("cover") or r.get("own_cover") or r.get("cover_page") is not None)) if not value]
         entry.update(series="", series_spelled=series_name(r["series"]), series_key=key, position=0, missing=bool(r["missing"]),
@@ -70,16 +83,51 @@ def entries(rows):
         entry.update(age=r.get("age") if r.get("age_set") is None else r["age_set"], age_file=r.get("age"), rated=r.get("age_set") is not None,
                      stars=r.get("own_stars"), stars_file=r.get("stars"))
         # Only what there is, as a long list has these for each comic. A date of another year than the one in use is not about it
-        entry.update({name: value for name in ("characters", "teams", "arcs", "language", "sorts", "own", "opens") if (value := r.get(name))})
+        entry.update({name: value for name in ("labels", "characters", "teams", "arcs", "language", "sorts", "own", "opens") if (value := r.get(name))})
         if (day := r.get("published")) and day[:4] == str(r["year"]):
             entry["published"] = day
-        since = r.get("hidden_at")
-        entry.update(first_finished=r.get("first_finished"), hidden=since is not None and entry["place"] is not None and not r["finished"] and since >= r["updated"], series_hidden=False)
+        entry.update(first_finished=r.get("first_finished"), hidden=_hidden(r), series_hidden=False)
         found.append(entry)
-        if key:
-            groups.setdefault((r["library"], key), []).append((series_name(r["series"]), entry, r.get("series_hidden_at")))
-        else:
-            entry["series_index"] = None
+        _grouped(groups, r, entry)
+    _in_order(groups)
+    return found
+
+
+def outline(rows):
+    """What `home` needs to know of all comics, from the rows of `store.outline`."""
+    found, groups = [], {}
+    for r in rows:
+        entry = {name: r[name] for name in ("id", "library", "title", "series_index", "added", "started", "finished", "updated", "first_finished")}
+        entry.update(series="", series_key=series_key(r["series"]), position=0, missing=bool(r["missing"]), place=r["page"] is not None, hidden=_hidden(r), series_hidden=False)
+        found.append(entry)
+        _grouped(groups, r, entry)
+    _in_order(groups)
+    return found
+
+
+def filled(shelves, comics):
+    """These shelves of an outline with the comics themselves. What a comic has from the rest of its series is in the outline only.
+
+    One that was marked as unread, or hidden from the user, since the outline is left out."""
+    known = {c["id"]: c for c in comics}
+    return [(name, [{**known[c["id"]], **{k: c[k] for k in ("series", "series_index", "position", "series_hidden")}} for c in found if c["id"] in known and (known[c["id"]]["place"] or not c["place"])])
+            for name, found in shelves]
+
+
+def _hidden(r):
+    since = r.get("hidden_at")
+    return since is not None and r["page"] is not None and not r["finished"] and since >= r["updated"]
+
+
+def _grouped(groups, r, entry):
+    if entry["series_key"]:
+        groups.setdefault((r["library"], entry["series_key"]), []).append((series_name(r["series"]), entry, r.get("series_hidden_at")))
+    else:
+        entry["series_index"] = None
+
+
+def _in_order(groups):
+    """Give each comic its place in its series, whose name is the most common spelling."""
     for group in groups.values():
         spellings = Counter(name for name, _, _ in group)
         numbers = Counter(e["series_index"] for _, e, _ in group)
@@ -91,7 +139,6 @@ def entries(rows):
             entry.update(series=max(sorted(spellings), key=spellings.get), position=position, series_hidden=hidden)
             if numbers[entry["series_index"]] > 1:
                 entry["series_index"] = None
-    return found
 
 
 def _series(comics):
