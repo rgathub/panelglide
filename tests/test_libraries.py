@@ -534,7 +534,7 @@ def test_a_scan_counts_as_going_from_when_it_is_asked_for_until_it_is_done(store
     assert scanner.waits("main") and not scanner.waits("other")
     go.set()
     for _ in range(300):
-        if not scanner.waits("main"):
+        if not scanner.waits("main") and not store.get("scan")["active"]:       # the second a moment later
             break
         time.sleep(0.01)
     assert not scanner.waits("main") and not store.get("scan")["active"]
