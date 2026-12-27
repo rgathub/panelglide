@@ -7,14 +7,14 @@ export const SORTS = { title: t("Title"), author: t("Author"), surname: t("Autho
 export type Sort = keyof typeof SORTS;
 export const SHOWS = ["not started", "in progress", "finished", "shown whole", "not processed", "failed", "missing"] as const;
 /** What a comic can be without, as the server calls it, and the name to show. */
-export const LACKS = { series: t("No series"), number: t("No number in its series"), author: t("No author"), year: t("No year"), publisher: t("No publisher"), genre: t("No genre"), description: t("No description"), cover: t("No cover file") } as const;
+export const LACKS = { series: t("No series"), number: t("No number in its series"), author: t("No author"), year: t("No year"), publisher: t("No publisher"), genre: t("No genre or tag"), description: t("No description"), cover: t("No cover file") } as const;
 export type Lack = keyof typeof LACKS;
 /** When it was last read. */
 export const READ = { week: t("Read in the last week"), month: t("Read in the last month"), year: t("Read in the last year"), before: t("Not read for a year"), never: t("Never read") } as const;
 export type Filter =
   | { kind: "lacks"; value: Lack }
   | { kind: "decade"; /** Its first year. */ value: string }
-  | { kind: "genre" | "author" | "publisher" | "character" | "team" | "arc"; value: string }
+  | { kind: "genre" | /** A tag of the file. */ "label" | "author" | "publisher" | "character" | "team" | "arc"; value: string }
   | { kind: "language"; /** Nothing for titles without one. */ value: string }
   | { kind: "years"; /** "1990-1999", or without one of them. */ value: string }
   | { kind: "read"; value: keyof typeof READ }
@@ -25,7 +25,7 @@ export type Filter =
   | { kind: "direction"; value: "ltr" | "rtl" }
   | { kind: "kind"; value: Comic["kind"] }
   | { kind: "show"; value: (typeof SHOWS)[number] };
-const FREE = ["genre", "author", "publisher", "character", "team", "arc", "language", "tag", "age"];
+const FREE = ["genre", "label", "author", "publisher", "character", "team", "arc", "language", "tag", "age"];
 /** Whether this version knows it. */
 export function isFilter(f: { kind: string; value: string }): f is Filter {
   const { kind, value } = f;
@@ -108,12 +108,26 @@ export function sortComics(list: Comic[], by: Sort, descending: boolean, seed = 
   }).map(({ c }) => c);
 }
 
-/** The genres of these comics, and how many have each. */
-export function countGenres(list: Comic[]): [string, number][] {
-  const found = new Map<string, number>();
-  for (const c of list) for (const g of new Set(c.genres)) found.set(g, (found.get(g) ?? 0) + 1);
-  return [...found].sort(([a], [b]) => compare(a, b));
+/** Capitals make no other genre or tag. By way of capitals, as "ß" and "SS" are the same to the server too. */
+const fold = (name: string) => name.toUpperCase().toLowerCase();
+
+/** The genres of these comics, or the tags of their files, and how many have each. Those that differ in capitals are one, spelled as most have it. */
+export function countNames(list: Comic[], of: "genres" | "labels"): [string, number][] {
+  const found = new Map<string, { n: number; spelled: Map<string, number> }>();
+  for (const c of list) {
+    const seen = new Set<string>();
+    for (const name of c[of] ?? []) {
+      const key = fold(name), one = found.get(key) ?? { n: 0, spelled: new Map() };
+      found.set(key, one);
+      one.spelled.set(name, (one.spelled.get(name) ?? 0) + 1);
+      if (!seen.has(key)) one.n++;
+      seen.add(key);
+    }
+  }
+  return [...found.values()].map(({ n, spelled }): [string, number] => [[...spelled].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))[0]![0], n]).sort(([a], [b]) => compare(a, b));
 }
+
+export const sameFilter = (a: Filter, b: Filter) => a.kind === b.kind && (a.value === b.value || ((a.kind === "genre" || a.kind === "label") && fold(a.value) === fold(b.value)));
 
 /** Each of one's own columns is a kind of filter. */
 const kindOf = (f: Filter) => (f.kind === "own" ? `own ${ownOf(f.value)?.[0]}` : f.kind);
@@ -121,16 +135,20 @@ const kindOf = (f: Filter) => (f.kind === "own" ? `own ${ownOf(f.value)?.[0]}` :
 export const withFilter = (filters: Filter[], one: Filter): Filter[] =>
   filters.some((f) => kindOf(f) === kindOf(one)) ? filters.map((f) => (kindOf(f) === kindOf(one) ? one : f)) : [...filters, one];
 
-/** The comics that all the filters let through. */
-export const filterComics = (list: Comic[], filters: Filter[], now = Date.now() / 1000): Comic[] => filters.reduce((left, f) => filtered(left, f, now), list);
+/** The comics that all the filters let through. `all` are those of the library, where `list` is only some of them. */
+export const filterComics = (list: Comic[], filters: Filter[], now = Date.now() / 1000, all = list): Comic[] => filters.reduce((left, f) => filtered(left, f, now, all), list);
 
 const DAYS = { week: 7, month: 31, year: 366 };
 
-function filtered(list: Comic[], { kind, value }: Filter, now: number): Comic[] {
+function filtered(list: Comic[], { kind, value }: Filter, now: number, all: Comic[]): Comic[] {
   const [from, to] = kind === "years" ? value.split("-") : [], own = kind === "own" ? ownOf(value) : null;
+  // A filter that was saved, or a link, from when the tags of files were genres
+  const wanted = fold(value), has = (names?: string[]) => !!names?.some((name) => fold(name) === wanted);
+  const tag = kind === "genre" && !all.some((c) => has(c.genres));
   return list.filter((c) => {
     switch (kind) {
-      case "genre": return c.genres.includes(value);
+      case "genre": return has(tag ? c.labels : c.genres);
+      case "label": return has(c.labels);
       case "tag": return value ? c.tags.includes(value) : !c.tags.length;
       case "author": return c.authors.includes(value);
       case "character": return !!c.characters?.includes(value);

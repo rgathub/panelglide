@@ -5,7 +5,7 @@ import re
 import time
 
 import pytest
-from screen import ADMIN, BESIDE, BLUE, GREEN, RED, YELLOW, Detector, expect, finish_reading, fixer, further, listening, middle, read, row, sign_in, tap, wait_until, where
+from screen import ADMIN, BESIDE, BLUE, GREEN, RED, YELLOW, Detector, expect, finish_reading, fixer, further, listening, middle, read, row, show, sign_in, tap, wait_until, where
 
 from panelglide import worker
 
@@ -150,6 +150,21 @@ def test_place_that_cannot_be_saved_says_so(page, server):
     page.problems.clear()
 
 
+def test_place_on_a_connection_that_hangs_says_so_and_goes_again(page, server):
+    read(page, server, "West 1")
+    page.evaluate("() => { const limit = AbortSignal.timeout; AbortSignal.timeout = (ms) => limit.call(AbortSignal, ms / 10); }")
+    held = []
+    page.route("**/place", held.append)      # never answered
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_text("Place not saved yet")).to_be_visible()
+    assert held
+    page.unroute("**/place")
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_text("Place not saved yet")).to_have_count(0, timeout=8000)
+    assert row(server, "West 1")["panel"] == 2
+    page.problems.clear()
+
+
 def test_unprocessed_comic_reads_whole_and_gains_panels(page, server):
     read(page, server, "Waiting")
     assert where(page) == "Page 1 of 3"
@@ -169,9 +184,9 @@ def test_search_filter_sort_and_group(page, server):
     page.get_by_role("group", name="Authors").get_by_role("option", name="Zoë Kravić").click()
     expect(page.get_by_role("heading", name="Zoë Kravić, 3 comics")).to_be_visible()
     page.goto(server.url + "/#/library")
-    page.get_by_label("Show", exact=True).select_option("genre:Manga")
+    show(page, "label:Manga")
     expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()
-    page.get_by_label("Show", exact=True).select_option("")
+    show(page, "")
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
     page.get_by_role("button", name="Group series").click()
     expect(page.locator(".fan-card")).to_have_count(2)

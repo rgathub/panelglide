@@ -1,18 +1,21 @@
 import type { RefObject } from "preact";
 import { useEffect } from "preact/hooks";
-import { api, Refused, unreachable } from "../api";
+import { api, refusedWith, unreachable } from "../api";
 import { forget, isAway, isKept, putPlace, putReading } from "../kept";
 import { Keeper } from "../place";
 
 type Hears = { onSaved: (saved: boolean) => void; /** It was hidden from this user meanwhile. */ onGone: () => void; /** Before the last place is sent. */ onClose: (keeper: Keeper) => void };
 
+/** After this a request counts as failed. On a connection that hangs it would never end, and nothing newer would be sent. */
+const SLOW = 15_000;
+
 /** Saves the place and the reading time while something is open. `paged` is false for what has no pages to count. */
 export function useKeeper(keeper: RefObject<Keeper | undefined>, id: string, { onSaved, onGone, onClose }: Hears, paged = true) {
   useEffect(() => {
-    const send = (path: string, method: "PUT" | "POST", body: unknown) => api(`comics/${id}/${path}`, { method, body, keepalive: true })
+    const send = (path: string, method: "PUT" | "POST", body: unknown) => api(`comics/${id}/${path}`, { method, body, keepalive: true, timeout: SLOW })
       .catch((e) => {
         // Hidden from this user meanwhile: there is no use in trying again
-        if (!(e instanceof Refused) || e.status !== 404) throw e;
+        if (!refusedWith(e, 404)) throw e;
         k.stop();
         if (isKept(id)) void forget(id);
         onGone();

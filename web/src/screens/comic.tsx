@@ -48,13 +48,13 @@ const Links = ({ kind, names }: { kind: string; names: string[] }) => (
 
 const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => <><dt>{name}</dt><dd>{children}</dd></>;
 
-/** The admin's own tags, which only the admin gets, and then the genres. A name that is in both is shown once. */
-function Tags({ ids, genres }: { ids: string[]; genres: string[] }) {
+/** The admin's own tags, which only the admin gets, and then those of the file. A name that is in both is shown once. */
+function Tags({ ids, labels }: { ids: string[]; labels: string[] }) {
   const { data } = useLoad<Tag[]>(ids.length ? "tags" : "");
   const own = ids.length ? (data ?? []).filter((x) => ids.includes(x.id)) : [];
   const names = new Set(own.map((x) => x.name.toLowerCase()));
   const links = [...own.map((x) => ({ key: x.id, name: x.name, href: to("library", "tag", x.id) })),
-    ...genres.filter((g) => !names.has(g.toLowerCase())).map((g) => ({ key: `genre:${g}`, name: g, href: to("library", "genre", g) }))];
+    ...labels.filter((g) => !names.has(g.toLowerCase())).map((g) => ({ key: `label:${g}`, name: g, href: to("library", "label", g) }))];
   return <>{links.map(({ key, name, href }, i) => [i > 0 && ", ", <a key={key} href={href}>{name}</a>])}</>;
 }
 
@@ -210,9 +210,8 @@ export function ComicPage({ id }: { id: string }) {
             </Fact>
             <Fact name={t("Rating")}><Rate comic={c} onChange={reload} /></Fact>
             {published && <Fact name={t("Published")}>{published}</Fact>}
-            {/* Without tags of the admin's own, Tags has the same */}
-            {!!(c.genres.length && c.tags.length) && <Fact name={t("Genres")}><Links kind="genre" names={c.genres} /></Fact>}
-            {!!(c.tags.length || c.genres.length) && <Fact name={t("Tags")}><Tags ids={c.tags} genres={c.genres} /></Fact>}
+            {!!c.genres.length && <Fact name={t("Genres")}><Links kind="genre" names={c.genres} /></Fact>}
+            {!!(c.tags.length || c.labels?.length) && <Fact name={t("Tags")}><Tags ids={c.tags} labels={c.labels ?? []} /></Fact>}
             {!!c.characters?.length && <Fact name={t("Characters")}><Links kind="character" names={c.characters} /></Fact>}
             {!!c.teams?.length && <Fact name={t("Teams")}><Links kind="team" names={c.teams} /></Fact>}
             {!!c.arcs?.length && <Fact name={t("Story arcs")}>{c.arcs.map((arc, i) => {

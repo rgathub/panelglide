@@ -25,9 +25,9 @@ export function EditSeveral() {
 type Problem = { text: string; row?: number; field?: string } | null;
 
 /** For the columns that hold several names. */
-const HOW_TO: Partial<Record<Column, string>> = { authors: t("How to change authors"), genres: t("How to change genres"), characters: t("How to change characters"), teams: t("How to change teams"), arcs: t("How to change story arcs") };
+const HOW_TO: Partial<Record<Column, string>> = { authors: t("How to change authors"), genres: t("How to change genres"), labels: t("How to change tags"), characters: t("How to change characters"), teams: t("How to change teams"), arcs: t("How to change story arcs") };
 /** The title is never for all, and the number is counted up. */
-const APPLY: Partial<Record<Column, string>> = { series: t("Apply series to all"), year: t("Apply year to all"), publisher: t("Apply publisher to all"), authors: t("Apply authors to all"), genres: t("Apply genres to all"),
+const APPLY: Partial<Record<Column, string>> = { series: t("Apply series to all"), year: t("Apply year to all"), publisher: t("Apply publisher to all"), authors: t("Apply authors to all"), genres: t("Apply genres to all"), labels: t("Apply tags to all"),
   characters: t("Apply characters to all"), teams: t("Apply teams to all"), arcs: t("Apply story arcs to all"), language: t("Apply language to all") };
 
 /** So many rows are drawn at first, and with each press of More: thousands at once would make a browser stand still. */

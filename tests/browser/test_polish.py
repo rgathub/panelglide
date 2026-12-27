@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from screen import box, button, cover, expect, fact, finish_reading, listening, open_form, read_first as read, row, shelf, sign_in
+from screen import box, button, cover, edit, expect, fact, finish_reading, listening, open_form, read_first as read, row, shelf, sign_in
 
 pytestmark = pytest.mark.browser
 
@@ -142,15 +142,16 @@ def test_the_question_before_leaving_is_in_line_with_the_form(page, server):
     assert abs(text.bounding_box()["x"] - title.bounding_box()["x"]) <= 1
 
 
-def test_genres_are_not_shown_twice(page, server):
+def test_genres_and_tags_are_shown_apart(page, server):
     west = row(server, "West 1")["id"]
     page.goto(f"{server.url}/#/comic/{west}")
     expect(fact(page, "Tags")).to_have_text("Comics")
     expect(page.locator("dt", has_text=re.compile("^Genres$"))).to_have_count(0)
     server.store.tag(server.store.save_tag("Kid"), [west], True)
+    edit(server, "West 1", genres=["War"])
     page.reload()
     expect(fact(page, "Tags")).to_have_text("Kid, Comics")
-    expect(fact(page, "Genres")).to_have_text("Comics")
+    expect(fact(page, "Genres")).to_have_text("War")
 
 
 def test_a_wrong_password_is_replaced_by_typing(browser, server):

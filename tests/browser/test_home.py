@@ -1,6 +1,6 @@
 """What each user leaves out of Home, and how far they are in a series."""
 import pytest
-from screen import button, cover, expect, menu, more, row, shelf, sign_in, wait_until
+from screen import button, cover, expect, menu, more, row, shelf, show, sign_in, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -127,7 +127,7 @@ def test_a_grouped_series_counts_its_volumes_that_are_filtered_out(page, server)
     finish(server, "West 1")
     page.goto(f"{server.url}/#/library")
     page.get_by_role("button", name="Group series").click()
-    page.get_by_label("Show").select_option("show:finished")
+    show(page, "show:finished")
     expect(page.locator(".fan-card")).to_have_count(1)
     expect(page.locator(".fan-card")).to_contain_text("1 of 2 read")
 

@@ -112,13 +112,13 @@ class Catalog:
             "c.*, l.folder, p.page, p.panel, p.share, p.updated, p.finished, f.pages AS counted", None, f"AND c.id IN ({marks})", ids,
             "JOIN libraries l ON l.id=c.library LEFT JOIN files f ON f.fingerprint=c.fingerprint LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=?", [self.user["id"]])}
         with self.store.db() as db:
-            for name, table, column in (("genres", "comic_tags", "tag"), ("names", "comic_authors", "name")):
+            for name, table, column in (("genres", "comic_tags", "tag"), ("labels", "comic_labels", "name"), ("names", "comic_authors", "name")):
                 for r in db.execute(f"SELECT comic_id, {column} FROM {table} WHERE comic_id IN ({marks}) ORDER BY comic_id, position", ids):
                     if r[0] in rows:
                         rows[r[0]].setdefault(name, []).append(r[1])
         found = [rows[i] for i in ids if i in rows]
         for r in found:
-            r["genres"], r["authors"] = r.get("genres", []), r.get("names") or ([r["authors"]] if r["authors"] else [])
+            r["genres"], r["labels"], r["authors"] = r.get("genres", []), r.get("labels", []), r.get("names") or ([r["authors"]] if r["authors"] else [])
             r["series_key"], r["series"] = series_key(r["series"]), series_name(r["series"])
         self._count(found)
         return found

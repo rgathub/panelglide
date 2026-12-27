@@ -33,7 +33,7 @@ def test_reads_every_field():
     found = comicinfo(INFO.encode())
     assert found == {"title": "The Long Night", "series": "Night Watch", "series_index": 4.5, "description": "It is dark.",
                      "year": 2011, "published": "2011-03", "creators": ["Ann One", "Bo Two", "Cy Three", "Di Four"], "publisher": "Big House",
-                     "tags": ["Horror", "Noir", "Night"], "direction": "rtl", "cover_page": 1,
+                     "genres": ["Horror", "Noir"], "labels": ["Night", "Noir"], "direction": "rtl", "cover_page": 1,
                      "roles": [["Ann One", "Writer"], ["Bo Two", "Writer"], ["Cy Three", "Penciller"], ["Cy Three", "Inker"],
                                ["Di Four", "CoverArtist"]]}
 

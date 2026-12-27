@@ -18,12 +18,12 @@ def test_one_comic(page, server):
     key = open_form(page, server, "West 1")
     box(page, "Title").fill("Wild West")
     box(page, "Number in the series").fill("1.05")
-    genres = page.get_by_role("group", name="Genres")
-    genres.get_by_role("button", name="Remove Comics").click()
-    genres.get_by_label("Add a genre").fill("Western, Dust")
-    genres.get_by_label("Add a genre").press("Enter")
-    expect(genres.locator("li")).to_have_count(2)
-    genres.get_by_label("Add a genre").fill("Left in the box")
+    tags = page.get_by_role("group", name="Tags")
+    tags.get_by_role("button", name="Remove Comics").click()
+    tags.get_by_label("Add a tag").fill("Western, Dust")
+    tags.get_by_label("Add a tag").press("Enter")
+    expect(tags.locator("li")).to_have_count(2)
+    tags.get_by_label("Add a tag").fill("Left in the box")
     box(page, "Year").fill("99999")
     page.get_by_role("button", name=SAVE).click()
     expect(page.get_by_role("heading", name="Edit details")).to_be_visible()    # the browser says why beside the field
@@ -32,8 +32,8 @@ def test_one_comic(page, server):
     expect(page.get_by_role("heading", name="Wild West")).to_be_visible()
     expect(page.get_by_text("Press, 1950")).to_be_visible()
     values, found = server.store.details(key)
-    assert values["genres"] == ["Western", "Dust", "Left in the box"] and values["series_index"] == 1.05
-    assert values["authors"] == ["Zoë Kravić"] and set(found) == {"title", "genres", "year", "series_index"}
+    assert values["labels"] == ["Western", "Dust", "Left in the box"] and values["series_index"] == 1.05
+    assert values["authors"] == ["Zoë Kravić"] and set(found) == {"title", "labels", "year", "series_index"}
 
     page.get_by_role("link", name="Edit details").click()
     title = page.get_by_role("group", name="Title")
@@ -131,15 +131,15 @@ def test_a_selection_at_phone_width(page, server):
     page.get_by_role("checkbox", name="East 1").check()
     page.get_by_role("checkbox", name="West 2").check()
     page.get_by_role("button", name="Edit details").click()
-    page.get_by_label("How to change genres").select_option("Add")
-    for_all(page, "Genres", "Shared")
-    expect(box(page, "Genres of East 1")).to_have_value("Manga, Shared")
+    page.get_by_label("How to change tags").select_option("Add")
+    for_all(page, "Tags", "Shared")
+    expect(box(page, "Tags of East 1")).to_have_value("Manga, Shared")
     expect(page.get_by_text("2 comics change")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")      # the grid scrolls on its own
     page.get_by_role("button", name="Save 2 comics").click()
     expect(page.get_by_role("button", name="Select")).to_be_visible()
-    assert details(server, "East 1")["genres"] == ["Manga", "Shared"] and details(server, "West 2")["genres"] == ["Comics", "Shared"]
-    assert details(server, "West 1")["genres"] == ["Comics"]
+    assert details(server, "East 1")["labels"] == ["Manga", "Shared"] and details(server, "West 2")["labels"] == ["Comics", "Shared"]
+    assert details(server, "West 1")["labels"] == ["Comics"]
 
 
 def test_an_editor_with_limited_access(page, server):
@@ -239,11 +239,11 @@ def test_an_odd_number_that_was_found_does_not_block_the_rest(page, server):
 def test_enter_in_an_empty_box_saves_nothing(page, server):
     page.goto(server.url + "/#/series/west")
     page.get_by_role("button", name="Edit details").click()
-    page.get_by_label("Genres for all").press("Enter")        # applies the empty box, and does not save
-    expect(box(page, "Genres of West 1")).to_have_value("")
+    page.get_by_label("Tags for all").press("Enter")        # applies the empty box, and does not save
+    expect(box(page, "Tags of West 1")).to_have_value("")
     expect(page.get_by_text("2 comics change")).to_be_visible()
     page.wait_for_timeout(300)
-    assert details(server, "West 1")["genres"] == ["Comics"]
+    assert details(server, "West 1")["labels"] == ["Comics"]
     expect(page.get_by_role("button", name="Save 2 comics")).to_be_visible()
 
 
@@ -259,28 +259,28 @@ def test_a_refused_year_is_forgotten_once_it_is_changed(page, server):
     page.problems.clear()       # the browser logs the refusal
 
 
-def test_a_long_list_of_genres_is_pasted_whole(page, server):
+def test_a_long_list_of_tags_is_pasted_whole(page, server):
     key = open_form(page, server, "West 1")
-    many = [f"Genre number {n}" for n in range(40)]
-    field = page.get_by_role("group", name="Genres").get_by_label("Add a genre")
+    many = [f"Tag number {n}" for n in range(40)]
+    field = page.get_by_role("group", name="Tags").get_by_label("Add a tag")
     field.focus()
     page.evaluate("text => navigator.clipboard && document.execCommand('insertText', false, text)", ", ".join(many))
     page.get_by_role("button", name=SAVE).click()
     expect(window(page)).to_have_count(0)
-    assert server.store.details(key)[0]["genres"] == ["Comics", *many]
+    assert server.store.details(key)[0]["labels"] == ["Comics", *many]
 
 
 def test_removing_names_keeps_the_keyboard_there(page, server):
     open_form(page, server, "West 1")
-    genres = page.get_by_role("group", name="Genres")
-    genres.get_by_label("Add a genre").fill("B, C")
-    genres.get_by_label("Add a genre").press("Enter")
-    genres.get_by_role("button", name="Remove B").click()
-    expect(genres.get_by_role("button", name="Remove C", exact=True)).to_be_focused()
+    tags = page.get_by_role("group", name="Tags")
+    tags.get_by_label("Add a tag").fill("B, C")
+    tags.get_by_label("Add a tag").press("Enter")
+    tags.get_by_role("button", name="Remove B").click()
+    expect(tags.get_by_role("button", name="Remove C", exact=True)).to_be_focused()
     page.keyboard.press("Enter")
-    expect(genres.get_by_role("button", name="Remove Comics")).to_be_focused()
+    expect(tags.get_by_role("button", name="Remove Comics")).to_be_focused()
     page.keyboard.press("Enter")
-    expect(genres.get_by_label("Add a genre")).to_be_focused()
+    expect(tags.get_by_label("Add a tag")).to_be_focused()
 
 
 def test_the_found_cover_is_the_one_there_is_now(page, server):
@@ -302,7 +302,7 @@ def test_a_long_title_without_spaces_on_a_phone(page, server):
     with server.store.db() as db:
         db.execute("UPDATE comics SET title=?, series=?, publisher=? WHERE id=?", (long, long + "s", long, key))
         db.execute("UPDATE comic_authors SET name=? WHERE comic_id=?", (long, key))
-        db.execute("UPDATE comic_tags SET tag=? WHERE comic_id=?", (long, key))
+        db.execute("UPDATE comic_labels SET name=? WHERE comic_id=?", (long, key))
     page.set_viewport_size({"width": 375, "height": 667})
     page.reload()
 

@@ -104,6 +104,11 @@ as missing, not removed. A library whose folder is empty or not mounted is left 
 nobody can tell then whether its comics are really gone. If files move while a scan is under way, it
 goes on, marks nothing as missing, and says to look again. A title whose file is missing answers 410, not 404, so that devices keep their copy of it.
 
+A scan reads the details of a title only when something they come from is new: its file, name or folder, `metadata.opf` or
+`cover.jpg` beside it (by size and dates), or the version of the app. `looked` has all that as it was when the title was last read
+(`_seen` in `scan.py`). What cannot be read for a moment is not remembered, so the next scan tries again. A change that relies on
+the next scan, such as undoing another name for an author, calls `details.look_again`. Titles are saved 500 at a time.
+
 Details come from the file name and folder, then what an EPUB says about itself, then Calibre's `metadata.opf`, then the
 `ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over
 all of them, and the scan notes what it found beneath it, so that a correction can be undone.
@@ -185,7 +190,7 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
   so there is a second hash, of that, which opens nothing but the place sync.
 - **What a user sees** depends on their libraries, on the tags the admin gave comics, and on
   their age limit. `access.rule` turns that into one SQL condition, which every query for comics
-  uses. Genres come from files, so they never decide access.
+  uses. Genres, and the tags that files have (`labels` in the code), never decide access.
 - **Files are not trusted.** Pages, pictures and details have size limits. XML with a DOCTYPE
   is refused in `ComicInfo.xml` and `metadata.opf`. In an EPUB it may have one, but without
   entities or defaults. RAR files are read by 7-Zip in its own
@@ -250,7 +255,7 @@ Each action is pinned to a commit.
 
 - **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds both images and checks that they start
   (`tools/check_image.sh`).
-- **`release.yml`** runs on a tag such as `v1.10.0`, which must match the version in
+- **`release.yml`** runs on a tag such as `v1.10.4`, which must match the version in
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
   the project's code, then publishes exactly the images that were checked and signs where they
   were built. The last job creates the GitHub release from the changelog.

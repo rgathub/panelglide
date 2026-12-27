@@ -1,6 +1,7 @@
 """What the browser tests do on the screen, and the comics they do it with."""
 import hashlib
 import io
+import json
 import re
 import time
 import zipfile
@@ -184,6 +185,18 @@ def read(page, server, title):
     listening(page)
 
 
+def again_with(page, **settings):
+    """Loads the app again with these settings on the device, and without those that are None. They get there as it loads: what the app saves before
+    that, such as once it has heard who is signed in, would write over them."""
+    page.evaluate("(s) => sessionStorage.setItem('again-with', JSON.stringify(s))", settings)
+    page.add_init_script("""if (location.origin !== 'null' && sessionStorage['again-with']) {
+        const all = { ...JSON.parse(localStorage.panelglide ?? '{}'), ...JSON.parse(sessionStorage['again-with']) };
+        for (const name in all) if (all[name] === null) delete all[name];
+        localStorage.panelglide = JSON.stringify(all);
+        sessionStorage.removeItem('again-with'); }""")
+    page.reload()
+
+
 def listening(page):
     """The reader takes the focus when it opens. A key that is pressed before that is lost."""
     expect(page.locator(".reader")).to_be_focused()
@@ -224,7 +237,22 @@ def finish_reading(page):
 
 
 def show(page, value):
-    page.get_by_label("Show", exact=True).select_option(value)
+    """Chooses in the menu of the library, as "label:Manga" for a tag of the files, or nothing for everything."""
+    page.get_by_role("button", name=re.compile("^Show: ")).click()
+    if value:
+        kind = value.split(":")[0]
+        row_of(page, f"own {json.loads(value[4:])[0]}" if kind == "own" else {"label": "tag"}.get(kind, kind)).click()
+    row_of(page, value).click()
+
+
+def row_of(page, key):
+    """A row of the menu that is open."""
+    return page.locator(f".drop-panel [data-key={json.dumps(key)}]")
+
+
+def sort(page, by):
+    page.get_by_role("button", name=re.compile("^Sort by: ")).click()
+    row_of(page, by).click()
 
 
 def chips(page):
@@ -253,6 +281,11 @@ def sign_out(page, server):
 def cards(page):
     expect(page.locator("main .card > small").first).to_be_visible()      # covers on Home have no titles
     return page.locator("main .card > small:first-of-type").all_text_contents()
+
+
+def shows(page, titles):
+    """The list has just these, in this order, or will in a moment: it is drawn anew shortly after a click."""
+    expect(page.locator("main .card > small:first-of-type")).to_have_text(titles)
 
 
 def fact(page, name):

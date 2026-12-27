@@ -74,6 +74,7 @@ def test_strips_open_in_scroll_and_at_the_same_strip_again(page, server, strips)
     assert where(page) == "Page 6 of 60"
     wait_until(lambda: row(server, "Strips")["page"] == 5)
     assert page.locator(".sheet-of").count() < 20
+    page.wait_for_timeout(1000)     # less than a second is not counted as reading
     page.keyboard.press("Escape")
     expect(page.locator(".reader")).to_have_count(0)
     read(page, server, "Strips")

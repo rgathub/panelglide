@@ -23,13 +23,17 @@ on<Waiting>("activate", (e) => e.waitUntil((async () => {
   await worker.clients.claim();
 })()));
 
+/** The server says why it refuses something. A proxy also says 404 while the server is stopped. */
+const isOurs = async (answer: Response) => typeof (await answer.clone().json().catch(() => null))?.detail === "string";
+
 /** Fails when the server does not answer soon, or something in front of it says that it is not there. */
 async function ask(request: Request) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("late")), SOON); });
   try {
     const answer = await Promise.race([fetch(request), late]);
-    if ([502, 503, 504, 530].includes(answer.status)) throw new Error("away");
+    if ([502, 503, 504, 520, 521, 522, 523, 524, 530].includes(answer.status)) throw new Error("away");
+    if (answer.status === 404 && !await Promise.race([isOurs(answer), late])) throw new Error("away");
     return answer;
   } finally {
     clearTimeout(timer);

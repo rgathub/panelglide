@@ -2,13 +2,13 @@
 import { t } from "../i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
-import { api, Refused, useLoad } from "../api";
+import { api, Refused, refusedWith, useLoad } from "../api";
 import { changes, type Draft, draftOf, type ListField, valuesOf } from "../edit";
 import { Chips } from "../chips";
 import { FilesTab } from "./files";
 import { MakeCover, type Words } from "./making";
 import { MatchTab } from "./match";
-import { compare } from "../library";
+import { compare, countNames } from "../library";
 import { languages, named } from "../languages";
 import { useMe } from "../me";
 import { goTo, leaveGuarded, useGuard } from "../route";
@@ -20,7 +20,7 @@ const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort(c
 function useSuggestions() {
   const { data = [] } = useLoad<Comic[]>("comics");
   return useMemo(() => ({
-    authors: unique(data.flatMap((c) => c.authors)), genres: unique(data.flatMap((c) => c.genres)),
+    authors: unique(data.flatMap((c) => c.authors)), genres: countNames(data, "genres").map(([name]) => name), labels: countNames(data, "labels").map(([name]) => name),
     series: unique(data.map((c) => c.series)), publisher: unique(data.map((c) => c.publisher)),
     characters: unique(data.flatMap((c) => c.characters ?? [])), teams: unique(data.flatMap((c) => c.teams ?? [])), arcs: unique(data.flatMap((c) => c.arcs ?? [])),
     language: unique(data.map((c) => c.language ?? "")),
@@ -71,12 +71,12 @@ const problemOf = (e: unknown): Problem => ({ text: (e as Error).message, field:
 const Said = ({ problem }: { problem: Problem }) => (problem ? <p class="problem" role="alert">{problem.text}</p> : null);
 
 const NAMES: Record<Field, string> = {
-  title: t("Title"), authors: t("Authors"), series: t("Series", { count: 1 }), series_index: t("Number in the series"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"), description: t("Description"), roles: t("Roles"),
+  title: t("Title"), authors: t("Authors"), series: t("Series", { count: 1 }), series_index: t("Number in the series"), publisher: t("Publisher"), year: t("Year"), genres: t("Genres"), labels: t("Tags"), description: t("Description"), roles: t("Roles"),
   characters: t("Characters"), teams: t("Teams"), arcs: t("Story arcs"), language: t("Language"), isbn: t("ISBN"),
 };
 const USE_FOUND: Record<Field, string> = {
   title: t("Use the found title"), authors: t("Use the found authors"), series: t("Use the found series"), series_index: t("Use the found number in the series"), publisher: t("Use the found publisher"),
-  year: t("Use the found year"), genres: t("Use the found genres"), description: t("Use the found description"), roles: t("Use the found roles"), characters: t("Use the found characters"),
+  year: t("Use the found year"), genres: t("Use the found genres"), labels: t("Use the found tags"), description: t("Use the found description"), roles: t("Use the found roles"), characters: t("Use the found characters"),
   teams: t("Use the found teams"), arcs: t("Use the found story arcs"), language: t("Use the found language"), isbn: t("Use the found isbn"),
 };
 const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
@@ -93,7 +93,7 @@ export function EditComic({ id, ...shown }: { id: string } & Shown) {
   useEffect(() => {
     // Not from the last visit: the form must start from what is saved now
     if (me.edit) api<Details>(`comics/${encodeURIComponent(id)}/details`).then((d) => { setDetails(d); shown.onTitle(d.values.title); },
-      (e: Error) => setError(e instanceof Refused && e.status === 404 ? t("This comic is not available any more.") : e.message));
+      (e: Error) => setError(refusedWith(e, 404) ? t("This comic is not available any more.") : e.message));
   }, [id, loaded]);
   if (!me.edit) return <p class="problem">{t("Only the admin can give you the right to edit details.")}</p>;
   if (error) return <p class="problem" role="alert">{error}</p>;
@@ -190,7 +190,8 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
           {text("publisher", { options: options.publisher })}
           {text("year", { number: limits("year", YEAR) })}
         </div>
-        {row("genres", <>{names("genres")}<p><small>{MANGA}</small></p></>)}
+        {row("genres", names("genres"))}
+        {row("labels", <>{names("labels")}<p><small>{t("As in the file or Calibre. They never decide what a user sees.")} {MANGA}</small></p></>)}
         {people && row("characters", names("characters"))}
         {people && row("teams", names("teams"))}
         {people && row("arcs", names("arcs"))}

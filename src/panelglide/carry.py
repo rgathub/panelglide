@@ -108,11 +108,13 @@ def with_package(data, now):
         drop(tags("description"))
         if now["description"]:
             put("description", "".join(f"<p>{html.escape(part, quote=False)}</p>" for part in now["description"].split("\n\n")))
-    if differs("genres", said.get("tags")):
-        changed = True
-        drop(tags("subject"))
-        for name in now["genres"]:
-            put("subject", name)
+    if "labels" in now or "genres" in now:      # there is one place for both here
+        subjects = list(dict.fromkeys([*now.get("labels", []), *now.get("genres", [])]))
+        if subjects != said.get("labels", []):
+            changed = True
+            drop(tags("subject"))
+            for name in subjects:
+                put("subject", name)
     if differs("isbn", said.get("isbn")):
         changed = True
         drop([e for e in tags("identifier") if "isbn" in (e.getAttributeNS(OPF, "scheme") + "".join(c.data for c in e.childNodes if c.nodeType == c.TEXT_NODE)).lower()
@@ -170,7 +172,7 @@ def with_info(data, now):
         put("Year", now["year"])
         put("Month", "")
         put("Day", "")
-    for field, own, names in (("genres", "tags", ("Genre", "Tags")), ("characters", "characters", ("Characters",)), ("teams", "teams", ("Teams",)), ("arcs", "arcs", ("StoryArc", "StoryArcNumber"))):
+    for field, own, names in (("genres", "genres", ("Genre",)), ("labels", "labels", ("Tags",)), ("characters", "characters", ("Characters",)), ("teams", "teams", ("Teams",)), ("arcs", "arcs", ("StoryArc", "StoryArcNumber"))):
         if field in now and clean(now[field]) != said.get(own, []):
             put(names[0], ", ".join(clean(now[field])))
             for name in names[1:]:

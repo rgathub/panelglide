@@ -302,6 +302,7 @@ class Details(Shared):
     authors: Names = []
     series_index: Annotated[float | None, Number] = None
     genres: Names = []
+    labels: Names = []
     characters: Names = []
     teams: Names = []
     arcs: Names = []
@@ -359,6 +360,7 @@ class SeveralDetails(Shared):
     comics: list[str] = Field(min_length=1, max_length=100_000)
     authors: NamesChange | None = None
     genres: NamesChange | None = None
+    labels: NamesChange | None = None
     characters: NamesChange | None = None
     teams: NamesChange | None = None
     arcs: NamesChange | None = None

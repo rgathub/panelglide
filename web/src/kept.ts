@@ -1,7 +1,7 @@
 /** Comics and books kept on this device, to read without a connection. The service worker, sw.ts, answers with their pages. */
 import { t } from "./i18n";
 import { useEffect, useState } from "preact/hooks";
-import { api, coverUrl, pageUrl, Refused, track, unreachable } from "./api";
+import { api, coverUrl, pageUrl, Refused, refusedWith, track, unreachable } from "./api";
 import { type Job, overlay, Queue, dayOf } from "./queue";
 import { widthFor } from "./reader/width";
 import type { Contents } from "./book";
@@ -199,7 +199,7 @@ export const setAway = (on: boolean) => { away = on; };
 export const isAway = () => away || !navigator.onLine;
 
 /** It is still in the library, and its file can come back. */
-const isMissing = (e: unknown) => e instanceof Refused && e.status === 410;
+const isMissing = (e: unknown) => refusedWith(e, 410);
 const NEVER = [400, 404, 422];
 const going = new Map<string, Promise<unknown>>();
 /** Done when no place of this kept comic is on its way to the server. */
@@ -214,7 +214,7 @@ const queue = new Queue(globalThis.localStorage, (j: Job) => {
     : api(`${path}/place`, { ...options, method: "PUT", body: () => ({ ...(j.spot as object), age: age() }) });
   going.set(j.comic, sent.catch(() => {}));
   return sent;
-}, (e) => e instanceof Refused && NEVER.includes(e.status));
+}, (e) => refusedWith(e, ...NEVER));
 
 const sendMark = (comic: string, page: number, panel: number, note: string | null, options = {}) =>
   api(`${pathOf(comic)}/bookmarks/${page}/${panel}`, { ...options, ...(note === null ? { method: "DELETE" as const } : { method: "PUT" as const, body: { note } }) });
@@ -249,16 +249,37 @@ export const putReading = (comic: string, seconds: number, pages: number, id?: s
 };
 export const dropWaitingPlace = (comic: string) => queue.dropPlace(comic);
 
+const inLine = new Map<string, Promise<unknown>>();
+/** Lets those go that wait for the one before. */
+const held = new Set<() => void>();
+// The page may be closing: sent together they may still arrive in order, and later not at all
+globalThis.addEventListener?.("pagehide", () => { for (const go of held) go(); });
+/** Sends the changes of one bookmark or highlight one after the other: together, the older one could arrive last and win.
+ * There is no time limit, as the server can still do later what this gave up on. */
+function after(key: string, send: () => Promise<unknown>) {
+  const before = inLine.get(key);
+  const turn = before && new Promise<void>((done) => {
+    const go = () => { held.delete(go); done(); };
+    held.add(go);
+    before.then(go, go);
+  });
+  const sent = turn ? turn.then(send) : send();
+  inLine.set(key, sent);
+  const done = () => { if (inLine.get(key) === sent) inLine.delete(key); };
+  sent.then(done, done);
+  return track(sent);
+}
+
 /** Sets a bookmark or its note, or removes it with nothing as the note. */
 export async function mark(comic: string, page: number, panel: number, note: string | null) {
-  if (!isKept(comic)) return sendMark(comic, page, panel, note);
+  if (!isKept(comic)) return after(`mark/${comic}/${page}/${panel}`, () => sendMark(comic, page, panel, note, { keepalive: true }));
   queue.put({ kind: "mark", comic, page, panel, note, at: Date.now() });
   void sendWaiting();
 }
 
 /** Sets a highlight, or removes it with nothing in its place. */
 export async function setLight(comic: string, id: string, light: Light | null) {
-  if (!isKept(comic)) return sendLight(comic, id, light);
+  if (!isKept(comic)) return after(`light/${comic}/${id}`, () => sendLight(comic, id, light, { keepalive: true }));
   queue.put({ kind: "light", comic, id, light, at: Date.now() });
   void sendWaiting();
 }
@@ -276,7 +297,7 @@ export async function renew(id: string) {
       if (c.kind === "book") await saveContents(id, await api<Contents>(`${pathOf(id)}/contents`, { timeout: 15_000 }));
     }
   } catch (e) {
-    if (e instanceof Refused && e.status === 404) await forget(id);     // deleted, or hidden from this user
+    if (refusedWith(e, 404)) await forget(id);     // deleted, or hidden from this user
   }
 }
 
@@ -293,7 +314,7 @@ export async function openComic(id: string) {
       return overlay(c, queue.jobs());
     } catch (e) {
       if (!unreachable(e) && !isMissing(e)) {
-        if (e instanceof Refused && e.status === 404) await forget(id);
+        if (refusedWith(e, 404)) await forget(id);
         throw e;
       }
     }

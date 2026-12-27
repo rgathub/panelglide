@@ -1,9 +1,14 @@
+import json
 from datetime import datetime, timezone
 
-from helpers import rows, sign_in, work
+from helpers import rows, sign_in, with_info, work
 from PIL import Image
 
+from panelglide import files
+from panelglide.details import change
+from panelglide.libraries import Folders
 from panelglide.scan import scan
+from panelglide.store import Store
 
 OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:title>Good, Vol. 1</dc:title><dc:creator>Ann A</dc:creator><dc:creator>Bo B</dc:creator>
@@ -16,7 +21,7 @@ OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http:
 def details(store, title):
     comic = rows(store)[title]
     with store.db() as db:
-        tags = [r[0] for r in db.execute("SELECT tag FROM comic_tags WHERE comic_id=? ORDER BY position", (comic["id"],))]
+        tags = [r[0] for r in db.execute("SELECT name FROM comic_labels WHERE comic_id=? ORDER BY position", (comic["id"],))]
         names = [r[0] for r in db.execute("SELECT name FROM comic_authors WHERE comic_id=? ORDER BY position", (comic["id"],))]
     return comic, tags, names
 
@@ -33,6 +38,7 @@ def test_scan_reads_the_details(store, library):
     assert (comic["publisher"], comic["year"]) == ("Del Rey", 2006)
     assert comic["added"] == datetime(2022, 1, 31, 9, tzinfo=timezone.utc).timestamp()
     assert names == ["Ann A", "Bo B"] and tags == ["Manga", "Fantasy", "Horror"]
+    assert store.details(comic["id"])[0]["genres"] == []      # Calibre has tags, and no genres
 
 
 def test_next_scan_fills_in_existing_comics_and_drops_old_tags(store, library):
@@ -115,3 +121,94 @@ def test_a_series_number_must_be_a_number(client, store, library):
     assert rows(store)["Good, Vol. 1"]["series_index"] is None
     sign_in(client)
     assert client.get("/api/comics").status_code == 200
+
+
+def test_genres_corrected_before_the_tags_had_their_place(store, library):
+    """Up to version 31 the tags of the files were among the genres. What was taken off, added or kept there stays so."""
+    write(library, OPF)
+    scan(store, library.parent)
+    comic, tags, _ = details(store, "Good, Vol. 1")
+    assert tags == ["Manga", "Fantasy", "Horror"]
+    with store.db() as db:      # as it was: Horror taken off, and Heist typed
+        db.execute("DELETE FROM comic_labels")
+        db.executemany("INSERT INTO comic_tags VALUES (?,?,?)", [(comic["id"], i, name) for i, name in enumerate(("Manga", "Fantasy", "Heist"))])
+        db.execute("INSERT INTO corrected VALUES (?,'genres',?)", (comic["id"], json.dumps(tags)))
+        db.execute("PRAGMA user_version=31")
+    store = Store(store.data)
+    for _ in range(2):
+        scan(store, library.parent)
+        now, found = store.details(comic["id"])
+        assert (now["genres"], now["labels"]) == (["Heist"], ["Manga", "Fantasy"])
+        assert found == {"genres": [], "labels": ["Manga", "Fantasy", "Horror"]}
+    with store.db() as db:
+        assert not db.execute("SELECT 1 FROM settings WHERE key LIKE 'part:%'").fetchone()
+
+
+def test_a_correction_that_only_took_nothing_off_is_none_any_more(store, library):
+    write(library, OPF)
+    scan(store, library.parent)
+    comic, tags, _ = details(store, "Good, Vol. 1")
+    with store.db() as db:
+        db.execute("DELETE FROM comic_labels")
+        db.executemany("INSERT INTO comic_tags VALUES (?,?,?)", [(comic["id"], i, name) for i, name in enumerate(tags)])
+        db.execute("INSERT INTO corrected VALUES (?,'genres','[\"Manga\"]')", (comic["id"],))
+        db.execute("PRAGMA user_version=31")
+    store = Store(store.data)
+    scan(store, library.parent)
+    now, found = store.details(comic["id"])
+    assert (now["genres"], now["labels"], found) == ([], tags, {})
+
+
+def as_before(store, comic_id, genres, found):
+    """As version 31 had it: the tags of the files among the genres, which were corrected."""
+    with store.db() as db:
+        db.execute("DELETE FROM comic_labels")
+        db.execute("DELETE FROM comic_tags WHERE comic_id=?", (comic_id,))
+        db.execute("DELETE FROM comic_info")      # as the update does, where it has tags
+        db.executemany("INSERT INTO comic_tags VALUES (?,?,?)", [(comic_id, i, name) for i, name in enumerate(genres)])
+        db.execute("INSERT INTO corrected VALUES (?,'genres',?)", (comic_id, json.dumps(found)))
+        db.execute("PRAGMA user_version=31")
+    return Store(store.data)
+
+
+def test_corrected_genres_wait_for_a_file_that_cannot_be_read(store, library, monkeypatch):
+    (library / "A/Good (1)/metadata.opf").unlink()
+    with_info(library / "A/Good (1)/good.cbz", "<ComicInfo><Title>Tagged</Title><Genre>Drama</Genre><Tags>Manga, Horror</Tags></ComicInfo>")
+    scan(store, library.parent)
+    key = rows(store)["Tagged"]["id"]
+    store = as_before(store, key, ["Drama", "Manga"], ["Drama", "Manga", "Horror"])
+
+    def fails(path):
+        raise OSError("the share is away")
+    with monkeypatch.context() as m:
+        m.setattr("panelglide.scan.read_comicinfo", fails)
+        scan(store, library.parent)
+        assert store.details(key)[0]["genres"] == ["Drama", "Manga"]
+    scan(store, library.parent)
+    now, found = store.details(key)
+    assert (now["genres"], now["labels"]) == (["Drama"], ["Manga"]) and found == {"labels": ["Manga", "Horror"]}
+
+
+def test_a_tag_typed_before_the_first_scan_stays(store, library):
+    write(library, OPF)
+    scan(store, library.parent)
+    key = rows(store)["Good, Vol. 1"]["id"]
+    store = as_before(store, key, ["Manga", "Fantasy"], ["Manga", "Fantasy", "Horror"])
+    with store.db() as db:
+        change(db, key, {"labels": ["Mine"]})
+    scan(store, library.parent)
+    now, found = store.details(key)
+    assert (now["genres"], now["labels"]) == ([], ["Manga", "Fantasy", "Mine"]) and found == {"labels": ["Manga", "Fantasy", "Horror"]}
+
+
+def test_corrected_genres_are_parted_before_their_file_is_deleted(store, library):
+    write(library, OPF)
+    scan(store, library.parent)
+    key = rows(store)["Good, Vol. 1"]["id"]
+    store = as_before(store, key, ["Manga", "Heist"], ["Manga", "Fantasy", "Horror"])
+    folders, comic = Folders(library.parent), store.comic(key)
+    file = next(f for f in files.files(store, folders, comic)["files"] if f["name"] == "metadata.opf")
+    files.delete(store, folders, comic, "metadata.opf", file["size"], file["modified"])
+    scan(store, library.parent)
+    now, _ = store.details(key)
+    assert (now["genres"], now["labels"]) == (["Heist"], ["Manga"])
