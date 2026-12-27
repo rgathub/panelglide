@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+Fixed:
+
+- Settings, Panel finder no longer says "Waiting" for a library while its panels are being found. That was about looking for new files, which now has its own line.
+- It no longer says "No comics yet" of a library whose files are still being looked for.
+
 ## [1.10.4] - 2026-12-27
 
 Makes large libraries quicker. Your data is kept, and nobody has to sign in again. The first scan after this update reads the details of every title once more. After that, most scans read only what is new or changed.

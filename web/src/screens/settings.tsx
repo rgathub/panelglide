@@ -167,13 +167,15 @@ function PanelFinder() {
             <li key={l.id} role="group" aria-label={l.name}>
               <span>
                 {l.name}
-                <small aria-live="polite">{[total ? t("{{done}} of {{count}} comics done.", { done, count: total }) : l.missing ? t("No comics here now.") : books ? t("Only books, which need no panels.") : t("No comics yet."), !books && doing, !!waits && t("{{count}} comics wait until you press Rescan.", { count: waits })].filter(Boolean).join(" ")}{!!l.missing && <> <Say text="<a>{{count}} files missing</a>." values={{ count: l.missing }} a={(inside: string) => <a href="#/library/show/missing" onClick={() => pick(l.id)}>{inside}</a>} /></>}</small>
+                <small aria-live="polite">{[total ? t("{{done}} of {{count}} comics done.", { done, count: total }) : l.missing ? t("No comics here now.") : books ? t("Only books, which need no panels.") : !l.scanning && t("No comics yet."), !books && doing, !!waits && t("{{count}} comics wait until you press Rescan.", { count: waits })].filter(Boolean).join(" ")}{!!l.missing && <> <Say text="<a>{{count}} files missing</a>." values={{ count: l.missing }} a={(inside: string) => <a href="#/library/show/missing" onClick={() => pick(l.id)}>{inside}</a>} /></>}</small>
+                {/* Its files, not its panels: these are found meanwhile */}
+                <small aria-live="polite">{l.in_line ? t("New files are looked for after those of another library.") : l.scanning && t("Looking for new, changed and moved files.")}</small>
                 {!!total && <progress max={total} value={done} aria-label={t("Comics done in {{name}}", { name: l.name })} />}
                 {l.error && <small><span class="problem">{sentence(heard(l.error))}</span> <a href={to("settings", "libraries", l.id)}>{t("See {{name}} in Libraries", { name: l.name })}</a></small>}
               </span>
               <div>
                 <label class="switch"><input type="checkbox" role="switch" aria-label={t("Find panels in new comics of {{name}}", { name: l.name })} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />{t("Find panels in new comics")}</label>
-                <button type="button" class="button" aria-label={t("Rescan {{name}}", { name: l.name })} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{l.in_line ? t("Waiting") : l.scanning ? t("Scanning") : t("Rescan")}</button>
+                <button type="button" class="button" aria-label={t("Rescan {{name}}", { name: l.name })} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{t("Rescan")}</button>
               </div>
               {!books && <Sureness library={l} act={act} />}
               {!!failed.length && (
