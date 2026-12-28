@@ -63,6 +63,22 @@ def test_a_library_of_which_they_see_nothing_is_not_named(client, store, two):
     assert [one["id"] for one in ann.get("/api/me").json()["libraries"]] == ["main"]
 
 
+def test_a_scan_of_a_hidden_library_is_not_hinted_at(client, store, two, monkeypatch):
+    """That theirs waits for another one would tell that there is another one."""
+    now = []
+    monkeypatch.setattr("panelglide.scanner.Scanner.waits", lambda self, library: True)
+    monkeypatch.setattr("panelglide.scanner.Scanner.now", property(lambda self: now[0], lambda self, value: None), raising=False)
+    ann = person(client, watch=True, all_libraries=False, libraries=["main"])
+
+    def told(c):
+        return {one["id"]: (one["scanning"], one["in_line"]) for one in status(c)["libraries"]}
+    now[:] = [two]
+    assert told(client) == {"main": (True, True), two: (True, False), "uploads": (True, True)}
+    assert told(ann) == {"main": (False, False)}
+    now[:] = ["main"]
+    assert told(ann) == {"main": (True, False)}
+
+
 def test_what_went_wrong_is_for_the_admin(client, store, two):
     """It can name folders and files."""
     store.set("scan", {"active": False, "errors": {"main": "The folder /comics/x is not there"}})

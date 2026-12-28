@@ -850,6 +850,8 @@ def test_seeing_scan_progress_without_being_the_admin(page, server):
     region = page.get_by_role("region", name="Scan progress")
     for role in ("button", "switch", "slider"):
         expect(region.get_by_role(role)).to_have_count(0)
+    # What is worked on can be hidden from them
+    expect(row.get_by_text("4 of 5 comics done. Waiting for its turn.")).to_be_visible()
     # Without the right it is gone
     server.store.save_user(key, watch=False)
     page.goto(server.url + "/#/settings")

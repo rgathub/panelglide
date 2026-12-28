@@ -174,9 +174,12 @@ def add(app, parts):
                                     "GROUP BY c.library", values).fetchall())
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
         errors, finding = (store.get("scan") or {}).get("errors") or {}, store.get("worker")
+        named = store.named_libraries(me)
+        # That a library waits for one they do not know of would tell that there is one
+        told = all_of_it or scanner.now is None or scanner.now in {one["id"] for one in named}
         return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"]), "older": older.get(one["id"], 0), "later": later.get(one["id"], 0), "counts": counts.get(one["id"], {}),
-                               "missing": missing.get(one["id"], 0), "scanning": scanner.waits(one["id"]), "in_line": scanner.in_line(one["id"]),
-                               "error": errors.get(one["id"]) if all_of_it else None} for one in store.named_libraries(me)],
+                               "missing": missing.get(one["id"], 0), "scanning": told and scanner.waits(one["id"]), "in_line": told and scanner.in_line(one["id"]),
+                               "error": errors.get(one["id"]) if all_of_it else None} for one in named],
                 "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,
                 "pages_per_minute": store.get("speed"), "worker": finding if all_of_it or not finding else {"device": finding.get("device")}}
 
