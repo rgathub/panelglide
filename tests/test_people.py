@@ -340,3 +340,21 @@ def test_the_upgrade_keeps_a_copy(store, tmp_path):
     with again.db() as db:
         assert db.execute("SELECT count(*) FROM authors").fetchone()[0] == 0
     assert (store.data / "panelglide-before-v33.db").is_file()
+
+
+def test_the_status_never_misses_the_end(store, library, monkeypatch):
+    """The page asks again only while it runs, so what is counted before the end must not be told as the end."""
+    scan(store, library.parent)
+    store.set("match_authors", True)
+    people = People(store, get=Web([ONE], [on_commons("A_1.jpg")]), picture=lambda url: jpeg(), wait=0, slowly=0, pause=0)
+    left = people._left
+
+    def slow():
+        rows = left()
+        if threading.current_thread() is threading.main_thread():
+            people._thread.join(10)
+        return rows
+    monkeypatch.setattr(people, "_left", slow)
+    people.start()
+    now = people.status()
+    assert now["running"] or now["looked"] == now["of"]

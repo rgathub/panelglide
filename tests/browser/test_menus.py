@@ -133,11 +133,49 @@ def test_a_library_that_waits_for_its_scan_says_so(page, server):
     page.route("**/api/status", first_scans)
     page.goto(server.url + "/#/settings/libraries")
     expect(page.get_by_text("Waiting for another library.")).to_be_visible()
-    for place in ("libraries", "panels"):
-        page.goto(f"{server.url}/#/settings/{place}")
-        expect(page.get_by_text("Scanning", exact=True)).to_have_count(1)
-        expect(page.get_by_text("Waiting", exact=True)).to_have_count(1)
+    expect(page.get_by_text("Scanning", exact=True)).to_have_count(1)
+    expect(page.get_by_text("Waiting", exact=True)).to_have_count(1)
     assert len(names) >= 2
+
+
+def test_the_panel_finder_tells_finding_panels_from_looking_for_files(page, server):
+    """Panels are found in a library while its folder waits to be looked through."""
+    def busy(route):
+        answer = route.fetch()
+        found = answer.json()
+        first, second = found["libraries"][:2]
+        first.update(scanning=True, in_line=False, running=True, counts={}, missing=0, later=0)
+        second.update(scanning=True, in_line=True, running=True, counts={"done": 3, "queued": 631, "processing": 1}, missing=0, later=0)
+        found["current"] = {"id": "x", "title": "Stray", "page_count": 202, "pages_done": 60, "library": second["id"]}
+        route.fulfill(response=answer, json=found)
+    page.route("**/api/comics", lambda route: route.fulfill(json=[]))
+    page.route("**/api/status", busy)
+    page.goto(server.url + "/#/settings/panels")
+    first, second = (page.get_by_role("group", name=one["name"], exact=True) for one in server.store.libraries()[:2])
+    expect(second.get_by_text("3 of 635 comics done. Stray: page 60 of 202.")).to_be_visible()
+    expect(second.get_by_text("New files are looked for after those of another library.")).to_be_visible()
+    expect(first.get_by_text("Looking for new, changed and moved files.")).to_be_visible()
+    expect(page.get_by_text("No comics yet.")).to_have_count(0)       # nobody knows yet
+    for one in (first, second):
+        expect(one.get_by_role("button", name="Rescan")).to_have_text("Rescan")
+        expect(one.get_by_role("button", name="Rescan")).to_be_disabled()
+
+
+def test_a_library_with_all_panels_is_not_finished_while_files_are_looked_for(page, server):
+    scanning = [True]
+    def done(route):
+        answer = route.fetch()
+        found = answer.json()
+        found["libraries"][0].update(scanning=scanning[0], in_line=False, running=True, counts={"done": 12}, missing=0, later=0)
+        route.fulfill(response=answer, json=found)
+    page.route("**/api/status", done)
+    page.goto(server.url + "/#/settings/panels")
+    row = page.get_by_role("group", name=server.store.libraries()[0]["name"], exact=True)
+    expect(row.get_by_text("Looking for new, changed and moved files.")).to_be_visible()
+    expect(row.get_by_text("12 of 12 comics done.")).to_be_visible()
+    expect(row.get_by_text("Nothing left to do.")).to_have_count(0)
+    scanning[0] = False
+    expect(row.get_by_text("12 of 12 comics done. Nothing left to do.")).to_be_visible()
 
 
 def test_escape_closes_the_menu_from_its_button(page, server):

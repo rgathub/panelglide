@@ -48,6 +48,8 @@ def server(tmp_path, request):
     scan(store, library.parent)
     store.set_finding(True)
     with store.db() as db:
+        # One after the other: the clock of Windows is too coarse for that, and titles of one moment are sorted by name
+        db.execute("UPDATE comics SET added=(SELECT min(added) FROM comics)+rowid*.01")
         db.execute("UPDATE comics SET state='failed' WHERE title='Waiting'")
     while comic := store.claim():
         worker.process(store, library.parent, comic, Detector())
