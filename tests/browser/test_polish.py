@@ -230,3 +230,11 @@ def test_the_arrow_of_the_library_box_is_as_far_in_as_its_icon(page, server, wid
     assert abs(arrow["y"] + arrow["height"] / 2 - whole["y"] - whole["height"] / 2) <= 1
     # A press on the arrow opens the choice
     assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [arrow["x"] + arrow["width"] / 2, arrow["y"] + arrow["height"] / 2]) == "SELECT"
+
+
+def test_the_arrow_of_the_library_box_in_high_contrast(page, server):
+    page.emulate_media(forced_colors="active", color_scheme="light")
+    page.goto(server.url + "/#/")
+    arrow = page.locator(".shelf-pick .arrow")
+    expect(arrow).to_be_visible()
+    assert arrow.evaluate("(a) => getComputedStyle(a).stroke === getComputedStyle(a.parentElement.querySelector('select')).color")
