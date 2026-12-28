@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.10.5] - 2026-12-27
+
+Lets others than the admin see how scans go, and says more clearly what is being done. Your data is kept, and nobody has to sign in again. The database is upgraded, and a copy of it from before is kept. The first scan after this update reads the details of every title once more.
+
 Added:
 
 - A user can be allowed to see scan progress, under Settings, Users. They get a page Scan progress, also on a phone, with how looking for files and finding panels go in the libraries they see. They can start or change nothing there. It is off until the admin allows it.
