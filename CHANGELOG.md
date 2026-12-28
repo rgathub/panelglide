@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+Added:
+
+- A user can be allowed to see scan progress, under Settings, Users. They get a page Scan progress, also on a phone, with how looking for files and finding panels go in the libraries they see. They can start or change nothing there. It is off until the admin allows it.
+
 Fixed:
 
 - Settings, Panel finder no longer says "Waiting" for a library while its panels are being found. That was about looking for new files, which now has its own line.

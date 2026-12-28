@@ -570,6 +570,7 @@
   "May download comics they see, as files": "Puede descargar los cómics que ve, como archivos",
   "May edit details, for everyone": "Puede editar los detalles, para todos",
   "May find a comic’s panels again, fix them, and set the reading direction, for everyone": "Puede volver a detectar las viñetas de un cómic, corregirlas y elegir el sentido de lectura, para todos",
+  "May see scan progress, of the libraries they see": "Puede ver el progreso del escaneo de las bibliotecas que ve",
   "May share collections with everyone. Others see only the titles in them that they may see": "Puede compartir colecciones con todos. Los demás solo ven los títulos de ellas que pueden ver",
   "May sign in": "Puede iniciar sesión",
   "May upload comics, to the libraries they see": "Puede subir cómics a las bibliotecas que ve",
@@ -914,6 +915,7 @@
   "Saving…": "Guardando…",
   "Say which comics, or which library": "Indica qué cómics o qué biblioteca",
   "Scan all libraries": "Escanear todas las bibliotecas",
+  "Scan progress": "Progreso del escaneo",
   "Scanning": "Escaneando",
   "Scans": "Escaneos",
   "Scans keep your correction": "Los escaneos conservan tu corrección",
@@ -1186,6 +1188,7 @@
   "There is not enough space left for uploads": "No queda espacio suficiente para las subidas",
   "There is not enough space on this device": "No hay espacio suficiente en este dispositivo",
   "There is nothing here": "Aquí no hay nada",
+  "There is nothing here that you can see.": "Aquí no hay nada que puedas ver.",
   "There is nothing to accept.": "No hay nada que aceptar.",
   "There is nothing to look up: these have all of that, or were looked up before.": "No hay nada que buscar: a estos no les falta nada de eso, o ya se buscaron antes.",
   "There is something else called .panelglide-trash in this library": "Hay otra cosa llamada .panelglide-trash en esta biblioteca",
@@ -1487,6 +1490,8 @@
   "{{count}} comics missing_one": "Falta {{count}} cómic",
   "{{count}} comics missing_other": "Faltan {{count}} cómics",
   "{{count}} comics wait until you press Rescan._many": "{{count}} de cómics esperan hasta que pulses Volver a escanear.",
+  "{{count}} comics wait until the admin presses Rescan._one": "{{count}} cómic espera hasta que el administrador pulse Volver a escanear.",
+  "{{count}} comics wait until the admin presses Rescan._other": "{{count}} cómics esperan hasta que el administrador pulse Volver a escanear.",
   "{{count}} comics wait until you press Rescan._one": "{{count}} cómic espera hasta que pulses Volver a escanear.",
   "{{count}} comics wait until you press Rescan._other": "{{count}} cómics esperan hasta que pulses Volver a escanear.",
   "{{count}} copies_many": "{{count}} de copias",
@@ -1683,5 +1688,6 @@
   "{{what}} will count as finished today in Stats.": "Contará como terminado hoy en Estadísticas: {{what}}.",
   "{{when}}: {{what}}": "{{when}}: {{what}}",
   "{{year}}s": "Década de {{year}}",
-  "There is a genre and a tag with this name. Both change.": "Hay un género y una etiqueta con este nombre. Cambian los dos."
+  "There is a genre and a tag with this name. Both change.": "Hay un género y una etiqueta con este nombre. Cambian los dos.",
+  "{{count}} comics wait until the admin presses Rescan._many": "{{count}} de cómics esperan hasta que el administrador pulse Volver a escanear."
 }

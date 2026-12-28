@@ -825,3 +825,34 @@ def test_rescan_without_finding_panels(page, server):
         assert page.evaluate("document.documentElement.scrollWidth") <= 375
     finally:
         server.store.set_finding(False)
+
+
+def test_seeing_scan_progress_without_being_the_admin(page, server):
+    key = make_kid(server, "Plain")
+    page.goto(f"{server.url}/#/settings/users/{key}")
+    page.get_by_role("button", name="All comics").click()
+    page.get_by_label("May see scan progress, of the libraries they see").check()
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Saved")).to_be_visible()
+    # The admin has the same under Panel finder
+    page.goto(server.url + "/#/settings")
+    expect(page.get_by_role("link", name="Panel finder")).to_be_visible()
+    expect(page.get_by_role("link", name="Scan progress")).to_have_count(0)
+    sign_out(page, server)
+    sign_in(page, NEW, "Kid")
+    page.set_viewport_size({"width": 403, "height": 860})
+    page.goto(server.url + "/#/settings")
+    page.get_by_role("link", name="Scan progress").click()
+    expect(page.get_by_role("heading", name="Scan progress", level=1)).to_be_visible()
+    row = page.get_by_role("group", name="Comics", exact=True)
+    expect(row.get_by_text(re.compile(r"\d+ of \d+ comics done\."))).to_be_visible()
+    expect(row.get_by_role("progressbar")).to_be_visible()
+    region = page.get_by_role("region", name="Scan progress")
+    for role in ("button", "switch", "slider"):
+        expect(region.get_by_role(role)).to_have_count(0)
+    # Without the right it is gone
+    server.store.save_user(key, watch=False)
+    page.goto(server.url + "/#/settings")
+    page.reload()
+    expect(page.get_by_role("link", name="Account")).to_be_visible()
+    expect(page.get_by_role("link", name="Scan progress")).to_have_count(0)

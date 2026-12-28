@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, passw
   must_change INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, fix INTEGER NOT NULL DEFAULT 0,
   all_libraries INTEGER NOT NULL DEFAULT 1, tag_access TEXT NOT NULL DEFAULT 'only', edit INTEGER NOT NULL DEFAULT 0,
   whole_page INTEGER NOT NULL DEFAULT 0, upload INTEGER NOT NULL DEFAULT 0, age_limit INTEGER, unrated INTEGER NOT NULL DEFAULT 0,
-  download INTEGER NOT NULL DEFAULT 0, near_end INTEGER NOT NULL DEFAULT 1, share INTEGER NOT NULL DEFAULT 0);
+  download INTEGER NOT NULL DEFAULT 0, near_end INTEGER NOT NULL DEFAULT 1, share INTEGER NOT NULL DEFAULT 0, watch INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
   removed INTEGER NOT NULL DEFAULT 0, finding INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
@@ -113,7 +113,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 33    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 34    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -127,6 +127,7 @@ VERSION = 33    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 29: authors. 30: the trash, and copies of a title that are meant to be there
                 # 31: names of authors, series and publishers, and looking up many titles. 32: the tags of the files, apart from genres
                 # 33: what a scan saw of a title, so that it is only read again when that changes
+                # 34: who may see how scans go
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -322,6 +323,7 @@ INSERT OR REPLACE INTO settings SELECT 'part:' || comic_id, 'true' FROM correcte
 """
 # What a scan saw of a title, see `scan._seen`
 TO_VERSION_33 = "CREATE TABLE IF NOT EXISTS looked (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);"
+TO_VERSION_34 = "ALTER TABLE users ADD COLUMN watch INTEGER NOT NULL DEFAULT 0;"
 MOST_FILTERS = 50
 MOST_LOOKS = 20
 FROM_FILES = "SELECT comic_id, tag AS name FROM comic_tags UNION ALL SELECT comic_id, name FROM comic_labels"     # genres and tags, which are renamed alike
@@ -383,7 +385,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -1113,7 +1115,7 @@ class Store:
                 db.execute("INSERT INTO users (id, name) VALUES (?,?)", (key, name))
             if name is not None:
                 db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
-            for flag in ("disabled", "fix", "edit", "upload", "download", "share", "all_libraries", "tag_access", "unrated"):
+            for flag in ("disabled", "fix", "edit", "upload", "download", "share", "watch", "all_libraries", "tag_access", "unrated"):
                 if flags.get(flag) is not None:
                     db.execute(f"UPDATE users SET {flag}=? WHERE id=?", (flags[flag], key))
             if (limit := flags.get("age_limit")) is not None:
@@ -1347,6 +1349,16 @@ class Store:
         every = not user or user["id"] == ADMIN or user["all_libraries"]
         return sorted((r for r in rows if (removed or not r["removed"]) and (every or r["id"] in mine)),
                       key=lambda r: r["name"].casefold())
+
+    def named_libraries(self, user, also=()):
+        """Those whose names this user may know: a name can tell what is hidden. `also` has the keys of more."""
+        mine = self.libraries(user)
+        if user["id"] == ADMIN or not user["all_libraries"] or user["tag_access"] == "all" and user["age_limit"] is None:
+            return mine
+        allowed, values = rule(user)
+        with self.db() as db:
+            shown = {r[0] for r in db.execute(f"SELECT DISTINCT c.library FROM comics c WHERE {allowed}", values)}
+        return [one for one in mine if one["id"] in shown.union(also)]
 
     def name_library(self, name, key=None, folder=None):
         """Rename a library, or add the one in `folder`. One that was removed comes back with all it had."""

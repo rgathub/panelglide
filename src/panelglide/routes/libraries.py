@@ -1,4 +1,4 @@
-"""The libraries and their scans, how panel finding goes, and the check-up. For the admin."""
+"""The libraries and their scans, how panel finding goes, and the check-up. For the admin, but for how it goes, which others may be allowed to see."""
 import contextlib
 from collections import Counter
 
@@ -22,7 +22,7 @@ PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "stat
 
 
 def add(app, parts):
-    store, folders, scanner, uploads, finder, admin = parts.store, parts.folders, parts.scanner, parts.uploads, parts.finder, parts.admin
+    store, folders, scanner, uploads, finder, watcher = parts.store, parts.folders, parts.scanner, parts.uploads, parts.finder, parts.watcher
     wanted, admins = parts.wanted, parts.admins
 
     @app.post("/api/comics/clear", dependencies=admins)
@@ -157,7 +157,8 @@ def add(app, parts):
         scanner.start()     # files moved out of it can now come over
 
     @app.get("/api/status")
-    def status(me=Depends(admin)):
+    def status(me=Depends(watcher)):
+        all_of_it = me["id"] == ADMIN       # what went wrong can name folders and files
         shown, values = rule(me)
         with store.db() as db:
             counts, missing = {}, {}
@@ -172,12 +173,12 @@ def add(app, parts):
             later = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND {LATER} AND NOT {ASKED} AND {shown} "
                                     "GROUP BY c.library", values).fetchall())
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
-        scanned = store.get("scan") or {}
+        errors, finding = (store.get("scan") or {}).get("errors") or {}, store.get("worker")
         return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"]), "older": older.get(one["id"], 0), "later": later.get(one["id"], 0), "counts": counts.get(one["id"], {}),
                                "missing": missing.get(one["id"], 0), "scanning": scanner.waits(one["id"]), "in_line": scanner.in_line(one["id"]),
-                               "error": (scanned.get("errors") or {}).get(one["id"])} for one in store.libraries()],
+                               "error": errors.get(one["id"]) if all_of_it else None} for one in store.named_libraries(me)],
                 "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,
-                "pages_per_minute": store.get("speed"), "worker": store.get("worker")}
+                "pages_per_minute": store.get("speed"), "worker": finding if all_of_it or not finding else {"device": finding.get("device")}}
 
     @app.post("/api/scan", status_code=202, dependencies=admins)
     def start_scan():

@@ -221,6 +221,7 @@ class ChangedUser(BaseModel):
     upload: bool | None = None
     download: bool | None = None
     share: bool | None = None
+    watch: bool | None = None          # how scans and the panel finder go
     all_libraries: bool | None = None
     libraries: list[str] | None = Field(None, max_length=10_000)
     tag_access: Literal["all", "only", "except"] | None = None

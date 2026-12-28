@@ -23,10 +23,11 @@ import { NamesPage } from "./names";
 import { Language, LanguagesPage } from "./tongue";
 import { TrashPage } from "./trash";
 
-type Section = { id: string; name: string; admin?: boolean; /** Also for those who may edit details. */ edit?: boolean; page: (value: string) => JSX.Element };
+type Section = { id: string; name: string; admin?: boolean; /** Also for those who may edit details. */ edit?: boolean; /** For those who may see how scans go. The admin has the panel finder. */ watch?: boolean; page: (value: string) => JSX.Element };
 const SECTIONS: Section[] = [
   { id: "reading", name: t("Reading"), page: () => <Reading /> },
   { id: "account", name: t("Account"), page: () => <Account /> },
+  { id: "progress", name: t("Scan progress"), watch: true, page: () => <PanelFinder /> },
   { id: "libraries", name: t("Libraries"), admin: true, page: (value) => <LibrariesPage asked={value} /> },
   { id: "panels", name: t("Panel finder"), admin: true, page: () => <PanelFinder /> },
   { id: "match", name: t("Match"), admin: true, page: () => <MatchProviders /> },
@@ -53,7 +54,7 @@ function usePhone() {
 /** The menu, and beside it one section. On a phone the menu is a screen of its own. */
 export function SettingsPage({ section, value }: { section: string; value: string }) {
   const { me } = useMe();
-  const seen = SECTIONS.filter((s) => me.admin || !s.admin && (!s.edit || me.edit)), asked = seen.find((s) => s.id === section);
+  const seen = SECTIONS.filter((s) => me.admin ? !s.watch : !s.admin && (!s.edit || me.edit) && (!s.watch || me.watch)), asked = seen.find((s) => s.id === section);
   const shown = asked ?? seen.find((s) => s.id === (me.admin ? "panels" : "reading"))!;
   const phone = usePhone(), box = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null);
   const here = to("settings", section, value), visit = useRef({ here, section, fromMenu: false });
@@ -116,10 +117,11 @@ function Sureness({ library: l, act }: { library: Finder; act: (path: string, me
   );
 }
 
+/** The panel finder for the admin. Others may be allowed to see how it goes, and change nothing. */
 function PanelFinder() {
   const { data: s, error, reload } = useLoad<Status>("status");
   const { data: comics = [], reload: reloadComics } = useLoad<Comic[]>("comics");
-  const [problem, setProblem] = useState(""), { pick } = useMe();
+  const [problem, setProblem] = useState(""), { me, pick } = useMe();
   const [turning, setTurning] = useState<Record<string, boolean>>({});        // until the server has it
   useScroll(!!s);
   // One at a time: while signed out, each one waits for the sign-in
@@ -149,12 +151,13 @@ function PanelFinder() {
     s.current && s.pages_per_minute && t("{{count}} pages a minute", { count: Math.round(s.pages_per_minute) })].filter(Boolean).join(", ");
   return (
     <div class="settings">
-      <h1>{t("Panel finder")}</h1>
+      <h1>{me.admin ? t("Panel finder") : t("Scan progress")}</h1>
       <section>
       {facts && <p>{facts}</p>}
       {s?.worker?.warning && <p class="problem">{s.worker.warning.split("; ").map((one) => heard(one)).join("; ")}</p>}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
-      {s && !s.libraries.length && <p><Say text="There is no library yet. <a>Add one</a>, then switch on finding panels in it here." a={(inside: string) => <a href="#/settings/libraries">{inside}</a>} /></p>}
+      {s && !s.libraries.length && !me.admin && <p>{t("There is nothing here that you can see.")}</p>}
+      {s && !s.libraries.length && me.admin && <p><Say text="There is no library yet. <a>Add one</a>, then switch on finding panels in it here." a={(inside: string) => <a href="#/settings/libraries">{inside}</a>} /></p>}
       <ul class="rows finder">
         {s?.libraries.map((l) => {
           const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, waits = l.running ? l.later : 0, left = total - done - (l.counts.failed ?? 0) - waits, current = s.current?.library === l.id ? s.current : null;
@@ -167,24 +170,24 @@ function PanelFinder() {
             <li key={l.id} role="group" aria-label={l.name}>
               <span>
                 {l.name}
-                <small aria-live="polite">{[total ? t("{{done}} of {{count}} comics done.", { done, count: total }) : l.missing ? t("No comics here now.") : books ? t("Only books, which need no panels.") : !l.scanning && t("No comics yet."), !books && doing, !!waits && t("{{count}} comics wait until you press Rescan.", { count: waits })].filter(Boolean).join(" ")}{!!l.missing && <> <Say text="<a>{{count}} files missing</a>." values={{ count: l.missing }} a={(inside: string) => <a href="#/library/show/missing" onClick={() => pick(l.id)}>{inside}</a>} /></>}</small>
+                <small aria-live="polite">{[total ? t("{{done}} of {{count}} comics done.", { done, count: total }) : l.missing ? t("No comics here now.") : books ? t("Only books, which need no panels.") : !l.scanning && t("No comics yet."), !books && doing, !!waits && (me.admin ? t("{{count}} comics wait until you press Rescan.", { count: waits }) : t("{{count}} comics wait until the admin presses Rescan.", { count: waits }))].filter(Boolean).join(" ")}{!!l.missing && <> <Say text="<a>{{count}} files missing</a>." values={{ count: l.missing }} a={(inside: string) => <a href="#/library/show/missing" onClick={() => pick(l.id)}>{inside}</a>} /></>}</small>
                 {/* Its files, not its panels: these are found meanwhile */}
                 <small aria-live="polite">{l.in_line ? t("New files are looked for after those of another library.") : l.scanning && t("Looking for new, changed and moved files.")}</small>
                 {!!total && <progress max={total} value={done} aria-label={t("Comics done in {{name}}", { name: l.name })} />}
                 {l.error && <small><span class="problem">{sentence(heard(l.error))}</span> <a href={to("settings", "libraries", l.id)}>{t("See {{name}} in Libraries", { name: l.name })}</a></small>}
               </span>
-              <div>
+              {me.admin && <div>
                 <label class="switch"><input type="checkbox" role="switch" aria-label={t("Find panels in new comics of {{name}}", { name: l.name })} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />{t("Find panels in new comics")}</label>
                 <button type="button" class="button" aria-label={t("Rescan {{name}}", { name: l.name })} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{t("Rescan")}</button>
-              </div>
-              {!books && <Sureness library={l} act={act} />}
+              </div>}
+              {me.admin && !books && <Sureness library={l} act={act} />}
               {!!failed.length && (
                 <div class="failed">
                   <h2>{t("Failed comics")}</h2>
                   <ul class="rows">{failed.map((c) => (
                     <li key={c.id}>
                       <span><a href={to("comic", c.id)}>{c.title}</a><small>{c.error && heard(c.error)}</small></span>
-                      <button type="button" class="button" aria-label={t("Try {{title}} again", { title: c.title })} onClick={() => act(`comics/${c.id}/process`)}>{t("Try again")}</button>
+                      {me.admin && <button type="button" class="button" aria-label={t("Try {{title}} again", { title: c.title })} onClick={() => act(`comics/${c.id}/process`)}>{t("Try again")}</button>}
                     </li>
                   ))}</ul>
                 </div>
