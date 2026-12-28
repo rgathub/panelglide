@@ -6,6 +6,8 @@ Fixed:
 
 - Settings, Panel finder no longer says "Waiting" for a library while its panels are being found. That was about looking for new files, which now has its own line.
 - It no longer says "No comics yet" of a library whose files are still being looked for.
+- The arrow of the library box at the top has the same space beside it as the icon, also on phones, where it was at the edge.
+- Looking up all authors no longer looks unfinished when it ends just as the page asks how far it is.
 
 ## [1.10.4] - 2026-12-27
 

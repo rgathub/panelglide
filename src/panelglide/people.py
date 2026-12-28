@@ -365,9 +365,10 @@ class People:
         return rows
 
     def status(self):
+        running = self._running()       # before counting: it can end meanwhile, and the page asks again only while it runs
         rows = self._left()
         count = {state: sum(r["state"] == state for r in rows) for state in ("", "found", "check", "none", "person")}
-        return {"on": self.on, "running": self._running(), "of": len(rows), "looked": len(rows) - count[""], "found": count["found"],
+        return {"on": self.on, "running": running, "of": len(rows), "looked": len(rows) - count[""], "found": count["found"],
                 "none": count["none"], "own": count["person"], "unsure": count["check"], "check": [r["name"] for r in rows if r["state"] == "check"][:CHECK],
                 "problem": self._problem}
 

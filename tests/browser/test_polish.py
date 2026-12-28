@@ -214,3 +214,19 @@ def test_adding_a_user_says_so_at_the_top_of_their_page(page, server):
     page.reload()
     expect(page.get_by_role("heading", name="Robin")).to_be_visible()
     expect(page.get_by_text("Added. Robin")).to_have_count(0)
+
+
+@pytest.mark.parametrize("width, height", [(1200, 800), (403, 860), (320, 640), (860, 390)])
+def test_the_arrow_of_the_library_box_is_as_far_in_as_its_icon(page, server, width, height):
+    """The browser puts its own arrow at the edge, whatever the space beside it."""
+    page.set_viewport_size({"width": width, "height": height})
+    page.goto(server.url + "/#/")
+    box = page.locator(".shelf-pick")
+    expect(box.locator("svg")).to_have_count(2)
+    whole, choice, (icon, arrow) = box.bounding_box(), box.locator("select").bounding_box(), [one.bounding_box() for one in box.locator("svg").all()]
+    assert choice["x"] >= whole["x"] and choice["x"] + choice["width"] <= whole["x"] + whole["width"]
+    left, right = icon["x"] - whole["x"], whole["x"] + whole["width"] - arrow["x"] - arrow["width"]
+    assert abs(left - right) <= 1
+    assert abs(arrow["y"] + arrow["height"] / 2 - whole["y"] - whole["height"] / 2) <= 1
+    # A press on the arrow opens the choice
+    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [arrow["x"] + arrow["width"] / 2, arrow["y"] + arrow["height"] / 2]) == "SELECT"

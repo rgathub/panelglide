@@ -116,7 +116,7 @@ function Switcher({ place }: { place: string }) {
       location.hash = ["library", "series", "authors", "bookmarks", "stats"].includes(place) ? to(place) : "#/";
     }}>
       {me.libraries.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-    </select></label>
+    </select><svg class="arrow" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" /></svg></label>
   );
 }
 
