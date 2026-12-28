@@ -60,9 +60,9 @@ type AuthorCredit = { by: string; license: string; license_link: string; link: s
 export type AuthorInfo = { text: string; years: string; photo: string; source: string; link: string; credit: AuthorCredit | null; edited: boolean; lookup: boolean };
 /** `names`: one of the titles that is named there. */
 export type AuthorFound = { provider: "wikipedia" | "openlibrary"; id: string; name: string; description: string; years: string; text: string; link: string; photo: (AuthorCredit & { url: string }) | null; names: string | null };
-export type Me = { /** What goes with the account, see travel.ts. */ settings: Traveled; looks: (Look & { id: string })[];  id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** Closing a comic on its last pages finishes it. */ near_end: boolean; download: boolean; /** Collections, with the other users. */ share: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; version: string; /** Languages that the admin added, and which version of their texts. An older server says nothing. */ languages?: Record<string, string>; /** For the admin: the release that is newer. */ update: { version: string; url: string } | null; libraries: { id: string; name: string; upload: boolean }[] };
+export type Me = { /** What goes with the account, see travel.ts. */ settings: Traveled; looks: (Look & { id: string })[];  id: string; name: string; admin: boolean; fix: boolean; edit: boolean; /** Comes after the last panel of a page. */ whole_page: boolean; /** Closing a comic on its last pages finishes it. */ near_end: boolean; download: boolean; /** Collections, with the other users. */ share: boolean; /** How scans and the panel finder go. */ watch: boolean; /** To one of the libraries at least, now. */ upload: boolean; must_change: boolean; version: string; /** Languages that the admin added, and which version of their texts. An older server says nothing. */ languages?: Record<string, string>; /** For the admin: the release that is newer. */ update: { version: string; url: string } | null; libraries: { id: string; name: string; upload: boolean }[] };
 export type User = {
-  id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; download: boolean; share: boolean; all_libraries: boolean; libraries: string[];
+  id: string; name: string; disabled: boolean; fix: boolean; edit: boolean; upload: boolean; download: boolean; share: boolean; watch: boolean; all_libraries: boolean; libraries: string[];
   tag_access: "all" | "only" | "except"; tags: string[]; /** How many they can see. */ comics: number;
   /** The oldest rating they see. */ age_limit: number | null; /** Also what has no rating. */ unrated: boolean; /** Hidden only because it has none. */ without_rating: number;
 };
@@ -135,7 +135,7 @@ export type Year = {
 export type Status = {
   /** `running` while panels are looked for in it. */
   /** `sure`: how sure the finder must be of a page to split it, in percent. `older`: comics done before it saved how sure it is. `later`: those that a Rescan without panels found. */
-  libraries: { id: string; name: string; running: boolean; sure: number; older: number; later: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; /** It is scanned after another library. */ in_line: boolean; error: string | null }[];
+  libraries: { id: string; name: string; running: boolean; sure: number; older: number; later: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; /** It is scanned after another library. */ in_line: boolean; /** For the admin. */ error: string | null }[];
   /** The one comic that is worked on now, of all libraries. */
   current: (Pick<Comic, "id" | "title" | "page_count" | "pages_done"> & { library: string }) | null; pages_per_minute: number | null;
   worker: { device?: string; warning?: string } | null;

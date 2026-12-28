@@ -230,12 +230,15 @@ def test_scrolling_names_the_chapter_the_reader_names(page, plain):
     page.get_by_role("button", name="Text and layout").click()
     page.get_by_text("Scroll", exact=True).click()
     page.keyboard.press("Escape")
-    page.wait_for_timeout(700)      # it goes back to the place once the new layout is there
-    # The next heading is on the screen, a little below its top
-    page.evaluate("""() => { const s = document.querySelector('.sheet'), h = document.querySelector('.text [data-p="14"]');
-      s.scrollTop += h.getBoundingClientRect().top - s.getBoundingClientRect().top - 150; }""")
+    below = """() => document.querySelector('.text [data-p="14"]').getBoundingClientRect().top - document.querySelector('.sheet').getBoundingClientRect().top"""
+
+    def named():
+        """The next heading is on the screen, a little below its top. While the new layout settles, the reader goes back to its place, so this may take more than one try."""
+        page.evaluate("(by) => { document.querySelector('.sheet').scrollTop += by; }", page.evaluate(below) - 150)
+        page.wait_for_timeout(300)
+        return abs(page.evaluate(below) - 150) < 2 and "Chapter 2" in page.locator("p.unseen").text_content()
+    wait_until(named, 15)
     wait_until(lambda: page.wait_for_timeout(20) or place(plain))
-    expect(page.get_by_role("status").filter(has_text="Chapter 2")).to_be_attached()
     page.goto(f"{plain.url}/#/comic/{plain.key}")
     expect(page.locator("dt", has_text="Progress").locator("+ dd")).to_contain_text("Chapter 2 (2 of 5)")
     quiet(page, "422")

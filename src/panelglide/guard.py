@@ -92,6 +92,11 @@ def guard(store, uploads):
             raise HTTPException(403, "Only the admin can do this")
         return found
 
+    def watcher(found=Depends(user)):
+        if found["id"] != ADMIN and not found["watch"]:
+            raise HTTPException(403, "Only the admin can do this")
+        return found
+
     def uploader(found=Depends(user)):
         if not uploads.may(found):
             raise HTTPException(403, "You cannot upload comics. Ask the admin")
@@ -145,7 +150,7 @@ def guard(store, uploads):
             raise HTTPException(410, "The comic's file is missing from the library")     # not 404: it can come back, so a copy on a device stays
         return comic
 
-    return {"session_key": session_key, "signed_in": signed_in, "user": user, "admin": admin, "fixer": fixer, "editor": editor,
+    return {"session_key": session_key, "signed_in": signed_in, "user": user, "admin": admin, "fixer": fixer, "editor": editor, "watcher": watcher,
             "uploader": uploader, "downloader": downloader, "start_session": start_session, "check_password": check_password,
             "wanted": wanted, "readable": readable,
             "private": [Depends(user)], "admins": [Depends(admin)], "fixers": [Depends(fixer)], "editors": [Depends(editor)]}

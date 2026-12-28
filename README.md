@@ -263,6 +263,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 - Hidden comics do not show up anywhere: not in search, stats or as the next volume, nor by their address.
 - Panels and reading directions are the same for everyone. A profile says whether that person may find a comic's panels again, fix them, and change its direction.
 - A profile also says who may download comics, as files, and who may share collections. For everyone but the admin both are off until you allow them.
+- It can also let someone see how scans and the panel finder go, under Settings, Scan progress. They see only the libraries and titles that they may see, and can start or change nothing. This too is off until you allow it.
 
 Everyone sees the devices they are signed in on under Account, and can sign out one, or all the others at once. A device from before this list is an "Unknown device" until it is used again.
 

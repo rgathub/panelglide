@@ -9,7 +9,7 @@ from panelglide.web import create_app
 
 OPEN, EVERYONE, FIXER, EDITOR, ADMIN = "no sign-in", "everyone", "whoever may fix", "whoever may edit", "the admin"
 KEY = "a key, and never the cookie"
-UPLOADER, DOWNLOADER = "whoever may upload", "whoever may download"
+UPLOADER, DOWNLOADER, WATCHER = "whoever may upload", "whoever may download", "whoever may see how scans go"
 # Who may use each address of the server
 WHO = {
     "GET /": OPEN, "GET /assets/{name}": OPEN, "GET /api/health": OPEN, "POST /api/login": OPEN,
@@ -45,7 +45,7 @@ WHO = {
     "GET /api/uploads": UPLOADER, "POST /api/uploads": UPLOADER, "PUT /api/uploads/{upload_id}": UPLOADER,
     "PUT /api/uploads/{upload_id}/files/{name}": UPLOADER,
     "POST /api/uploads/{upload_id}/finish": UPLOADER, "DELETE /api/uploads/{upload_id}": UPLOADER,
-    "GET /api/status": ADMIN, "PUT /api/libraries/{library_id}/finding": ADMIN, "PUT /api/libraries/{library_id}/splitting": ADMIN, "POST /api/libraries/{library_id}/scan": ADMIN, "POST /api/scan": ADMIN, "PUT /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": FIXER,
+    "GET /api/status": WATCHER, "PUT /api/libraries/{library_id}/finding": ADMIN, "PUT /api/libraries/{library_id}/splitting": ADMIN, "POST /api/libraries/{library_id}/scan": ADMIN, "POST /api/scan": ADMIN, "PUT /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": FIXER,
     "GET /api/users": ADMIN, "POST /api/users": ADMIN, "PUT /api/users/{user_id}": ADMIN, "DELETE /api/users/{user_id}": ADMIN,
     "GET /api/users/{user_id}/comics": ADMIN,
     "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,

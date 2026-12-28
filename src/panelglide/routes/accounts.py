@@ -1,7 +1,6 @@
 """Signing in and out, one's own account, and the users that the admin makes."""
 from fastapi import Depends, HTTPException, Request, Response
 
-from ..access import rule
 from ..accounts import ADMIN
 from ..answers import saved
 from ..bodies import ChangedUser, Login, Look, NewKey, NewUser, OwnPassword, OwnSettings, Preferences
@@ -28,16 +27,11 @@ def add(app, parts):
 
     @app.get("/api/me")
     def about_me(me=Depends(signed_in)):
-        mine = [] if me["must_change"] else store.libraries(me)
-        into = {one["id"] for one in mine if uploads.may(me) and not uploads.problem(one)}
-        if me["all_libraries"] and (me["tag_access"] != "all" or me["age_limit"] is not None) and me["id"] != ADMIN:       # a name can tell what is hidden
-            allowed, values = rule(me)
-            with store.db() as db:
-                shown = {r[0] for r in db.execute(f"SELECT DISTINCT c.library FROM comics c WHERE {allowed}", values)}
-            mine = [one for one in mine if one["id"] in shown | into]
+        into = set() if me["must_change"] else {one["id"] for one in store.libraries(me) if uploads.may(me) and not uploads.problem(one)}
+        mine = [] if me["must_change"] else store.named_libraries(me, into)
         return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
                 "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]), "near_end": bool(me["near_end"]),
-                "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]), "share": me["id"] == ADMIN or bool(me["share"]),
+                "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]), "share": me["id"] == ADMIN or bool(me["share"]), "watch": me["id"] == ADMIN or bool(me["watch"]),
                 "must_change": bool(me["must_change"]), "version": updates.version, "languages": tongues.all(),
                 "update": updates.newer() if me["id"] == ADMIN else None,       # nobody else can update it
                 "settings": None if me["must_change"] else store.own_settings(me["id"]), "looks": [] if me["must_change"] else store.looks(me["id"]),
@@ -125,7 +119,7 @@ def add(app, parts):
 
     @app.get("/api/users", dependencies=admins)
     def users():
-        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "download", "share", "all_libraries", "whole_page", "near_end", "unrated")}} for u in store.users()]
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "download", "share", "watch", "all_libraries", "whole_page", "near_end", "unrated")}} for u in store.users()]
 
     @app.post("/api/users", dependencies=admins)
     def add_user(body: NewUser):
