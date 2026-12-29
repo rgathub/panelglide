@@ -109,6 +109,7 @@ E-readers and comic apps that know OPDS, such as KOReader, can open your library
 - A key is shown once, and works until you remove it, until the end you choose, or until your password changes.
 - Over plain `http`, others on the network can read the key, as with your password. Away from home, use `https` or a VPN.
 - For your own scripts and other services, there is a REST [API](API.md), with an [OpenAPI (Swagger) file](openapi.json).
+- For a script or an AI agent that should look after the library, an admin can make an **admin key**: choose Manage the library when you make the key. It works only for the [API](API.md#managing-the-library), and ends after 90 days unless you choose otherwise. It cannot empty the trash, delete users, or change admins, passwords and keys. Give it only to what you trust.
 
 ## Fixing panels
 

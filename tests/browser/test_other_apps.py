@@ -55,3 +55,22 @@ def test_it_says_when_there_are_no_books_to_download(page, server):
     sign_in(page, "a longer one", "Kid")
     page.goto(f"{server.url}/#/settings/account")
     expect(page.get_by_text("You may not download")).to_be_visible()
+
+
+def test_an_admin_key_is_for_an_agent(page, server):
+    page.goto(f"{server.url}/#/settings/account")
+    apps = page.locator("section", has=page.get_by_role("heading", name="Other apps"))
+    apps.get_by_role("button", name="New key").click()
+    apps.get_by_label("What is it for?").fill("Agent")
+    expect(apps.get_by_label("Stops working")).to_have_value("")
+    apps.get_by_label("What may it do?").select_option(label="Manage the library")
+    expect(apps.get_by_text("For a script or an AI agent that you trust")).to_be_visible()
+    expect(apps.get_by_label("Stops working")).to_have_value("90")
+    apps.get_by_label("Your own password").fill("secret")
+    apps.get_by_role("button", name="Make the key").click()
+    key = apps.get_by_label("Your new key").input_value()
+    headers = {"Authorization": f"Bearer {key}"}
+    assert httpx.get(f"{server.url}/api/v1/state", headers=headers).status_code == 200
+    assert httpx.get(f"{server.url}/opds", headers=headers).status_code == 403
+    apps.get_by_role("button", name="Done").click()
+    expect(apps.locator("li")).to_contain_text("Admin key.")

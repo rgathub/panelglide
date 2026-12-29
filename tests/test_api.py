@@ -44,7 +44,7 @@ def refused(answer, status):
 
 
 def test_who_and_where(api):
-    assert api.get("me").json() == {"name": "admin", "download": True, "share": True, "server": __version__}
+    assert api.get("me").json() == {"name": "admin", "download": True, "share": True, "admin": False, "server": __version__}
     library = {"id": "main", "name": "Comics", "comics": 2, "books": 0}
     assert api.get("libraries").json() == {"items": [library], "total": 1}
     assert api.get("libraries/main").json() == library

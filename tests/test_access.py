@@ -8,7 +8,7 @@ from panelglide.scan import scan
 from panelglide.web import create_app
 
 OPEN, EVERYONE, FIXER, EDITOR, ADMIN = "no sign-in", "everyone", "whoever may fix", "whoever may edit", "the admin"
-KEY = "a key, and never the cookie"
+KEY, MANAGE = "a key, and never the cookie", "an admin key"
 UPLOADER, DOWNLOADER, WATCHER = "whoever may upload", "whoever may download", "whoever may see how scans go"
 # Who may use each address of the server
 WHO = {
@@ -83,6 +83,17 @@ WHO = {
         "GET /api/v1/collections", "POST /api/v1/collections", "GET /api/v1/collections/{collection_id}", "PATCH /api/v1/collections/{collection_id}",
         "PUT /api/v1/collections/{collection_id}/comics/{comic_id}", "DELETE /api/v1/collections/{collection_id}/comics/{comic_id}", "DELETE /api/v1/collections/{collection_id}",
         "POST /api/v1/comics/{comic_id}/reading", "GET /api/v1/statistics", "GET /api/v1/statistics/{year}", "GET /api/v1/history"), KEY),
+    **dict.fromkeys((
+        "POST /api/v1/libraries", "PATCH /api/v1/libraries/{library_id}", "GET /api/v1/folders", "GET /api/v1/state", "POST /api/v1/scan", "POST /api/v1/libraries/{library_id}/scan",
+        "POST /api/v1/uploads", "PUT /api/v1/uploads/{upload_id}", "DELETE /api/v1/uploads/{upload_id}", "POST /api/v1/uploads/{upload_id}/finish", "GET /api/v1/comics/{comic_id}/details",
+        "PATCH /api/v1/comics/{comic_id}/details", "PUT /api/v1/comics/{comic_id}/cover", "POST /api/v1/comics/{comic_id}/cover", "DELETE /api/v1/comics/{comic_id}/cover",
+        "GET /api/v1/providers", "GET /api/v1/matches", "GET /api/v1/matches/{provider}/{match_id}", "PUT /api/v1/comics/{comic_id}/age", "DELETE /api/v1/comics/{comic_id}/age",
+        "GET /api/v1/access-tags", "POST /api/v1/access-tags", "PATCH /api/v1/access-tags/{tag_id}", "PUT /api/v1/access-tags/{tag_id}/comics/{comic_id}",
+        "DELETE /api/v1/access-tags/{tag_id}/comics/{comic_id}", "GET /api/v1/genres", "POST /api/v1/genres/rename", "POST /api/v1/genres/undo", "GET /api/v1/names/{kind}",
+        "POST /api/v1/names/{kind}/rename", "POST /api/v1/names/{kind}/undo", "GET /api/v1/comics/{comic_id}/panels", "PUT /api/v1/comics/{comic_id}/panels/{page}",
+        "DELETE /api/v1/comics/{comic_id}/panels/{page}", "POST /api/v1/comics/{comic_id}/panels/find", "PUT /api/v1/comics/{comic_id}/direction", "GET /api/v1/checkup",
+        "POST /api/v1/checkup/keep", "GET /api/v1/incomplete", "GET /api/v1/unreadable", "POST /api/v1/missing/clear", "POST /api/v1/trash/preview", "GET /api/v1/trash",
+        "POST /api/v1/trash", "POST /api/v1/trash/restore", "GET /api/v1/users", "POST /api/v1/users", "GET /api/v1/users/{user_id}", "PATCH /api/v1/users/{user_id}"), MANAGE),
 }
 LIST = b"<ReadingList><Books><Book Series='Other' Number='1'/></Books></ReadingList>"
 # A body that each address accepts, so that a refusal is about who asks
@@ -103,6 +114,13 @@ BODY = {
     "PUT /api/v1/comics/{comic_id}/bookmarks/{page}/{panel}": {"note": "Good one"}, "PUT /api/v1/comics/{comic_id}/stars": {"stars": 4},
     "PUT /api/v1/comics/{comic_id}/highlights/{highlight_id}": {"page": 0, "panel": 0, "start": 0, "end": 4, "text": "Good"},
     "POST /api/v1/collections": {"name": "By key"}, "PATCH /api/v1/collections/{collection_id}": {"name": "Mine"}, "POST /api/v1/comics/{comic_id}/reading": {"seconds": 1, "pages": 1},
+    "POST /api/v1/libraries": {"name": "New", "folder": "none"}, "PATCH /api/v1/libraries/{library_id}": {}, "POST /api/v1/uploads": {"library": "none", "name": "a.cbz", "size": 5},
+    "PATCH /api/v1/comics/{comic_id}/details": {"title": "X"}, "POST /api/v1/comics/{comic_id}/cover": {"url": "https://example.org/a.jpg"}, "PUT /api/v1/comics/{comic_id}/age": {"age": 13},
+    "POST /api/v1/access-tags": {"name": "New"}, "PATCH /api/v1/access-tags/{tag_id}": {"name": "New"}, "POST /api/v1/genres/rename": {"name": "A", "now": "B"}, "POST /api/v1/genres/undo": {"name": "A"},
+    "POST /api/v1/names/{kind}/rename": {"name": "A", "now": "B"}, "POST /api/v1/names/{kind}/undo": {"name": "A"},
+    "PUT /api/v1/comics/{comic_id}/panels/{page}": {"version": "x", "mode": "full"}, "PUT /api/v1/comics/{comic_id}/direction": {"direction": "rtl"},
+    "POST /api/v1/checkup/keep": {"comics": ["x"]}, "POST /api/v1/missing/clear": {"comics": ["x"]}, "POST /api/v1/trash/preview": {"comics": ["x"]}, "POST /api/v1/trash": {"comics": ["x"], "confirm": "x"},
+    "POST /api/v1/trash/restore": {"keys": ["x"]}, "POST /api/v1/users": {"name": "New", "password": NEW}, "PATCH /api/v1/users/{user_id}": {},
     "PUT /api/scan": {"hours": 6}, "PUT /api/libraries/{library_id}/left-out": {"path": None},
     "PUT /api/stars": {"comics": ["x"], "stars": 4},
     "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/me/preferences": {"whole_page": True}, "PUT /api/comics/{comic_id}/place": {"page": 0},
@@ -125,7 +143,7 @@ BODY = {
 
 def ask(c, name, comic, collection="none", kept="x", look="x"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, kind="authors", key_id="x", gap=0, filter_id=kept, library="main", document="0" * 32, code="nl", highlight_id="1" * 32, year=2026)
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, kind="authors", key_id="x", gap=0, filter_id=kept, library="main", document="0" * 32, code="nl", highlight_id="1" * 32, year=2026, match_id="x")
     return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good", "word": "good"}, json=BODY.get(name), content=LIST if path.endswith("collections/read") else None)
 
 
@@ -154,10 +172,30 @@ def test_every_address_for_a_key_that_may_not_see_the_comic(client, store, libra
                 unknown = ask(app, name, "none", mine)
                 assert (answer.status_code, answer.text) == (unknown.status_code, unknown.text) and answer.status_code == 404 and answer.json()["detail"] == "No such comic", name
             assert "Good" not in answer.text and comic not in answer.text, name
+        elif who == MANAGE:
+            assert answer.status_code == 403 and answer.headers["content-type"] == "application/problem+json", name
         elif who != OPEN:
             assert answer.status_code == 401, name       # a key opens nothing else
     with store.db() as db:
         assert not db.execute("SELECT 1 FROM progress").fetchone()
+
+
+def test_every_address_for_both_keys_of_an_admin(client, store):
+    comic = next(iter(rows(store).values()))["id"]
+    for admin in (False, True):
+        app, key = TestClient(client.app), store.add_key("admin", "Agent", None, admin=admin)["key"]
+        app.headers.update({"Authorization": f"Bearer {key}", "x-auth-user": "admin", "x-auth-key": hashlib.md5(key.encode()).hexdigest()})
+        for name, who in WHO.items():
+            if who == OPEN or name in ("GET /api/v1/matches", "GET /api/v1/matches/{provider}/{match_id}", "POST /api/v1/comics/{comic_id}/cover"):
+                continue        # the last of which ask the internet
+            answer = ask(app, name, comic if name.startswith("GET") else "none")
+            status = answer.status_code
+            if who == MANAGE:
+                assert ("This needs an admin key" in answer.text) == (not admin) and status not in (401, 500), (name, admin, status)
+            elif who == KEY and not name.split()[1].startswith("/api/v1"):
+                assert (status in (401, 403)) == admin, (name, admin, status)       # e-readers take only a user key
+            else:
+                assert (status in (401, 403)) == (who != KEY), (name, admin, status)
 
 
 def test_every_address_for_someone_who_may_not_see_the_comic(client, store, library, kid):
@@ -171,7 +209,7 @@ def test_every_address_for_someone_who_may_not_see_the_comic(client, store, libr
         if who == OPEN or name == "POST /api/logout":
             continue
         answer = ask(kid, name, comic, mine, kept, look)
-        if who == KEY:
+        if who in (KEY, MANAGE):
             assert answer.status_code == 401, name
         elif who != EVERYONE:
             assert answer.status_code == 403, name

@@ -22,6 +22,49 @@ PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "stat
           "page_count", "pages_done", "unsure_pages")
 
 
+def gone(folders):
+    """What `store.clear` asks before it takes a title off the lists."""
+    def check(comic):
+        if not folders.there(comic["folder"]):
+            raise HTTPException(409, "The folder of this library is empty or not there now, so nothing was cleared")
+        path, root = folders.path(comic), folders.root(comic["folder"])
+        # Scans follow no links, so what is behind one stays missing
+        linked = any(p.is_symlink() for p in path.parents if p != root and p.is_relative_to(root))
+        return not path.exists() or linked or ignored(root, path.parent)
+    return check
+
+
+def new_library(store, folders, scanner, body):
+    made = None
+    if body.new:
+        if not folders.writable():
+            raise HTTPException(409, "The app may only read the comics folder, so it cannot make a folder in it")
+        if not body.name.strip() or any(one["name"].casefold() == body.name.strip().casefold() for one in store.libraries()):
+            raise HTTPException(409, "There is already a library with that name")
+        try:
+            made = folders.make(body.folder)
+        except NameTooLong:
+            raise HTTPException(409, "That folder name is too long") from None
+        except ValueError:
+            raise HTTPException(409, "A folder cannot have that name: no / \\ or :, and not starting with a dot") from None
+        except FileExistsError:
+            raise HTTPException(409, "There is already something with that name in the comics folder") from None
+        except OSError as e:
+            raise HTTPException(409, f"The folder could not be made: {e.strerror or e}") from e
+    try:
+        if body.folder not in folders.available([one["folder"] for one in store.libraries()]):
+            raise HTTPException(409, "That folder cannot be added")
+        key = saved(store.name_library(body.name, folder=body.folder), "library")
+    except BaseException:
+        if made:        # not left behind, so that it can be tried again
+            (made / ".panelglide").unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                made.rmdir()
+        raise
+    scanner.start()
+    return key
+
+
 def add(app, parts):
     store, folders, scanner, uploads, finder, watcher = parts.store, parts.folders, parts.scanner, parts.uploads, parts.finder, parts.watcher
     user, wanted, admins, finders = parts.user, parts.wanted, parts.admins, parts.scanner.finders
@@ -29,14 +72,7 @@ def add(app, parts):
     @app.post("/api/comics/clear", dependencies=admins)
     def clear_missing(body: Comics):
         """Take those of these comics off the lists whose files are gone. Never a file."""
-        def gone(comic):
-            if not folders.there(comic["folder"]):
-                raise HTTPException(409, "The folder of this library is empty or not there now, so nothing was cleared")
-            path, root = folders.path(comic), folders.root(comic["folder"])
-            # Scans follow no links, so what is behind one stays missing
-            linked = any(p.is_symlink() for p in path.parents if p != root and p.is_relative_to(root))
-            return not path.exists() or linked or ignored(root, path.parent)
-        return {"cleared": store.clear(set(body.comics), gone)}
+        return {"cleared": store.clear(set(body.comics), gone(folders))}
 
     def shelf(library_id: str):
         if not any(one["id"] == library_id for one in store.libraries()):
@@ -74,34 +110,7 @@ def add(app, parts):
 
     @app.post("/api/libraries", dependencies=admins)
     def add_library(body: NewLibrary):
-        made = None
-        if body.new:
-            if not folders.writable():
-                raise HTTPException(409, "The app may only read the comics folder, so it cannot make a folder in it")
-            if not body.name.strip() or any(one["name"].casefold() == body.name.strip().casefold() for one in store.libraries()):
-                raise HTTPException(409, "There is already a library with that name")
-            try:
-                made = folders.make(body.folder)
-            except NameTooLong:
-                raise HTTPException(409, "That folder name is too long") from None
-            except ValueError:
-                raise HTTPException(409, "A folder cannot have that name: no / \\ or :, and not starting with a dot") from None
-            except FileExistsError:
-                raise HTTPException(409, "There is already something with that name in the comics folder") from None
-            except OSError as e:
-                raise HTTPException(409, f"The folder could not be made: {e.strerror or e}") from e
-        try:
-            if body.folder not in folders.available([one["folder"] for one in store.libraries()]):
-                raise HTTPException(409, "That folder cannot be added")
-            key = saved(store.name_library(body.name, folder=body.folder), "library")
-        except BaseException:
-            if made:        # not left behind, so that it can be tried again
-                (made / ".panelglide").unlink(missing_ok=True)
-                with contextlib.suppress(OSError):
-                    made.rmdir()
-            raise
-        scanner.start()
-        return {"id": key}
+        return {"id": new_library(store, folders, scanner, body)}
 
     @app.put("/api/libraries/{library_id}", status_code=204, dependencies=admins)
     def rename_library(body: Named, key=Depends(shelf)):

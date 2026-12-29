@@ -10,6 +10,41 @@ from ..answers import attached, received, saved
 from ..bodies import ChangedFilter, Collection, Genre, GenreName, Imported, Named, NewName, OldName, Rating, SavedFilter, Stars, Tagging
 
 
+def name_genre(store, genre, name):
+    if "," in name:
+        raise HTTPException(422, "A genre cannot have a comma")
+    try:
+        if not store.name_genre(genre, name):
+            raise HTTPException(404, "No comic has this genre any more")
+    except ValueError:
+        raise HTTPException(409, f"{name} was changed to another genre. Undo that first") from None
+
+
+def undo_genre(store, scanner, genre):
+    if not store.undo_genre(genre):
+        raise HTTPException(404, "This genre is not changed any more")
+    scanner.start()     # brings back what the files say
+
+
+def change_name(store, people, kind, body):
+    if (kind == "series") != bool(body.library) or body.library and body.library not in {one["id"] for one in store.libraries()}:
+        raise HTTPException(404, "A series is one of a library")
+    try:
+        changed = store.change_name(kind, body.name, body.now, body.library)
+    except ValueError as e:
+        raise HTTPException(409, f"{e} was changed to another name. Undo that first") from None
+    if not changed:
+        raise HTTPException(404, "No title has this name any more")
+    if kind == "authors":
+        people.copy(*changed)
+
+
+def undo_name(store, scanner, kind, body):
+    if not store.undo_name(kind, body.name, body.library):
+        raise HTTPException(404, "This name is not changed any more")
+    scanner.start()     # brings back what the files say
+
+
 def add(app, parts):
     store, scanner, people, user, wanted, private = parts.store, parts.scanner, parts.people, parts.user, parts.wanted, parts.private
     admins = parts.admins
@@ -82,48 +117,25 @@ def add(app, parts):
         return store.genres()
 
     @app.put("/api/genres", status_code=204, dependencies=admins)
-    def name_genre(body: GenreName):
-        if "," in body.name:
-            raise HTTPException(422, "A genre cannot have a comma")
-        try:
-            if not store.name_genre(body.genre, body.name):
-                raise HTTPException(404, "No comic has this genre any more")
-        except ValueError:
-            raise HTTPException(409, f"{body.name} was changed to another genre. Undo that first") from None
+    def another_genre(body: GenreName):
+        name_genre(store, body.genre, body.name)
 
     @app.post("/api/genres/undo", status_code=204, dependencies=admins)
-    def undo_genre(body: Genre):
-        if not store.undo_genre(body.genre):
-            raise HTTPException(404, "This genre is not changed any more")
-        scanner.start()     # brings back what the files say
-
-    def of_names(kind: Literal["authors", "series", "publishers"], body: OldName):
-        if (kind == "series") != bool(body.library) or body.library and body.library not in {one["id"] for one in store.libraries()}:
-            raise HTTPException(404, "A series is one of a library")
-        return kind
+    def genre_as_it_was(body: Genre):
+        undo_genre(store, scanner, body.genre)
 
     @app.get("/api/names/{kind}", dependencies=admins)
     def names(kind: Literal["authors", "series", "publishers"]):
         return store.names(kind)
 
     @app.put("/api/names/{kind}", status_code=204, dependencies=admins)
-    def change_name(kind: Literal["authors", "series", "publishers"], body: NewName):
+    def another_name(kind: Literal["authors", "series", "publishers"], body: NewName):
         """Another name in all titles, also in those that are added later. The files stay as they are."""
-        of_names(kind, body)
-        try:
-            changed = store.change_name(kind, body.name, body.now, body.library)
-        except ValueError as e:
-            raise HTTPException(409, f"{e} was changed to another name. Undo that first") from None
-        if not changed:
-            raise HTTPException(404, "No title has this name any more")
-        if kind == "authors":
-            people.copy(*changed)
+        change_name(store, people, kind, body)
 
     @app.post("/api/names/{kind}/undo", status_code=204, dependencies=admins)
-    def undo_name(kind: Literal["authors", "series", "publishers"], body: OldName):
-        if not store.undo_name(kind, body.name, body.library):
-            raise HTTPException(404, "This name is not changed any more")
-        scanner.start()     # brings back what the files say
+    def name_as_it_was(kind: Literal["authors", "series", "publishers"], body: OldName):
+        undo_name(store, scanner, kind, body)
 
     def collection(collection_id: str, me=Depends(user)):
         if not store.has_collection(me["id"], collection_id):

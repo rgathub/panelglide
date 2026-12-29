@@ -55,7 +55,12 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     checks = guard(store, uploads)
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.library, app.state.trash = folders.mount, trash
-    app.add_middleware(Measured, signed_in=checks["signed_in"])
+
+    def may_send_much(request):
+        """Whoever is signed in, and an admin key, which can upload."""
+        if not (api.owns(request) and (found := store.key_user(apps.sent(request))) and found["key_admin"]):
+            checks["signed_in"](request)
+    app.add_middleware(Measured, signed_in=may_send_much)
 
     @app.middleware("http")
     async def headers(request, call_next):
@@ -83,7 +88,9 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return JSONResponse({"detail": error.detail, "ended": True}, error.status_code, {"Clear-Site-Data": '"cache"'})
 
     @app.exception_handler(Problem)
-    async def refused(_, problem):
+    async def refused(request, problem):
+        if api.owns(request):
+            return api.problem(problem.status, str(problem))
         return JSONResponse({"detail": str(problem)}, problem.status)
 
     built = {}
@@ -130,9 +137,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         if not tongues.delete(code):
             raise HTTPException(404, "There is no such language")
 
-    routes.add(app, routes.Parts(**checks, store=store, folders=folders, cache=cache, scanner=scanner, uploads=uploads, trash=trash, finder=finder,
-                                 people=people, tongues=tongues, updates=updates, providers=providers, lookup=lookup))
-    apps.add(app, store, folders, cache)
+    parts = routes.Parts(**checks, store=store, folders=folders, cache=cache, scanner=scanner, uploads=uploads, trash=trash, finder=finder,
+                                 people=people, tongues=tongues, updates=updates, providers=providers, lookup=lookup)
+    routes.add(app, parts)
+    apps.add(app, parts)
 
     @app.get("/")
     def index():

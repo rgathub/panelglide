@@ -66,6 +66,75 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Add a folder as a library, and scan it",
+        "operationId": "addLibrary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddedLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is one with this name, or the folder cannot be used",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/libraries/{library_id}": {
@@ -106,6 +175,96 @@
           },
           "404": {
             "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Rename a library, or start or pause finding panels in it",
+        "operationId": "changeLibrary",
+        "parameters": [
+          {
+            "name": "library_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Library Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangedLibrary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is one with this name",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1843,7 +2002,973 @@
         }
       }
     },
+    "/api/v1/folders": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "The folders that could be a library",
+        "operationId": "listFolders",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folders"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/state": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "How scans and the panel finder go",
+        "operationId": "getState",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scan": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Look for new, changed and missing files in all libraries",
+        "operationId": "scanAll",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/libraries/{library_id}/scan": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Look for new, changed and missing files in one library",
+        "operationId": "scanLibrary",
+        "parameters": [
+          {
+            "name": "library_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Library Id"
+            }
+          },
+          {
+            "name": "panels",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also find the panels of what waits",
+              "default": true,
+              "title": "Panels"
+            },
+            "description": "Also find the panels of what waits"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Begin to upload a comic or book",
+        "operationId": "startUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Upload"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key, or there is no such library",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "This file cannot be uploaded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many uploads at once",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The folder of the library cannot be used now",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "The disk is full",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/{upload_id}": {
+      "put": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Send the next piece of the file, as it is",
+        "operationId": "sendPiece",
+        "parameters": [
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Upload Id"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Where in the file it begins",
+              "title": "At"
+            },
+            "description": "Where in the file it begins"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Piece"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such upload any more",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "This piece is too large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file is larger than it was said to be",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The folder of the library cannot be used now",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "The disk is full",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Throw away what was sent of it",
+        "operationId": "cancelUpload",
+        "parameters": [
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Upload Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such upload any more",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file is larger than it was said to be",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/{upload_id}/finish": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Check the file, and put it in the library",
+        "operationId": "finishUpload",
+        "parameters": [
+          {
+            "name": "upload_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Upload Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uploaded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such upload any more",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Part of it is still missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "It does not open as a comic or book",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The folder of the library cannot be used now",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "The disk is full",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/details": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "All details, as they can be changed",
+        "operationId": "getDetails",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Correct details. The file stays as it is",
+        "operationId": "changeDetails",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDetails"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The file has changed since the cover page was chosen",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comics/{comic_id}/cover": {
+      "put": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Use this picture as the cover: a JPEG, PNG or WebP",
+        "operationId": "putCover",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "It is larger than 20 MB",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "It is no picture that can be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Use a picture from the internet as the cover, such as that of a match",
+        "operationId": "fetchCover",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Link"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "It could not be fetched",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Use the cover that was found again",
+        "operationId": "deleteCover",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "summary": "The cover. The nearest size to `width` is sent",
         "operationId": "getCover",
@@ -1882,6 +3007,2603 @@
           },
           "401": {
             "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/providers": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Where details can be looked up. The admin turns them on in Settings",
+        "operationId": "listProviders",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Providers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matches": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Look details up on the internet. At most 10 are found",
+        "operationId": "findMatches",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 50,
+              "description": "The id of a provider",
+              "title": "Provider"
+            },
+            "description": "The id of a provider"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "The title",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "The title"
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "default": "",
+              "title": "Series"
+            }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 20,
+              "default": "",
+              "title": "Number"
+            }
+          },
+          {
+            "name": "isbn",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 20,
+              "default": "",
+              "title": "Isbn"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Matches"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This provider is turned off, or lacks a key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This provider asks to wait",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "This provider did not answer as it should",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matches/{provider}/{match_id}": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "All that is known about one match",
+        "operationId": "getMatch",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "match_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Match Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Match"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This provider is turned off, or lacks a key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This provider asks to wait",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "This provider did not answer as it should",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/age": {
+      "put": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Say for what age it is",
+        "operationId": "putAge",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Age"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Use the age that the file says",
+        "operationId": "deleteAge",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/access-tags": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "The tags that decide which users see a title",
+        "operationId": "listAccessTags",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTags"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Make an access tag",
+        "operationId": "addAccessTag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTag"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is one with this name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/access-tags/{tag_id}": {
+      "patch": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Rename an access tag",
+        "operationId": "changeAccessTag",
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tag Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessTag"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is one with this name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/access-tags/{tag_id}/comics/{comic_id}": {
+      "put": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Give a title this access tag",
+        "operationId": "tagComic",
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tag Id"
+            }
+          },
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Take this access tag from a title",
+        "operationId": "untagComic",
+        "parameters": [
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tag Id"
+            }
+          },
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/genres": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "The genres and tags of the files",
+        "operationId": "listGenres",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Genres"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/genres/rename": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Give a genre another name in all titles, or leave it out",
+        "operationId": "renameGenre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangedGenre"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No title has this name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That name was changed itself. Undo that first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/genres/undo": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Have a genre as the files say again. This starts a scan",
+        "operationId": "undoGenre",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenreAgain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It was not changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/names/{kind}": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "The names of all authors, series or publishers",
+        "operationId": "listNames",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "authors",
+                "series",
+                "publishers"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamesInUse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/names/{kind}/rename": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Give an author, series or publisher another name in all titles",
+        "operationId": "renameName",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "authors",
+                "series",
+                "publishers"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No title has this name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That name was changed itself. Undo that first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/names/{kind}/undo": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Have a name as the files say again. This starts a scan",
+        "operationId": "undoName",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "authors",
+                "series",
+                "publishers"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OldName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It was not changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/panels": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "The panels of all pages",
+        "operationId": "getPanels",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComicPanels"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The panels have not been found yet, or the file has changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/panels/{page}": {
+      "put": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Correct the panels of a page, in reading order",
+        "operationId": "putPanels",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPanels"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePanels"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The panels have not been found yet, or the file has changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Have the panels of a page as they were found again",
+        "operationId": "deletePanels",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "Of the comic whose page this is",
+              "title": "Version"
+            },
+            "description": "Of the comic whose page this is"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePanels"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The panels have not been found yet, or the file has changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/panels/find": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Find the panels again, before those of other comics",
+        "operationId": "findPanels",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Its file is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/direction": {
+      "put": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Say in which direction it is read",
+        "operationId": "putDirection",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Direction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/checkup": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "What needs a look: duplicates, missing and broken files, and names that differ a little",
+        "operationId": "getCheckup",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The id of a library",
+              "title": "Library"
+            },
+            "description": "The id of a library"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkup"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/checkup/keep": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Say that these copies of a title are meant to be there",
+        "operationId": "keepCopies",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SomeComics"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/incomplete": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Titles that lack details, in parts",
+        "operationId": "listIncomplete",
+        "parameters": [
+          {
+            "name": "lacks",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "author",
+                    "publisher",
+                    "year",
+                    "genre",
+                    "description",
+                    "cover",
+                    "series",
+                    "number"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only those without this",
+              "title": "Lacks"
+            },
+            "description": "Only those without this"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The id of a library",
+              "title": "Library"
+            },
+            "description": "The id of a library"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Incompletes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/unreadable": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Files that are in no list, because they are broken or for another reason",
+        "operationId": "listUnreadable",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The id of a library",
+              "title": "Library"
+            },
+            "description": "The id of a library"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unreadables"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/missing/clear": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Take titles whose file is gone off the lists",
+        "operationId": "clearMissing",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SomeComics"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cleared"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The folder of the library is not there now",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/preview": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Which files would go to the trash with these titles. Changes nothing",
+        "operationId": "previewTrash",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToTrash"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "What is in the trash, the newest first",
+        "operationId": "listTrash",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trash"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Move titles to the trash, after a preview. They can be put back for 30 days",
+        "operationId": "moveToTrash",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToTrashNow"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Other files would go than in the preview, or there was none",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trash/restore": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Put titles back where they were",
+        "operationId": "restoreFromTrash",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Keys"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restored"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The libraries are being looked through at the moment",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "All users, and what they may see and do",
+        "operationId": "listUsers",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Users"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Add a user. Without more, they see nothing until they get access tags",
+        "operationId": "addUser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is one with this name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{user_id}": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "One user",
+        "operationId": "getUser",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Change what a user may see and do. Not that of an admin",
+        "operationId": "changeUser",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Access"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key, or the user is an admin",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2065,6 +5787,423 @@
   },
   "components": {
     "schemas": {
+      "Access": {
+        "properties": {
+          "disabled": {
+            "type": "boolean",
+            "title": "Disabled",
+            "description": "Cannot sign in, and their keys do not work meanwhile",
+            "default": false
+          },
+          "fix_panels": {
+            "type": "boolean",
+            "title": "Fix Panels",
+            "default": false
+          },
+          "edit_details": {
+            "type": "boolean",
+            "title": "Edit Details",
+            "default": false
+          },
+          "see_progress": {
+            "type": "boolean",
+            "title": "See Progress",
+            "description": "How scans and the panel finder go",
+            "default": false
+          },
+          "upload": {
+            "type": "boolean",
+            "title": "Upload",
+            "default": false
+          },
+          "download": {
+            "type": "boolean",
+            "title": "Download",
+            "default": false
+          },
+          "share": {
+            "type": "boolean",
+            "title": "Share",
+            "description": "Their collections, with everyone",
+            "default": false
+          },
+          "all_libraries": {
+            "type": "boolean",
+            "title": "All Libraries",
+            "default": true
+          },
+          "libraries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Libraries",
+            "description": "The ids of theirs, when not all",
+            "default": []
+          },
+          "tag_access": {
+            "type": "string",
+            "enum": [
+              "all",
+              "only",
+              "except"
+            ],
+            "title": "Tag Access",
+            "description": "Whether they see all titles, only those with one of their access tags, or all but those",
+            "default": "only"
+          },
+          "access_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Access Tags",
+            "description": "The ids",
+            "default": []
+          },
+          "age_limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  0,
+                  10,
+                  13,
+                  17
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Limit",
+            "description": "The highest age of what they see. Null for none"
+          },
+          "unrated": {
+            "type": "boolean",
+            "title": "Unrated",
+            "description": "With an age limit, whether they see what has no age",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Access",
+        "description": "What a user may see and do. Only what is sent changes."
+      },
+      "AccessTag": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "comics": {
+            "type": "integer",
+            "title": "Comics"
+          },
+          "users": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Users",
+            "description": "The names of the users whose access it decides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "comics",
+          "users"
+        ],
+        "title": "AccessTag",
+        "description": "A tag that decides which users see a title. Not those of the files."
+      },
+      "AccessTags": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccessTag"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "AccessTags"
+      },
+      "AddedLibrary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "folder": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Folder",
+            "description": "One of `GET /folders`, or a new one"
+          },
+          "new": {
+            "type": "boolean",
+            "title": "New",
+            "description": "Make the folder first",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "folder"
+        ],
+        "title": "AddedLibrary"
+      },
+      "Age": {
+        "properties": {
+          "age": {
+            "type": "integer",
+            "enum": [
+              0,
+              10,
+              13,
+              17,
+              18
+            ],
+            "title": "Age"
+          }
+        },
+        "type": "object",
+        "required": [
+          "age"
+        ],
+        "title": "Age"
+      },
+      "AllDetails": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "series": {
+            "type": "string",
+            "title": "Series"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authors"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "publisher": {
+            "type": "string",
+            "title": "Publisher"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "isbn": {
+            "type": "string",
+            "title": "Isbn"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "characters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Characters"
+          },
+          "teams": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Teams"
+          },
+          "arcs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Arcs"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "corrected": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Corrected",
+            "description": "The fields that differ from the file because someone changed them"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Of the file, in the folder of its library"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "That can be the cover. 0 for a book"
+          },
+          "cover": {
+            "type": "string",
+            "enum": [
+              "found",
+              "page",
+              "own"
+            ],
+            "title": "Cover",
+            "description": "The one that was found, a chosen page, or a picture of one's own"
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age",
+            "description": "For what age it is, as set here or as the file says: 0, 10, 13, 17 or 18"
+          },
+          "age_set": {
+            "type": "boolean",
+            "title": "Age Set",
+            "description": "Whether that was set here"
+          },
+          "access_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Access Tags",
+            "description": "The ids of its access tags"
+          },
+          "panels": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Panels",
+            "description": "Whether its panels are `waiting`, `working`, `done` or `failed`. Null for a book"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the panels could not be found"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "series",
+          "number",
+          "authors",
+          "genres",
+          "tags",
+          "publisher",
+          "year",
+          "language",
+          "isbn",
+          "description",
+          "characters",
+          "teams",
+          "arcs",
+          "roles",
+          "corrected",
+          "path",
+          "version",
+          "pages",
+          "cover",
+          "age",
+          "age_set",
+          "access_tags",
+          "panels",
+          "error"
+        ],
+        "title": "AllDetails"
+      },
       "Bookmark": {
         "properties": {
           "comic": {
@@ -2179,6 +6318,130 @@
         "type": "object",
         "title": "ChangedCollection",
         "description": "What is left out stays."
+      },
+      "ChangedGenre": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "now": {
+            "type": "string",
+            "title": "Now",
+            "description": "At most 100 characters. Empty to leave it out everywhere"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "now"
+        ],
+        "title": "ChangedGenre"
+      },
+      "ChangedLibrary": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "find_panels": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Find Panels",
+            "description": "Whether the panels of its comics are looked for"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ChangedLibrary",
+        "description": "What is left out stays."
+      },
+      "Checkup": {
+        "properties": {
+          "duplicates": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/Copy"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Duplicates",
+            "description": "Titles that are there twice or more, each with its copies"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/Missing"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "Titles whose file is gone"
+          },
+          "unreadable": {
+            "items": {
+              "$ref": "#/components/schemas/Unreadable"
+            },
+            "type": "array",
+            "title": "Unreadable",
+            "description": "Files that are broken"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/Failed"
+            },
+            "type": "array",
+            "title": "Failed",
+            "description": "Comics whose panels could not be found"
+          },
+          "spellings": {
+            "items": {
+              "$ref": "#/components/schemas/Spellings"
+            },
+            "type": "array",
+            "title": "Spellings",
+            "description": "Names that differ only in capitals, accents, spaces or punctuation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "duplicates",
+          "missing",
+          "unreadable",
+          "failed",
+          "spellings"
+        ],
+        "title": "Checkup",
+        "description": "As new as the last scan."
+      },
+      "Cleared": {
+        "properties": {
+          "cleared": {
+            "type": "integer",
+            "title": "Cleared"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cleared"
+        ],
+        "title": "Cleared"
       },
       "Collection": {
         "properties": {
@@ -2624,6 +6887,42 @@
         ],
         "title": "ComicDetails"
       },
+      "ComicPanels": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Of the file they are from"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "ltr",
+              "rtl"
+            ],
+            "title": "Direction"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PagePanels"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "direction",
+          "items",
+          "total"
+        ],
+        "title": "ComicPanels"
+      },
       "Comics": {
         "properties": {
           "items": {
@@ -2656,6 +6955,44 @@
         ],
         "title": "Comics"
       },
+      "Copy": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "library": {
+            "type": "string",
+            "title": "Library"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "library",
+          "path",
+          "size",
+          "pages"
+        ],
+        "title": "Copy"
+      },
       "Day": {
         "properties": {
           "day": {
@@ -2679,6 +7016,141 @@
           "pages"
         ],
         "title": "Day"
+      },
+      "Direction": {
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "ltr",
+              "rtl"
+            ],
+            "title": "Direction"
+          }
+        },
+        "type": "object",
+        "required": [
+          "direction"
+        ],
+        "title": "Direction"
+      },
+      "Failed": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "library": {
+            "type": "string",
+            "title": "Library"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "library",
+          "path",
+          "error"
+        ],
+        "title": "Failed"
+      },
+      "Folder": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Folder"
+      },
+      "Folders": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "writable": {
+            "type": "boolean",
+            "title": "Writable",
+            "description": "Whether the app can make a new folder"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "writable"
+        ],
+        "title": "Folders"
+      },
+      "GenreAgain": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "GenreAgain"
+      },
+      "Genres": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "changed": {
+            "items": {
+              "$ref": "#/components/schemas/Renamed"
+            },
+            "type": "array",
+            "title": "Changed",
+            "description": "Genres that were changed, and to what. Nothing for one that is left out"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "changed"
+        ],
+        "title": "Genres"
       },
       "Highlight": {
         "properties": {
@@ -2816,6 +7288,107 @@
         ],
         "title": "History"
       },
+      "Incomplete": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "library": {
+            "type": "string",
+            "title": "Library"
+          },
+          "lacks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lacks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "library",
+          "lacks"
+        ],
+        "title": "Incomplete"
+      },
+      "Incompletes": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Incomplete"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Incompletes"
+      },
+      "Keys": {
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Keys"
+          }
+        },
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "title": "Keys"
+      },
+      "LeftOutFile": {
+        "properties": {
+          "library": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Library"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 5000,
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "library",
+          "path"
+        ],
+        "title": "LeftOutFile"
+      },
       "Libraries": {
         "properties": {
           "items": {
@@ -2867,6 +7440,259 @@
         ],
         "title": "Library"
       },
+      "LibraryState": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "folder": {
+            "type": "string",
+            "title": "Folder"
+          },
+          "find_panels": {
+            "type": "boolean",
+            "title": "Find Panels"
+          },
+          "scanning": {
+            "type": "boolean",
+            "title": "Scanning",
+            "description": "A scan goes on, or waits for another"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the last scan failed"
+          },
+          "comics": {
+            "type": "integer",
+            "title": "Comics"
+          },
+          "books": {
+            "type": "integer",
+            "title": "Books"
+          },
+          "panels": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Panels",
+            "description": "How many comics are `waiting`, `working`, `done` and `failed`"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing",
+            "description": "Titles whose file is gone"
+          },
+          "unreadable": {
+            "type": "integer",
+            "title": "Unreadable",
+            "description": "Files that could not be read, or were left out for another reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "folder",
+          "find_panels",
+          "scanning",
+          "error",
+          "comics",
+          "books",
+          "panels",
+          "missing",
+          "unreadable"
+        ],
+        "title": "LibraryState"
+      },
+      "Link": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "Link"
+      },
+      "Match": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "series": {
+            "type": "string",
+            "title": "Series"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authors"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "publisher": {
+            "type": "string",
+            "title": "Publisher"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "isbn": {
+            "type": "string",
+            "title": "Isbn"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "characters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Characters"
+          },
+          "teams": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Teams"
+          },
+          "arcs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Arcs"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover",
+            "description": "The address of a picture, which can be sent as the cover"
+          },
+          "full": {
+            "type": "boolean",
+            "title": "Full",
+            "description": "False when there is more to know, from `GET /matches/{provider}/{match_id}`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "id",
+          "title",
+          "series",
+          "number",
+          "authors",
+          "genres",
+          "publisher",
+          "year",
+          "language",
+          "isbn",
+          "description",
+          "characters",
+          "teams",
+          "arcs",
+          "roles",
+          "cover",
+          "full"
+        ],
+        "title": "Match",
+        "description": "What a provider knows. Nothing is saved: send what is right to the details."
+      },
+      "Matches": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Match"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "Matches"
+      },
       "Me": {
         "properties": {
           "name": {
@@ -2883,6 +7709,11 @@
             "title": "Share",
             "description": "Whether this user may share collections"
           },
+          "admin": {
+            "type": "boolean",
+            "title": "Admin",
+            "description": "Whether this is an admin key, which can manage the library"
+          },
           "server": {
             "type": "string",
             "title": "Server",
@@ -2894,9 +7725,96 @@
           "name",
           "download",
           "share",
+          "admin",
           "server"
         ],
         "title": "Me"
+      },
+      "Missing": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "library": {
+            "type": "string",
+            "title": "Library"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "library",
+          "path"
+        ],
+        "title": "Missing"
+      },
+      "Moved": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title"
+        ],
+        "title": "Moved"
+      },
+      "NamesInUse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Spelled"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "changed": {
+            "items": {
+              "$ref": "#/components/schemas/Renamed"
+            },
+            "type": "array",
+            "title": "Changed",
+            "description": "Names that were changed, and to what"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "changed"
+        ],
+        "title": "NamesInUse"
       },
       "NewCollection": {
         "properties": {
@@ -2912,6 +7830,247 @@
           "name"
         ],
         "title": "NewCollection"
+      },
+      "NewDetails": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
+          "series": {
+            "type": "string",
+            "title": "Series",
+            "default": ""
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Authors",
+            "default": []
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Genres",
+            "default": []
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Tags",
+            "description": "Those of the file or Calibre. The ones that decide who sees it are the access tags",
+            "default": []
+          },
+          "publisher": {
+            "type": "string",
+            "title": "Publisher",
+            "default": ""
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Language",
+            "description": "A code, such as en",
+            "default": ""
+          },
+          "isbn": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Isbn",
+            "default": ""
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "characters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Characters",
+            "default": []
+          },
+          "teams": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Teams",
+            "default": []
+          },
+          "arcs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Arcs",
+            "description": "Story arcs",
+            "default": []
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/NewRole"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Roles",
+            "description": "What the authors did. Only those of names that are among the authors are kept",
+            "default": []
+          },
+          "cover_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Page",
+            "description": "The page of a comic to use as its cover, from 0. Needs the `version`"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Version",
+            "description": "Of the comic, as it was when the cover page was chosen",
+            "default": ""
+          },
+          "reset": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "title",
+                "series",
+                "number",
+                "authors",
+                "genres",
+                "tags",
+                "publisher",
+                "year",
+                "language",
+                "isbn",
+                "description",
+                "characters",
+                "teams",
+                "arcs",
+                "roles"
+              ]
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Reset",
+            "description": "Fields to have again as the file says",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "NewDetails",
+        "description": "Only what is sent changes. The files stay as they are."
+      },
+      "NewFile": {
+        "properties": {
+          "library": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Library"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Name",
+            "description": "With its ending: .cbz, .cbr or .epub"
+          },
+          "size": {
+            "type": "integer",
+            "maximum": 9007199254740992.0,
+            "minimum": 0.0,
+            "title": "Size"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "With it, the file gets a folder of its own by its details"
+          },
+          "series": {
+            "type": "string",
+            "title": "Series",
+            "default": ""
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Authors",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "library",
+          "name",
+          "size"
+        ],
+        "title": "NewFile"
       },
       "NewHighlight": {
         "properties": {
@@ -2977,6 +8136,64 @@
         ],
         "title": "NewHighlight",
         "description": "Of one that is there, only the color and the note change."
+      },
+      "NewName": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Name"
+          },
+          "library": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Library",
+            "default": ""
+          },
+          "now": {
+            "type": "string",
+            "title": "Now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "now"
+        ],
+        "title": "NewName"
+      },
+      "NewPanels": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "panels",
+              "full"
+            ],
+            "title": "Mode"
+          },
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/Panel"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Panels",
+            "default": []
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Version",
+            "description": "Of the comic whose page this is"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "version"
+        ],
+        "title": "NewPanels"
       },
       "NewProgress": {
         "properties": {
@@ -3051,6 +8268,154 @@
         "title": "NewProgress",
         "description": "Needs a `page`, or `finished`."
       },
+      "NewRole": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Writer",
+              "Penciller",
+              "Inker",
+              "Colorist",
+              "Letterer",
+              "CoverArtist",
+              "Editor"
+            ],
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "role"
+        ],
+        "title": "NewRole"
+      },
+      "NewUser": {
+        "properties": {
+          "disabled": {
+            "type": "boolean",
+            "title": "Disabled",
+            "description": "Cannot sign in, and their keys do not work meanwhile",
+            "default": false
+          },
+          "fix_panels": {
+            "type": "boolean",
+            "title": "Fix Panels",
+            "default": false
+          },
+          "edit_details": {
+            "type": "boolean",
+            "title": "Edit Details",
+            "default": false
+          },
+          "see_progress": {
+            "type": "boolean",
+            "title": "See Progress",
+            "description": "How scans and the panel finder go",
+            "default": false
+          },
+          "upload": {
+            "type": "boolean",
+            "title": "Upload",
+            "default": false
+          },
+          "download": {
+            "type": "boolean",
+            "title": "Download",
+            "default": false
+          },
+          "share": {
+            "type": "boolean",
+            "title": "Share",
+            "description": "Their collections, with everyone",
+            "default": false
+          },
+          "all_libraries": {
+            "type": "boolean",
+            "title": "All Libraries",
+            "default": true
+          },
+          "libraries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Libraries",
+            "description": "The ids of theirs, when not all",
+            "default": []
+          },
+          "tag_access": {
+            "type": "string",
+            "enum": [
+              "all",
+              "only",
+              "except"
+            ],
+            "title": "Tag Access",
+            "description": "Whether they see all titles, only those with one of their access tags, or all but those",
+            "default": "only"
+          },
+          "access_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Access Tags",
+            "description": "The ids",
+            "default": []
+          },
+          "age_limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  0,
+                  10,
+                  13,
+                  17
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Limit",
+            "description": "The highest age of what they see. Null for none"
+          },
+          "unrated": {
+            "type": "boolean",
+            "title": "Unrated",
+            "description": "With an age limit, whether they see what has no age",
+            "default": false
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Password",
+            "description": "To sign in with once. They have to choose another one then"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "password"
+        ],
+        "title": "NewUser"
+      },
       "Note": {
         "properties": {
           "note": {
@@ -3062,6 +8427,140 @@
         },
         "type": "object",
         "title": "Note"
+      },
+      "OldName": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Name"
+          },
+          "library": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Library",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "OldName"
+      },
+      "PagePanels": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "Of the page, from 0"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "panels",
+              "full"
+            ],
+            "title": "Mode",
+            "description": "`full` for a page that is shown whole"
+          },
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/Panel"
+            },
+            "type": "array",
+            "title": "Panels",
+            "description": "In reading order, as fractions of the page"
+          },
+          "corrected": {
+            "type": "boolean",
+            "title": "Corrected",
+            "description": "Whether someone corrected this page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "width",
+          "height",
+          "mode",
+          "panels",
+          "corrected"
+        ],
+        "title": "PagePanels"
+      },
+      "Panel": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y"
+          },
+          "w": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.01,
+            "title": "W"
+          },
+          "h": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.01,
+            "title": "H"
+          }
+        },
+        "type": "object",
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "Panel",
+        "description": "Fractions of the page."
+      },
+      "Piece": {
+        "properties": {
+          "received": {
+            "type": "integer",
+            "title": "Received",
+            "description": "How much is there now, which is where the next piece begins"
+          }
+        },
+        "type": "object",
+        "required": [
+          "received"
+        ],
+        "title": "Piece"
       },
       "Problem": {
         "properties": {
@@ -3162,6 +8661,60 @@
         ],
         "title": "Progress",
         "description": "Where this user is in a comic or book."
+      },
+      "Provider": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "Whether it can be asked"
+          },
+          "needs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Needs",
+            "description": "The settings of the server that it lacks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "ready",
+          "needs"
+        ],
+        "title": "Provider"
+      },
+      "Providers": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Provider"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "Providers"
       },
       "ReadDay": {
         "properties": {
@@ -3272,6 +8825,182 @@
         ],
         "title": "Reading"
       },
+      "Refused": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "problem": {
+            "type": "string",
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "problem"
+        ],
+        "title": "Refused"
+      },
+      "Renamed": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "now": {
+            "type": "string",
+            "title": "Now"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library",
+            "description": "Of a series"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "now"
+        ],
+        "title": "Renamed"
+      },
+      "Restored": {
+        "properties": {
+          "restored": {
+            "type": "integer",
+            "title": "Restored"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/Refused"
+            },
+            "type": "array",
+            "title": "Refused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restored",
+          "refused"
+        ],
+        "title": "Restored"
+      },
+      "Role": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "role"
+        ],
+        "title": "Role"
+      },
+      "SomeComics": {
+        "properties": {
+          "comics": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Comics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comics"
+        ],
+        "title": "SomeComics"
+      },
+      "Spelled": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library",
+            "description": "Of a series"
+          },
+          "comics": {
+            "type": "integer",
+            "title": "Comics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "library",
+          "comics"
+        ],
+        "title": "Spelled"
+      },
+      "Spellings": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "authors",
+              "series",
+              "publishers"
+            ],
+            "title": "Kind"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library",
+            "description": "Of a series"
+          },
+          "names": {
+            "items": {
+              "$ref": "#/components/schemas/Spelled"
+            },
+            "type": "array",
+            "title": "Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "library",
+          "names"
+        ],
+        "title": "Spellings"
+      },
       "Stars": {
         "properties": {
           "stars": {
@@ -3291,6 +9020,65 @@
           "stars"
         ],
         "title": "Stars"
+      },
+      "State": {
+        "properties": {
+          "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryState"
+            },
+            "type": "array",
+            "title": "Libraries"
+          },
+          "scanning": {
+            "type": "boolean",
+            "title": "Scanning"
+          },
+          "working_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Working On",
+            "description": "The id of the comic whose panels are looked for now"
+          },
+          "pages_per_minute": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages Per Minute"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why the panels are not looked for"
+          }
+        },
+        "type": "object",
+        "required": [
+          "libraries",
+          "scanning",
+          "working_on",
+          "pages_per_minute",
+          "problem"
+        ],
+        "title": "State"
       },
       "Statistics": {
         "properties": {
@@ -3330,6 +9118,558 @@
         ],
         "title": "Statistics",
         "description": "What this user has read, in all libraries."
+      },
+      "TagName": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TagName"
+      },
+      "ToTrash": {
+        "properties": {
+          "comics": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Comics",
+            "default": []
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Files",
+            "description": "Files that are in no list, by library and path, as in the list of unreadable ones",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ToTrash"
+      },
+      "ToTrashNow": {
+        "properties": {
+          "comics": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Comics",
+            "default": []
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/LeftOutFile"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Files",
+            "description": "Files that are in no list, by library and path, as in the list of unreadable ones",
+            "default": []
+          },
+          "confirm": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Confirm",
+            "description": "From the preview of the same titles"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "title": "ToTrashNow"
+      },
+      "Trash": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Trashed"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "size"
+        ],
+        "title": "Trash"
+      },
+      "TrashAnswer": {
+        "properties": {
+          "moved": {
+            "items": {
+              "$ref": "#/components/schemas/Moved"
+            },
+            "type": "array",
+            "title": "Moved"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/Refused"
+            },
+            "type": "array",
+            "title": "Refused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "moved",
+          "refused"
+        ],
+        "title": "TrashAnswer"
+      },
+      "TrashFile": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "size"
+        ],
+        "title": "TrashFile"
+      },
+      "TrashPreview": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrashTitle"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "confirm": {
+            "type": "string",
+            "title": "Confirm",
+            "description": "Send this along to do it. It fits only while the same files would go"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "size",
+          "confirm"
+        ],
+        "title": "TrashPreview"
+      },
+      "TrashTitle": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/TrashFile"
+            },
+            "type": "array",
+            "title": "Files",
+            "description": "All that would go"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why it cannot be moved to the trash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "files",
+          "problem"
+        ],
+        "title": "TrashTitle"
+      },
+      "Trashed": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "library": {
+            "type": "string",
+            "title": "Library"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          },
+          "days_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Left",
+            "description": "Until it is deleted for good. Null when that waits for the admin"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "library",
+          "size",
+          "files",
+          "deleted_at",
+          "days_left",
+          "problem"
+        ],
+        "title": "Trashed"
+      },
+      "Unreadable": {
+        "properties": {
+          "library": {
+            "type": "string",
+            "title": "Library"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "`broken`, or why else it is in no list"
+          }
+        },
+        "type": "object",
+        "required": [
+          "library",
+          "path",
+          "size",
+          "reason"
+        ],
+        "title": "Unreadable"
+      },
+      "Unreadables": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Unreadable"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Unreadables"
+      },
+      "Upload": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "piece": {
+            "type": "integer",
+            "title": "Piece",
+            "description": "The most bytes that one piece can have"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "piece"
+        ],
+        "title": "Upload"
+      },
+      "Uploaded": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "Of the new title"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "known": {
+            "type": "boolean",
+            "title": "Known",
+            "description": "Whether the same file was there already, so that nothing was added"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "known"
+        ],
+        "title": "Uploaded"
+      },
+      "User": {
+        "properties": {
+          "disabled": {
+            "type": "boolean",
+            "title": "Disabled",
+            "description": "Cannot sign in, and their keys do not work meanwhile",
+            "default": false
+          },
+          "fix_panels": {
+            "type": "boolean",
+            "title": "Fix Panels",
+            "default": false
+          },
+          "edit_details": {
+            "type": "boolean",
+            "title": "Edit Details",
+            "default": false
+          },
+          "see_progress": {
+            "type": "boolean",
+            "title": "See Progress",
+            "description": "How scans and the panel finder go",
+            "default": false
+          },
+          "upload": {
+            "type": "boolean",
+            "title": "Upload",
+            "default": false
+          },
+          "download": {
+            "type": "boolean",
+            "title": "Download",
+            "default": false
+          },
+          "share": {
+            "type": "boolean",
+            "title": "Share",
+            "description": "Their collections, with everyone",
+            "default": false
+          },
+          "all_libraries": {
+            "type": "boolean",
+            "title": "All Libraries",
+            "default": true
+          },
+          "libraries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Libraries",
+            "description": "The ids of theirs, when not all",
+            "default": []
+          },
+          "tag_access": {
+            "type": "string",
+            "enum": [
+              "all",
+              "only",
+              "except"
+            ],
+            "title": "Tag Access",
+            "description": "Whether they see all titles, only those with one of their access tags, or all but those",
+            "default": "only"
+          },
+          "access_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Access Tags",
+            "description": "The ids",
+            "default": []
+          },
+          "age_limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  0,
+                  10,
+                  13,
+                  17
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Limit",
+            "description": "The highest age of what they see. Null for none"
+          },
+          "unrated": {
+            "type": "boolean",
+            "title": "Unrated",
+            "description": "With an age limit, whether they see what has no age",
+            "default": false
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "admin": {
+            "type": "boolean",
+            "title": "Admin"
+          },
+          "comics": {
+            "type": "integer",
+            "title": "Comics",
+            "description": "How many titles they see"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "admin",
+          "comics"
+        ],
+        "title": "User"
+      },
+      "Users": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/User"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "Users"
       },
       "Year": {
         "properties": {

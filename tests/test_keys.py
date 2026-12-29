@@ -32,7 +32,7 @@ def test_a_key_is_shown_once_and_only_its_sums_are_kept(signed, store):
     key = answer.json()["key"]
     assert re.fullmatch(r"([a-km-np-z2-9]{4}-){4}[a-km-np-z2-9]{4}", key)
     [found] = signed.get("/api/me/keys").json()
-    assert found == {"id": answer.json()["id"], "name": "Kobo", "created": pytest.approx(time.time(), abs=9), "expires": None, "used": None}
+    assert found == {"id": answer.json()["id"], "name": "Kobo", "created": pytest.approx(time.time(), abs=9), "expires": None, "used": None, "admin": False}
     kept = b"".join(p.read_bytes() for p in store.data.glob("panelglide.db*"))
     md5 = [hashlib.md5(form.encode()).hexdigest() for form in (key, tidy(key))]
     assert not any(secret.encode() in kept for secret in (key, tidy(key), *md5))
@@ -134,4 +134,4 @@ def test_a_database_from_before_gets_them(store):
             db.execute(f"DROP TABLE {table}")
     again = type(store)(store.data)
     assert again.key_user(again.add_key("admin", "Kobo", None)["key"])["id"] == "admin"
-    assert (store.data / "panelglide-before-v38.db").is_file()
+    assert (store.data / "panelglide-before-v39.db").is_file()

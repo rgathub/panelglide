@@ -356,14 +356,14 @@ function ToCopy({ label, button, value, fresh }: { label: string; button: string
 
 function OtherApps() {
   const { me } = useMe(), { data: keys, error, reload } = useLoad<Key[]>("me/keys");
-  const [making, setMaking] = useState(false), [made, setMade] = useState(""), [problem, setProblem] = useState("");
+  const [making, setMaking] = useState(false), [manages, setManages] = useState(false), [days, setDays] = useState(""), [made, setMade] = useState(""), [problem, setProblem] = useState("");
   const form = useRef<HTMLFormElement>(null), first = useRef<HTMLInputElement>(null);
   useEffect(() => { if (making) first.current?.focus(); }, [making]);
   const make = async (e: Event) => {
     e.preventDefault();
     const given = new FormData(form.current!);
     try {
-      const { key } = await api<{ key: string }>("me/keys", { method: "POST", body: { name: given.get("name"), days: Number(given.get("days")) || null, password: given.get("password") } });
+      const { key } = await api<{ key: string }>("me/keys", { method: "POST", body: { name: given.get("name"), admin: manages, days: Number(days) || null, password: given.get("password") } });
       setProblem("");
       setMaking(false);
       setMade(key);
@@ -383,7 +383,7 @@ function OtherApps() {
       {error && <p class="problem" role="alert">{error}</p>}
       <ul class="rows keys">{keys?.map((k) => (
         <li key={k.id}>
-          <span>{k.name}<small>{k.used === null ? t("Not used yet.") : t("Last used {{day}}.", { day: dayName(k.used) })}{k.expires !== null && ` ${k.expires * 1000 < Date.now() ? t("It has stopped working") : t("Stops {{day}}", { day: dayName(k.expires) })}`}</small></span>
+          <span>{k.name}<small>{k.admin && `${t("Admin key.")} `}{k.used === null ? t("Not used yet.") : t("Last used {{day}}.", { day: dayName(k.used) })}{k.expires !== null && ` ${k.expires * 1000 < Date.now() ? t("It has stopped working") : t("Stops {{day}}", { day: dayName(k.expires) })}`}</small></span>
           <div><Asking button={t("Remove")} what={t("Remove {{name}}", { name: k.name })} sure={t("Remove this key")} onYes={async () => {
             await api(`me/keys/${k.id}`, { method: "DELETE" });
             await reload();
@@ -397,14 +397,18 @@ function OtherApps() {
       </div> : making ? <form ref={form} class="password" onSubmit={make}>
         <input name="username" autocomplete="username" value={me.name} readOnly hidden />
         <label>{t("What is it for?")}<input ref={first} class="field" name="name" placeholder={t("Kobo")} maxLength={100} autocomplete="off" required /></label>
-        <label>{t("Stops working")}<select class="field" name="days">
+        {me.admin && <label>{t("What may it do?")}<select class="field" value={manages ? "manage" : ""} onChange={(e) => { const all = e.currentTarget.value === "manage"; setManages(all); setDays(all ? "90" : ""); }}>
+          <option value="">{t("Read, as you")}</option><option value="manage">{t("Manage the library")}</option>
+        </select></label>}
+        {manages && <p><small>{t("For a script or an AI agent that you trust. Through the API it can scan, upload, change details and panels, move titles to the trash and say what users may see. It cannot empty the trash, delete users, or change admins, passwords and keys. It does not work in e-readers.")}</small></p>}
+        <label>{t("Stops working")}<select class="field" name="days" value={days} onChange={(e) => setDays(e.currentTarget.value)}>
           <option value="">{t("Never")}</option><option value="30">{t("After 30 days")}</option><option value="90">{t("After 90 days")}</option><option value="365">{t("After a year")}</option>
         </select></label>
         <label>{t("Your own password")}<input class="field" type="password" name="password" autocomplete="current-password" required /></label>
         <p><small>{t("Changing your password removes all keys.")}</small></p>
         <button class="button main">{t("Make the key")}</button> <button type="button" class="button" onClick={() => { setMaking(false); setProblem(""); }}>{t("Cancel")}</button>
         <p class="problem" role="alert">{problem}</p>
-      </form> : <button type="button" class="button" onClick={() => setMaking(true)}>{t("New key")}</button>}
+      </form> : <button type="button" class="button" onClick={() => { setManages(false); setDays(""); setMaking(true); }}>{t("New key")}</button>}
     </section>
   );
 }

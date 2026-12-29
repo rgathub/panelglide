@@ -69,7 +69,7 @@ export type User = {
 /** Where this user is signed in. `device` is empty and `used` nothing when it is not known. */
 export type Device = { id: string; device: string; used: number | null; current: boolean };
 /** A key for another app. Its text is only known when it is made. */
-export type Key = { id: string; name: string; created: number; expires: number | null; used: number | null };
+export type Key = { id: string; name: string; created: number; expires: number | null; used: number | null; /** Whether it manages the library too. */ admin: boolean };
 export type Tag = { id: string; name: string; comics: number; users: string[] };
 /** All genres and tags of the files, and those the admin gave another name, or none to leave them out. */
 export type Genres = { genres: string[]; /** Those that are a genre and a tag, in any library. */ both: string[]; changed: { genre: string; name: string }[] };

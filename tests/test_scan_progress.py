@@ -96,6 +96,7 @@ def test_nobody_has_the_right_after_an_upgrade(client, store):
         db.execute("ALTER TABLE comics DROP COLUMN finder")
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("ALTER TABLE users DROP COLUMN admin")
+        db.execute("ALTER TABLE keys DROP COLUMN admin")
         db.execute("PRAGMA user_version=33")
     again = Store(store.data)
     assert not again.user(ann.id)["watch"]

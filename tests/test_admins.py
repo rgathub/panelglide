@@ -94,6 +94,7 @@ def test_users_from_before_are_no_admins(tmp_path):
     key = store.save_user(name="Ann", password=NEW, edit=True)
     with store.db() as db:
         db.execute("ALTER TABLE users DROP COLUMN admin")
+        db.execute("ALTER TABLE keys DROP COLUMN admin")
         db.execute("PRAGMA user_version=37")
     assert Store(tmp_path).user(key)["admin"] == 0
 
