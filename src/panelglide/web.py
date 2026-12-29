@@ -1,6 +1,7 @@
 """The app: its services and routes put together, and the web app's files."""
 import gzip
 import hashlib
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from .updates import Updates
 from .uploads import Problem, Uploads
 
 STATIC = Path(__file__).with_name("static")
+ASSET = re.compile(r"[\w-][\w.-]*")
 PACKED = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json"}      # what gets much smaller
 
 
@@ -148,7 +150,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     def asset(name: str, request: Request):
         # Built files have a hash in their name, so a name never gets new contents
         try:
-            file = next(f for f in (static / "assets").iterdir() if f.name == name and f.is_file())      # so no name leads anywhere else
+            file = next(f for f in (static / "assets").iterdir() if f.name == name and ASSET.fullmatch(f.name) and f.is_file())      # so no name leads anywhere else
         except (StopIteration, OSError):
             raise HTTPException(404, "No such file") from None
         headers = {"Cache-Control": "public, max-age=31536000, immutable"}
