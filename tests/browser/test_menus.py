@@ -140,7 +140,7 @@ def test_a_library_that_waits_for_its_scan_says_so(page, server):
 
 def test_the_panel_finder_tells_finding_panels_from_looking_for_files(page, server):
     """Panels are found in a library while its folder waits to be looked through."""
-    older = [0]
+    older, away = [0], [False]
 
     def busy(route):
         answer = route.fetch()
@@ -149,7 +149,7 @@ def test_the_panel_finder_tells_finding_panels_from_looking_for_files(page, serv
         third = {**second, "id": "third", "name": "Third"}
         found["libraries"].append(third)
         first.update(scanning=True, in_line=False, running=True, counts={}, missing=0, later=0)
-        third.update(scanning=False, in_line=False, running=True, counts={"queued": 635}, missing=0, later=0, older=older[0])
+        third.update(scanning=False, in_line=False, running=True, counts={"queued": 635}, missing=0, later=0, older=older[0], away=away[0])
         second.update(scanning=True, in_line=True, running=True, counts={"done": 3, "queued": 631, "processing": 1}, missing=0, later=0)
         found["current"] = {"id": "x", "title": "Stray", "page_count": 202, "pages_done": 60, "library": second["id"]}
         route.fulfill(response=answer, json=found)
@@ -165,6 +165,11 @@ def test_the_panel_finder_tells_finding_panels_from_looking_for_files(page, serv
         expect(one.get_by_role("button", name="Rescan")).to_have_text(says)
         expect(one.get_by_role("button", name="Rescan")).to_be_disabled()
     older[0] = 14       # others that only a Rescan takes
+    expect(third.get_by_role("button", name="Rescan")).to_have_text("Rescan")
+    expect(third.get_by_role("button", name="Rescan")).to_be_enabled()
+    older[0] = 0
+    expect(third.get_by_role("button", name="Rescan")).to_have_text("Waiting")
+    away[0] = True      # nothing goes on while its folder is not there
     expect(third.get_by_role("button", name="Rescan")).to_have_text("Rescan")
     expect(third.get_by_role("button", name="Rescan")).to_be_enabled()
 

@@ -793,3 +793,16 @@ def test_a_count_that_fails_does_not_stop_the_scans(store, folders, monkeypatch,
     scanner.run()
     scanner.run()
     assert capsys.readouterr().out.count("not counted: no more room") == 2
+
+
+def test_the_status_says_that_queued_comics_wait_for_their_folder(client, folders):
+    shelf = folders.root("comics")
+
+    def away():
+        return client.get("/api/status").json()["libraries"][0]["away"]
+    assert away() is False
+    gone = shelf.with_name("elsewhere")
+    shelf.rename(gone)
+    assert away() is True
+    gone.rename(shelf)
+    assert away() is False

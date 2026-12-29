@@ -193,8 +193,8 @@ function PanelFinder() {
           const doing = current ? t("{{title}}: page {{page}} of {{pages}}.", { title: current.title, page: current.pages_done, pages: current.page_count || "?" })
             : !l.running ? (!left ? t("Off, so new comics get no panels.") : t("Off, {{count}} comics without panels.", { count: left }))
             : !left ? (total && !waits && !l.scanning ? t("Nothing left to do.") : "") : s.current ? t("Waiting for another library.") : me.admin ? t("Getting ready.") : t("Waiting for its turn.");
-          // Its panels are asked for already, all that a Rescan would take. "" when there is something left to press it for
-          const under = current && l.running ? t("Finding panels") : l.scanning && !l.in_line ? t("Scanning") : l.scanning || (l.running && left) ? t("Waiting") : "";
+          // What was asked for goes on, or waits for others. "" when nothing does, or a Rescan would take more comics. New files meanwhile: Rescan in Libraries
+          const under = current && l.running ? t("Finding panels") : l.scanning && !l.in_line ? t("Scanning") : l.scanning || (l.running && left && !l.away) ? t("Waiting") : "";
           const asked = l.scanning || !waits && !l.older ? under : "";
           const failed = comics.filter((c) => c.library === l.id && c.state === "failed" && !c.missing);
           return (
