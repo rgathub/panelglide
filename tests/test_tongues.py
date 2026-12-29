@@ -1,5 +1,7 @@
 """Languages of the app that the admin adds."""
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from helpers import sign_in
@@ -73,3 +75,22 @@ def test_two_at_once_do_not_get_into_each_others_way(tmp_path):
         assert all(pool.map(lambda data: tongues.save("nl", data), files * 6))
     assert tongues.read("nl") in [json.loads(data) for data in files]
     assert [f.name for f in tongues.folder.iterdir()] == ["nl.json"]
+
+
+def test_a_language_is_saved_while_others_read_it(tmp_path):
+    """Windows refuses to replace a file that is being read."""
+    tongues, texts = Tongues(tmp_path), json.dumps({"Home": "Thuis"}).encode()
+    tongues.save("nl", texts)
+    done = threading.Event()
+
+    def reads():
+        while not done.is_set():
+            assert tongues.read("nl") and tongues.all()
+        return True
+    with ThreadPoolExecutor(4) as pool:
+        readers = [pool.submit(reads) for _ in range(4)]
+        try:
+            assert all(tongues.save("nl", texts) for _ in range(300))
+        finally:
+            done.set()
+        assert all(reader.result() for reader in readers)

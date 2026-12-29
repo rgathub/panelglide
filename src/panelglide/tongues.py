@@ -36,11 +36,15 @@ def texts_of(data):
 class Tongues:
     def __init__(self, data):
         self.folder = data / "languages"
-        self._saving = threading.Lock()
+        self._using = threading.Lock()      # Windows does not let a file be replaced or deleted while it is read, or by two at once
 
     def _file(self, code):
         code = code_of(code)
         return self.folder / f"{code}.json" if code else None
+
+    def _bytes(self, file):
+        with self._using:
+            return file.read_bytes()
 
     def all(self):
         """The codes, each with something that changes when its texts do."""
@@ -48,7 +52,7 @@ class Tongues:
         for file in sorted(self.folder.glob("*.json")) if self.folder.is_dir() else ():
             if code_of(file.stem) == file.stem:
                 try:
-                    found[file.stem] = hashlib.md5(file.read_bytes(), usedforsecurity=False).hexdigest()[:12]
+                    found[file.stem] = hashlib.md5(self._bytes(file), usedforsecurity=False).hexdigest()[:12]
                 except OSError:      # deleted meanwhile
                     pass
         return found
@@ -57,7 +61,7 @@ class Tongues:
         """None if there is no such language."""
         file = self._file(code)
         try:
-            return texts_of(file.read_bytes()) if file else None
+            return texts_of(self._bytes(file)) if file else None
         except FileNotFoundError:
             return None
 
@@ -70,7 +74,7 @@ class Tongues:
         temporary = self.folder / f"{file.stem}.{secrets.token_hex(4)}.tmp"
         try:
             temporary.write_text(json.dumps(texts, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-            with self._saving:      # Windows does not let two replace the same file
+            with self._using:
                 temporary.replace(file)
         finally:
             temporary.unlink(missing_ok=True)
@@ -80,5 +84,6 @@ class Tongues:
         file = self._file(code)
         if not file or not file.exists():
             return False
-        file.unlink()
+        with self._using:
+            file.unlink()
         return True
