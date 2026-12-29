@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import rows, sign_in
+from helpers import REAL_COST, rows, sign_in
 
 from panelglide import __version__
 from panelglide.accounts import STANDARD, hashed, matches
@@ -33,6 +33,11 @@ def test_passwords_are_salted_and_not_kept():
     one, two = hashed("péss"), hashed("péss")
     assert one != two and "péss" not in one and matches("péss", one) and matches("péss", two)
     assert not matches("pess", one) and not matches("", None) and not matches("", "")
+
+
+def test_passwords_are_slow_to_guess(slow_passwords):
+    assert REAL_COST == {"n": 2 ** 14, "r": 8, "p": 1}     # a lower one is only for the tests
+    assert matches("péss", hashed("péss"))
 
 
 def test_fresh_install_opens_only_the_form_for_a_new_password(store, library, capsys):
@@ -159,7 +164,7 @@ def test_two_people_on_one_comic(client, store):
     assert (len(a["days"]), a["finished"]["all"], len(b["days"]), b["finished"]["all"]) == (1, 0, 0, 1)
 
 
-def test_reset_command_while_the_app_runs(client, store, library):
+def test_reset_command_while_the_app_runs(slow_passwords, client, store, library):
     sign_in(client)
     env = {**os.environ, "PANELGLIDE_DATA": str(store.data), "PANELGLIDE_LIBRARY": str(library), "PYTHONPATH": SRC}
     done = subprocess.run([sys.executable, "-m", "panelglide", "reset-admin"], env=env, capture_output=True, text=True, timeout=60)

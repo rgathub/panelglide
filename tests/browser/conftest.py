@@ -7,7 +7,7 @@ import time
 import pytest
 import uvicorn
 from helpers import model_files
-from screen import ADMIN, Detector, add_comic, expect, novel, sign_in, sums, sync_api
+from screen import ADMIN, Detector, add_comic, expect, novel, sums, sync_api
 
 from panelglide import worker
 from panelglide.libraries import Folders
@@ -102,8 +102,9 @@ def page(browser, server):
     page.on("console", lambda m: m.type == "error" and "401" not in m.text and page.problems.append(m.text))
     page.on("pageerror", lambda e: page.problems.append(str(e)))
     page.on("request", lambda r: r.url.startswith((server.url, "blob:")) or page.problems.append(r.url))
+    # Without the form, which has tests of its own: that saves a second look at the app in each test
+    assert context.request.post(server.url + "/api/login", data={"name": "admin", "password": "secret"}).ok
     page.goto(server.url)
-    sign_in(page, "secret")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     yield page
     context.close()

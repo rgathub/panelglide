@@ -15,7 +15,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from panelglide import worker
+from panelglide import accounts, worker
 from panelglide.detect import Detection
 from panelglide.fetch import FetchError
 from panelglide.finders import FILES, PAIR
@@ -23,6 +23,7 @@ from panelglide.order import Box
 from panelglide.web import Scanner, create_app
 
 NEW = "a longer one"
+REAL_COST = dict(accounts.COST)       # before conftest.py makes it a low one
 
 
 def give(client, kid, *comics, tagged=True):
