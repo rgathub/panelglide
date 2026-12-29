@@ -134,9 +134,12 @@ export type Year = {
 
 export type Status = {
   /** `running` while panels are looked for in it. */
-  /** `sure`: how sure the finder must be of a page to split it, in percent. `older`: comics done before it saved how sure it is. `later`: those that a Rescan without panels found. */
+  /** `sure`: how sure the finder must be of a page to split it, in percent. `older`: comics that another finder did, or an older version of this one. `later`: those that a Rescan without panels found. */
   libraries: { id: string; name: string; running: boolean; sure: number; older: number; later: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; /** It is scanned after another library. */ in_line: boolean; /** For the admin. */ error: string | null }[];
   /** The one comic that is worked on now, of all libraries. */
   current: (Pick<Comic, "id" | "title" | "page_count" | "pages_done"> & { library: string }) | null; pages_per_minute: number | null;
   worker: { device?: string; warning?: string } | null;
+  /** How low and high `sure` can be set for the chosen finder. */ least: number; most: number;
+  /** For the admin. `missing`: model files that are not in the models folder. `with_app`: its model comes with the app. */
+  finders: { id: "own" | "pair"; chosen: boolean; missing: string[]; with_app: boolean }[] | null;
 };

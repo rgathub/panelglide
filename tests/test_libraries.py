@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from helpers import Detector, make_comic, rows, sign_in
 
 from panelglide import worker
+from panelglide.finders import Finders
 from panelglide.libraries import Folders
 from panelglide.scan import _set_kind, scan
 from panelglide.store import Store
@@ -477,7 +478,7 @@ def test_models_that_do_not_load_pause_every_library(client, store, folders, mon
     monkeypatch.setattr(worker.threading, "Event", Stop)
     monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
     store.set_finding(True)
-    worker.run(store, folders, None)
+    worker.run(store, folders, Finders(store.data / "models"))
     status = client.get("/api/status").json()
     assert not any(one["running"] for one in status["libraries"]) and status["worker"]["warning"] == "no models"
     assert {c["state"] for c in client.get("/api/comics").json()} == {"queued"}
@@ -566,7 +567,7 @@ def in_line(store):
     taken = []
     while comic := store.claim():
         taken.append(comic["title"])
-        store.finish(comic, {"comic": {k: comic[k] for k in ("path", "size", "mtime", "fingerprint")}, "pages": []})
+        store.finish(comic, {"comic": {k: comic[k] for k in ("path", "size", "mtime", "fingerprint")}, "detector": "pair-1", "pages": []})
     return sorted(taken)
 
 
@@ -647,7 +648,7 @@ def test_a_comic_that_comes_back_in_a_rescan_without_panels_waits_too(client, st
 
 def test_a_rescan_without_panels_does_not_find_older_ones_again(found, store):
     with store.db() as db:
-        db.execute("UPDATE comics SET splits=NULL")
+        db.execute("UPDATE comics SET splits=NULL, finder=NULL")
     quietly(found)
     assert store.claim() is None
     found.post("/api/libraries/main/scan")

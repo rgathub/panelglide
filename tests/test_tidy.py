@@ -239,6 +239,7 @@ def test_an_upgrade_parts_tags_and_genres(client, store, library):
         db.execute("UPDATE comic_info SET found=json_set(json_remove(found, '$.labels', '$.genres'), '$.tags', json('[\"War\", \"Loan\"]')) WHERE json_extract(found, '$.labels') IS NOT NULL")
         db.execute("INSERT INTO comic_tags VALUES (?,1,'Loan'),(?,0,'Manga')", (ids["three"], ids[GOOD]))
         db.execute("DROP TABLE comic_labels")
+        db.execute("ALTER TABLE comics DROP COLUMN finder")
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("PRAGMA user_version=31")
     Store(store.data)

@@ -3,6 +3,7 @@ import contextlib
 import threading
 import time
 
+from .finders import Finders
 from .libraries import Folders
 from .scan import scan
 from .uploads import Problem
@@ -11,7 +12,8 @@ SCAN_HOURS = 24
 
 
 class Scanner:
-    def __init__(self, store, library):
+    def __init__(self, store, library, finders=None):
+        self.finders = finders or Finders(store.data / "models")
         self.store, self.folders, self.lock, self.wanted = store, Folders.of(library), threading.Lock(), set()
         self.panels = {}        # of those wanted, by library, what is asked, see `run`
         self.asking, self.changed, self.doing = threading.Lock(), threading.Event(), set()     # `doing`: what is left of the scan that goes on
@@ -79,7 +81,9 @@ class Scanner:
                 for what, n in scan(self.store, self.folders, one["id"], rescan is not False).items():
                     counts[what] = counts.get(what, 0) + n
                 if rescan:         # a Rescan of this library, not one of all. After it, so that new files are not behind these
-                    self.store.find_again(one["id"])
+                    finder = self.finders.chosen(self.store)
+                    if not self.finders.missing(finder):        # else it would only switch finding off
+                        self.store.find_again(one["id"], finder)
             except Exception as e:
                 errors[one["id"]] = str(e)
             self.doing = self.doing - {one["id"]}

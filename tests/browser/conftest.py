@@ -5,6 +5,7 @@ import time
 
 import pytest
 import uvicorn
+from helpers import model_files
 from screen import ADMIN, Detector, add_comic, expect, novel, sign_in, sums, sync_api
 
 from panelglide import worker
@@ -42,6 +43,8 @@ def server(tmp_path, request):
     uploads.mkdir()
     before = sums(library), sums(more / "manga")
     store = Store(tmp_path / "data")
+    model_files(store)
+    store.set("finder", "pair")
     with store.db() as db:
         db.execute("UPDATE libraries SET folder='comics', removed=0 WHERE id='main'")
         db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', 'uploads')")

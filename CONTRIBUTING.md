@@ -90,8 +90,8 @@ Afterwards run `python tools/texts.py` if the server says something new, then `n
   in Edit details.
 - **Access:** every new endpoint must check the user's rights and tags, the same
   way the existing ones do, and have a test that a user without them is refused.
-- **Models:** never add the panel models to the repository or an image; their
-  licenses don't allow it.
+- **Models:** never add a panel model to the repository. Only PanelGlide's own may be
+  in an image, where the build downloads it; the licenses of the others don't allow it.
 - **Dependencies:** keep them few, and pin GitHub Actions to commits. A new Python package goes
   in `pyproject.toml` and the `.in` files in `requirements/`; then run
   `sh requirements/lock.sh`, which needs [uv](https://docs.astral.sh/uv/). Record what the web

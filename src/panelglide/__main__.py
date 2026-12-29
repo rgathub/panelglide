@@ -11,6 +11,7 @@ import uvicorn
 
 from . import worker
 from .accounts import ADMIN, STANDARD
+from .finders import Finders
 from .libraries import Folders
 from .match import Providers
 from .store import Store
@@ -76,7 +77,8 @@ def main():
         store.set_password(ADMIN, STANDARD)
         sys.exit(print(f"Sign in as {ADMIN} with the password {STANDARD}, then choose a new one."))
     library = Folders(library)
-    scanner = Scanner(store, library)
+    finders = Finders(setting("MODELS", str(data / "models")))
+    scanner = Scanner(store, library, finders)
     # Only for the first start or the upgrade. After that its file may be gone
     password = None if store.user(ADMIN)["password"] else setting("PASSWORD")
     providers = Providers(setting("GOOGLE_KEY"), setting("COMICVINE_KEY"), setting("METRON_USER"), setting("METRON_PASSWORD"))
@@ -85,7 +87,7 @@ def main():
     stopping = threading.Event()
     if check == "on":
         updates.start(stopping)
-    args = (store, library, Path(setting("MODELS", str(data / "models"))), device, threads)
+    args = (store, library, finders, device, threads)
     keeper = threading.Thread(target=keep_alive, args=(multiprocessing.get_context("spawn"), args, stopping))
     # Uvicorn sends itself the signal again once it has shut down. Without this it would end the app there, and leave the worker behind
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())

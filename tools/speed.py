@@ -1,11 +1,12 @@
-"""Time each model on generated pages: speed.py MODELS DEVICE"""
+"""Time each model that is there on generated pages: speed.py MODELS DEVICE"""
 import sys
 import time
 
 import numpy as np
 
+from panelglide.finders import FILES, Finders
 from panelglide.model import load
-from panelglide.worker import MODELS
+from panelglide.worker import KINDS
 
 
 def page(seed, w=1600, h=2400):
@@ -25,13 +26,17 @@ def page(seed, w=1600, h=2400):
 
 
 pages = [page(i) for i in range(12)]
-for kind, name in MODELS:
+finders = Finders(sys.argv[1])
+for kind, file in [pair for finder in FILES for pair in zip(KINDS[finder], finders.files(finder))]:
+    if not file.is_file():
+        print(f"{file.name} is not there", flush=True)
+        continue
     started = time.perf_counter()
-    model = load(f"{sys.argv[1]}/{name}", kind, sys.argv[2], threads=4)
+    model = load(file, kind, sys.argv[2], threads=4)
     ready, times, boxes = time.perf_counter() - started, [], []
     for im in pages:
         started = time.perf_counter()
         boxes.append(len(model.detect(im).boxes))
         times.append(time.perf_counter() - started)
-    print(f"{name} on {model.device}: median {np.median(times) * 1000:.0f} ms, max {max(times) * 1000:.0f} ms, "
+    print(f"{file.name} on {model.device}: median {np.median(times) * 1000:.0f} ms, max {max(times) * 1000:.0f} ms, "
           f"load {ready:.0f} s, boxes {boxes}", flush=True)

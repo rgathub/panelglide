@@ -93,6 +93,7 @@ def test_nobody_has_the_right_after_an_upgrade(client, store):
     sign_in(client)
     ann = person(client)
     with sqlite3.connect(store.data / "panelglide.db") as db:
+        db.execute("ALTER TABLE comics DROP COLUMN finder")
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("PRAGMA user_version=33")
     again = Store(store.data)

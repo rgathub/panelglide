@@ -51,12 +51,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { gpu: intel, latest: latest, suffix: "" }
-          - { gpu: nvidia, latest: cuda, suffix: -cuda }
+          - { gpu: intel, model: own, latest: latest, suffix: "" }
+          - { gpu: intel, model: none, latest: slim, suffix: -slim }
+          - { gpu: nvidia, model: own, latest: cuda, suffix: -cuda }
+          - { gpu: nvidia, model: none, latest: cuda-slim, suffix: -cuda-slim }
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: image-${{ matrix.gpu }}
+          name: image-${{ matrix.gpu }}-${{ matrix.model }}
       - name: Load the image that was checked
         run: zstd -dc image.tar.zst | docker load
       - id: meta

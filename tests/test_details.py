@@ -133,6 +133,7 @@ def test_genres_corrected_before_the_tags_had_their_place(store, library):
         db.execute("DELETE FROM comic_labels")
         db.executemany("INSERT INTO comic_tags VALUES (?,?,?)", [(comic["id"], i, name) for i, name in enumerate(("Manga", "Fantasy", "Heist"))])
         db.execute("INSERT INTO corrected VALUES (?,'genres',?)", (comic["id"], json.dumps(tags)))
+        db.execute("ALTER TABLE comics DROP COLUMN finder")
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("PRAGMA user_version=31")
     store = Store(store.data)
@@ -153,6 +154,7 @@ def test_a_correction_that_only_took_nothing_off_is_none_any_more(store, library
         db.execute("DELETE FROM comic_labels")
         db.executemany("INSERT INTO comic_tags VALUES (?,?,?)", [(comic["id"], i, name) for i, name in enumerate(tags)])
         db.execute("INSERT INTO corrected VALUES (?,'genres','[\"Manga\"]')", (comic["id"],))
+        db.execute("ALTER TABLE comics DROP COLUMN finder")
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("PRAGMA user_version=31")
     store = Store(store.data)
@@ -169,6 +171,7 @@ def as_before(store, comic_id, genres, found):
         db.execute("DELETE FROM comic_info")      # as the update does, where it has tags
         db.executemany("INSERT INTO comic_tags VALUES (?,?,?)", [(comic_id, i, name) for i, name in enumerate(genres)])
         db.execute("INSERT INTO corrected VALUES (?,'genres',?)", (comic_id, json.dumps(found)))
+        db.execute("ALTER TABLE comics DROP COLUMN finder")
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("PRAGMA user_version=31")
     return Store(store.data)

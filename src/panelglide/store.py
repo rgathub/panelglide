@@ -12,6 +12,7 @@ from pathlib import Path
 from . import details, keys, names
 from .access import rule
 from .accounts import ADMIN, STANDARD, hashed
+from .finders import DONE_BY, OWN, SURENESS, by
 from .order import order
 from .shelves import folded, series_key
 
@@ -26,7 +27,7 @@ CREATE TABLE IF NOT EXISTS comics (
   unsure_pages INTEGER NOT NULL DEFAULT 0, added REAL NOT NULL, processed REAL,
   description TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', year INTEGER,
   cover INTEGER NOT NULL DEFAULT 0, cover_page INTEGER, own_cover TEXT NOT NULL DEFAULT '',
-  uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', stars REAL, splits TEXT,
+  uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', stars REAL, splits TEXT, finder TEXT,
   language TEXT NOT NULL DEFAULT '', isbn TEXT NOT NULL DEFAULT '', published TEXT NOT NULL DEFAULT '',
   sorts TEXT NOT NULL DEFAULT '', own TEXT NOT NULL DEFAULT '', more TEXT NOT NULL DEFAULT '', UNIQUE (library, path));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
@@ -113,7 +114,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 34    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 35    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -127,7 +128,7 @@ VERSION = 34    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 29: authors. 30: the trash, and copies of a title that are meant to be there
                 # 31: names of authors, series and publishers, and looking up many titles. 32: the tags of the files, apart from genres
                 # 33: what a scan saw of a title, so that it is only read again when that changes
-                # 34: who may see how scans go
+                # 34: who may see how scans go. 35: which panel finder did a comic
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -242,7 +243,6 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 USED_SECONDS = 3600      # how exactly the last use of a sign-in, or a key, is known
-SURENESS = 85        # percent
 MOST_HIGHLIGHTS = 5000      # of one user in one book
 # How far in a book one is, from 0 to 1, by the length of its text, and the last paragraph that began on the screen
 TO_VERSION_23 = """
@@ -324,8 +324,14 @@ INSERT OR REPLACE INTO settings SELECT 'part:' || comic_id, 'true' FROM correcte
 # What a scan saw of a title, see `scan._seen`
 TO_VERSION_33 = "CREATE TABLE IF NOT EXISTS looked (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);"
 TO_VERSION_34 = "ALTER TABLE users ADD COLUMN watch INTEGER NOT NULL DEFAULT 0;"
+# The panel finder that did a comic. NULL if none did, or one from before it saved how sure it is
+TO_VERSION_35 = """
+ALTER TABLE comics ADD COLUMN finder TEXT;
+UPDATE comics SET finder='pair-1' WHERE splits IS NOT NULL;
+"""
 MOST_FILTERS = 50
 MOST_LOOKS = 20
+FINDER_KEYS = {finder: "own" if finder == OWN else "sure" for finder in SURENESS}      # `sure` is from before there was a choice
 FROM_FILES = "SELECT comic_id, tag AS name FROM comic_tags UNION ALL SELECT comic_id, name FROM comic_labels"     # genres and tags, which are renamed alike
 HIGHLIGHT = "id, chapter, panel, start, end, text, color, note, created"
 FORGOTTEN = "EXISTS (SELECT 1 FROM forgotten f WHERE f.library=o.library AND f.path=o.path AND f.size=o.size AND f.mtime=o.mtime)"
@@ -337,6 +343,11 @@ NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND c
 def _split(sure, asked):
     """Whether a page that the finder is this `sure` of is split in a library that asks for so many percent."""
     return sure * 100 >= asked
+
+
+def _asked(chosen, finder):
+    """How sure this finder must be of a page to split it, in percent. `chosen`: what was set for the library, for each finder."""
+    return (chosen or {}).get(FINDER_KEYS[finder], SURENESS[finder])
 
 
 def _hidden(db, user):
@@ -385,7 +396,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -533,9 +544,13 @@ class Store:
             self.write_json(self.panels / f"{comic['id']}.json",
                             {**saved, "comic": {**saved["comic"], **{k: comic[k] for k in ("size", "mtime", "fingerprint")}}})
 
-    def found_before(self, comic):
-        """The pages as they were found the last time, by name, if the file is still the same."""
-        return {p["name"]: p for p in self.read_panels(comic["id"])["pages"]} if self._same_file(comic) else {}
+    def found_before(self, comic, finder):
+        """The pages as they were found the last time, by name, if the file is still the same. How sure another finder was means nothing for this one."""
+        if not self._same_file(comic):
+            return {}
+        result = self.read_panels(comic["id"])
+        same = by(result.get("detector")) == by(finder)
+        return {p["name"]: p if same else {k: v for k, v in p.items() if k != "sure"} for p in result["pages"]}
 
     def release(self, comic_id):
         """Put a comic back because of a pause or shutdown, which is not its fault."""
@@ -557,9 +572,9 @@ class Store:
         self.write_json(self.panels / f"{comic['id']}.json", result)
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")       # a correction meanwhile is counted here, or counts after this
-            db.execute("UPDATE comics SET state='done', attempts=0, page_count=?, pages_done=?, unsure_pages=?, splits=?, "
+            db.execute("UPDATE comics SET state='done', attempts=0, page_count=?, pages_done=?, unsure_pages=?, splits=?, finder=?, "
                        "processed=? WHERE id=? AND state='processing' AND size=? AND mtime=?",
-                       (len(pages), len(pages), *self._unsure(comic["id"]), time.time(), comic["id"], comic["size"], comic["mtime"]))
+                       (len(pages), len(pages), *self._unsure(comic["id"]), result.get("detector"), time.time(), comic["id"], comic["size"], comic["mtime"]))
             db.execute(ANSWERED)
 
     def fail(self, comic_id, error):
@@ -662,11 +677,12 @@ class Store:
                     lists["tags"].setdefault(r[0], []).append(r[1])
             hidden, first = _hidden(db, user), _finished(db, user)
             views = {(r["library"], r["series"], r["comic_id"]): r["view"] for r in db.execute("SELECT * FROM views WHERE user_id=?", (user["id"],))}
-            asked = {r["key"].partition(":")[2]: json.loads(r["value"])["sure"] for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
+            asked = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
             opened = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='columns:' AND key<'columns;'")}
         for r in rows:
             if r["splits"]:
-                r["unsure_pages"] -= sum(_split(sure, asked.get(r["library"], SURENESS)) for sure in json.loads(r["splits"]))
+                least = _asked(asked.get(r["library"]), by(r["finder"]))
+                r["unsure_pages"] -= sum(_split(sure, least) for sure in json.loads(r["splits"]))
             # Comics from before the upgrade have no author rows until the next scan
             r["authors"] = lists["authors"].get(r["id"]) or ([r["authors"]] if r["authors"] else [])
             for name in ("genres", "labels", "tags", *details.NAMED):
@@ -1429,20 +1445,25 @@ class Store:
 
     # --- panel files ---
 
-    def sureness(self, library):
-        """How sure the finder must be of a page in this library to split it, in percent."""
-        return (self.get(f"splitting:{library}") or {}).get("sure", SURENESS)
+    def any_done(self):
+        """Whether panels were ever found here, also of comics that wait to be done again."""
+        with self.db() as db:
+            return bool(db.execute("SELECT 1 FROM comics WHERE kind='comic' AND (state='done' OR processed IS NOT NULL) LIMIT 1").fetchone())
 
-    def set_sureness(self, library, sure):
+    def sureness(self, library, finder):
+        """How sure this finder must be of a page in this library to split it, in percent. A comic follows the finder that did it."""
+        return _asked(self.get(f"splitting:{library}"), finder)
+
+    def set_sureness(self, library, finder, sure):
         """Takes effect at once: panels are chosen when a comic is opened, and pages counted when comics are listed."""
-        self.set(f"splitting:{library}", {"sure": sure})
+        self.set(f"splitting:{library}", {**(self.get(f"splitting:{library}") or {}), FINDER_KEYS[finder]: sure})
 
-    def find_again(self, library):
-        """Find the panels again of the comics that were done before the finder saved how sure it is, after all others, if it is on
+    def find_again(self, library, finder):
+        """Find the panels again of the comics that another finder did, or an older version of this one, after all others, if finding is on
         in this library. Not of those where that failed before: their page says why, and can try again. Returns how many."""
         with self.db() as db:
             old = db.execute("SELECT c.* FROM comics c JOIN libraries l ON l.id=c.library WHERE l.id=? AND l.finding=1 AND c.kind='comic' "
-                             "AND c.state='done' AND c.missing=0 AND c.splits IS NULL AND c.error=''", (library,)).fetchall()
+                             "AND c.state='done' AND c.missing=0 AND c.finder IS NOT ? AND c.error=''", (library, DONE_BY[finder])).fetchall()
         for one in old:
             self._mark_file(one)
         asked = []
@@ -1465,7 +1486,7 @@ class Store:
         result = self.read_panels(comic_id)
         if not result:
             return None
-        fixed, asked = self._corrections(comic_id), self.sureness(self.comic(comic_id)["library"])
+        fixed, asked = self._corrections(comic_id), self.sureness(self.comic(comic_id)["library"], by(result.get("detector")))
 
         def shown(page):
             fix = fixed.get(page["name"])

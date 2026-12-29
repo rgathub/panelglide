@@ -137,8 +137,12 @@ Corrections are kept in the database, never in your files, and a scan does not u
 |---|---|
 | `ghcr.io/rgathub/panelglide:cuda` | NVIDIA GPU |
 | `ghcr.io/rgathub/panelglide:latest` | Intel GPU or CPU |
+| `ghcr.io/rgathub/panelglide:cuda-slim` | NVIDIA GPU, without a panel model |
+| `ghcr.io/rgathub/panelglide:slim` | Intel GPU or CPU, without a panel model |
 
-These are the newest release. A release such as `v1.10.6` also has `1.10.6`, `1.10` and, for NVIDIA, `1.10.6-cuda` and `1.10-cuda`.
+The first two come with PanelGlide's own panel model and find panels at once. The slim ones are the same without it, for those who choose and download the [panel models](#panel-models) themselves.
+
+These are the newest release. A release such as `v1.10.6` also has `1.10.6` and `1.10`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 1.11.0 on.
 
 To build them yourself:
 
@@ -147,7 +151,9 @@ docker build --build-arg GPU=nvidia -t panelglide:cuda .
 docker build -t panelglide .
 ```
 
-Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda` after it in the first line for the NVIDIA image:
+With `--build-arg MODEL=none` they are the slim ones.
+
+Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda`, `-slim` or `-cuda-slim` after it in the first line for the other images:
 
 ```sh
 image=ghcr.io/rgathub/panelglide:1.10.6
@@ -162,12 +168,13 @@ On an NVIDIA GPU, with the NVIDIA driver and the NVIDIA Container Toolkit on the
 
 ```sh
 docker run -d --name panelglide --gpus all -p 8080:8080 \
-  -v /path/to/comics:/comics:ro -v panelglide-data:/data -v /path/to/models:/data/models:ro \
+  -v /path/to/comics:/comics:ro -v panelglide-data:/data \
   ghcr.io/rgathub/panelglide:cuda
 ```
 
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`. `stat -c %g /dev/dri/renderD128` tells the id.
 - CPU only: use the `latest` image, and leave out `--gpus all`.
+- With [panel models](#panel-models) that you downloaded: add `-v /path/to/models:/data/models:ro`.
 
 Or with Docker Compose. Both files are in the top folder of this repository, and one of them is all you need: download it and put your folders in.
 
@@ -178,36 +185,51 @@ Then open `http://<your server>:8080`:
 
 1. Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
 2. Add your libraries under Settings, Libraries. Each folder directly in the comics folder can be one, see [Libraries](#libraries).
-3. Switch on finding panels for each, in Settings, under Panel finder. It needs the two [panel models](#panel-models). While it is off, comics are read as full pages. For a single comic, press Find panels on its page instead. Once a comic is done, Find panels again on its page does it over, whether this is on or off. The panels you corrected by hand are kept.
+3. Switch on finding panels for each, in Settings, under Panel finder. The panel model comes with the image; at the top of that page you can choose [other ones](#panel-models). While it is off, comics are read as full pages. For a single comic, press Find panels on its page instead. Once a comic is done, Find panels again on its page does it over, whether this is on or off. The panels you corrected by hand are kept.
 
-   How sure the finder must be, under the same switch, decides which pages go panel to panel. It is 85% at first, and can be set from 70 to 90%: lower splits more pages, higher shows more pages whole. It is the finder's own estimate, not the share of pages that come out right: in a test on 120 of the pages it is less sure of, about 4 in 5 were right, at every setting. Pages with art outside the panels always need at least 85%. Changes take effect at once, for new comics and for those already done. Comics that were done before version 1.4 follow it after one Rescan, which finds their panels again while the finder is on.
+   How sure the finder must be, under the same switch, decides which pages go panel to panel. Lower splits more pages, higher shows more pages whole. With PanelGlide's own model it is 60% at first, and can be set from 50 to 90%. With Inkwell and Koharu it is 85% at first, and can be set from 70 to 90%; pages with art outside the panels always need at least 85% there. Each has its own setting, and a comic follows that of the finder that did it. It is the finder's own estimate, not the share of pages that come out right. Changes take effect at once, for new comics and for those already done by the chosen finder. Comics that were done before version 1.4 follow it after one Rescan, which finds their panels again while the finder is on.
 
 Good to know:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
-- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics from before version 1.4, once. Rescan without panels, next to it, takes in only files and details: the panels of the new and changed comics wait until you press Rescan, or Find panels on the page of one. Until then they open as whole pages. On a server whose disks sleep, a scan can wake them.
+- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics that another finder did, or one from before version 1.4. Rescan without panels, next to it, takes in only files and details: the panels of the new and changed comics wait until you press Rescan, or Find panels on the page of one. Until then they open as whole pages. On a server whose disks sleep, a scan can wake them.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid
 
 1. In Apps (Community Applications), search for **PanelGlide**, press Install and choose CPU only, Intel GPU or NVIDIA GPU. NVIDIA needs the Nvidia Driver plugin.
 2. Set *Comics folder* to your share, such as `/mnt/user/media/comics`, with your comics in folders in it. To upload comics from the browser, set its access mode to Read/Write.
-3. Press Apply. Then put the two [panel models](#panel-models) in a folder named `models` in the data folder, which is `/mnt/user/appdata/panelglide` unless you changed it, and restart the container.
+3. Press Apply. To use [panel models](#panel-models) that you download yourself, put them in a folder named `models` in the data folder, which is `/mnt/user/appdata/panelglide` unless you changed it.
 4. Open the WebUI and sign in as `admin` with the password `panelglide`. Add your libraries under Settings, Libraries, and switch on the panel finder for each.
 
 The template is in [rgathub/aesthete-unraid-template](https://github.com/rgathub/aesthete-unraid-template). To add the container by hand instead, set *Extra Parameters* to `--user 99:100`. For an Intel GPU, also add `--device=/dev/dri --group-add=18` there. For NVIDIA, use the `cuda` image, add `--runtime=nvidia` there, and add a variable `NVIDIA_VISIBLE_DEVICES` with the value `all`.
 
 ### Panel models
 
-Finding panels needs two models, which you download yourself into the models folder under these names. Without them you can still read full pages.
+PanelGlide can find panels in two ways. The admin chooses one in Settings, under Panel finder:
+
+- **PanelGlide's own model.** It comes with the `latest` and `cuda` images, so there is nothing to download. In our tests it got more pages right than the other two together. In manga it also showed far fewer wrong panels, in American comics a few more. It only finds where the panels are; it does not create or change any images.
+- **Inkwell and Koharu**, the two that PanelGlide used before version 1.11. You download both yourself.
+
+| | American comics, 459 pages | Manga, 2,877 pages |
+|---|---|---|
+| Own model: right / wrong panels / shown whole | 376 / 40 / 43 | 2,241 / 220 / 416 |
+| Inkwell and Koharu: right / wrong panels / shown whole | 357 / 30 / 72 | 1,926 / 523 / 428 |
+
+That is how it comes, before you change how sure the finder must be. A page is right only if every panel is.
+
+For a slim image, or to choose Inkwell and Koharu, save the files under these names in the models folder, which is `models` in the data folder. PanelGlide only reads it. A restart is not needed.
 
 | Save as | Download | License |
 |---|---|---|
+| `panelglide.onnx` | `panelglide.onnx` from [nirmoh/panelglide](https://huggingface.co/nirmoh/panelglide) | Apache-2.0 |
 | `inkwell.onnx` | `best.onnx` from [cedarrapidsboy/inkwell-panel-models](https://huggingface.co/cedarrapidsboy/inkwell-panel-models) | AGPL-3.0 |
 | `koharu.onnx` | `rfdetr-seg-2xlarge.onnx` from [DevilishDaoSaint/koharu-layout-rfdetr](https://huggingface.co/DevilishDaoSaint/koharu-layout-rfdetr) | Non-commercial use only |
 
-They are not part of the image, so do not publish an image that contains them.
+A `panelglide.onnx` in the models folder is used instead of the one in the image. Inkwell and Koharu are in no image, so do not publish one that contains them.
+
+Another choice counts for comics that are done from then on. Those that are done keep their panels until you press Rescan, and what you corrected by hand is always kept. After an update from a version before 1.11, Inkwell and Koharu stay chosen if you used them and their files are there. Without any model you can still read full pages.
 
 ### Settings
 
@@ -441,11 +463,11 @@ python -m pytest                     # server
 npm test                             # web app, in web/
 playwright install chromium && python -m pytest -m browser   # both, in a real browser
 python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # against a running container
-sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start?
+sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start? For a slim one, add: none
 ```
 
 GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.10.6`. The published images are exactly the ones that were checked.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). It covers the code in this repository, not the [panel models](#panel-models), which have their own licenses. What the web app and the images contain from others is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The NVIDIA image includes NVIDIA's CUDA libraries, which are not open source.
+MIT, see [LICENSE](LICENSE). It covers the code in this repository, not the [panel models](#panel-models), which have their own licenses. PanelGlide's own model is under the Apache License 2.0. What the web app and the images contain from others is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The NVIDIA image includes NVIDIA's CUDA libraries, which are not open source.

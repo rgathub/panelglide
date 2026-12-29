@@ -18,6 +18,7 @@ from PIL import Image
 from panelglide import worker
 from panelglide.detect import Detection
 from panelglide.fetch import FetchError
+from panelglide.finders import FILES, PAIR
 from panelglide.order import Box
 from panelglide.web import Scanner, create_app
 
@@ -48,6 +49,7 @@ def make_comic(path, pages=2, colour=0, bad=None):
 
 class Detector:
     device = "cpu"
+    name = "pair-1"
 
     def __init__(self, hook=lambda: None):
         self.hook = hook
@@ -57,8 +59,18 @@ class Detector:
         return Detection([Box(0, 0, .5, 1), Box(.5, 0, .5, 1)], .9, "panels")
 
 
+def model_files(store):
+    """Of the two models that people download, so that they can be chosen. No test loads them."""
+    (store.data / "models").mkdir(exist_ok=True)
+    for name in FILES[PAIR]:
+        (store.data / "models" / name).touch()
+        os.utime(store.data / "models" / name, (0, 0))      # not just copied
+
+
 def mount(store, folder="comics"):
-    """Make the library from before version 9 the one in this folder of the mount, as tests have it."""
+    """Make the library from before version 9 the one in this folder of the mount, as tests have it. Its comics are done by `Detector`."""
+    model_files(store)
+    store.set("finder", "pair")
     with store.db() as db:
         db.execute("UPDATE libraries SET folder=?, removed=0 WHERE id='main'", (folder,))
     return store

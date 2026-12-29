@@ -18,8 +18,9 @@ the development workflow.
   shown whole instead of cut in the wrong place, and people can correct any page.
 - **Access is decided in one place.** Everything that shows comics to a person uses the same
   rule, `access.rule`.
-- **The panel models stay out.** Their licenses do not allow them in the repository or an image,
-  so everything else works without them.
+- **Only our own panel model goes in an image.** The build downloads it from Hugging Face, by its checksum.
+  The licenses of the other two do not allow that, so people download those themselves. No model is in the
+  repository, and everything else works without one.
 
 ## Overview
 
@@ -68,7 +69,8 @@ In `src/panelglide`:
 | `xmls.py` | Reads XML from files, without entities |
 | `details.py`, `codes.py` | The details of a comic, and the corrections to them. One form for languages and ISBNs |
 | `worker.py` | Finds panels, one comic and one page at a time |
-| `model.py`, `combine.py` | Runs the ONNX models and decides between them, and joins what they found |
+| `finders.py` | The two ways to find panels, their model files, and which one is chosen |
+| `model.py`, `combine.py` | Runs the ONNX models, and joins what two of them found |
 | `detect.py`, `leftover.py` | Classic detection from the gutters, and artwork the panels leave out |
 | `order.py` | The reading order of panels |
 | `pages.py` | Pages, covers and other pictures beside a comic, resized and cached |
@@ -157,11 +159,15 @@ The worker takes one comic at a time from the queue, for the libraries where fin
 can also ask for a single comic, on its page, whatever its library's switch says. For each page:
 
 1. `archive.py` reads and decodes the page, within limits on its size and pixels.
-2. A fast model looks for panels. If it is not sure, a second, slower model does. If neither is
+2. The finder that the admin chose looks for panels (`finders.py`; the worker asks which one before each comic).
+   **PanelGlide's own model** sees the page and its mirror image. Panels that are the same in both are used.
+   If it is less than 90% sure of them, `sure` says how sure, as below. If the two differ, the page is shown
+   whole, and the boxes are kept as `maybe`. It skips step 3.
+   **Inkwell and Koharu**: a fast model looks for panels. If it is not sure, a second, slower model does. If neither is
    sure of the page, `combine.py` joins the panels that each is sure of. That page is used only if nothing
    either model saw is left unexplained and no panel lies inside another. Else the page is shown whole, and the boxes found are kept as `maybe`, for Fix panels to start from.
    If they make a tidy page, `sure` says how sure the finder is of them. They are shown as panels
-   from the percentage that is set for the library, decided when a comic is opened (`Store.pages`).
+   from the percentage that is set for the library and for this finder, decided when a comic is opened (`Store.pages`).
 3. `leftover.py` looks for artwork outside the panels. It adds a panel that was missed, or shows
    the page whole when that is not clear.
 4. `order.py` sorts the panels, from left to right or from right to left.
@@ -245,7 +251,7 @@ a hash, so that a device fetches one again when it changed. The page checks a fi
 
 ## Images
 
-One `Dockerfile` makes both images: Intel GPU or CPU, and NVIDIA. Base images are pinned by
+One `Dockerfile` makes all four images: Intel GPU or CPU, and NVIDIA, each with our panel model and without it. Base images are pinned by
 digest, and Python packages by hash in `requirements/`. Packages from Ubuntu are whatever the
 distribution offers at build time. The container runs as a user without root rights.
 
@@ -253,7 +259,7 @@ distribution offers at build time. The container runs as a user without root rig
 
 Each action is pinned to a commit.
 
-- **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds both images and checks that they start
+- **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds the four images and checks that they start
   (`tools/check_image.sh`).
 - **`release.yml`** runs on a tag such as `v1.10.6`, which must match the version in
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
@@ -274,4 +280,4 @@ Each action is pinned to a commit.
   sizes of a computer and a phone.
 - **Fuzzing** (`fuzz/`): Atheris, for `archive.py`, `epub.py`, `chapters.py`, `contents.py` and the parsers in `scan.py`.
 
-No test needs a GPU or the panel models.
+No test needs a GPU or the panel models. `tools/check_image.sh` runs our own model once, in the built image.

@@ -4,6 +4,7 @@ from helpers import page
 
 from panelglide import worker
 from panelglide.combine import combine
+from panelglide.finders import FILES, PAIR, Finders
 from panelglide.model import SecondOpinion, decide
 
 BANNER, LEFT, RIGHT = (.05, .0333, .95, .3333), (.05, .3667, .48, .9667), (.52, .3667, .95, .9667)
@@ -71,11 +72,11 @@ class Model:
 @pytest.fixture
 def pair(tmp_path, monkeypatch):
     def make(first, second):
-        for _, name in worker.MODELS:
+        for name in FILES[PAIR]:
             (tmp_path / name).touch()
         models = iter([first, second])
         monkeypatch.setattr(worker, "load", lambda *_: next(models))
-        return worker.Pair(tmp_path)
+        return worker.Pair(Finders(tmp_path))
     return make
 
 

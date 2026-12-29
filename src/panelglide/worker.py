@@ -5,20 +5,19 @@ import signal
 import sys
 import threading
 import time
-from pathlib import Path
 
 from .archive import ArchiveError, decode, list_pages, read_page, why
 from .combine import combine
 from .detect import Detection
+from .finders import DONE_BY, OWN, PAIR
 from .leftover import complete
 from .libraries import Folders
-from .model import SecondOpinion, load
+from .model import Mirrored, SecondOpinion, load
 from .order import order
 
-DETECTOR = "pair-1"
 UNREADABLE = "unreadable page"
 IDLE_SECONDS = 60  # keep the models loaded this long when the queue is empty
-MODELS = (("yolo", "inkwell.onnx"), ("rfdetr", "koharu.onnx"))
+KINDS = {OWN: ("own",), PAIR: ("yolo", "rfdetr")}
 
 
 def any_text():
@@ -28,14 +27,32 @@ def any_text():
             stream.reconfigure(errors="backslashreplace")
 
 
-class Pair:
-    def __init__(self, folder, device="auto", threads=4):
-        missing = [name for _, name in MODELS if not (Path(folder) / name).is_file()]
-        if missing:
-            raise FileNotFoundError(f"Model files missing from {folder}: {', '.join(missing)}")
+def models(finders, finder, device, threads, warn):
+    if missing := finders.missing(finder):
+        raise FileNotFoundError(f"Model files missing from {finders.folder}: {', '.join(missing)}")
+    return [load(file, kind, device, threads, warn) for kind, file in zip(KINDS[finder], finders.files(finder))]
+
+
+class Own:
+    """PanelGlide's own model."""
+    name = DONE_BY[OWN]
+
+    def __init__(self, finders, device="auto", threads=4):
         self.warnings = []
-        self.model = SecondOpinion(*(load(Path(folder) / name, kind, device, threads, self.warnings.append)
-                                     for kind, name in MODELS))
+        self.model = Mirrored(*models(finders, OWN, device, threads, self.warnings.append))
+        self.device = self.model.device
+
+    def detect(self, rgb):
+        return self.model.detect(rgb)
+
+
+class Pair:
+    """The two models that people download."""
+    name = DONE_BY[PAIR]
+
+    def __init__(self, finders, device="auto", threads=4):
+        self.warnings = []
+        self.model = SecondOpinion(*models(finders, PAIR, device, threads, self.warnings.append))
         self.device = self.model.device
 
     def detect(self, rgb):
@@ -81,7 +98,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         if unreadable * 2 > len(pages):
             raise ArchiveError(f"{unreadable} of {len(pages)} pages could not be read")
         if unreadable:      # a page that could be read the last time keeps what was found then
-            before = store.found_before(comic)
+            before = store.found_before(comic, detector.name)
             pages = [before.get(p["name"], p) if p["reason"] == UNREADABLE else p for p in pages]
         # A file replaced meanwhile is left for the next scan to requeue
         stat = path.stat()
@@ -95,7 +112,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         return len(pages)
     store.finish(comic, {
         "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"], "fingerprint": comic["fingerprint"]},
-        "detector": DETECTOR, "direction": comic["direction"], "pages": pages})
+        "detector": detector.name, "direction": comic["direction"], "pages": pages})
     return len(pages)
 
 
@@ -105,7 +122,7 @@ def take(store, library):
     return store.claim([one["id"] for one in store.libraries() if not folders.there(one["folder"])])
 
 
-def run(store, library, models, device="auto", threads=4):
+def run(store, library, finders, device="auto", threads=4):
     any_text()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
@@ -132,14 +149,20 @@ def run(store, library, models, device="auto", threads=4):
                 detector = None
             stop.wait(2)
             continue
+        finder = finders.chosen(store)      # can change between two comics
+        if detector is not None and detector.name != DONE_BY[finder]:
+            detector = None
         if detector is None:
             try:
-                detector = Pair(models, device, threads)
+                detector = (Own if finder == OWN else Pair)(finders, device, threads)
             except Exception as e:
                 store.release(comic["id"])
                 store.set("worker", {"device": None, "warning": str(e)})
-                store.set_finding(False)
                 print(f"cannot load the models: {e}", flush=True)
+                if finders.arriving(finder):        # tried again until the copy is complete, or stays broken
+                    stop.wait(5)
+                else:
+                    store.set_finding(False)
                 continue
             store.set("worker", {"device": detector.device, "warning": "; ".join(dict.fromkeys(detector.warnings)) or None})
             print(f"device: {detector.device}", *detector.warnings, flush=True)

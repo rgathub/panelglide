@@ -1,5 +1,7 @@
 # Main image: Intel GPU or CPU.   docker build -t panelglide .
 # NVIDIA image:                   docker build -t panelglide:cuda --build-arg GPU=nvidia .
+# Without a panel model:          --build-arg MODEL=none
+ARG MODEL=own
 FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
@@ -30,11 +32,20 @@ ADD --checksum=sha256:126d271824ccfb57a991bbdfdf4d73b2662bda54b461a010b1aed83eb2
 COPY tools/dictionary.py /tmp/
 RUN python /tmp/dictionary.py /tmp/words.zip /tmp/words.db
 
+# PanelGlide's own panel model, the only one that may be in an image. Another release: change it in tools/check_image.sh too
+FROM scratch AS model-own
+ADD --checksum=sha256:b8a83c47e22749ddaf9b1f35afc7981751b0df9f76f59ceaffd4ca3025c91eb4 --chmod=644 https://huggingface.co/nirmoh/panelglide/resolve/3571dc887bfd75093c7591c2de8761abadba0206/panelglide.onnx /model/
+ADD --checksum=sha256:8cabf52c61130fc97a7e5da5e3685ccf44841c0c53d6f881189369b136603cca --chmod=644 https://huggingface.co/nirmoh/panelglide/resolve/3571dc887bfd75093c7591c2de8761abadba0206/LICENSE /model/panelglide.onnx.LICENSE
+FROM scratch AS model-none
+WORKDIR /model
+FROM model-${MODEL} AS model
+
 FROM base
 WORKDIR /app
 COPY src/ LICENSE THIRD_PARTY_NOTICES.md /app/
 COPY --from=web /static /app/panelglide/static
 COPY --from=words /tmp/words.db /app/panelglide/words.db
+COPY --from=model /model/ /app/panelglide/
 ENV PYTHONPATH=/app PANELGLIDE_LIBRARY=/comics PANELGLIDE_DATA=/data
 RUN (userdel -r ubuntu 2>/dev/null || true) && useradd -u 1000 -m panelglide && mkdir /data /comics && chown panelglide /data
 USER panelglide

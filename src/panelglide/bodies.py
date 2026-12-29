@@ -9,6 +9,7 @@ from . import lists
 from .accounts import STANDARD
 from .codes import isbn, language
 from .details import CREATORS, FIELDS
+from .finders import LEAST, MOST
 from .lookup import FIELDS as LOOKED_FOR, TAKEN
 from .people import LONGEST as LONGEST_TEXT
 from .shelves import composed
@@ -72,7 +73,9 @@ class OwnPassword(BaseModel):
 class Running(BaseModel):
     running: bool
 class Splitting(BaseModel):
-    sure: int = Field(ge=70, le=90)
+    sure: int = Field(ge=min(LEAST.values()), le=MOST)
+class ChosenFinder(BaseModel):
+    finder: Literal["own", "pair"]
 class Direction(BaseModel):
     direction: Literal["ltr", "rtl"]
 class Preferences(BaseModel):

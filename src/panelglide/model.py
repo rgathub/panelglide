@@ -10,6 +10,7 @@ from .order import Box
 KEEP = 0.5
 MAYBE = 0.25
 SURE = 0.7      # of a page, or of one panel
+PLAIN = 0.9     # so sure that no library asks for more
 
 
 def _overlap(a, b):
@@ -108,6 +109,23 @@ def same_panels(p, q):
     return True
 
 
+class Mirrored:
+    """Trust a model where it finds the same panels in the mirrored page, else show the full page. How sure it is decides the rest, by library."""
+
+    def __init__(self, model):
+        self.model, self.device = model, model.device
+
+    def detect(self, rgb):
+        found = self.model.detect(rgb)
+        if found.mode != "panels":
+            return found
+        turned = self.model.detect(np.ascontiguousarray(rgb[:, ::-1])).boxes
+        same = same_panels(found.boxes, [Box(1 - b.x - b.w, b.y, b.w, b.h) for b in turned])
+        if same and found.confidence >= PLAIN:
+            return found
+        return Detection(found.boxes, found.confidence, "full", "models unsure", found.confidence if same else 0.0, found.seen)
+
+
 class SecondOpinion:
     """Trust the fast model when it is sure, else a slower one, else show the full page."""
 
@@ -142,7 +160,7 @@ def load(path, kind, device="auto", threads=0, warn=lambda text: print("WARNING:
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = threads
     options.log_severity_level = 3  # errors only
-    make = {"yolo": YoloModel, "rfdetr": RfDetrModel}[kind]
+    make = {"yolo": YoloModel, "rfdetr": RfDetrModel, "own": lambda session: RfDetrModel(session, 0)}[kind]
     available = onnxruntime.get_available_providers()
     for name in ("nvidia", "intel") if device == "auto" else (device,):
         if name == "cpu":
