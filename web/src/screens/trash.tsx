@@ -1,7 +1,7 @@
 /** Deleting titles: the question before it, Undo after it, and the trash in Settings. Only for admins. */
 import { t, locale } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, reloadAll, useLoad } from "../api";
+import { api, forgetKnown, reloadAll, useLoad } from "../api";
 import { Asking, enter, focusTitle, useReturn } from "../cards";
 import { heard } from "../heard";
 import { called } from "../library";
@@ -15,7 +15,7 @@ const DAY = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
 export const MOST = 100;
 
 type File = { library: string; path: string };
-export type Refusal = { title: string; problem: string };
+export type Refusal = { /** Not of a file that is no title. */ id: string | null; title: string; problem: string };
 type Moved = { moved: { key: string; title: string }[]; refused: Refusal[] };
 
 let moved: Moved["moved"] = [], show: () => void = () => {};
@@ -25,6 +25,7 @@ const told = (now: Moved["moved"]) => { moved = now; show(); };
 export async function toTrash(comics: string[], files: File[] = []): Promise<Refusal[]> {
   const done = await api<Moved>("trash", { method: "POST", body: { comics, left_out: files } });
   if (done.moved.length) told(done.moved);
+  forgetKnown(comics.filter((id) => !done.refused.some((r) => r.id === id)));
   return done.refused;
 }
 

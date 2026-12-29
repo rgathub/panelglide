@@ -1,5 +1,6 @@
 """Moving titles to the trash, and putting them back."""
 import re
+import time
 
 import pytest
 from screen import add_comic, button, expect, row
@@ -50,6 +51,20 @@ def test_one_title_and_undo(page, mine, width):
     expect(page.get_by_role("heading", name="3 comics")).to_be_visible()
     assert there(mine) == ["One", "Three", "Two"]
     expect(told).to_have_count(0)
+
+
+def test_nothing_is_asked_of_a_title_that_is_gone(page, mine):
+    """It waits for its panels, so its page asks every 5 seconds how far it is, also while a slow server deletes it."""
+    open_library(page, mine)
+    page.goto(f"{mine.url}/#/comic/{row(mine, 'One')['id']}")
+    button(page, "Delete").click()
+    ask = page.get_by_role("group", name="Delete One")
+    expect(ask).to_contain_text("One.cbz")
+    page.route("**/api/trash", lambda r: (time.sleep(5.5), r.continue_()))
+    page.route("**/api/comics?**", lambda r: (time.sleep(.5), r.continue_()))        # meanwhile the library shows what it had before
+    button(ask, "Move to the trash").click()
+    expect(page.get_by_role("heading", name="2 comics")).to_be_visible(timeout=15_000)
+    page.wait_for_load_state("networkidle")     # the fixture looks for errors
 
 
 def test_several(page, mine):
