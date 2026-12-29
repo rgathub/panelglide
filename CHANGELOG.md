@@ -6,6 +6,8 @@ Added:
 
 - PanelGlide has its own panel model, which comes with the image, so there is nothing to download any more. In our tests it got more pages right than the two models before, in American comics and in manga.
 - The admin chooses in Settings, under Panel finder, whether that model finds the panels, or Inkwell and Koharu as before. If you used those and their files are in the models folder, they stay chosen after the update. Another choice counts for new comics; Rescan does the others again. Panels that you corrected stay.
+- Other users can be admins too: tick "Is an admin too" in their profile. They can do all that the main admin can, but make, change or remove an admin.
+- EPUBs that were left out because they cannot be read, are copy-protected or are there twice can be deleted in Settings, Libraries. They go to the trash for 30 days.
 - Images without a panel model, `slim` and `cuda-slim`, for those who download the models themselves.
 
 Changed:

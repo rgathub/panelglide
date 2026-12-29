@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 from .access import COUNTED, rule
-from .accounts import ADMIN
+from .accounts import runs
 from .archive import ArchiveError, decode, list_pages, one_line, read_page
 from .details import SCANNED
 from .epub import LOCKED
@@ -146,7 +146,7 @@ class Uploads:
     @staticmethod
     def may(user):
         """Whether they have the right to it, in the libraries they have."""
-        return user["id"] == ADMIN or bool(user["upload"])
+        return runs(user) or bool(user["upload"])
 
     def library(self, user, key):
         """The library with this id, if they may upload to it. It can still have a problem."""
@@ -158,7 +158,7 @@ class Uploads:
     def says(self, user, one):
         """What to tell this user about a problem with the library, or None."""
         problem = self.problem(one)
-        return problem if not problem or user["id"] == ADMIN else "Nothing can be uploaded to this library now. Ask the admin"
+        return problem if not problem or runs(user) else "Nothing can be uploaded to this library now. Ask the admin"
 
     def _ready(self, user, one):
         if problem := self.says(user, one):         # it can be over in a moment
@@ -429,14 +429,14 @@ class Uploads:
                 self.store.arriving.difference_update(arriving)
             self._drop(pieces, key)
         # "Name (2)" would tell them that there is another, which they may not see
-        return {"name": name if user["id"] == ADMIN and not details else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False,
+        return {"name": name if runs(user) and not details else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False,
                 "place": self._shown(folder, root, user) if details else None}
 
     @staticmethod
     def _shown(folder, root, user):
         """The folder it went to. "Title (2)" only for the admin, as above."""
         place = folder.relative_to(root).as_posix() + "/"
-        return place if user["id"] == ADMIN else re.sub(rf"{COUNTED}/$", "/", place)
+        return place if runs(user) else re.sub(rf"{COUNTED}/$", "/", place)
 
     @staticmethod
     def _folder(root, values, made):

@@ -1,7 +1,7 @@
 """Which comics a user may see. Everything that shows comics to a person goes through `rule`."""
 import re
 
-from .accounts import ADMIN
+from .accounts import runs
 
 TAGGED = "SELECT t.comic_id FROM tagged t JOIN user_tags u ON u.tag_id=t.tag_id WHERE u.user_id=?"
 COUNTED = r" \((?:[2-9]|[1-9]\d{1,2})\)"      # what an upload adds to a name that is taken. Not a year
@@ -16,7 +16,7 @@ def file_name(comic, user):
 
 def limited(user):
     """Whether there can be comics that this user does not see."""
-    return user["id"] != ADMIN and not (user["all_libraries"] and user["tag_access"] == "all" and user["age_limit"] is None)
+    return not runs(user) and not (user["all_libraries"] and user["tag_access"] == "all" and user["age_limit"] is None)
 
 
 def rule(user, library=None, deleted=False):
@@ -29,7 +29,7 @@ def rule(user, library=None, deleted=False):
     if library is not None:
         conditions.append("c.library=?")
         values.append(library)
-    if user["id"] != ADMIN:
+    if not runs(user):
         if not user["all_libraries"]:
             conditions.append("c.library IN (SELECT library_id FROM user_libraries WHERE user_id=?)")
             values.append(user["id"])

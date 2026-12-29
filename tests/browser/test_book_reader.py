@@ -179,6 +179,48 @@ def test_forget_what_cannot_be_read(page, server):
     assert (server.uploads / "bad2.epub").is_file()
 
 
+def test_delete_what_cannot_be_read(page, server):
+    for name in ("bad1.epub", "bad2.epub", "bad3.epub"):
+        (server.uploads / name).write_bytes(b"not a zip")
+    scan(server.store, server.folders, "uploads")
+    page.goto(server.url + "/#/settings/libraries")
+    page.get_by_role("button", name="EPUBs left out of Uploads").click()
+    group = page.get_by_role("group", name="Left out of Uploads")
+    group.get_by_role("button", name="Delete bad1.epub").click()
+    asked = page.get_by_role("group", name="Delete bad1.epub")
+    expect(asked.get_by_role("listitem")).to_have_text(re.compile("bad1.epub"))
+    asked.get_by_role("button", name="Cancel").click()
+    assert (server.uploads / "bad1.epub").is_file()
+    group.get_by_role("button", name="Delete bad1.epub").click()
+    asked.get_by_role("button", name="Move to the trash").click()
+    expect(page.get_by_text("bad1 is in the trash.")).to_be_visible()
+    assert not (server.uploads / "bad1.epub").exists() and (server.uploads / "bad2.epub").is_file()
+    group.get_by_role("button", name="Delete 2 that cannot be read").click()
+    asked = page.get_by_role("group", name="Delete 2 files")
+    expect(asked.get_by_role("listitem")).to_have_count(2)
+    asked.get_by_role("button", name="Move to the trash").click()
+    expect(page.get_by_text("2 titles are in the trash.")).to_be_visible()
+    expect(page.get_by_role("button", name="EPUBs left out of Uploads")).to_have_count(0)
+    page.get_by_role("button", name="Undo").click()
+    expect(page.get_by_role("button", name="EPUBs left out of Uploads")).to_be_visible()
+    assert (server.uploads / "bad2.epub").read_bytes() == b"not a zip"
+
+
+def test_why_a_file_that_cannot_be_read_stays(page, server):
+    for name in ("bad1.epub", "bad2.epub", "bad3.epub"):
+        (server.uploads / name).write_bytes(b"not a zip")
+    scan(server.store, server.folders, "uploads")
+    page.goto(server.url + "/#/settings/libraries")
+    page.get_by_role("button", name="EPUBs left out of Uploads").click()
+    page.get_by_role("button", name="Delete 3 that cannot be read").click()
+    expect(page.get_by_text("This moves 3 files")).to_be_visible()
+    (server.uploads / "bad3.epub").write_bytes(b"it is another now")
+    page.get_by_role("button", name="Move to the trash").click()
+    expect(page.get_by_text("2 titles are in the trash.")).to_be_visible()
+    expect(page.get_by_role("group", name="Left out of Uploads").get_by_role("listitem")).to_have_count(1)
+    expect(page.get_by_text("bad3: This file has changed since")).to_be_visible()
+
+
 def test_books_beside_comics_and_what_was_left_out(page, server):
     novel(server.uploads / "novel.epub")
     comic(server.uploads / "drawn.epub", metadata="<dc:title>Drawn</dc:title>")

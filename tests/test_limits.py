@@ -222,7 +222,7 @@ def test_a_cover_that_arrives_after_the_right_to_send_it_is_gone(client, store, 
 # --- titles that someone does not see ---
 
 def test_the_number_of_an_upload_tells_only_who_sees_all(client):
-    every = {"all_libraries": 1, "tag_access": "all", "age_limit": None}
+    every = {"admin": 0, "all_libraries": 1, "tag_access": "all", "age_limit": None}
     ann, bob, admin = {"id": "ann", **every, "age_limit": 13}, {"id": "bob", **every}, {"id": "admin"}
     sent, found = {"path": "Saga (2)/Saga 1 (2).cbz", "uploaded": 1}, {"path": "Saga 1 (2).cbz", "uploaded": 0}
     assert file_name({"path": "Saga (2012)/Batman (1989).cbz", "uploaded": 1}, ann) == "Batman (1989).cbz"
@@ -320,6 +320,7 @@ def test_the_copy_before_an_update_signs_nobody_in(tmp_path, before):
     with store.db() as db:
         db.execute("INSERT INTO sessions (token, user_id, expires) VALUES ('a-token-to-look-for', 'admin', 9e12)")
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
+        db.execute("ALTER TABLE users DROP COLUMN admin")
         db.execute(f"PRAGMA user_version={before}")
         db.execute("DROP TABLE made_contents")
         db.execute("CREATE TABLE made_contents (fingerprint TEXT PRIMARY KEY, entries TEXT NOT NULL)")

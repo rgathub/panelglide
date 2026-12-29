@@ -287,6 +287,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 - Hidden comics do not show up anywhere: not in search, stats or as the next volume, nor by their address.
 - Panels and reading directions are the same for everyone. A profile says whether that person may find a comic's panels again, fix them, and change its direction.
 - A profile also says who may download comics, as files, and who may share collections. For everyone but the admin both are off until you allow them.
+- **Is an admin too** makes someone an admin like you: they see all titles and can change settings, delete titles and manage users. Only the main admin, `admin`, can make, change or remove another admin, and nobody can change the main one. What this page says of "the admin" goes for all of them.
 - It can also let someone see how scans and the panel finder go, under Settings, Scan progress. They see only the libraries and titles that they may see, and can start or change nothing. This too is off until you allow it.
 
 Everyone sees the devices they are signed in on under Account, and can sign out one, or all the others at once. A device from before this list is an "Unknown device" until it is used again.
@@ -316,7 +317,7 @@ Under Settings, Libraries, you choose a folder that is not a library yet, or mak
 
 Every EPUB in a library's folder is in the library. A scan looks inside each one. One that is nearly all pictures, with hardly any text, is a comic, and gets its panels found. The rest are books, and open as text. A library with both has a filter for comics or books. Wrong about one? Press "This is a comic" or "This is a book" in its Edit details. That choice stays through scans.
 
-EPUBs that are copy-protected or cannot be read are left out, and so is an EPUB of a comic that is there as CBZ or CBR too. Settings, Libraries counts and lists them, with the reason. Forget takes a file, or all, off that list until it changes. The files stay as they are.
+EPUBs that are copy-protected or cannot be read are left out, and so is an EPUB of a comic that is there as CBZ or CBR too. Settings, Libraries counts and lists them, with the reason. Forget takes a file, or all, off that list until it changes. The files stay as they are. Delete moves a file to the [trash](#deleting), or all at once that cannot be read.
 
 The same comic is one with the same name in the same folder. It appears once, as the CBZ or CBR. A book of that name is something else, and appears too. The first scan of thousands of EPUBs takes some minutes; after that only new and changed files are looked at.
 
@@ -351,11 +352,11 @@ A picture of your own, or a cover you make, can be the cover of any comic, under
 |---|---|---|
 | Scanning, reading, finding panels, editing details, covers, ratings | Files are only read | Files are only read |
 | Uploads and new library folders | Not possible | Files and folders are added. None that is there is replaced |
-| The admin deletes a title | Not possible | Its files move to the trash, folders that are empty then are removed, and the files are **deleted for good after 30 days**, or when the admin empties the trash |
+| The admin deletes a title, or an EPUB that was left out | Not possible | Its files move to the trash, folders that are empty then are removed, and the files are **deleted for good after 30 days**, or when the admin empties the trash |
 | The admin deletes a supporting file in Edit details, Files | Not possible | It is **deleted at once**, without the trash |
 
 - The app never writes into a comic or a book, and never renames one where it is. Corrections to details and panels are kept in `/data`.
-- Only the admin can delete, and the app never deletes a title that the admin did not. It does empty the trash by itself.
+- Only the admin can delete, and the app never deletes a file that the admin did not. It does empty the trash by itself.
 - **To rule out any change, keep `:ro`.** The app needs to write only for uploads and deleting. In a folder that it may write to, only the rules above protect your files, so keep a backup of what you cannot replace.
 - If another program, such as Calibre, manages the same folder, it is not told when a title is deleted here.
 
@@ -425,7 +426,7 @@ Comics whose files are gone stay in the library, marked as missing. Choose Statu
 
 **Characters, teams, story arcs, language and ISBN** come from the same places, and from Match. Each is a filter in the library, and a link on the comic's page. The full publication date sorts the titles of one year, and authors can go by last name.
 
-**Your own columns of Calibre** are filters too: those with yes or no, text, lists or numbers. Only the admin sees them, until you let everyone in Settings, Libraries. A column such as Read can also mark its titles as finished there, for the admin alone and only when you press it. These titles do not count in your figures, as nobody knows when they were read.
+**Your own columns of Calibre** are filters too: those with yes or no, text, lists or numbers. Only the admin sees them, until you let everyone in Settings, Libraries. A column such as Read can also mark its titles as finished there, for the admin who asks alone and only when you press it. These titles do not count in your figures, as nobody knows when they were read.
 
 **One name for all:** Settings, Names changes the name of an author, a series or a publisher in all titles, of one library or all. Give two spellings the same name and they become one. The change also holds for titles that are added later. Undo takes it back. The files stay as they are.
 

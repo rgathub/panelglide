@@ -1,4 +1,4 @@
-/** Deleting titles: the question before it, Undo after it, and the trash in Settings. Only for the admin. */
+/** Deleting titles: the question before it, Undo after it, and the trash in Settings. Only for admins. */
 import { t, locale } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, reloadAll, useLoad } from "../api";
@@ -15,7 +15,7 @@ const DAY = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
 export const MOST = 100;
 
 type File = { library: string; path: string };
-type Refusal = { title: string; problem: string };
+export type Refusal = { title: string; problem: string };
 type Moved = { moved: { key: string; title: string }[]; refused: Refusal[] };
 
 let moved: Moved["moved"] = [], show: () => void = () => {};
@@ -60,22 +60,22 @@ export function JustTrashed() {
   );
 }
 
-/** Which files would go, and the button that does it. */
-export function Doom({ comics, onClose, onDone }: { comics: Comic[]; onClose: () => void; onDone: (refused: Refusal[]) => unknown }) {
+/** Which files would go, and the button that does it. `files` are of no title. */
+export function Doom({ comics = [], files: loose = [], onClose, onDone }: { comics?: Comic[]; files?: File[]; onClose: () => void; onDone: (refused: Refusal[]) => unknown }) {
   const [found, setFound] = useState<ToTrash | null>(null), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
-  const ids = comics.map((c) => c.id), key = ids.join(" "), one = comics.length === 1;
+  const ids = comics.map((c) => c.id), key = JSON.stringify([ids, loose]), one = ids.length + loose.length === 1;
   useEffect(() => {
     let current = true;
     setFound(null);
     setProblem("");
-    api<ToTrash>("trash/look", { method: "POST", body: { comics: ids } })
+    api<ToTrash>("trash/look", { method: "POST", body: { comics: ids, left_out: loose } })
       .then((f) => { if (current) setFound(f); }, (e: Error) => { if (current) setProblem(e.message); });
     return () => { current = false; };
   }, [key]);
   const go = async () => {
     setBusy(true);
     try {
-      await onDone(await toTrash(ids));
+      await onDone(await toTrash(ids, loose));
     } catch (e) {
       setProblem((e as Error).message);
     }
@@ -83,12 +83,12 @@ export function Doom({ comics, onClose, onDone }: { comics: Comic[]; onClose: ()
   };
   const stay = found?.titles.filter((tag) => tag.problem) ?? [], files = found?.titles.flatMap((tag) => tag.files) ?? [];
   return (
-    <fieldset ref={enter} class="doom" tabIndex={-1} aria-label={t("Delete {{name}}", { name: one ? comics[0]!.title : called(comics) })}>
+    <fieldset ref={enter} class="doom" tabIndex={-1} aria-label={t("Delete {{name}}", { name: loose.length ? (one ? loose[0]!.path : t("{{count}} files", { count: loose.length })) : one ? comics[0]!.title : called(comics) })}>
       {!found ? !problem && <p>{t("Looking at the files…")}</p> : (
         <>
           {!!files.length && <p>{one ? t("This moves {{count}} files, {{size}}, to the trash. You can put it back from Settings, Trash, for 30 days. After that the files are deleted for good.", { count: files.length, size: size(found.size) })
             : t("This moves {{count}} files, {{size}}, to the trash. You can put them back from Settings, Trash, for 30 days. After that the files are deleted for good.", { count: files.length, size: size(found.size) })}</p>}
-          {one && <ul>{files.map((f) => <li key={f.name}>{f.name} <small>{size(f.size)}</small></li>)}</ul>}
+          {(one || !!loose.length) && <ul>{files.map((f, i) => <li key={i}>{f.name} <small>{size(f.size)}</small></li>)}</ul>}
           {!!files.length && found.calibre && <p><small>{one ? t("This library is also Calibre’s. Calibre will still list the title, without the files.") : t("This library is also Calibre’s. Calibre will still list the titles, without the files.")}</small></p>}
           {!!stay.length && <ul class="problem">{stay.map((tag, i) => <li key={i}>{one ? "" : `${tag.title}: `}{heard(tag.problem!)}.</li>)}</ul>}
         </>

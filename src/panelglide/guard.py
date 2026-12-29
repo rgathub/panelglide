@@ -8,7 +8,7 @@ import time
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 
-from .accounts import ADMIN, matches
+from .accounts import matches, runs
 from .devices import device
 from .store import USED_SECONDS
 
@@ -104,22 +104,22 @@ def guard(store, uploads):
         return found
 
     def admin(found=Depends(user)):
-        if found["id"] != ADMIN:
+        if not runs(found):
             raise HTTPException(403, "Only the admin can do this")
         return found
 
     def fixer(found=Depends(user)):
-        if found["id"] != ADMIN and not found["fix"]:
+        if not runs(found) and not found["fix"]:
             raise HTTPException(403, "Only the admin can do this")
         return found
 
     def editor(found=Depends(user)):
-        if found["id"] != ADMIN and not found["edit"]:
+        if not runs(found) and not found["edit"]:
             raise HTTPException(403, "Only the admin can do this")
         return found
 
     def watcher(found=Depends(user)):
-        if found["id"] != ADMIN and not found["watch"]:
+        if not runs(found) and not found["watch"]:
             raise HTTPException(403, "Only the admin can do this")
         return found
 
@@ -133,7 +133,7 @@ def guard(store, uploads):
         return found
 
     def downloader(found=Depends(user)):
-        if found["id"] != ADMIN and not found["download"]:
+        if not runs(found) and not found["download"]:
             raise HTTPException(403, "You cannot download comics. Ask the admin")
         return found
 

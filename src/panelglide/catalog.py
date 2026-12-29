@@ -4,7 +4,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from .access import file_name, rule
-from .accounts import ADMIN
+from .accounts import runs
 from .archive import ArchiveError, natural_key
 from .pages import page_names
 from .shelves import folded, series_key, series_name
@@ -22,7 +22,7 @@ def letter(name):
 
 
 def may_download(user):
-    return user["id"] == ADMIN or bool(user["download"])
+    return runs(user) or bool(user["download"])
 
 
 class Catalog:

@@ -262,12 +262,12 @@ def test_upgrade_from_26_reads_the_files_again(store, library):
         db.execute("PRAGMA user_version=26")
     db.close()
     now = Store(store.data)
-    assert (store.data / "panelglide-before-v37.db").is_file() and listed(now, "Night")["place"]["page"] == 1
+    assert (store.data / "panelglide-before-v38.db").is_file() and listed(now, "Night")["place"]["page"] == 1
     scan(now, library.parent)
     assert listed(now, "Night")["characters"] == ["Moon Knight", "Echo"] and listed(now, "Good, Vol. 1")["own"]["Read"] is True
 
 
-OLDER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("finder", "language", "isbn", "published", "sorts", "own", "more")) + ("ALTER TABLE users DROP COLUMN share", "ALTER TABLE users DROP COLUMN watch", "ALTER TABLE collections DROP COLUMN shared") + tuple(
+OLDER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("finder", "language", "isbn", "published", "sorts", "own", "more")) + ("ALTER TABLE users DROP COLUMN share", "ALTER TABLE users DROP COLUMN watch", "ALTER TABLE users DROP COLUMN admin", "ALTER TABLE collections DROP COLUMN shared") + tuple(
     f"DROP TABLE {name}" for name in ("comic_characters", "comic_teams", "comic_arcs", "saved_filters"))
 
 
