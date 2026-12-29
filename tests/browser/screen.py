@@ -284,6 +284,18 @@ def cards(page):
     return page.locator("main .card > small:first-of-type").all_text_contents()
 
 
+def once_free(change):
+    """Moves or deletes a file. Windows refuses that while the server reads it, such as for a cover, so it tries for a while."""
+    end = time.time() + 10
+    while True:
+        try:
+            return change()
+        except PermissionError:
+            if time.time() > end:
+                raise
+            time.sleep(.05)
+
+
 def shows(page, titles):
     """The list has just these, in this order, or will in a moment: it is drawn anew shortly after a click."""
     expect(page.locator("main .card > small:first-of-type")).to_have_text(titles)

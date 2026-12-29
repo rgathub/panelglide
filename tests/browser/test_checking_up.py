@@ -1,6 +1,6 @@
 """Settings, Check-up: copies, files that are gone or broken, and missing details."""
 import pytest
-from screen import add_comic, button, expect
+from screen import add_comic, button, expect, once_free
 
 from panelglide.scan import scan
 
@@ -17,7 +17,7 @@ def mine(server):
             opf.write_text(opf.read_text("utf-8").replace(f"<dc:title>{folder}<", "<dc:title>Dune<").replace(f'content="{folder}"', 'content=""'), "utf-8")
     (server.uploads / "broken.epub").write_bytes(b"no book")
     scan(server.store, server.folders.mount, "uploads")
-    (server.uploads / "Author/Lost/Lost.cbz").unlink()
+    once_free((server.uploads / "Author/Lost/Lost.cbz").unlink)
     scan(server.store, server.folders.mount, "uploads")
     return server
 

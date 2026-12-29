@@ -1,6 +1,6 @@
 """Several filters, more ways to sort, genres with another name, and clearing comics whose files are gone."""
 import pytest
-from screen import again_with, button, chips, edit, expect, show, shows, sort, wait_until
+from screen import again_with, button, chips, edit, expect, once_free, show, shows, sort, wait_until
 
 from panelglide.scan import scan
 
@@ -87,7 +87,7 @@ def test_rename_merge_remove_and_undo_a_genre(page, server):
 def test_clear_missing_comics(page, server, width):
     page.set_viewport_size({"width": width, "height": 800})
     file = next((server.config.app.state.library / "comics").rglob("*Plain*.cbz"))
-    away = file.rename(server.store.data / file.name)
+    away = once_free(lambda: file.rename(server.store.data / file.name))
     scan(server.store, server.config.app.state.library)
     page.goto(server.url + "/#/settings/libraries")
     page.get_by_role("link", name="1 comic missing").click()
@@ -101,6 +101,6 @@ def test_clear_missing_comics(page, server, width):
     expect(page.get_by_text("Nothing matches")).to_be_visible()
     button(page, "Show all").click()
     expect(page.get_by_role("heading", name="4 comics")).to_be_visible()
-    away.rename(file)
+    once_free(lambda: away.rename(file))
     page.wait_for_load_state("networkidle")
     page.problems.clear()       # the cover of a comic without a file
