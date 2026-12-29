@@ -2,10 +2,13 @@
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-29
+
 Fixed:
 
 - In Settings, under Panel finder, Rescan says that a library is waiting, being scanned or having its panels found, until that is done. Before, it could be pressed again as soon as the files were looked through, as if nothing had been asked.
-- A key pressed the moment the reader shows counts, and the step is saved.
+- A key pressed the moment the reader shows counts, also when it shows a question such as "Start over?".
+- "Do not save this time" also counts for a key pressed the moment the next comic shows.
 - The sign-in form no longer comes back right after signing in, when an answer from before that arrives late. Comics kept on the device stay then too.
 - Each release on GitHub links to its Docker images.
 
