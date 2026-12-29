@@ -5,7 +5,7 @@ import hmac
 import secrets
 
 ADMIN = "admin"             # both the key and the name of the main admin, who is always there
-STANDARD = "panelglide"     # the admin's password on a fresh install before version 1.11. Everyone knows it, so it must be replaced
+STANDARD = "panelglide"     # the admin's password on a fresh install before version 2.0. Everyone knows it, so it must be replaced
 LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"     # none that look alike
 COST = {"n": 2 ** 14, "r": 8, "p": 1}
 

@@ -144,7 +144,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 
 The first two come with PanelGlide's own panel model and find panels at once. The slim ones are the same without it, for those who choose and download the [panel models](#panel-models) themselves.
 
-These are the newest release. A release such as `v1.10.6` also has `1.10.6` and `1.10`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 1.11.0 on.
+These are the newest release. A release such as `v2.0.0` also has `2.0.0` and `2.0`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
 
 To build them yourself:
 
@@ -158,8 +158,8 @@ With `--build-arg MODEL=none` they are the slim ones.
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda`, `-slim` or `-cuda-slim` after it in the first line for the other images:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:1.10.6
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v1.10.6
+image=ghcr.io/rgathub/panelglide:2.0.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.0.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -212,7 +212,7 @@ The template is in [rgathub/aesthete-unraid-template](https://github.com/rgathub
 PanelGlide can find panels in two ways. The admin chooses one in Settings, under Panel finder:
 
 - **PanelGlide's own model.** It comes with the `latest` and `cuda` images, so there is nothing to download. In our tests it got more pages right than the other two together. In manga it also showed far fewer wrong panels, in American comics a few more. It only finds where the panels are; it does not create or change any images.
-- **Inkwell and Koharu**, the two that PanelGlide used before version 1.11. You download both yourself.
+- **Inkwell and Koharu**, the two that PanelGlide used before version 2.0. You download both yourself.
 
 | | American comics, 459 pages | Manga, 2,877 pages |
 |---|---|---|
@@ -231,7 +231,7 @@ For a slim image, or to choose Inkwell and Koharu, save the files under these na
 
 A `panelglide.onnx` in the models folder is used instead of the one in the image. Inkwell and Koharu are in no image, so do not publish one that contains them.
 
-Another choice counts for comics that are done from then on. Those that are done keep their panels until you press Rescan, and what you corrected by hand is always kept. After an update from a version before 1.11, Inkwell and Koharu stay chosen if you used them and their files are there. Without any model you can still read full pages.
+Another choice counts for comics that are done from then on. Those that are done keep their panels until you press Rescan, and what you corrected by hand is always kept. After an update from a version before 2.0, Inkwell and Koharu stay chosen if you used them and their files are there. Without any model you can still read full pages.
 
 ### Settings
 
@@ -470,7 +470,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start? For a slim one, add: none
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v1.10.6`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.0.0`. The published images are exactly the ones that were checked.
 
 ## License
 
