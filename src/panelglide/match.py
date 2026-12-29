@@ -27,6 +27,10 @@ class MatchError(Exception):
     """Says what went wrong, fit to show."""
 
 
+class Busy(MatchError):
+    """Others are being answered already."""
+
+
 class TooMany(MatchError):
     """The provider allows no more searches for a while."""
 

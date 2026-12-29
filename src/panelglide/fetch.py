@@ -16,6 +16,7 @@ from .pages import picture as as_picture
 
 LIMIT = 20 * 1024 ** 2
 REDIRECTS = 3
+HOME = 56       # bits that the addresses of one home share: providers give each one /56, or less
 AGENT = f"PanelGlide/{__version__}"
 
 
@@ -43,6 +44,19 @@ def _public(address):
     return ip.is_global and not ip.is_multicast
 
 
+def _near(address):
+    """Whether this IPv6 address is in the network that the server itself is in. At home, what is there has addresses of the internet too."""
+    if ":" not in address:
+        return False
+    try:
+        with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as s:        # sends nothing, only tells from where it would
+            s.connect((address, 9))
+            own = s.getsockname()[0].split("%")[0]
+    except OSError:
+        return False
+    return ipaddress.ip_address(address.split("%")[0]) in ipaddress.ip_network((own, HOME), strict=False)
+
+
 def _addresses(host, port, resolve, allow):
     try:
         found = resolve(host, port, type=socket.SOCK_STREAM)
@@ -52,7 +66,7 @@ def _addresses(host, port, resolve, allow):
     if not addresses:
         raise FetchError(f"{host} could not be found")
     for address in addresses:
-        if address not in allow and not _public(address):
+        if address not in allow and (not _public(address) or _near(address)):
             raise FetchError(f"{host} is not on the internet, so it is not fetched")
     return addresses
 

@@ -60,6 +60,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.middleware("http")
     async def headers(request, call_next):
         response = await call_next(request)
+        if response.headers.get("Cache-Control", "").startswith("private, max-age"):
+            response.headers.add_vary_header("Cookie")      # what one person loaded is not for who signs in next
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'"
@@ -78,7 +80,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
 
     @app.exception_handler(Ended)
     async def ended(_, error):
-        return JSONResponse({"detail": error.detail, "ended": True}, error.status_code)
+        return JSONResponse({"detail": error.detail, "ended": True}, error.status_code, {"Clear-Site-Data": '"cache"'})
 
     @app.exception_handler(Problem)
     async def refused(_, problem):

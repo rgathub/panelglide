@@ -1,5 +1,6 @@
 """Who is asking: signing in, sessions, and what each user may do."""
 import hashlib
+import ipaddress
 import secrets
 import threading
 import time
@@ -14,6 +15,10 @@ from .store import USED_SECONDS
 COOKIE = "panelglide"
 SESSION_SECONDS = 90 * 24 * 3600
 ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one name, for all names, and the seconds
+OFTEN = 30                  # right passwords for one name, in the same time
+FOR_NAME, LONG = 100, 3600      # wrong passwords for one name from everywhere, and the seconds. Not for where it was right before
+KNOWN = 50                  # how many of those places are remembered for each name
+MOST_SESSIONS = 50          # of one user. The one used longest ago ends
 WHO = "PanelGlide-User"      # the user a request is meant for
 WRONG = "Wrong name or password"
 
@@ -49,9 +54,28 @@ class Ended(HTTPException):
         super().__init__(401, "This device was signed out")
 
 
+def foreign(request):
+    """Whether a page of another site or app sent this. Its forms come with the cookie if only the port differs, but not with the header that ours sends."""
+    if site := request.headers.get("Sec-Fetch-Site"):
+        return site not in ("same-origin", "none")
+    origin = request.headers.get("Origin")      # browsers send only this where there is no https
+    return bool(origin) and origin.partition("://")[2].lower() != request.headers.get("Host", "").lower()
+
+
+def network(address):
+    """Who asks. One home or server has many IPv6 addresses, which count as one."""
+    try:
+        ip = ipaddress.ip_address(address.split("%")[0])
+    except ValueError:
+        return address
+    if ip.version == 4:
+        return str(ip)
+    return str(ip.ipv4_mapped or ipaddress.ip_network((int(ip), 64), strict=False))
+
+
 def guard(store, uploads):
     """The checks that routes depend on, by name."""
-    failures, failures_lock = {}, threading.Lock()
+    failures, right, by_name, failures_lock = {}, {}, {}, threading.Lock()
 
     def session_key(token):
         return hashlib.sha256(token.encode()).hexdigest()
@@ -69,6 +93,8 @@ def guard(store, uploads):
                     raise Ended
             # A page that someone else left open must not act as the one who signed in after them
             if found and request.headers.get(WHO, found["id"]) == found["id"]:
+                if request.method not in ("GET", "HEAD") and WHO not in request.headers and foreign(request):
+                    raise HTTPException(403, "This request came from another site")
                 return found
         raise HTTPException(401, "Please sign in")
 
@@ -97,6 +123,10 @@ def guard(store, uploads):
             raise HTTPException(403, "Only the admin can do this")
         return found
 
+    def still(request):
+        """Checks again, after a long wait, that an editor asks."""
+        return editor(user(signed_in(request)))
+
     def uploader(found=Depends(user)):
         if not uploads.may(found):
             raise HTTPException(403, "You cannot upload comics. Ask the admin")
@@ -117,27 +147,46 @@ def guard(store, uploads):
                               (session_key(token), now + SESSION_SECONDS, secrets.token_hex(16), device(request.headers.get("User-Agent", "")), now,
                                user_id, password)).rowcount:
                 return False
+            db.execute("DELETE FROM sessions WHERE user_id=? AND token NOT IN (SELECT token FROM sessions WHERE user_id=? ORDER BY used DESC, expires DESC LIMIT ?)",
+                       (user_id, user_id, MOST_SESSIONS))
         response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https")
         return True
+
+    def been(address, called):
+        """Whether the password for this name was right from there before."""
+        with store.db() as db:
+            return bool(db.execute("SELECT 1 FROM places WHERE name=? AND place=?", (called, session_key(address))).fetchone())
 
     def check_password(request, name, password, stored, problem):
         """Counts wrong ones by name, so that signing in as oneself does not allow more guesses for others.
 
         Passwords are compared one at a time, as that takes memory."""
-        address, now = request.client.host if request.client else "", time.time()
-        who = address, name.strip().casefold()
+        address, now = network(request.client.host if request.client else ""), time.time()
+        who = address, (called := name.strip().casefold())
         with failures_lock:
-            for key in [k for k, times in failures.items() if times[-1] <= now - WINDOW]:
-                del failures[key]
+            for some, seconds in ((failures, WINDOW), (right, WINDOW), (by_name, LONG)):
+                for key in [k for k, times in some.items() if times[-1] <= now - seconds]:
+                    del some[key]
             recent = [t for t in failures.get(who, []) if t > now - WINDOW]
             in_all = sum(t > now - WINDOW for (a, _), times in failures.items() if a == address for t in times)
             if len(recent) >= ATTEMPTS or in_all >= ATTEMPTS_IN_ALL:
                 raise HTTPException(429, "Too many attempts. Wait a minute.")
+            often = [t for t in right.get(who, []) if t > now - WINDOW]
+            if len(often) >= OFTEN:
+                raise HTTPException(429, "Too many attempts. Wait a minute.")
+            anywhere = [t for t in by_name.get(called, []) if t > now - LONG]
+            if len(anywhere) >= FOR_NAME and not been(*who):
+                raise HTTPException(429, "Too many wrong passwords for this name. Try again in an hour, or from where you signed in before")
             if not matches(password, stored):
                 failures[who] = recent + [now]
+                by_name[called] = (anywhere + [now])[-FOR_NAME:]
                 raise HTTPException(401 if problem == WRONG else 403, problem)
             failures.pop(who, None)
+            right[who] = often + [now]
+            with store.db() as db:
+                db.execute("INSERT OR REPLACE INTO places VALUES (?,?,?)", (called, session_key(address), now))
+                db.execute("DELETE FROM places WHERE name=? AND place NOT IN (SELECT place FROM places WHERE name=? ORDER BY at DESC LIMIT ?)", (called, called, KNOWN))
 
     def wanted(comic_id: str, me=Depends(user)):
         comic = store.seen(me, comic_id)
@@ -152,5 +201,5 @@ def guard(store, uploads):
 
     return {"session_key": session_key, "signed_in": signed_in, "user": user, "admin": admin, "fixer": fixer, "editor": editor, "watcher": watcher,
             "uploader": uploader, "downloader": downloader, "start_session": start_session, "check_password": check_password,
-            "wanted": wanted, "readable": readable,
+            "wanted": wanted, "readable": readable, "still": still,
             "private": [Depends(user)], "admins": [Depends(admin)], "fixers": [Depends(fixer)], "editors": [Depends(editor)]}

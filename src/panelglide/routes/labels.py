@@ -130,6 +130,12 @@ def add(app, parts):
             raise HTTPException(404, "No such collection")
         return collection_id
 
+    def collected(call):
+        try:
+            return call()
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+
     @app.get("/api/collections")
     def collections(me=Depends(user)):
         """This user's own, then those that others share."""
@@ -152,7 +158,7 @@ def add(app, parts):
 
     @app.post("/api/collections/import")
     def import_list(body: Imported, me=Depends(user)):
-        key = store.import_collection(me, body.name, [e.model_dump() for e in body.entries])
+        key = collected(lambda: store.import_collection(me, body.name, [e.model_dump() for e in body.entries]))
         if key is False:
             raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
         return {"id": saved(key, "collection")}
@@ -170,7 +176,7 @@ def add(app, parts):
 
     @app.post("/api/collections")
     def add_collection(body: Named, me=Depends(user)):
-        return {"id": saved(store.name_collection(me["id"], body.name), "collection")}
+        return {"id": saved(collected(lambda: store.name_collection(me["id"], body.name)), "collection")}
 
     @app.put("/api/collections/{collection_id}", status_code=204)
     def change_collection(body: Collection, key=Depends(collection), me=Depends(user)):

@@ -8,6 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from .. import carry
+from ..access import file_name
 from ..accounts import ADMIN
 from ..answers import UNSAFE, attached, received, streamed
 from ..archive import ArchiveError, why
@@ -49,7 +50,7 @@ def add(app, parts):
     def about_uploads(library: str, me=Depends(uploader)):
         """`problem` says why this library takes none. `paused` while panels are not being looked for, `hidden` if they may not see what they add."""
         return {"problem": uploads.says(me, uploads.library(me, library)), "paused": not store.finding(library),
-                "hidden": me["id"] != ADMIN and (me["tag_access"] == "only" or me["age_limit"] is not None and not me["unrated"])}
+                "hidden": me["id"] != ADMIN and (me["tag_access"] == "only" or me["age_limit"] is not None)}
 
     @app.post("/api/uploads")
     def start_upload(body: NewUpload, me=Depends(uploader)):
@@ -93,8 +94,8 @@ def add(app, parts):
                 return Response(status_code=204)
             cover = store.own_cover(comic)
             name, size, pieces = carry.copy(Path(path), now_of(store.library(me, only=[comic["id"]])[0]), cover if cover and cover.is_file() else None, me["id"] == ADMIN)
-            return streamed(pieces, name, "application/octet-stream", size)
-        return FileResponse(path, filename=Path(comic["path"]).name, media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
+            return streamed(pieces, Path(file_name(comic, me)).stem + Path(name).suffix, "application/octet-stream", size)
+        return FileResponse(path, filename=file_name(comic, me), media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
 
     def now_of(row):
         """The details of a title to take along, with those that are only shown."""

@@ -592,9 +592,9 @@ def _take_twins(db, comic_id, before):
         # The stricter of the two
         db.execute("UPDATE comics SET age_set=max(coalesce(age_set, t.set_), coalesce(t.set_, age_set)) FROM (SELECT age_set AS set_ FROM comics WHERE id=?) t "
                    "WHERE id=?", (twin, comic_id))
-        for table in ("finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights", "ratings"):
+        for table in ("finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights", "ratings", "made_contents"):
             db.execute(f"UPDATE OR IGNORE {table} SET comic_id=? WHERE comic_id=?", (comic_id, twin))
-        for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights", "ratings"):
+        for table in ("progress", "reading", "finishes", "tagged", "collection_comics", "hidden", "bookmarks", "highlights", "ratings", "made_contents"):
             db.execute(f"DELETE FROM {table} WHERE comic_id=?", (twin,))
 
 
@@ -930,7 +930,7 @@ def scan(store, folders, library=MAIN, panels=True):
     place()
     with store.db() as db:
         db.execute("DELETE FROM comic_info WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")
-        db.execute("DELETE FROM made_contents WHERE fingerprint NOT IN (SELECT fingerprint FROM comics)")
+        db.execute("DELETE FROM made_contents WHERE NOT EXISTS (SELECT 1 FROM comics c WHERE c.id=made_contents.comic_id AND c.fingerprint=made_contents.fingerprint)")
         db.execute("DELETE FROM epubs WHERE fingerprint NOT IN (SELECT fingerprint FROM comics) AND fingerprint NOT IN (SELECT fingerprint FROM left_out)")
         for r in gone if not moved else ():     # else it can be where this scan had already looked
             counts["missing"] += not r["missing"]

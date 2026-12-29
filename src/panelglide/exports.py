@@ -32,7 +32,7 @@ def _of_title(store, folders, me, row):
     if book and not row["missing"]:
         try:
             path = folders.path({**row, "folder": store.comic(row["id"])["folder"]})
-            places = whereabouts(path, store.made_contents(row["fingerprint"]), [(at, panel, panel) for (at, panel, _), _ in every])["places"]
+            places = whereabouts(path, store.made_contents(row), [(at, panel, panel) for (at, panel, _), _ in every])["places"]
         except (ArchiveError, OSError, IndexError) as e:        # the notes are still worth having
             print(f"cannot read the chapters of {row['path']}: {e}", flush=True)
     said = [f"# {row['title']}"]
@@ -68,7 +68,7 @@ def plain(value):
     if not isinstance(value, str):
         return value
     # Also after what may end a cell: in many countries a spreadsheet splits at the semicolon
-    return re.sub(rf"(^|[;\t\r\n])([ \u00a0]*)(?=[{re.escape(RUNS)}])", r"\1'\2", value)
+    return re.sub(rf'(^|[;\t\r\n])([ \u00a0"]*)(?=[{re.escape(RUNS)}])', r"\1'\2", value)
 
 
 def _progress(entry):

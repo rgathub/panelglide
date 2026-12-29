@@ -8,7 +8,7 @@ import { heard } from "../heard";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { Say } from "../say";
-import { OPENINGS, openStrips, settings, type Settings } from "../settings";
+import { OPENINGS, openStrips, remember, settings, type Settings } from "../settings";
 import { setApart, share } from "../travel";
 import { LookUpAuthors } from "./author";
 import { Looks } from "./look";
@@ -432,6 +432,7 @@ function Account() {
       return setProblem((e as Error).message);
     }
     await forgetAll().catch(() => {});      // the next one here may be someone else
+    remember({ filters: [], library: "", shifted: {} });
     location.hash = "#/";
     location.reload();      // drops everything that was loaded
   };

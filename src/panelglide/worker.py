@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 
-from .archive import ArchiveError, decode, list_pages, read_page, why
+from .archive import ArchiveError, decode, list_pages, one_line, read_page, why
 from .combine import combine
 from .detect import Detection
 from .finders import DONE_BY, OWN, PAIR
@@ -69,7 +69,7 @@ def find_page(path, name, direction, detector):
         height, width = rgb.shape[:2]
         found = detector.detect(rgb)
     except ArchiveError as e:
-        print(f"{path} {name}: {e}", flush=True)
+        print(one_line(f"{path} {name}: {e}"), flush=True)
         found = Detection(reason=UNREADABLE)
     boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
     page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,

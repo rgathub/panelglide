@@ -24,6 +24,7 @@ def add(app, parts):
         with store.db() as db:
             db.execute("DELETE FROM sessions WHERE token=?", (session_key(request.cookies[COOKIE]),))
         response.delete_cookie(COOKIE)
+        response.headers["Clear-Site-Data"] = '"cache"'
 
     @app.get("/api/me")
     def about_me(me=Depends(signed_in)):

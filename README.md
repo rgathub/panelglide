@@ -310,7 +310,7 @@ Each folder directly in `/comics` is a library, with every comic in it and in it
 └── loose.cbz   in no library: files beside the folders are left out
 ```
 
-Under Settings, Libraries, you choose a folder that is not a library yet, or make a new folder there (the comics folder must then be writable), and give the library a name; a new install has no library until then. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. Who could see it does not get to see another library for that: choose that under Users. A comic you move to another library keeps its tags and places there. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep them too.
+Under Settings, Libraries, you choose a folder that is not a library yet, or make a new folder there (the comics folder must then be writable), and give the library a name; a new install has no library until then. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. Who may see it, or another library its comics moved to, you choose again under Users. A comic you move to another library keeps its tags and places there. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep them too.
 
 ### EPUB files
 
@@ -378,7 +378,7 @@ The version is at the bottom of the menu at the left, on a phone under More, and
 
 For this, the server asks GitHub for the latest release when it starts and twice a day. GitHub sees your server's internet address and its PanelGlide version, nothing else. `PANELGLIDE_UPDATE_CHECK=off` stops it.
 
-What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v32.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost.
+What to know before an update is in the [release notes](https://github.com/rgathub/panelglide/releases) of each version since yours. An update that changes the database first saves a copy of it in `/data`, such as `panelglide-before-v32.db`. To go back to the version before, stop the container, put that copy in the place of `panelglide.db`, remove `panelglide.db-wal` and `panelglide.db-shm` if they are there, and start the older image. What was read or changed since the update is then lost. Everyone has to sign in again. Passwords, keys and users are as they were at the update: change again what you changed since, such as the password of a user you turned off.
 
 ## Match
 

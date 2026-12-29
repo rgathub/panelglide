@@ -83,7 +83,8 @@ CREATE TABLE IF NOT EXISTS epub_kinds (fingerprint TEXT PRIMARY KEY, kind TEXT N
 CREATE TABLE IF NOT EXISTS left_out (library TEXT, path TEXT, size INTEGER NOT NULL, mtime INTEGER NOT NULL, fingerprint TEXT NOT NULL,
   reason TEXT NOT NULL, PRIMARY KEY (library, path));
 CREATE TABLE IF NOT EXISTS forgotten (library TEXT, path TEXT, size INTEGER NOT NULL, mtime INTEGER NOT NULL, PRIMARY KEY (library, path));
-CREATE TABLE IF NOT EXISTS made_contents (fingerprint TEXT PRIMARY KEY, entries TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS made_contents (comic_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, entries TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS places (name TEXT, place TEXT, at REAL NOT NULL, PRIMARY KEY (name, place));
 CREATE TABLE IF NOT EXISTS highlights (user_id TEXT, id TEXT, comic_id TEXT NOT NULL, chapter INTEGER NOT NULL, panel INTEGER NOT NULL,
   start INTEGER NOT NULL, end INTEGER NOT NULL, text TEXT NOT NULL, color TEXT NOT NULL, note TEXT NOT NULL, created REAL NOT NULL,
   PRIMARY KEY (user_id, id));
@@ -115,7 +116,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 36    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 37    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -331,8 +332,20 @@ ALTER TABLE comics ADD COLUMN finder TEXT;
 UPDATE comics SET finder='pair-1' WHERE splits IS NOT NULL;
 """
 TO_VERSION_36 = "CREATE INDEX IF NOT EXISTS shelved ON comics (library, missing, kind, state);"      # for counting
+# The contents that were made for a book by title, as another copy can be hidden. And where a password was right
+TO_VERSION_37 = """
+CREATE TABLE made_for (comic_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, entries TEXT NOT NULL);
+INSERT INTO made_for SELECT c.id, c.fingerprint, max(m.entries) FROM made_contents m JOIN comics c ON c.fingerprint=m.fingerprint GROUP BY c.id;
+DROP TABLE made_contents;
+ALTER TABLE made_for RENAME TO made_contents;
+CREATE TABLE IF NOT EXISTS places (name TEXT, place TEXT, at REAL NOT NULL, PRIMARY KEY (name, place));
+"""
 LISTING = threading.Lock()     # several long lists at the same time take far longer than one after the other
 MOST_FILTERS = 50
+MOST_BOOKMARKS, MOST_BOOKMARKS_IN_ALL = 2000, 50_000        # of one user, in one title and in all
+MOST_COLLECTIONS, MOST_GAPS = 500, 50_000       # of one user
+MOST_COUNTED = 20_000       # the reading reports of one user that are remembered, in case they are sent again
+MOST_FINISHES = 500         # of one user and title
 MOST_LOOKS = 20
 FINDER_KEYS = {finder: "own" if finder == OWN else "sure" for finder in SURENESS}      # `sure` is from before there was a choice
 FROM_FILES = "SELECT comic_id, tag AS name FROM comic_tags UNION ALL SELECT comic_id, name FROM comic_labels"     # genres and tags, which are renamed alike
@@ -400,7 +413,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -418,6 +431,10 @@ class Store:
         temporary.unlink(missing_ok=True)
         with closing(sqlite3.connect(self.file, timeout=30)) as db, closing(sqlite3.connect(temporary)) as copy:
             db.backup(copy)
+            if copy.execute("SELECT 1 FROM sqlite_master WHERE name='sessions'").fetchone():        # one that ended since must not work again when someone goes back
+                copy.execute("PRAGMA secure_delete=ON")
+                copy.execute("DELETE FROM sessions")
+                copy.commit()
         os.replace(temporary, self.data / f"panelglide-before-v{VERSION}.db")
 
     @contextmanager
@@ -739,7 +756,8 @@ class Store:
                            "ON CONFLICT(user_id, comic_id) DO UPDATE SET updated=excluded.updated, finished=excluded.finished "
                            "WHERE excluded.updated>updated-30",
                            (user_id, comic_id, now, now, now, user_id, comic_id, now))
-                db.execute(f"INSERT OR IGNORE INTO finishes SELECT ?,?,? {NOT_UNREAD_SINCE}", (user_id, comic_id, now, user_id, comic_id, now))
+                if db.execute("SELECT count(*) FROM finishes WHERE user_id=? AND comic_id=?", (user_id, comic_id)).fetchone()[0] < MOST_FINISHES:
+                    db.execute(f"INSERT OR IGNORE INTO finishes SELECT ?,?,? {NOT_UNREAD_SINCE}", (user_id, comic_id, now, user_id, comic_id, now))
             else:
                 # If reading this brought its hidden series back to Home, it stays there
                 comic = db.execute("SELECT c.library, c.series, p.updated FROM comics c JOIN progress p ON p.comic_id=c.id "
@@ -770,6 +788,7 @@ class Store:
                 if not db.execute("INSERT OR IGNORE INTO counted VALUES (?,?,?)", (user_id, once, time.time())).rowcount:
                     return
                 db.execute("DELETE FROM counted WHERE user_id=? AND at<?", (user_id, time.time() - 400 * 86400))      # no older day is taken
+                db.execute("DELETE FROM counted WHERE user_id=? AND at<(SELECT at FROM counted WHERE user_id=? ORDER BY at DESC LIMIT 1 OFFSET ?)", (user_id, user_id, MOST_COUNTED))
             db.execute("INSERT INTO reading VALUES (?,?,?,?,?) ON CONFLICT(user_id, comic_id, day) DO UPDATE SET "
                        "seconds=seconds+excluded.seconds, pages=pages+excluded.pages",
                        (user_id, comic_id, day or time.strftime("%Y-%m-%d"), seconds, pages))
@@ -777,10 +796,16 @@ class Store:
     # --- bookmarks ---
 
     def bookmark(self, user_id, comic_id, page, panel, note):
-        """Mark this spot, or change the note of its mark."""
+        """Mark this spot, or change the note of its mark. False when there are too many."""
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM bookmarks WHERE user_id=? AND comic_id=? AND page=? AND panel=?", (user_id, comic_id, page, panel)).fetchone():
+                every, here = db.execute("SELECT count(*), coalesce(sum(comic_id=?), 0) FROM bookmarks WHERE user_id=?", (comic_id, user_id)).fetchone()
+                if here >= MOST_BOOKMARKS or every >= MOST_BOOKMARKS_IN_ALL:
+                    return False
             db.execute("INSERT INTO bookmarks VALUES (?,?,?,?,?,?) ON CONFLICT(user_id, comic_id, page, panel) DO UPDATE SET note=excluded.note",
                        (user_id, comic_id, page, panel, note, time.time()))
+            return True
 
     def unmark(self, user_id, comic_id, page, panel):
         with self.db() as db:
@@ -821,20 +846,22 @@ class Store:
 
     # --- contents of books ---
 
-    def made_contents(self, fingerprint):
+    def made_contents(self, comic):
+        """The contents that were made for this title, while its file is the same."""
         with self.db() as db:
-            found = db.execute("SELECT entries FROM made_contents WHERE fingerprint=?", (fingerprint,)).fetchone()
+            found = db.execute("SELECT entries FROM made_contents WHERE comic_id=? AND fingerprint=?", (comic["id"], comic["fingerprint"])).fetchone()
         return json.loads(found[0]) if found else None
 
-    def keep_contents(self, fingerprint, entries, again=True):
+    def keep_contents(self, comic, entries, again=True):
         with self.db() as db:
-            db.execute(f"INSERT OR {'REPLACE' if again else 'IGNORE'} INTO made_contents VALUES (?,?)", (fingerprint, json.dumps(entries)))
+            db.execute("DELETE FROM made_contents WHERE comic_id=? AND fingerprint<>?", (comic["id"], comic["fingerprint"]))
+            db.execute(f"INSERT OR {'REPLACE' if again else 'IGNORE'} INTO made_contents VALUES (?,?,?)", (comic["id"], comic["fingerprint"], json.dumps(entries)))
 
     def books_to_look_at(self, library):
         """The books whose contents nobody looked at."""
         with self.db() as db:
-            return [dict(r) for r in db.execute("SELECT c.path, c.fingerprint, l.folder FROM comics c JOIN libraries l ON l.id=c.library WHERE c.library=? AND c.kind='book' "
-                                                "AND c.missing=0 AND c.fingerprint NOT IN (SELECT fingerprint FROM made_contents) ORDER BY c.path", (library,))]
+            return [dict(r) for r in db.execute("SELECT c.id, c.path, c.fingerprint, l.folder FROM comics c JOIN libraries l ON l.id=c.library WHERE c.library=? AND c.kind='book' "
+                                                "AND c.missing=0 AND NOT EXISTS (SELECT 1 FROM made_contents m WHERE m.comic_id=c.id AND m.fingerprint=c.fingerprint) ORDER BY c.path", (library,))]
 
     # --- saved filters ---
     # What they show is up to the browser, which has the lists
@@ -971,7 +998,7 @@ class Store:
             for r in db.execute("SELECT g.* FROM collection_gaps g JOIN collections l ON l.id=g.collection_id WHERE l.user_id=? ORDER BY g.position, g.id", (user["id"],)):
                 gaps.setdefault(r["collection_id"], []).append(r)
             for r in db.execute("SELECT l.collection_id, l.comic_id, l.position FROM collection_comics l "
-                                f"JOIN comics c ON c.id=l.comic_id WHERE {allowed} ORDER BY l.position", values):
+                                f"JOIN comics c ON c.id=l.comic_id WHERE l.collection_id IN (SELECT id FROM collections WHERE shared=1 OR user_id=?) AND {allowed} ORDER BY l.position", (user["id"], *values)):
                 if one := found.get(r[0]):
                     self._gaps(one, gaps.get(r[0]), r[2])
                     one["comics"].append(r[1])
@@ -993,6 +1020,7 @@ class Store:
             db.execute("BEGIN IMMEDIATE")
             if self._taken(db, "collections", name, None, " WHERE user_id=?", (user["id"],)):
                 return None
+            self._room(db, user["id"], sum(not e["comic"] and bool(e["series"]) for e in entries))
             seen = {r[0] for r in db.execute(f"SELECT c.id FROM comics c WHERE {allowed}", values)}
             if not seen.issuperset(e["comic"] for e in entries if e["comic"]):
                 return False
@@ -1004,6 +1032,14 @@ class Store:
                 elif e["series"]:
                     db.execute("INSERT INTO collection_gaps (collection_id, position, series, number, volume, year) VALUES (?,?,?,?,?,?)", (key, i, e["series"], e["number"], e["volume"], e["year"]))
             return key
+
+    @staticmethod
+    def _room(db, user_id, gaps=0):
+        """ValueError if this user has too many collections for another one, or too much that is missing in them."""
+        if db.execute("SELECT count(*) FROM collections WHERE user_id=?", (user_id,)).fetchone()[0] >= MOST_COLLECTIONS:
+            raise ValueError("You have 500 collections. Delete one first")
+        if gaps and gaps + db.execute("SELECT count(*) FROM collection_gaps g JOIN collections l ON l.id=g.collection_id WHERE l.user_id=?", (user_id,)).fetchone()[0] > MOST_GAPS:
+            raise ValueError("Your reading lists have too many titles that are not here. Delete one first")
 
     def share_collection(self, key, shared):
         with self.db() as db:
@@ -1022,6 +1058,7 @@ class Store:
             if key:
                 db.execute("UPDATE collections SET name=? WHERE id=?", (name, key))
                 return key
+            self._room(db, user_id)
             key = uuid.uuid4().hex
             db.execute("INSERT INTO collections (id, user_id, name, created) VALUES (?,?,?,?)", (key, user_id, name, time.time()))
             return key
@@ -1058,7 +1095,8 @@ class Store:
                                                 "UNION ALL SELECT position, NULL, id FROM collection_gaps WHERE collection_id=? ORDER BY 1, 3", (key, key))]
             allowed, values = rule(user) if user else ("1", ())
             here = [r[0] for r in db.execute(f"SELECT l.comic_id FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? AND {allowed} ORDER BY l.position", (key, *values))]
-            wanted = dict.fromkeys([*(c for c in comic_ids if c in here), *here])
+            there = set(here)
+            wanted = dict.fromkeys([*(c for c in comic_ids if c in there), *here])
             after, last = {None: [], **{c: [] for c in wanted}}, None
             for _, comic, gap in now:
                 if comic in wanted:
@@ -1383,7 +1421,7 @@ class Store:
         return [one for one in mine if one["id"] in shown.union(also)]
 
     def name_library(self, name, key=None, folder=None):
-        """Rename a library, or add the one in `folder`. One that was removed comes back with all it had."""
+        """Rename a library, or add the one in `folder`. One that was removed comes back with all it had, but who may see it is to be chosen anew."""
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if not key:
@@ -1394,6 +1432,7 @@ class Store:
             if not key:
                 key = uuid.uuid4().hex
                 db.execute("INSERT INTO libraries (id, name, folder) VALUES (?,?,?)", (key, name, folder))
+            db.execute("DELETE FROM user_libraries WHERE library_id=(SELECT id FROM libraries WHERE id=? AND removed=1)", (key,))
             db.execute("UPDATE libraries SET name=?, removed=0 WHERE id=?", (name, key))
             return key
 
@@ -1448,6 +1487,7 @@ class Store:
         self._drop_asked(key)
         with self.db() as db:
             db.execute("UPDATE libraries SET removed=1, finding=0 WHERE id=?", (key,))
+            db.execute("DELETE FROM user_libraries WHERE library_id=?", (key,))
 
     # --- panel files ---
 

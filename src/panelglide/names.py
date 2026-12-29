@@ -5,6 +5,7 @@ The files stay as they are, so without the rule the next scan brings back what t
 import json
 
 from . import details
+from .access import rule
 from .details import KINDS, fitted, key_of
 from .shelves import composed, series_key, series_name
 
@@ -59,9 +60,19 @@ def change(db, kind, name, now, library=""):
     old = next((n for n in spelled if shown(kind, n) == name), spelled[0])
     db.execute("INSERT INTO name_rules VALUES (?,?,?,?,?) ON CONFLICT (kind, library, key) DO UPDATE SET now=excluded.now", (kind, library, key, old, now))
     db.executemany("UPDATE name_rules SET now=? WHERE kind=? AND library=? AND key=?", [(now, kind, library, k) for k in fresh])
+    owners = {r[0] for r in db.execute("SELECT user_id FROM saved_filters WHERE ?='' OR library=?", (library, library))}
+    knows = {u["id"] for u in db.execute("SELECT * FROM users").fetchall() if u["id"] in owners and _sees(db, u, kind, spelled, library)}
     _apply(db, kind, spelled, {kind: fresh}, library)
-    _along(db, kind, key, now, library)
+    _along(db, kind, key, now, library, knows)
     return spelled, now
+
+
+def _sees(db, user, kind, spelled, library):
+    """Whether this user may see a title with one of these names."""
+    allowed, values = rule(user, library or None)
+    holes = ",".join("?" * len(spelled))
+    name = f"EXISTS (SELECT 1 FROM comic_authors a WHERE a.comic_id=c.id AND a.name IN ({holes}))" if kind == "authors" else f"c.{KINDS[kind]} IN ({holes})"
+    return bool(db.execute(f"SELECT 1 FROM comics c WHERE {allowed} AND {name} LIMIT 1", (*values, *spelled)).fetchone())
 
 
 def _apply(db, kind, spelled, rule, library):
@@ -88,14 +99,16 @@ def _apply(db, kind, spelled, rule, library):
             db.execute("UPDATE corrected SET found=? WHERE comic_id=? AND field=?", (json.dumps(new), r["comic_id"], r["field"]))
 
 
-def _along(db, kind, key, now, library):
-    """What belongs to the name. It is copied, so that it is still there after an undo."""
+def _along(db, kind, key, now, library, knows):
+    """What belongs to the name. It is copied, so that it is still there after an undo. Saved filters only of who `knows` the name: else a guessed one tells the new one."""
     if kind == "series":
         to = series_key(now)
         for table, last in (("hidden", "since"), ("views", "view")):
             db.execute(f"INSERT OR IGNORE INTO {table} (user_id, library, series, comic_id, {last}) SELECT user_id, library, ?, comic_id, {last} "
                        f"FROM {table} WHERE library=? AND series=? AND comic_id=''", (to, library, key))
-    for r in db.execute("SELECT id, view FROM saved_filters WHERE ?='' OR library=?", (library, library)).fetchall():
+    for r in db.execute("SELECT id, user_id, view FROM saved_filters WHERE ?='' OR library=?", (library, library)).fetchall():
+        if r["user_id"] not in knows:
+            continue
         view = json.loads(r["view"])
         for one in view.get("filters", ()):
             if one["kind"] == FILTERS[kind] and key_of(kind, one["value"]) == key:
