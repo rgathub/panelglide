@@ -536,6 +536,7 @@ main.away { margin: 0; padding: env(safe-area-inset-top) 0 28px; }
 .table .sheet { position: absolute; cursor: crosshair; }
 .table .sheet img { display: block; width: 100%; height: 100%; pointer-events: none; }
 .box { position: absolute; padding: 0; border: 2px solid var(--accent); border-radius: 0; background: #8fd0ea26; cursor: move; }
+.table.drawing .box { cursor: crosshair; }
 .box.chosen { border-color: #fff; background: #ffffff2e; }
 .box b { position: absolute; left: 0; top: 0; min-width: 26px; padding: 0 6px; background: var(--accent); color: var(--on-accent); text-align: center; pointer-events: none; }
 .box.chosen b { background: #fff; } .box.waiting b { background: var(--ledge); color: var(--text); }
