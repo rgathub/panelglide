@@ -1278,7 +1278,7 @@
   "This panel finder cannot be set that low": "This panel finder cannot be set that low",
   "This part could not be read when the book was kept": "This part could not be read when the book was kept",
   "This part of the book has nothing that can be shown here.": "This part of the book has nothing that can be shown here.",
-  "This password was only for signing in the first time. PanelGlide opens once you have chosen your own.": "This password was only for signing in the first time. PanelGlide opens once you have chosen your own.",
+  "This password was only for signing in once. PanelGlide opens when you have chosen your own.": "This password was only for signing in once. PanelGlide opens when you have chosen your own.",
   "This picture cannot be read": "This picture cannot be read",
   "This picture cannot be shown": "This picture cannot be shown",
   "This picture has more than {{value}} megapixels. Choose a smaller one": "This picture has more than {{value}} megapixels. Choose a smaller one",

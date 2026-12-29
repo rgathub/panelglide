@@ -93,3 +93,22 @@ test("what several ask for at the same time is loaded once, and again after a ch
   await tick();
   expect(await shared("comics")).toEqual(["again"]);        // one that failed is not kept
 });
+
+test("a load that hangs holds up nobody who asks later, and a reload asks anew", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const { shared } = await import("./api");
+    vi.stubGlobal("fetch", async (path: string, options: RequestInit) => { sent.push([path, options]); return new Promise(() => {}); });
+    shared("lookup"); shared("lookup");
+    expect(sent.length).toBe(1);
+    shared("lookup", true);
+    expect(sent.length).toBe(2);
+    shared("lookup");
+    expect(sent.length).toBe(2);
+    vi.setSystemTime(Date.now() + 5000);
+    shared("lookup");
+    expect(sent.length).toBe(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});

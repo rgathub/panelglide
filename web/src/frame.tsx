@@ -234,7 +234,7 @@ export const FirstPassword = ({ name, onDone }: { name: string; onDone: () => un
     <div>
       <h1><img src={icon} alt="" />{" "}PanelGlide</h1>
       <h2>{t("Choose a new password")}</h2>
-      <p>{t("This password was only for signing in the first time. PanelGlide opens once you have chosen your own.")}</p>
+      <p>{t("This password was only for signing in once. PanelGlide opens when you have chosen your own.")}</p>
       <PasswordForm name={name} forced onDone={onDone} />
     </div>
   </div>

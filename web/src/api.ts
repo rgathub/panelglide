@@ -49,13 +49,13 @@ export const refusedWith = (e: unknown, ...status: number[]) => e instanceof Ref
 
 const changes = new Set<Promise<unknown>>();
 /** What screens load right now. Only until the next change, as an answer from before it is old. */
-const loading = new Map<string, Promise<unknown>>();
-/** Loads a path once for all that ask for it at the same time. */
-export function shared<T>(path: string): Promise<T> {
+const loading = new Map<string, { at: number; answer: Promise<unknown> }>();
+/** Loads a path once for all that ask for it at the same time. One that hangs holds up nobody who asks later. */
+export function shared<T>(path: string, /** The server may have something new, so not what is on its way. */ anew = false): Promise<T> {
   const now = loading.get(path);
-  if (now) return now as Promise<T>;
-  const answer = api<T>(path), done = () => { if (loading.get(path) === answer) loading.delete(path); };
-  loading.set(path, answer);
+  if (now && !anew && Date.now() - now.at < SLOW) return now.answer as Promise<T>;
+  const answer = api<T>(path), done = () => { if (loading.get(path)?.answer === answer) loading.delete(path); };
+  loading.set(path, { at: Date.now(), answer });
   answer.then(done, done);
   return answer;
 }
@@ -159,11 +159,11 @@ export const reloadAll = () => Promise.all([...mounted].map((load) => load()));
 export function useLoad<T>(path: string) {
   const [, redraw] = useState(0);
   const [error, setError] = useState(""), loaded = useRef(new Set<string>());
-  const load = async () => {
+  const load = async (anew = false) => {
     if (!path) return;
     try {
       await settled();
-      known.set(path, await shared<T>(path));
+      known.set(path, await shared<T>(path, anew));
       loaded.current.add(path);
       setError("");
     } catch (e) {
@@ -174,10 +174,11 @@ export function useLoad<T>(path: string) {
   useEffect(() => {
     setError("");
     load();
-    mounted.add(load);
-    return () => { mounted.delete(load); };
+    const again = () => load();
+    mounted.add(again);
+    return () => { mounted.delete(again); };
   }, [path]);
-  return { data: known.get(path) as T | undefined, error, /** Loaded since this screen is open, so not from an earlier one. */ fresh: loaded.current.has(path), reload: load };
+  return { data: known.get(path) as T | undefined, error, /** Loaded since this screen is open, so not from an earlier one. */ fresh: loaded.current.has(path), reload: () => load(true) };
 }
 
 export const coverUrl = (c: Comic, width: number) => `/api/comics/${c.id}/cover?width=${width}&v=${c.cover_version}`;
