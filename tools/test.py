@@ -62,6 +62,7 @@ def main():
     parser.add_argument("kind", nargs="?", choices=KINDS)
     parser.add_argument("--part", type=fraction, default=(1, 1), metavar="N/M", help="only every Mth test, for several machines")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) * 5 // 8), help="how many processes (default: %(default)s)")
+    sys.stdout.reconfigure(errors="replace")        # a pipe on Windows has few letters
     own, more = sys.argv[1:], []
     if "--" in own:
         own, more = own[:own.index("--")], own[own.index("--") + 1:]

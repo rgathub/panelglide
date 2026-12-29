@@ -155,7 +155,7 @@ export function remarkKnown(id: string, finished: boolean) {
 export function forgetKnown(ids: string[]) {
   const stays = (c: Comic) => !ids.includes(c.id);
   for (const [path, data] of known) {
-    if (/^comics(\?|$)/.test(path)) known.set(path, (data as Comic[]).filter(stays));
+    if (/^comics(\?|$|\/[^/]+\/like$)/.test(path)) known.set(path, (data as Comic[]).filter(stays));
     else if (/^home(\?|$)/.test(path)) known.set(path, (data as Shelf[]).map((s) => ({ ...s, comics: s.comics.filter(stays) })).filter((s) => s.comics.length));
   }
   for (const id of ids) known.delete(`comics/${encodeURIComponent(id)}`);

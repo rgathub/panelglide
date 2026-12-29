@@ -1,3 +1,5 @@
+import errno
+import os
 import shutil
 import threading
 import time
@@ -742,6 +744,37 @@ def test_pages_are_counted_once_a_share_is_back(store, folders, tmp_path):
     (tmp_path / "away").rename(tmp_path / "comics")
     scanner.run()
     assert not store.uncounted()
+
+
+def test_pages_are_counted_after_a_share_went_away_meanwhile(store, folders, tmp_path, monkeypatch):
+    scanner, count = Scanner(store, folders), scanner_module.count_pages
+
+    def goes(*args, **more):
+        (tmp_path / "comics").rename(tmp_path / "away")
+        return count(*args, **more)
+    monkeypatch.setattr(scanner_module, "count_pages", goes)
+    scanner.run()
+    assert len(store.uncounted()) == 2
+    monkeypatch.setattr(scanner_module, "count_pages", count)
+    (tmp_path / "away").rename(tmp_path / "comics")
+    scanner.run()
+    assert not store.uncounted()
+
+
+def test_a_share_that_gives_errors_does_not_stop_the_count_of_others(store, folders, tmp_path, monkeypatch):
+    make_comic(tmp_path / "comics" / "Stale.cbz", colour=92)
+    scan(store, folders)
+    real = os.stat
+
+    def stat(path, *args, **more):
+        if str(path).endswith("Stale.cbz"):
+            raise OSError(errno.EIO, "stale")
+        return real(path, *args, **more)
+    monkeypatch.setattr(os, "stat", stat)
+    monkeypatch.setattr("panelglide.scanner.scan", lambda *args, **more: {})
+    Scanner(store, folders).run()
+    monkeypatch.undo()
+    assert [c["path"] for c in store.uncounted()] == ["Stale.cbz"]
 
 
 def test_a_copy_that_is_gone_does_not_hide_the_count(store, folders, tmp_path):

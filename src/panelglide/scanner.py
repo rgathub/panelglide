@@ -1,5 +1,6 @@
 """When the libraries are looked through."""
 import contextlib
+import os
 import threading
 import time
 
@@ -52,12 +53,12 @@ class Scanner:
         if not self.counting.acquire(blocking=False):
             return
         try:
-            tried = set()
+            tried, there = set(), lambda c: os.path.isfile(self.folders.path(c))      # False too for a share that hangs, where Path raises
             while new := [c for c in self.store.uncounted() if c["fingerprint"] not in self.uncountable | tried]:
                 for i in range(0, len(new), 20):
-                    some = [c for c in new[i:i + 20] if self.folders.path(c).is_file()]     # not a share that is away, which the next scan tries again
+                    some = [c for c in new[i:i + 20] if there(c)]     # not a share that is away, which the next scan tries again
                     found = count_pages(self.store, self.folders, some, together=2)
-                    self.uncountable.update(mark for mark, pages in found.items() if not pages)     # until the app starts anew
+                    self.uncountable.update(c["fingerprint"] for c in some if not found[c["fingerprint"]] and there(c))     # until the app starts anew
                 tried.update(c["fingerprint"] for c in new)
         except Exception as e:      # the scans go on
             print(f"the pages of some comics were not counted: {e}", flush=True)
