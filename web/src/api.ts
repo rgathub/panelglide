@@ -101,8 +101,10 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
     answering = !AWAY.includes(response.status);
     if (response.status === 401) {
       const { ended } = (await response.json().catch(() => null)) ?? {};
+      // Sent before the sign-in and answered after it: the form would come back for nothing, and what this device keeps would go
+      if (before !== times) continue;
       if (ended) await onEnded().catch(() => {});
-      if (before !== times) continue;      // sent before the sign-in and answered after it, so the form would come back for nothing
+      if (before !== times) continue;      // signed in while that went on
       const signed = askToSignIn();
       if (now) throw new Refused(t("The server answered {{status}}", { status: "401" }), 401);
       await signed;
