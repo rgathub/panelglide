@@ -1,7 +1,7 @@
 /** Small things the reader of comics and the one of books share: brightness, starting over, reading without saving, and the list of keys. */
 import { t } from "../i18n";
 import type { ComponentChildren, RefObject } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { DARKEST, remember, settings } from "../settings";
 import { ago } from "../time";
 import type { OpenComic } from "../types";
@@ -33,7 +33,7 @@ export function Comforts({ dim, onDim, silent, onSilent, onKeys }: { dim: number
 
 /** Something to answer before one reads on. What is under it has to be inert. */
 function Over({ name, main, children }: { name: string; main: RefObject<HTMLButtonElement | null>; children: ComponentChildren }) {
-  useEffect(() => main.current?.focus(), []);
+  useLayoutEffect(() => main.current?.focus(), []);      // before it shows, so that a key pressed at once goes to it
   return <div class="over"><section role="dialog" aria-modal="true" aria-label={name}><h2>{name}</h2>{children}</section></div>;
 }
 
