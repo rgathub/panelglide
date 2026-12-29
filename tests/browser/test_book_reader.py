@@ -301,7 +301,7 @@ def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):
                        [(f"x{n}", f"x{n}.cbz", f"f{n}", f"Long {n:04}") for n in range(1200)])
     page.get_by_role("combobox", name="Library").select_option(label="Uploads")
     page.goto(f"{server.url}/#/library")
-    expect(page.get_by_role("heading", name="1,200 comics")).to_be_visible()
+    expect(page.get_by_role("heading", name="1,200 comics")).to_be_visible(timeout=20_000)
     wait_until(lambda: page.locator(".grid .card").count() >= 200)
     assert soon(lambda: page.locator(".grid .card").count() < 900)
     for _ in range(12):
@@ -348,7 +348,7 @@ def test_a_footnote_moves_no_place_and_finishes_nothing(page, books):
     page.locator(".text a[href]").click()
     wait_until(lambda: "This is the " in seen(page))
     page.wait_for_timeout(1500)
-    assert soon(lambda: place(books) == (1, 0))
+    assert place(books) == (1, 0)
     page.keyboard.press("Escape")
     page.wait_for_timeout(700)
     row = next(r for r in books.store.library(ADMIN) if r["id"] == books.key)
@@ -374,10 +374,9 @@ def test_the_controls_do_not_cover_the_text(page, books, size):
     page.keyboard.press("m")
     expect(bar).to_be_visible()
     wait_until(lambda: bar.bounding_box()["y"] == 0)
-    b = text.bounding_box()
-    assert soon(lambda: b["y"] >= bar.bounding_box()["height"])
+    assert soon(lambda: text.bounding_box()["y"] >= bar.bounding_box()["height"])
     wait_until(lambda: abs(foot.bounding_box()["y"] + foot.bounding_box()["height"] - size[1]) < 1)
-    assert soon(lambda: b["y"] + b["height"] <= foot.bounding_box()["y"])
+    assert soon(lambda: (b := text.bounding_box())["y"] + b["height"] <= foot.bounding_box()["y"])
 
 
 def test_a_picture_in_a_book_keeps_its_shape(page, books):

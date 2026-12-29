@@ -48,7 +48,7 @@ def test_the_reader_cannot_be_scrolled_out_of_place(page, server):
     read(page, server)
     page.keyboard.press("ArrowRight")
     page.wait_for_timeout(600)
-    assert soon(lambda: page.locator(".reader").evaluate("e => { e.scrollTop = 200; e.scrollLeft = 200; return [e.scrollTop, e.scrollLeft]; }") == [0, 0])
+    assert page.locator(".reader").evaluate("e => { e.scrollTop = 200; e.scrollLeft = 200; return [e.scrollTop, e.scrollLeft]; }") == [0, 0]
 
 
 def select(page, server, *titles):

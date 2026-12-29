@@ -221,7 +221,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
       }
     },
   }, false);
-  useEffect(() => keeper.current?.silent(silent), [silent]);
+  useLayoutEffect(() => keeper.current?.silent(silent), [silent]);       // before the first key too
 
   // --- moving ---
   const finish = () => { setEnded(true); if (!silent) forgetEarly(comic.id); done.current = finished.current = true; keeper.current?.finish(); };

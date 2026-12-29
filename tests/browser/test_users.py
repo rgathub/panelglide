@@ -76,7 +76,7 @@ def test_tag_a_series_and_make_a_child_profile(page, server):
     page.keyboard.press("Escape")
     page.get_by_role("combobox", name="Search").fill("w")
     expect(page.locator("#found a").first).to_be_visible()
-    assert soon(lambda: "East" not in page.locator("#found").inner_text())
+    assert "East" not in page.locator("#found").inner_text()
     page.keyboard.press("Escape")
     page.goto(server.url + "/#/stats")
     expect(page.locator(".figures").nth(1)).to_contain_text("Comics")
@@ -86,7 +86,7 @@ def test_tag_a_series_and_make_a_child_profile(page, server):
     expect(page.get_by_role("heading", name="Panel finder")).to_have_count(0)
     page.goto(server.url + "/#/settings/users")
     expect(page.get_by_role("heading", name="Reading", exact=True)).to_be_visible()
-    assert soon(lambda: page.get_by_role("navigation", name="Settings").get_by_role("link").all_text_contents() == ["Reading", "Account"])
+    assert page.get_by_role("navigation", name="Settings").get_by_role("link").all_text_contents() == ["Reading", "Account"]
 
 
 def test_a_child_reads_without_the_buttons_of_the_admin(page, server):
@@ -100,7 +100,7 @@ def test_a_child_reads_without_the_buttons_of_the_admin(page, server):
     expect(page.get_by_role("button", name="Tags")).to_have_count(0)
     read(page, server, "West 1")
     assert soon(lambda: page.locator(".controls").get_by_text("Next", exact=True).count() == 1)
-    assert soon(lambda: page.locator(".controls").get_by_text("Fix panels").count() == page.locator(".controls").get_by_text("Left to right").count() == 0)
+    assert page.locator(".controls").get_by_text("Fix panels").count() == page.locator(".controls").get_by_text("Left to right").count() == 0
     for _ in range(12):         # 3 pages of 4 panels
         page.keyboard.press("ArrowRight")
     expect(page.get_by_role("dialog", name="Finished")).to_be_visible()

@@ -61,6 +61,6 @@ def test_one_picker_at_a_time_below_buttons_that_stay_in_place(page, server):
         box = page.get_by_role("group", name=name, exact=True)
         expect(box).to_be_visible()
         expect(page.locator(".pickers fieldset")).to_have_count(1)
-        assert soon(lambda: [b.bounding_box() for b in buttons] == before)
+        assert [b.bounding_box() for b in buttons] == before
         assert soon(lambda: box.bounding_box()["y"] >= before[-1]["y"] + before[-1]["height"])
         assert soon(lambda: box.evaluate("e => e.contains(document.activeElement)"))

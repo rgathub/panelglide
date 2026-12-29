@@ -82,7 +82,8 @@ def test_reading_without_saving(page, server):
         page.get_by_role("button", name="Next", exact=True).click()
         if page.get_by_role("dialog", name="Finished").count():
             break
-    page.get_by_role("link", name="Read next").click()        # stays so in the next one
+    page.evaluate(AT_ONCE, ["ArrowRight", "West 2"])
+    page.get_by_role("link", name="Read next").click()        # stays so in the next one, from its first key on
     expect(page.get_by_role("region", name="West 2")).to_be_visible()
     page.keyboard.press("ArrowRight")
     page.wait_for_timeout(900)
@@ -210,7 +211,7 @@ def test_first_and_last_page_and_a_list_of_the_keys(page, server, books):
     page.keyboard.press("ArrowRight")       # not under it
     page.keyboard.press("Escape")
     expect(keys).to_have_count(0)
-    expect(page.locator(".where")).to_contain_text("Page 1 of 3" in where(page) and "panel 1")
+    expect(page.locator(".where")).to_contain_text("Page 1 of 3, panel 1")
     opened(page, books)
     page.keyboard.press("End")
     expect(page.locator(".text h1")).to_have_text("Notes")
@@ -241,24 +242,24 @@ def test_the_controls_of_a_book_have_two_rows_on_a_phone(page, books):
     page.get_by_role("button", name="Back", exact=True).click()
 
 
-AT_ONCE = """key => { new MutationObserver((_, watch) => {
-  if (!document.querySelector(".reader[tabindex]")) return;
+AT_ONCE = """([key, title]) => { new MutationObserver((_, watch) => {
+  if (!document.querySelector(`.reader[tabindex][aria-label="${title}"]`)) return;
   watch.disconnect();
   document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-}).observe(document, { childList: true, subtree: true }); }"""
+}).observe(document, { childList: true, attributes: true, subtree: true }); }"""
 
 
 @pytest.mark.parametrize("kind", ["comic", "book"])
 def test_a_key_counts_from_the_moment_the_reader_shows(page, server, books, kind):
     url, key = (books.url, books.key) if kind == "book" else (server.url, row(server, "Plain")["id"])
     page.goto(url)
-    page.evaluate(AT_ONCE, "?")
+    page.evaluate(AT_ONCE, ["?", "A novel" if kind == "book" else "Plain"])
     page.evaluate("key => { location.hash = '#/read/' + key; }", key)
     expect(page.get_by_role("dialog", name="Keys")).to_be_visible()
 
 
 def test_a_step_is_saved_from_the_moment_the_reader_shows(page, server):
     page.goto(server.url)
-    page.evaluate(AT_ONCE, "ArrowRight")
+    page.evaluate(AT_ONCE, ["ArrowRight", "Plain"])
     page.evaluate("key => { location.hash = '#/read/' + key; }", row(server, "Plain")["id"])
     wait_until(lambda: row(server, "Plain")["panel"] == 1)

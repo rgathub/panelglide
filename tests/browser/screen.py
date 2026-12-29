@@ -187,7 +187,7 @@ def soon(check, seconds=5):
             if check():
                 return True
             wrong = None
-        except (TypeError, sync_api.Error) as e:        # what it looks at is not there yet
+        except (IndexError, TypeError, sync_api.Error) as e:        # what it looks at is not there yet
             wrong = e
         if time.time() > end:
             if wrong:

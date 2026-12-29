@@ -66,7 +66,7 @@ def test_unsaved_changes_ask_before_they_are_lost(page, server):
     page.go_back()
     ask.get_by_role("button", name="Leave without saving").click()
     expect(page.get_by_role("heading", name="West 1")).to_be_visible()
-    assert soon(lambda: details(server, "West 1")["title"] == "West 1")
+    assert details(server, "West 1")["title"] == "West 1"
     page.goto(f"{server.url}/#/comic/{key}")
     page.get_by_role("link", name="Edit details").click()
     expect(box(page, "Title")).to_have_value("West 1")
@@ -139,7 +139,7 @@ def test_a_selection_at_phone_width(page, server):
     page.get_by_role("button", name="Save 2 comics").click()
     expect(page.get_by_role("button", name="Select")).to_be_visible()
     assert soon(lambda: details(server, "East 1")["labels"] == ["Manga", "Shared"] and details(server, "West 2")["labels"] == ["Comics", "Shared"])
-    assert soon(lambda: details(server, "West 1")["labels"] == ["Comics"])
+    assert details(server, "West 1")["labels"] == ["Comics"]
 
 
 def test_an_editor_with_limited_access(page, server):
@@ -171,7 +171,7 @@ def test_someone_else_signing_in_over_unsaved_changes(page, server):
     page.get_by_role("button", name=SAVE).click()
     sign_in(page, NEW, "Kid")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
-    assert soon(lambda: details(server, "West 1")["title"] == "West 1")
+    assert details(server, "West 1")["title"] == "West 1"
 
 
 def test_saving_in_a_tab_that_started_with_the_form(page, server):
@@ -472,7 +472,7 @@ def test_the_grid_saves_a_column_and_a_cell(page, server):
     page.get_by_role("button", name="Save 3 comics").click()
     expect(page.get_by_role("button", name="Select")).to_be_visible()
     assert soon(lambda: [details(server, t)["publisher"] for t in ("East 1", "West 1", "West Two")] == ["Big House"] * 3)
-    assert soon(lambda: details(server, "West 1")["title"] == "West 1")
+    assert details(server, "West 1")["title"] == "West 1"
 
 
 def test_a_name_with_a_comma_stays_one_name_in_the_grid(page, server):
@@ -494,7 +494,7 @@ def test_one_bad_cell_in_the_grid_saves_nothing(page, server):
     expect(page.get_by_role("alert")).to_contain_text("West 1")
     expect(box(page, "Year of West 1")).to_have_attribute("aria-invalid", "true")
     expect(box(page, "Year of East 1")).not_to_have_attribute("aria-invalid", "true")
-    assert soon(lambda: [details(server, t)["publisher"] for t in ("East 1", "West 1", "West 2")] != ["Big House"] * 3)
+    assert [details(server, t)["publisher"] for t in ("East 1", "West 1", "West 2")] != ["Big House"] * 3
     box(page, "Year of West 1").fill("1999")
     expect(page.get_by_role("alert")).to_have_count(0)
     page.problems.clear()       # the browser logs the refusal
@@ -571,7 +571,7 @@ def test_the_grid_starts_from_what_is_saved_now(page, server):
     box(page, "Title of East 1").fill("East One")
     page.get_by_role("button", name=re.compile("^Save ")).click()
     expect(page.get_by_role("button", name="Select")).to_be_visible()
-    assert soon(lambda: details(server, "West 1")["publisher"] == "Set elsewhere" and details(server, "East One"))
+    assert details(server, "West 1")["publisher"] == "Set elsewhere" and details(server, "East One")
 
 
 def test_the_grid_of_very_many_titles_draws_some_at_a_time(page, server):

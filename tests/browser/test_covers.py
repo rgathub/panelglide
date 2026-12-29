@@ -104,7 +104,7 @@ def test_the_menu_by_keyboard(page, server):
     assert soon(lambda: page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)"))
     for _ in range(12):
         page.keyboard.press("Tab")
-        assert soon(lambda: page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)"))
+        assert page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)")
     page.keyboard.press("Escape")
     expect(menu(page)).to_have_count(0)
     expect(shelf(page).get_by_role("button", name="More for Plain")).to_be_focused()

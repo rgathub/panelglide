@@ -98,7 +98,8 @@ def test_own_columns(page, server):
     assert not row(server, "Plain")["finished"]        # it asks
     button(page, "Mark them").click()
     expect(page.get_by_text("1 title marked as finished")).to_be_visible()
-    assert soon(lambda: row(server, "Plain")["finished"] and not row(server, "East 1")["finished"])
+    assert soon(lambda: row(server, "Plain")["finished"])
+    assert not row(server, "East 1")["finished"]
 
 
 @pytest.mark.parametrize("width", [1440, 375])

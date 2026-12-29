@@ -862,7 +862,7 @@ def test_read_from_beginning(page, server):
     listening(page)
     page.keyboard.press("Escape")       # only a look: the place stays
     expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
-    assert soon(lambda: (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (1, 2))
+    assert (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (1, 2)
     page.get_by_role("link", name="Read from beginning").click()
     expect(where).to_have_text("Page 1 of 3, panel 1 of 4")
     listening(page)

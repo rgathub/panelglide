@@ -82,7 +82,7 @@ def test_strips_open_in_scroll_and_at_the_same_strip_again(page, server, strips)
     expect(page.locator(".where")).to_have_text("Page 6 of 60")
     assert soon(lambda: abs(at(page, 6) - 72) < 2)
     page.wait_for_timeout(800)
-    assert soon(lambda: row(server, "Strips")["page"] == 5)
+    assert row(server, "Strips")["page"] == 5
     # Pages passed count as read
     page.keyboard.press("Escape")
 
@@ -173,7 +173,7 @@ def test_the_end(page, server, strips):
     expect(page.get_by_role("dialog", name="Finished")).to_have_count(0)
     assert soon(lambda: where(page) == "Page 60 of 60" and abs(at(page, 60) - 72) < 2)
     page.wait_for_timeout(700)
-    assert soon(lambda: row(server, "Strips")["finished"])
+    assert row(server, "Strips")["finished"]
 
 
 def test_double_click_to_a_panel_and_back(page, server, strips):
@@ -200,7 +200,7 @@ def test_one_click_shows_the_controls(page, server, strips):
     page.wait_for_timeout(400)
     page.mouse.click(1000, 430)
     expect(page.locator(".reader.hushed")).to_have_count(1)
-    expect(page.locator(".where")).to_have_text("Page 1 of 60")
+    assert where(page) == "Page 1 of 60"
 
 
 def test_quick_clicks_go_on_turning_panels(page, server):
@@ -227,7 +227,7 @@ def test_the_place_stays_when_the_window_changes(page, server, strips):
     page.get_by_label("Page", exact=True).fill("30")
     page.set_viewport_size({"width": 844, "height": 390})
     wait_until(lambda: abs(at(page, 31) - 72) < 2)
-    expect(page.locator(".where")).to_have_text("Page 31 of 60")
+    assert where(page) == "Page 31 of 60"
 
 
 def test_an_upright_phone_opens_strips_in_panels(page, server, strips):
@@ -268,7 +268,7 @@ def test_space_presses_a_focused_button(page, server, strips):
     page.get_by_role("button", name="Show controls").focus()
     page.keyboard.press("Space")
     expect(page.locator(".reader.hushed")).to_have_count(0)
-    assert soon(lambda: page.locator(".roll").evaluate("r => r.scrollTop") == 0)
+    assert page.locator(".roll").evaluate("r => r.scrollTop") == 0
 
 
 def test_a_tap_at_the_side_ends_the_wait_for_a_second(page, server, strips):

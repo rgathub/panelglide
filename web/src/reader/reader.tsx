@@ -161,7 +161,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       }
     },
   });
-  useEffect(() => keeper.current?.silent(silent), [silent]);
+  useLayoutEffect(() => keeper.current?.silent(silent), [silent]);       // before the first key too
 
   useLayoutEffect(() => {
     const overflow = document.documentElement.style.overflow;

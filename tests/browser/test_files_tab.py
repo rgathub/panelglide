@@ -67,7 +67,7 @@ def test_who_may_edit_only_looks(page, server):
     open_form(page, server, "West 1")
     group = files(page)
     expect(group.locator("li")).to_have_count(3)
-    assert soon(lambda: not group.get_by_role("button").count())
+    assert not group.get_by_role("button").count()
 
 
 def test_details_stay_when_their_file_goes(page, server, tmp_path):
