@@ -251,7 +251,7 @@ a hash, so that a device fetches one again when it changed. The page checks a fi
 
 ## Images
 
-One `Dockerfile` makes both images: Intel GPU or CPU, and NVIDIA. Base images are pinned by
+One `Dockerfile` makes all four images: Intel GPU or CPU, and NVIDIA, each with our panel model and without it. Base images are pinned by
 digest, and Python packages by hash in `requirements/`. Packages from Ubuntu are whatever the
 distribution offers at build time. The container runs as a user without root rights.
 
@@ -259,7 +259,7 @@ distribution offers at build time. The container runs as a user without root rig
 
 Each action is pinned to a commit.
 
-- **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds both images and checks that they start
+- **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds the four images and checks that they start
   (`tools/check_image.sh`).
 - **`release.yml`** runs on a tag such as `v1.10.6`, which must match the version in
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
