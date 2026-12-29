@@ -218,7 +218,7 @@ const NEVER = [400, 404, 422];
 const going = new Map<string, Promise<unknown>>();
 /** Done when no place of this kept comic is on its way to the server. */
 export const placeSent = (comic: string) => going.get(comic);
-/** Where the changes of this user wait. Before version 1.11 there was one place for all: those are of who kept the comics. */
+/** Where the changes of this user wait. Before version 2.0 there was one place for all: those are of who kept the comics. */
 function queueOf() {
   const who = actingAs(), owner = index().me?.id, store = globalThis.localStorage;
   const before = owner ? store.getItem(QUEUE) : null;

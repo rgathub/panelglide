@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-29
+
+PanelGlide now finds panels by itself: its own panel model comes with the image, so there is nothing to download. It is version 2 because of that. Your comics, places, panels and settings are kept, and nobody has to sign in again.
+
+Before you update:
+
+- If you use Inkwell and Koharu, they stay chosen, and nothing changes until you choose PanelGlide's own model in Settings, under Panel finder. Then press Rescan there to do your comics again with it. For an image without a model, take `slim` or `cuda-slim`.
+- If finding panels was switched on but the models were never there, it starts after the update with PanelGlide's own model.
+- The database is upgraded, and a copy of it from before is kept. To go back to an older version, put that copy back.
+- The first scan after this update reads the details of every title once more, and then counts the pages of comics without panels. In a library of 20,000 titles that can take half an hour. You can read meanwhile.
+
 Added:
 
 - PanelGlide has its own panel model, which comes with the image, so there is nothing to download any more. In our tests it got more pages right than the two models before, in American comics and in manga.

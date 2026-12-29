@@ -299,7 +299,7 @@ def back_as(page, server, password, name):
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
 
 
-@pytest.mark.parametrize("key", ["panelglide-queue", "panelglide-queue/admin"])        # as before version 1.11, and now
+@pytest.mark.parametrize("key", ["panelglide-queue", "panelglide-queue/admin"])        # as before version 2.0, and now
 def test_what_one_person_did_waits_for_them_and_not_for_another(page, server, key):
     comic = keep(page, server)
     make_kid(server, "West 1")
