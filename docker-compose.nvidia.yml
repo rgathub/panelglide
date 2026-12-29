@@ -21,8 +21,8 @@ services:
       # and the admin can delete titles, which are gone for good after 30 days in the trash
       - /path/to/comics:/comics:ro
       - panelglide-data:/data
-      # Replace /path/to/models with the folder of the panel models, see the README. Without them, remove this line
-      - /path/to/models:/data/models:ro
+      # The panel model comes with the image. For models that you downloaded, see the README, put their folder here
+      # - /path/to/models:/data/models:ro
     environment:
       TZ: Etc/UTC
     deploy:

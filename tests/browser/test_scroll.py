@@ -33,6 +33,7 @@ def add(server, title, sizes, columns=3):
         db.execute("UPDATE comics SET state='failed' WHERE title='Waiting'")
 
     class Columns:
+        name = "pair-1"
         device = "cpu"
 
         def detect(self, rgb):

@@ -96,8 +96,35 @@ export function SettingsPage({ section, value }: { section: string; value: strin
 
 type Finder = Status["libraries"][number];
 
+const FINDERS = { own: t("PanelGlide’s own model"), pair: t("Inkwell and Koharu") } as const;
+const MODELS = "https://github.com/rgathub/panelglide#panel-models";
+
+/** Which model finds the panels. One whose files are not there cannot be chosen. */
+function Choice({ finders, act }: { finders: NonNullable<Status["finders"]>; act: (path: string, method?: "POST" | "PUT", body?: unknown) => Promise<unknown> }) {
+  const [mine, setMine] = useState<string | null>(null);      // until the server has it
+  const now = mine ?? finders.find((f) => f.chosen)?.id;
+  const choose = async (finder: string) => {
+    setMine(finder);
+    await act("finder", "PUT", { finder });
+    setMine(null);
+  };
+  return (
+    <fieldset class="finders">
+      <legend>{t("Find panels with")}</legend>
+      {finders.map((f) => (
+        <div key={f.id}>
+          <label><input type="radio" name="finder" checked={now === f.id} disabled={!!f.missing.length || mine !== null} onChange={() => choose(f.id)} />{FINDERS[f.id]}</label>
+          <small>{f.missing.length ? <Say text="Missing from the models folder: {{files}}. <a>How to get the models</a>" values={{ files: f.missing.join(", ") }} a={(inside: string) => <a href={MODELS} target="_blank" rel="noreferrer">{inside}</a>} />
+            : f.with_app ? t("Ready, it comes with the app.") : t("Ready, from the models folder.")}</small>
+        </div>
+      ))}
+      <small>{t("A change counts for new comics. Those that are done keep their panels until you press Rescan.")}</small>
+    </fieldset>
+  );
+}
+
 /** How sure the finder must be of a page in a library to split it. Takes effect at once. */
-function Sureness({ library: l, act }: { library: Finder; act: (path: string, method?: "POST" | "PUT", body?: unknown) => Promise<unknown> }) {
+function Sureness({ library: l, least, most, act }: { library: Finder; least: number; most: number; act: (path: string, method?: "POST" | "PUT", body?: unknown) => Promise<unknown> }) {
   const [mine, setMine] = useState<number | null>(null);      // until the server has it
   const now = mine ?? l.sure;
   const save = async (sure: number) => {
@@ -107,11 +134,11 @@ function Sureness({ library: l, act }: { library: Finder; act: (path: string, me
   };
   return (
     <div class="splitting">
-      <label class="sureness">{t("How sure the finder must be")}<span><input type="range" min={70} max={90} step={5} value={now} aria-valuetext={`${now}%`} aria-label={t("How sure the finder must be in {{name}}", { name: l.name })}
+      <label class="sureness">{t("How sure the finder must be")}<span><input type="range" min={least} max={most} step={5} value={now} aria-valuetext={`${now}%`} aria-label={t("How sure the finder must be in {{name}}", { name: l.name })}
           onInput={(e) => { const sure = Number(e.currentTarget.value); setMine(sure === l.sure ? null : sure); }} onChange={(e) => save(Number(e.currentTarget.value))} /><b aria-hidden="true">{now}%</b></span>
       </label>
       <small>{t("Lower goes panel to panel on more pages, higher shows more pages whole. This is the finder’s own estimate, not the share of pages that come out right.")}</small>
-      {!!l.older && <small>{t("{{count}} older comics do not follow this yet.", { count: l.older })} {l.running ? t("Rescan finds their panels again.", { count: l.older })
+      {!!l.older && <small>{t("{{count}} comics still have the panels of another finder.", { count: l.older })} {l.running ? t("Rescan finds their panels again.", { count: l.older })
         : t("Switch on Find panels in new comics, then press Rescan to find their panels again.", { count: l.older })}</small>}
     </div>
   );
@@ -156,6 +183,7 @@ function PanelFinder() {
       {facts && <p>{facts}</p>}
       {s?.worker?.warning && <p class="problem">{s.worker.warning.split("; ").map((one) => heard(one)).join("; ")}</p>}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
+      {me.admin && s?.finders && <Choice finders={s.finders} act={act} />}
       {s && !s.libraries.length && !me.admin && <p>{t("There is nothing here that you can see.")}</p>}
       {s && !s.libraries.length && me.admin && <p><Say text="There is no library yet. <a>Add one</a>, then switch on finding panels in it here." a={(inside: string) => <a href="#/settings/libraries">{inside}</a>} /></p>}
       <ul class="rows finder">
@@ -180,7 +208,7 @@ function PanelFinder() {
                 <label class="switch"><input type="checkbox" role="switch" aria-label={t("Find panels in new comics of {{name}}", { name: l.name })} checked={turning[l.id] ?? l.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />{t("Find panels in new comics")}</label>
                 <button type="button" class="button" aria-label={t("Rescan {{name}}", { name: l.name })} disabled={l.scanning} onClick={() => act(`libraries/${l.id}/scan`)}>{t("Rescan")}</button>
               </div>}
-              {me.admin && !books && <Sureness library={l} act={act} />}
+              {me.admin && !books && <Sureness library={l} least={s.least} most={s.most} act={act} />}
               {!!failed.length && (
                 <div class="failed">
                   <h2>{t("Failed comics")}</h2>

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+Added:
+
+- PanelGlide has its own panel model, which comes with the image, so there is nothing to download any more. In our tests it got more pages right than the two models before, in American comics and in manga.
+- The admin chooses in Settings, under Panel finder, whether that model finds the panels, or Inkwell and Koharu as before. If you used those and their files are in the models folder, they stay chosen after the update. Another choice counts for new comics; Rescan does the others again. Panels that you corrected stay.
+- Images without a panel model, `slim` and `cuda-slim`, for those who download the models themselves.
+
+Changed:
+
+- How sure the finder must be is kept for each finder. For our own model it is 60% at first and can be set from 50 to 90%.
+
 ## [1.10.6] - 2026-12-29
 
 Lets you add a panel that was missed where another one covers it. Your data is kept, and nobody has to sign in again. The first scan after this update reads the details of every title once more.

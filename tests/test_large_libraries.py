@@ -300,6 +300,7 @@ def test_upgrade_from_32(tmp_path, library, read):
     scan(store, library.parent)
     with store.db() as db:
         db.execute("DROP TABLE looked")
+        db.execute("ALTER TABLE comics DROP COLUMN finder")
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("PRAGMA user_version=32")
     store = Store(tmp_path / "data")

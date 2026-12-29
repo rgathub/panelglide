@@ -148,6 +148,7 @@ def add_comic(root, title, pages=3, series=None, number=1, tag="Comics"):
 
 
 class Detector:
+    name = "pair-1"
     device = "cpu"
 
     def detect(self, rgb):

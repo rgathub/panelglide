@@ -727,6 +727,9 @@ body.windowed { overflow: hidden; }
 .rows > .asked { outline: 2px solid var(--ledge); outline-offset: 8px; border-radius: 4px; }
 .finder > li > span { flex: 1 1 260px; }
 .finder progress { width: 100%; margin: 6px 0 0; }
+.finders { display: grid; gap: 4px; min-width: 0; margin: 12px 0 24px; padding: 0; border: 0; }
+.finders a { text-decoration: underline; } .finders legend { padding: 0; font-weight: 600; } .finders small { display: block; max-width: 70ch; color: var(--soft); } .finders label { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.finders input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); } .finders div > small { margin: -4px 0 8px 30px; } .finders label:has(:disabled) { color: var(--soft); }
 .splitting { flex: 1 1 100%; display: grid; gap: 6px; justify-items: start; margin-bottom: 12px; }
 .splitting small { max-width: 70ch; color: var(--soft); }
 .sureness { display: grid; gap: 2px; width: 100%; max-width: 420px; margin-top: 6px; }

@@ -15,6 +15,7 @@ from PIL import Image
 from panelglide import worker
 from panelglide.archive import ArchiveError, list_pages, why
 from panelglide.detect import Detection
+from panelglide.finders import Finders
 from panelglide.libraries import Folders
 from panelglide.order import Box
 from panelglide.pages import PageCache
@@ -296,7 +297,7 @@ def older(client):
 def from_before(store):
     """As version 1.3 left the comics."""
     with store.db() as db:
-        return db.execute("UPDATE comics SET splits=NULL").rowcount
+        return db.execute("UPDATE comics SET splits=NULL, finder=NULL").rowcount
 
 
 def rescan(client):
@@ -447,7 +448,7 @@ def test_the_page_says_why_the_finder_did_not_start(client, store, library, monk
     monkeypatch.setattr(worker, "Pair", Failing)
     monkeypatch.setattr(worker.threading, "Event", Stop)
     monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
-    worker.run(store, library.parent, None)
+    worker.run(store, library.parent, Finders(store.data / "models"))
     found = client.get(url).json()
     assert (found["finding"], found["finder_problem"]) == (False, "no models")
 
@@ -577,7 +578,7 @@ def test_models_are_loaded_only_while_there_is_work(store, library, monkeypatch)
     monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
     store.set_finding(True)
     scan(store, library.parent)
-    worker.run(store, library.parent, None)
+    worker.run(store, library.parent, Finders(store.data / "models"))
     assert {r["state"] for r in rows(store).values()} == {"done"}
     assert len(loaded) == 1 and waits == [True, False]  # kept while the queue is briefly empty, freed when paused
 
@@ -594,7 +595,7 @@ def test_cache_stays_under_its_limit(store, library):
 def test_the_worker_process_can_be_started(store, library):
     """What it is given goes to a new process, so all of it must be possible to copy."""
     store.set("worker", None)
-    started = multiprocessing.get_context("spawn").Process(target=worker.run, args=(store, Folders(library.parent), library, "cpu", 1))
+    started = multiprocessing.get_context("spawn").Process(target=worker.run, args=(store, Folders(library.parent), Finders(library), "cpu", 1))
     started.start()
     try:
         end = time.time() + 30
@@ -618,9 +619,9 @@ def test_the_count_of_whole_pages_is_right_while_a_comic_waits(client, store, li
     sign_in(client)
     comic = half_sure(store, library)
     count = store.comic(comic)["page_count"]
-    store.set_sureness("main", 70)
+    store.set_sureness("main", "pair", 70)
     client.post(f"/api/comics/{comic}/process")
-    store.set_sureness("main", 85)
+    store.set_sureness("main", "pair", 85)
     assert shown_whole(client, comic) == (count, count)
     store.set_finding(False)
     assert store.comic(comic)["state"] == "done" and shown_whole(client, comic) == (count, count)
@@ -630,7 +631,7 @@ def test_the_count_of_whole_pages_follows_a_comic_to_another_library(client, sto
     sign_in(client)
     comic = half_sure(store, library)
     count = store.comic(comic)["page_count"]
-    store.set_sureness("main", 70)
+    store.set_sureness("main", "pair", 70)
     assert shown_whole(client, comic) == (0, 0)
     with store.db() as db:
         db.execute("INSERT INTO libraries (id, name, folder) VALUES ('second', 'Second', 'Second')")
@@ -643,8 +644,8 @@ def test_comics_that_are_found_again_wait_behind_new_ones(client, store, library
     old = work(store, library)["id"]
     store.bump(old)
     with store.db() as db:
-        db.execute("UPDATE comics SET splits=NULL, priority=9e9 WHERE id=?", (old,))
-    assert store.find_again("main") == 1 and store.asked(old)
+        db.execute("UPDATE comics SET splits=NULL, finder=NULL, priority=9e9 WHERE id=?", (old,))
+    assert store.find_again("main", "pair") == 1 and store.asked(old)
     order = []
     while comic := store.claim():
         order.append(comic["id"])
@@ -658,8 +659,8 @@ def test_older_panels_serve_until_found_again_though_the_date_changed(client, st
     del saved["comic"]["fingerprint"]
     store.write_json(store.panels / f"{comic}.json", saved)
     with store.db() as db:
-        db.execute("UPDATE comics SET splits=NULL, mtime=mtime+? WHERE id=?", (5 if earlier else 0, comic))
-    assert store.find_again("main") == 1
+        db.execute("UPDATE comics SET splits=NULL, finder=NULL, mtime=mtime+? WHERE id=?", (5 if earlier else 0, comic))
+    assert store.find_again("main", "pair") == 1
     with store.db() as db:
         db.execute("UPDATE comics SET mtime=mtime+5 WHERE id=?", (comic,))
     assert store.ready_pages(comic)

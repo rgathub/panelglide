@@ -42,6 +42,7 @@ def server(tmp_path, request):
     uploads.mkdir()
     before = sums(library), sums(more / "manga")
     store = Store(tmp_path / "data")
+    store.set("finder", "pair")
     with store.db() as db:
         db.execute("UPDATE libraries SET folder='comics', removed=0 WHERE id='main'")
         db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', 'uploads')")

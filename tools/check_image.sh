@@ -1,7 +1,7 @@
 #!/bin/sh
-# check_image.sh IMAGE PROVIDER: does a built image start, and is everything in it? Needs no GPU and no models.
+# check_image.sh IMAGE PROVIDER [MODEL]: does a built image start, and is everything in it? MODEL is own, or none for a slim image. Needs no GPU.
 set -eu
-image=$1 provider=$2
+image=$1 provider=$2 model=${3:-own}
 name=panelglide-check-$$
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 
@@ -12,7 +12,8 @@ for _ in $(seq 60); do
 done
 [ "${ready:-}" ] || { docker logs "$name"; echo "the app did not start"; exit 1; }
 
-docker exec -i "$name" python - "$provider" "check-$$" <<'PY'
+docker exec -i "$name" python - "$provider" "check-$$" "$model" <<'PY'
+import hashlib
 import sqlite3
 import subprocess
 import sys
@@ -72,8 +73,23 @@ key = call("POST", "uploads", {"library": library, "name": "Check.cbz", "size": 
 call("PUT", f"uploads/{key}?at=0", comic.getvalue(), "application/octet-stream")
 assert call("POST", f"uploads/{key}/finish")["id"] == call("GET", "comics")[0]["id"], "the upload did not become a comic"
 assert call("GET", "words?word=mice")["found"][0]["word"] == "mouse", "the dictionary is missing"
-# The panel models have their own licenses and must not be in a published image
-found = [p for folder in ("/app", "/data", "/home", "/opt") for p in Path(folder).rglob("*.onnx")]
-assert not found, f"models in the image: {found}"
+# Only PanelGlide's own panel model may be in a published image: the licenses of the others forbid it
+found = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for folder in ("/app", "/data", "/home", "/opt") for p in Path(folder).rglob("*.onnx")}
+OWN = {"/app/panelglide/panelglide.onnx": "b8a83c47e22749ddaf9b1f35afc7981751b0df9f76f59ceaffd4ca3025c91eb4"}
+assert found == (OWN if sys.argv[3] == "own" else {}), f"models in the image: {found}"
+finders = {one["id"]: one for one in call("GET", "status")["finders"]}
+assert finders["own"]["with_app"] == (sys.argv[3] == "own") and finders["pair"]["missing"], finders
+if sys.argv[3] == "own":        # and it finds the four panels of a drawn page
+    import numpy as np
+
+    from panelglide.finders import Finders
+    from panelglide.worker import Own
+    page, dots = np.full((1500, 1000, 3), 255, np.uint8), np.random.default_rng(1)
+    for x in (50, 520):
+        for y in (50, 770):
+            page[y:y + 680, x:x + 430] = 0
+            page[y + 6:y + 674, x + 6:x + 424] = np.repeat(np.repeat(dots.integers(60, 200, (167, 209, 3), np.uint8), 4, 0), 2, 1)
+    seen = Own(Finders("/none"), "cpu", 2).detect(page)
+    assert len(seen.boxes) == 4 and (seen.mode == "panels" or seen.sure > .5), seen
 PY
 echo "$image is fine"

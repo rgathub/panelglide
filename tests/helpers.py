@@ -48,6 +48,7 @@ def make_comic(path, pages=2, colour=0, bad=None):
 
 class Detector:
     device = "cpu"
+    name = "pair-1"
 
     def __init__(self, hook=lambda: None):
         self.hook = hook
@@ -58,7 +59,8 @@ class Detector:
 
 
 def mount(store, folder="comics"):
-    """Make the library from before version 9 the one in this folder of the mount, as tests have it."""
+    """Make the library from before version 9 the one in this folder of the mount, as tests have it. Its comics are done by `Detector`."""
+    store.set("finder", "pair")
     with store.db() as db:
         db.execute("UPDATE libraries SET folder=?, removed=0 WHERE id='main'", (folder,))
     return store

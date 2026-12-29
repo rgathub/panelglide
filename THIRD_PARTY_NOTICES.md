@@ -176,7 +176,7 @@ with Reserved Font Name OpenDyslexic.
 Copyright (c) 12/2012 - 2019
 ```
 
-## In both images
+## In all images
 
 Except for uv's, the full license texts are in the image: for Python packages in
 `/venv/lib/python3.13/site-packages/*.dist-info`, for Ubuntu packages in `/usr/share/doc`.
@@ -236,7 +236,7 @@ any associated documentation shall at all times remain with
 Princeton University and LICENSEE agrees to preserve same.
 ```
 
-## Only in the Intel and CPU image
+## Only in the Intel and CPU images
 
 | Part | License |
 |---|---|
@@ -245,14 +245,26 @@ Princeton University and LICENSEE agrees to preserve same.
 | SymPy, mpmath | BSD-3-Clause |
 | Intel Compute Runtime (`intel-opencl-icd`) | MIT |
 
-## Only in the NVIDIA image
+## Only in the NVIDIA images
 
 | Part | License |
 |---|---|
 | ONNX Runtime (`onnxruntime-gpu`) | MIT |
 | CUDA runtime, NVRTC, nvJitLink, cuBLAS, cuFFT, cuRAND and cuDNN (`nvidia-*`) | Proprietary: the license agreements of the NVIDIA CUDA Toolkit and cuDNN. They are not open source |
 
+## Not in the slim images
+
+[PanelGlide's own panel model](https://huggingface.co/nirmoh/panelglide), under the Apache License 2.0. The license is in the
+image, as `/app/panelglide/panelglide.onnx.LICENSE`. It was trained from the RF-DETR Medium weights of
+[RF-DETR](https://github.com/roboflow/rf-detr) by Roboflow, also under the Apache License 2.0.
+
+This model was trained using the Manga109-s dataset, which is not included:
+
+- J. Baek, A. Miyai, S. Onohara, H. Ikuta, K. Aizawa. *Manga109-v2026: Revisiting Manga109 Annotations for Modern Manga Understanding.* Culture × AI Workshop at ICML 2026.
+- K. Aizawa, A. Fujimoto, A. Otsubo, T. Ogawa, Y. Matsui, K. Tsubota, H. Ikuta. *Building a Manga Dataset "Manga109" with Annotations for Multimedia Applications.* IEEE MultiMedia 27(2), 2020.
+- Y. Matsui, K. Ito, Y. Aramaki, A. Fujimoto, T. Ogawa, T. Yamasaki, K. Aizawa. *Sketch-based Manga Retrieval using Manga109 Dataset.* Multimedia Tools and Applications 76(20), 2017.
+
 ## Not included
 
-The [panel models](README.md#panel-models) are not part of this project, its repository or its
+The panel models [Inkwell and Koharu](README.md#panel-models) are not part of this project, its repository or its
 images. You download them yourself, under their own licenses.

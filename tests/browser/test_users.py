@@ -508,11 +508,11 @@ def test_how_sure_the_finder_must_be(page, server):
     expect(row.get_by_text("85%", exact=True)).to_be_visible()
     slider.press("ArrowLeft")
     expect(row.get_by_text("80%", exact=True)).to_be_visible()
-    wait_until(lambda: server.store.sureness("main") == 80)
+    wait_until(lambda: server.store.sureness("main", "pair") == 80)
     slider.press("Home")
-    wait_until(lambda: server.store.sureness("main") == 70)
+    wait_until(lambda: server.store.sureness("main", "pair") == 70)
     slider.press("End")
-    wait_until(lambda: server.store.sureness("main") == 90)
+    wait_until(lambda: server.store.sureness("main", "pair") == 90)
     # Dragged away and back, which is no change: what is set elsewhere still shows
     box = slider.bounding_box()
     page.mouse.move(box["x"] + box["width"] - 6, box["y"] + box["height"] / 2)
@@ -522,10 +522,39 @@ def test_how_sure_the_finder_must_be(page, server):
     page.mouse.move(box["x"] + box["width"] - 6, box["y"] + box["height"] / 2, steps=4)
     page.mouse.up()
     expect(row.get_by_text("90%", exact=True)).to_be_visible()
-    server.store.set_sureness("main", 75)
+    server.store.set_sureness("main", "pair", 75)
     expect(slider).to_have_value("75")
-    server.store.set_sureness("main", 90)
+    server.store.set_sureness("main", "pair", 90)
     expect(slider).to_have_value("90")
+
+
+def test_choosing_the_panel_finder(page, server):
+    models = server.store.data / "models"
+    models.mkdir()
+    for name in ("inkwell.onnx", "koharu.onnx"):
+        (models / name).touch()
+    page.goto(server.url + "/#/settings/panels")
+    choice = page.get_by_role("group", name="Find panels with")
+    own, pair = choice.get_by_role("radio", name="PanelGlide’s own model"), choice.get_by_role("radio", name="Inkwell and Koharu")
+    expect(pair).to_be_checked()
+    if own.is_disabled():           # else this copy of the code has the model
+        expect(choice.get_by_text("Missing from the models folder: panelglide.onnx.")).to_be_visible()
+        expect(choice.get_by_role("link", name="How to get the models")).to_have_attribute("href", "https://github.com/rgathub/panelglide#panel-models")
+    (models / "panelglide.onnx").touch()
+    expect(own).to_be_enabled()
+    expect(choice.get_by_text("Ready, from the models folder.")).to_have_count(2)
+    slider = page.get_by_role("group", name="Comics", exact=True).get_by_role("slider")
+    expect(slider).to_have_value("85")
+    own.check()
+    expect(own).to_be_checked()
+    expect(slider).to_have_value("60")
+    slider.press("Home")
+    wait_until(lambda: server.store.sureness("main", "own") == 50)
+    assert server.store.sureness("main", "pair") == 85 and server.store.get("finder") == "own"
+    expect(page.get_by_role("group", name="Comics", exact=True).get_by_text("comics still have the panels of another finder.")).to_be_visible()
+    (models / "koharu.onnx").unlink()
+    expect(pair).to_be_disabled()
+    expect(choice.get_by_text("Missing from the models folder: koharu.onnx.")).to_be_visible()
 
 
 def test_a_rescan_brings_older_comics_in_line(page, server):
@@ -533,17 +562,17 @@ def test_a_rescan_brings_older_comics_in_line(page, server):
     page.goto(server.url + "/#/settings/panels")
     row = page.get_by_role("group", name="Comics", exact=True)
     expect(row.get_by_role("slider")).to_be_visible()
-    expect(row.get_by_text("older comic")).to_have_count(0)
+    expect(row.get_by_text("panels of another finder")).to_have_count(0)
     with server.store.db() as db:         # as a comic from an older version
-        one = db.execute("UPDATE comics SET splits=NULL WHERE id=(SELECT id FROM comics WHERE state='done' AND missing=0 AND kind='comic' LIMIT 1) RETURNING id").fetchone()[0]
-    expect(row.get_by_text("1 older comic does not follow this yet. Rescan finds its panels again.")).to_be_visible()
+        one = db.execute("UPDATE comics SET splits=NULL, finder=NULL WHERE id=(SELECT id FROM comics WHERE state='done' AND missing=0 AND kind='comic' LIMIT 1) RETURNING id").fetchone()[0]
+    expect(row.get_by_text("1 comic still has the panels of another finder. Rescan finds its panels again.")).to_be_visible()
     row.get_by_role("switch", name="Find panels in new comics").click()
-    expect(row.get_by_text("1 older comic does not follow this yet. Switch on Find panels in new comics, then press Rescan to find its panels again.")).to_be_visible()
+    expect(row.get_by_text("1 comic still has the panels of another finder. Switch on Find panels in new comics, then press Rescan to find its panels again.")).to_be_visible()
     row.get_by_role("switch", name="Find panels in new comics").click()
     expect(row.get_by_text("Rescan finds its panels again.")).to_be_visible()
     row.get_by_role("button", name="Rescan Comics", exact=True).click()
     wait_until(lambda: server.store.comic(one)["state"] != "done")
-    expect(row.get_by_text("older comic")).to_have_count(0)
+    expect(row.get_by_text("panels of another finder")).to_have_count(0)
 
 
 def test_the_panel_finder_says_if_it_is_off(page, server):

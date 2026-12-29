@@ -8,8 +8,9 @@ from ..access import rule
 from ..accounts import ADMIN
 from ..answers import listing, saved
 from ..archive import ArchiveError
-from ..bodies import Apart, Column, Comics, Forget, Kind, Named, NewLibrary, Often, Opened, Running, Splitting
+from ..bodies import Apart, ChosenFinder, Column, Comics, Forget, Kind, Named, NewLibrary, Often, Opened, Running, Splitting
 from ..checkup import checkup, keep, keep_apart
+from ..finders import DONE_BY, FILES, LEAST, MOST
 from ..libraries import NameTooLong
 from ..scan import ignored, reclassify
 from ..scanner import SCAN_HOURS
@@ -23,7 +24,7 @@ PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "stat
 
 def add(app, parts):
     store, folders, scanner, uploads, finder, watcher = parts.store, parts.folders, parts.scanner, parts.uploads, parts.finder, parts.watcher
-    wanted, admins = parts.wanted, parts.admins
+    wanted, admins, finders = parts.wanted, parts.admins, parts.scanner.finders
 
     @app.post("/api/comics/clear", dependencies=admins)
     def clear_missing(body: Comics):
@@ -114,7 +115,18 @@ def add(app, parts):
     @app.put("/api/libraries/{library_id}/splitting", status_code=204, dependencies=admins)
     def set_sureness(body: Splitting, key=Depends(shelf)):
         """How sure the finder must be of a page in this library to split it, in percent."""
-        store.set_sureness(key, body.sure)
+        finder = finders.chosen(store)
+        if body.sure < LEAST[finder]:
+            raise HTTPException(422, "This panel finder cannot be set that low")
+        store.set_sureness(key, finder, body.sure)
+
+    @app.put("/api/finder", status_code=204, dependencies=admins)
+    def choose_finder(body: ChosenFinder):
+        """For the comics from now on. Those that are done stay as they are until a Rescan."""
+        if finders.missing(body.finder):
+            raise HTTPException(409, "The model files of this panel finder are not there")
+        store.set("finder", body.finder)
+        store.set("worker", {**(store.get("worker") or {}), "warning": None})       # it was about the one before
 
     @app.get("/api/libraries/{library_id}/left-out", dependencies=admins)
     def left_out(q: str = Query("", max_length=500), key=Depends(shelf)):
@@ -159,6 +171,7 @@ def add(app, parts):
     @app.get("/api/status")
     def status(me=Depends(watcher)):
         all_of_it = me["id"] == ADMIN       # what went wrong can name folders and files
+        chosen = finders.chosen(store)
         shown, values = rule(me)
         with store.db() as db:
             counts, missing = {}, {}
@@ -168,8 +181,8 @@ def add(app, parts):
                     missing[r[0]] = missing.get(r[0], 0) + r[3]
                 else:
                     counts.setdefault(r[0], {})[r[1]] = r[3]
-            older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.state='done' AND c.missing=0 AND c.splits IS NULL AND c.error='' AND {shown} "
-                                    "GROUP BY c.library", values).fetchall())
+            older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.state='done' AND c.missing=0 AND c.finder IS NOT ? AND c.error='' AND {shown} "
+                                    "GROUP BY c.library", (DONE_BY[chosen], *values)).fetchall())
             later = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND {LATER} AND NOT {ASKED} AND {shown} "
                                     "GROUP BY c.library", values).fetchall())
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
@@ -177,9 +190,11 @@ def add(app, parts):
         named = store.named_libraries(me)
         # That a library waits for one they do not know of would tell that there is one
         told = all_of_it or scanner.now is None or scanner.now in {one["id"] for one in named}
-        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"]), "older": older.get(one["id"], 0), "later": later.get(one["id"], 0), "counts": counts.get(one["id"], {}),
+        return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"], chosen), "older": older.get(one["id"], 0), "later": later.get(one["id"], 0), "counts": counts.get(one["id"], {}),
                                "missing": missing.get(one["id"], 0), "scanning": told and scanner.waits(one["id"]), "in_line": told and scanner.in_line(one["id"]),
                                "error": errors.get(one["id"]) if all_of_it else None} for one in named],
+                "least": LEAST[chosen], "most": MOST,
+                "finders": [{"id": finder, "chosen": finder == chosen, "missing": finders.missing(finder), "with_app": finders.comes_with_the_app(finder)} for finder in FILES] if all_of_it else None,
                 "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,
                 "pages_per_minute": store.get("speed"), "worker": finding if all_of_it or not finding else {"device": finding.get("device")}}
 

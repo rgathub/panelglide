@@ -36,6 +36,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`archive.py`**: read-only page access in ZIP and RAR archives, and in EPUB comics.
 - **`epub.py`**: what an EPUB holds, and whether it is a comic or a book. **`chapters.py`**: a book's text, cleaned with an allowlist, its contents and pictures. **`contents.py`**: finds the chapters of books without a good contents table. **`xmls.py`**: reading XML from files safely.
 - **`codes.py`**: one form for languages and ISBNs. **`details.py`**: a comic's details from `ComicInfo.xml`, `metadata.opf` and the name, and corrections to them.
+- **`finders.py`**: the two ways to find panels (our own model, or Inkwell and Koharu), their files, and which one the admin chose.
 - **`worker.py`**, **`model.py`**, **`combine.py`**, **`detect.py`**, **`leftover.py`**, **`order.py`**: panel finding, one comic and page at a time, and reading order.
 - **`pages.py`**: resized pages, cached in `/data/cache`.
 - **`fetch.py`**, **`match.py`**: fetching from the internet, never from private addresses, and details from Google Books, Comic Vine and Metron.
@@ -51,6 +52,6 @@ Tests: fixtures are in `tests/conftest.py` and `tests/browser/conftest.py`, and 
 
 - Every text on the screen goes through `t` or `<Say>`, as a whole sentence written out. After changing texts run `python tools/texts.py` (texts of the server) and `npm run texts` in `web/`, and translate what it lists.
 - Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, new library folders, the app's own `.panelglide` files, moving a title to the trash (`.panelglide-trash` in its library) and back when the admin asks, emptying that trash when the admin asks or 30 days after a title was deleted, and the admin deleting a supporting file (never a comic or a book) in Edit details, Files.
-- The panel models are not in the repository or the images, and must never be added (their licenses forbid it).
+- No panel model is in the repository, and none may be added. Only PanelGlide's own model may be in an image: the `Dockerfile` downloads it by checksum, and the slim images have none. The licenses of Inkwell and Koharu forbid them in any image.
 - Settings in the README's table must stay in step with the code.
 - Pin GitHub Actions to commits, base images to digests, and Python packages by hash: after changing `pyproject.toml` or a `requirements/*.in`, run `sh requirements/lock.sh`.

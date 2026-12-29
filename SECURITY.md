@@ -34,4 +34,4 @@ a reverse proxy with HTTPS. Within that, these are in scope:
 
 Bugs in dependencies (FastAPI, OpenCV, Pillow, ONNX Runtime, 7-Zip) should be
 reported to those projects. Let us know too if PanelGlide needs an updated version.
-The panel models are not part of this project.
+The panel models Inkwell and Koharu are not part of this project.
