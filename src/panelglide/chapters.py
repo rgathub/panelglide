@@ -18,6 +18,7 @@ RENAMED = {"center": "div", "tt": "code", "strike": "s", "big": "span", "font": 
 DEEPEST = 100
 MOST_BLOCKS = 10_000        # what a place can hold
 MOST_PICTURES = 10_000
+MOST_SHEETS = 200
 MAX_CSS = 1_000_000         # of all style sheets together
 LOOKS = (("i", "font-style", ("italic", "oblique")), ("b", "font-weight", ("bold", "600", "700", "800", "900")), ("c", "text-align", ("center",)),
          ("r", "text-align", ("right",)), ("caps", "font-variant", ("small-caps",)), ("u", "text-decoration", ("underline",)),
@@ -138,7 +139,7 @@ class _Cleaner(HTMLParser):
 def cleaned(book, number, classes, picture):
     """The HTML of a chapter of an open book, whose blocks are numbered. `picture` gives the address of one, or None to leave it out."""
     name = book.chapters[number]
-    cleaner = _Cleaner(name, classes, {c: i for i, c in enumerate(book.chapters)}, picture)
+    cleaner = _Cleaner(name, classes, book.number, picture)
     try:
         cleaner.feed(markup(book.read(name, MAX_DOCUMENT)))
     except AssertionError as e:     # Python before 3.13 stops at some malformed declarations
@@ -152,11 +153,12 @@ def chapter(path, number, address):
         if not 0 <= number < len(book.chapters):
             raise IndexError(number)
         classes, left = {}, MAX_CSS
-        for name, kind, _ in book.items.values():
-            if kind == "text/css" and left > 0:
+        sheets = dict.fromkeys(name for name, kind, _ in book.items.values() if kind == "text/css")
+        for name in list(sheets)[:MOST_SHEETS]:
+            if (size := book.names[name].file_size) <= left:
+                left -= size        # also when it cannot be read
                 try:
-                    css = book.read(name, left)
-                    left -= len(css)
+                    css = book.read(name, size)
                     for key, made in sheet(text_of(css)).items():
                         classes.setdefault(key, set()).update(made)
                 except ArchiveError:        # it is still readable
@@ -175,6 +177,7 @@ def picture(path, name):
 
 MAX_PICTURE = 50_000_000
 MOST_ENTRIES = 5000
+MOST_LINKS = 4 * MOST_ENTRIES     # some lead nowhere
 
 
 def contents(path, made=None):
@@ -182,7 +185,7 @@ def contents(path, made=None):
 
     `few` tells that the book's own list is of little use. Then the one that was `made`, if any, takes its place."""
     with opened(path) as book:
-        chapters = {name: i for i, name in enumerate(book.chapters)}
+        chapters = book.number
         try:
             found = _nav(book) or _ncx(book)
         except ArchiveError:
@@ -207,7 +210,7 @@ def _ncx(book):
             if tail(point) == "navPoint":
                 label = next((e for e in point if tail(e) == "navLabel"), None)
                 source = next((e.get("src") for e in point if tail(e) == "content"), None)
-                if label is not None and source:
+                if label is not None and source and len(found) < MOST_LINKS:
                     found.append(("".join(label.itertext()), within(name, source), depth))
                 if depth < DEEPEST:
                     walk(point, depth + 1)
@@ -239,7 +242,8 @@ class _Nav(HTMLParser):
         elif self.inside and tag == "ol":
             self.depth -= 1
         elif tag == "a" and self.link:
-            self.found.append((self.link[0], "".join(self.link[1]), max(0, self.depth)))
+            if len(self.found) < MOST_LINKS:
+                self.found.append((self.link[0], "".join(self.link[1]), max(0, self.depth)))
             self.link = None
 
     def handle_data(self, data):

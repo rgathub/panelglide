@@ -1,14 +1,17 @@
 """The app: its services and routes put together, and the web app's files."""
+import gzip
 import hashlib
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
 from . import api, apps, routes
+from .accounts import ADMIN
 from .answers import received
 from .contents import Finder
 from .guard import Ended, Measured, guard
@@ -25,11 +28,19 @@ from .uploads import Problem, Uploads
 
 STATIC = Path(__file__).with_name("static")
 ASSET = re.compile(r"[\w-][\w.-]*")
+PACKED = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json"}      # what gets much smaller
+
+
+@lru_cache(maxsize=64)
+def packed(file):
+    """A built file for the browser, compressed. It never changes under its name."""
+    return gzip.compress(file.read_bytes())
 
 
 def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC, match=None, updates=None, people=None):
     """`password` is for the admin, and only used if there is none yet."""
-    store.first_password(password)
+    if made := store.first_password(password):
+        print(f"First start: sign in as {ADMIN} with the password {made}, then choose a new one. If it is lost, reset-admin makes another", flush=True)
     updates = updates or Updates()
     people = people or People(store)
     tongues = Tongues(store.data)
@@ -136,11 +147,17 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         return FileResponse(static / "sw.js", headers={"Cache-Control": "no-cache"}, media_type="text/javascript")
 
     @app.get("/assets/{name}")
-    def asset(name: str):
+    def asset(name: str, request: Request):
         # Built files have a hash in their name, so a name never gets new contents
-        file = static / "assets" / name
-        if not ASSET.fullmatch(name) or not file.is_file():
-            raise HTTPException(404, "No such file")
-        return FileResponse(file, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+        try:
+            file = next(f for f in (static / "assets").iterdir() if f.name == name and ASSET.fullmatch(f.name) and f.is_file())      # so no name leads anywhere else
+        except (StopIteration, OSError):
+            raise HTTPException(404, "No such file") from None
+        headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+        if file.suffix in PACKED:
+            headers["Vary"] = "Accept-Encoding"
+            if "gzip" in request.headers.get("accept-encoding", ""):
+                return Response(packed(file), headers={**headers, "Content-Encoding": "gzip"}, media_type=PACKED[file.suffix])
+        return FileResponse(file, headers=headers)
 
     return app

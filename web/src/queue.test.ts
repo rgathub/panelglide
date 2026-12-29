@@ -87,3 +87,17 @@ test("taking back a finish is sent before what is read after it, and replaces wh
   queue.dropPlace("a");
   expect(queue.empty).toBe(true);
 });
+
+
+test("each user has their own", async () => {
+  let who = "a";
+  const mine = new Queue(store, (job) => { sent.push(job); return Promise.resolve(); }, () => false, () => `q/${who}`);
+  mine.put(place(1, 10));
+  who = "b";
+  expect(mine.empty).toBe(true);
+  await mine.flush();
+  expect(sent).toEqual([]);
+  who = "a";
+  await mine.flush();
+  expect(sent).toEqual([place(1, 10)]);
+});

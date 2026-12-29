@@ -105,7 +105,8 @@ class _Ways:
         self.counts.pop()
 
     def _note(self, before):
-        self.paths += [tuple(self.way)] * (self.counted() - before)
+        if new := self.counted() - before:
+            self.paths += [tuple(self.way)] * new
 
     def handle_starttag(self, tag, attrs):
         before = self.counted()
@@ -170,7 +171,7 @@ def _pages(book, name, numbers, way=()):
     """The pages of a comic that a fragment shows, with where in it they are. And which of them is the one at `way`, or the last one before it."""
     if name in numbers:         # a picture without a document
         return [(numbers[name], ())], 0
-    if name not in book.chapters:
+    if name not in book.number:
         return [], 0
     drawn = _Drawn()
     drawn.sought = way
@@ -220,7 +221,7 @@ def _pointer(fragment, path=()):
 def to_place(path, progress, percentage):
     """The part and paragraph of KOReader's position in a book, and how far in it that is."""
     with opened(path) as book:
-        numbers, sizes = {name: i for i, name in enumerate(book.chapters)}, [book.names[name].file_size for name in book.chapters]
+        numbers, sizes = book.number, [book.names[name].file_size for name in book.chapters]
         fragments, (fragment, way) = _fragments(book), _parsed(progress)
         if 0 <= fragment < len(fragments):
             number = next((numbers[name] for name in fragments[fragment:] if name in numbers), len(numbers) - 1)      # after what is no part, the next one
@@ -252,7 +253,7 @@ def to_page(path, progress, percentage):
         numbers, fragments = {name: n for n, name in enumerate(book.pictures())}, _fragments(book)
         if not 0 <= fragment < len(fragments):
             return max(0, min(len(numbers) - 1, int(percentage * len(numbers))))
-        for name in fragments[fragment:]:       # after what shows no page, the next one
+        for name in dict.fromkeys(fragments[fragment:]):       # after what shows no page, the next one
             pages, at = _pages(book, name, numbers, way)
             if pages:
                 return pages[at][0]
@@ -264,7 +265,10 @@ def to_page_pointer(path, page):
     """KOReader's position of a page of such a comic."""
     with opened(path) as book:
         numbers = {name: n for n, name in enumerate(book.pictures())}
+        first = {}
         for fragment, name in enumerate(_fragments(book)):
+            first.setdefault(name, fragment)
+        for name, fragment in first.items():
             for i, (number, way) in enumerate(_pages(book, name, numbers)[0]):
                 if number == page:
                     return _pointer(fragment, way if i else ())

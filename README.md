@@ -184,7 +184,7 @@ Or with Docker Compose. Both files are in the top folder of this repository, and
 
 Then open `http://<your server>:8080`:
 
-1. Sign in as `admin` with the password `panelglide`. You must choose a new one before anything else opens.
+1. Sign in as `admin`. The first password is in the log: `docker logs panelglide`, or `docker compose logs panelglide`. You must choose a new one before anything else opens. To choose the first one yourself, set `PANELGLIDE_PASSWORD` before the first start.
 2. Add your libraries under Settings, Libraries. Each folder directly in the comics folder can be one, see [Libraries](#libraries).
 3. Switch on finding panels for each, in Settings, under Panel finder. The panel model comes with the image; at the top of that page you can choose [other ones](#panel-models). While it is off, comics are read as full pages. For a single comic, press Find panels on its page instead. Once a comic is done, Find panels again on its page does it over, whether this is on or off. The panels you corrected by hand are kept.
 
@@ -202,7 +202,7 @@ Good to know:
 1. In Apps (Community Applications), search for **PanelGlide**, press Install and choose CPU only, Intel GPU or NVIDIA GPU. NVIDIA needs the Nvidia Driver plugin.
 2. Set *Comics folder* to your share, such as `/mnt/user/media/comics`, with your comics in folders in it. To upload comics from the browser, set its access mode to Read/Write.
 3. Press Apply. To use [panel models](#panel-models) that you download yourself, put them in a folder named `models` in the data folder, which is `/mnt/user/appdata/panelglide` unless you changed it.
-4. Open the WebUI and sign in as `admin` with the password `panelglide`. Add your libraries under Settings, Libraries, and switch on the panel finder for each.
+4. Open the WebUI and sign in as `admin`. The first password is in the container's log: click its icon, then Logs. Add your libraries under Settings, Libraries, and switch on the panel finder for each.
 
 The template is in [rgathub/aesthete-unraid-template](https://github.com/rgathub/aesthete-unraid-template). To add the container by hand instead, set *Extra Parameters* to `--user 99:100`. For an Intel GPU, also add `--device=/dev/dri --group-add=18` there. For NVIDIA, use the `cuda` image, add `--runtime=nvidia` there, and add a variable `NVIDIA_VISIBLE_DEVICES` with the value `all`.
 
@@ -238,7 +238,7 @@ Set these as environment variables of the container:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `PANELGLIDE_PASSWORD` or `PANELGLIDE_PASSWORD_FILE` | `panelglide` | The admin's first password. Not used again once the admin has one |
+| `PANELGLIDE_PASSWORD` or `PANELGLIDE_PASSWORD_FILE` | made up, and in the log | The admin's first password. Not used again once the admin has one |
 | `PANELGLIDE_DEVICE` | `auto` | `auto`, `nvidia`, `intel` or `cpu` |
 | `PANELGLIDE_THREADS` | `4` | CPU threads for detection |
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
@@ -291,7 +291,7 @@ The admin adds people under Settings, Users. A profile decides which comics some
 
 Everyone sees the devices they are signed in on under Account, and can sign out one, or all the others at once. A device from before this list is an "Unknown device" until it is used again.
 
-Forgot the admin's password? This sets it back to `panelglide`, to be replaced at the next sign-in:
+Forgot the admin's password? This prints a new one, to be replaced at the next sign-in:
 
 ```sh
 docker exec panelglide python -m panelglide reset-admin
@@ -310,7 +310,7 @@ Each folder directly in `/comics` is a library, with every comic in it and in it
 └── loose.cbz   in no library: files beside the folders are left out
 ```
 
-Under Settings, Libraries, you choose a folder that is not a library yet, or make a new folder there (the comics folder must then be writable), and give the library a name; a new install has no library until then. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. A comic you move to another library keeps its tags and places there. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep them too.
+Under Settings, Libraries, you choose a folder that is not a library yet, or make a new folder there (the comics folder must then be writable), and give the library a name; a new install has no library until then. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. Who could see it does not get to see another library for that: choose that under Users. A comic you move to another library keeps its tags and places there. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep them too.
 
 ### EPUB files
 

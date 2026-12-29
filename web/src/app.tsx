@@ -18,7 +18,7 @@ import { actAs, api, onSignedOutElsewhere, onSignIn, unreachable } from "./api";
 import { Notice } from "./cards";
 import { t, type Texts } from "./i18n";
 import { FirstPassword, Frame, SignIn } from "./frame";
-import { connected, forgetAll, keeperOf, setAway, isKeeping } from "./kept";
+import { connected, forgetAll, keeperOf, sendWaiting, setAway, isKeeping } from "./kept";
 import { current, Session, useMe } from "./me";
 import { Reader } from "./reader/reader";
 import { freshness } from "./fresh";
@@ -109,7 +109,8 @@ function App() {
   useEffect(() => { void fresh.moved(); reloadSafely(); }, [route]);
   const [signedOut, setSignedOut] = useState(false), [problem, setProblem] = useState("");
   const [me, setMe] = useState<Me | null>(null), [library, setLibrary] = useState(settings.library), [locked, lock] = useState(false), [away, setAwayNow] = useState(false), was = useRef<boolean | null>(null);
-  onSignIn(setSignedOut);
+  // What could not be sent while signed out goes now
+  onSignIn((show) => { setSignedOut(show); if (!show) void sendWaiting(); });
   const refresh = async () => {
     try {
       const counts = asking(), now = await api<Me>("me", keeperOf() ? { timeout: 5000 } : {});

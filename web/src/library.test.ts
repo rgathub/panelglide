@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arrange, arrangeAuthors, called, countNames, filterComics, groupSeries, groupsOf, letterOf, progress, readOf, sameFilter, search, sortComics, suggest, withFilter } from "./library";
+import { arrange, arrangeAuthors, called, countNames, filterComics, groupSeries, groupsOf, letterOf, own, progress, readOf, sameFilter, search, sortComics, sortName, suggest, withFilter } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
@@ -239,4 +239,13 @@ test("the progress of a book is by its text, not by its files", () => {
   expect(book({ page: 0, panel: 9, share: 0.4 })).toBe(0.4);
   expect(book({ page: 0, panel: 9, share: null })).toBe(0);      // saved by an earlier version
   expect(book(null)).toBe(0);
+});
+
+
+test("an author can be called constructor", () => {
+  const c = { ...comic("One"), authors: ["constructor"], sorts: {} };
+  expect(own({}, "constructor")).toBeUndefined();
+  expect(own({ constructor: "x" } as unknown as Record<string, string>, "constructor")).toBe("x");
+  expect(sortName(c, "constructor")).toBe("constructor");
+  expect(arrangeAuthors([["constructor", [c]], ["Ann Lee", [c]]], "surname", false, "").map(([n]) => n)).toEqual(["constructor", "Ann Lee"]);
 });

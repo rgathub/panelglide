@@ -54,7 +54,7 @@ def _https(url, start="https://"):
 
 def short(text):
     """The start of an article, up to the end of a sentence."""
-    text = re.sub(r" *\([\s;,]*\)", "", text or "").strip()
+    text = re.sub(r"(?<! ) *\([\s;,]*\)", "", text or "").strip()
     text = re.sub(r"\n\s*\n?", "\n\n", text)
     if len(text) <= TEXT:
         return text
@@ -70,8 +70,8 @@ def _forms(title):
 
 def named_in(wikitext, titles):
     """The first of these titles that an article names as a work: in italics or as a link. One of several words also in the text."""
-    text = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", wikitext)
-    works = {_words(re.sub(r"\([^)]*\)$", "", part.strip())) for link in re.findall(r"\[\[([^\]]+)\]\]", wikitext) for part in link.split("|")}
+    text = re.sub(r"\[\[(?:[^|\[\]]*\|)?([^\[\]]*)\]\]", r"\1", wikitext)      # "[" ends a try, or many without an end would take hours
+    works = {_words(re.sub(r"\([^()]*\)$", "", part.strip())) for link in re.findall(r"\[\[([^\[\]]+)\]\]", wikitext) for part in link.split("|")}
     works |= {_words(work) for work in re.findall(r"''+(.+?)''+", text)}
     text = f" {_words(text)} "
     for title in titles:
@@ -307,7 +307,7 @@ class People:
             who = self._json(f"{LIBRARY}/authors/{quote(one)}.json", "Open Library")
             bio = who.get("bio") or ""
             bio = bio.get("value") or "" if isinstance(bio, dict) else bio
-            bio = re.sub(r"(?m)^\s*\[\d+\]:.*$|\(\[[^\]]*\]\[\d+\]\)|^\s*-{3,}\s*$", "", bio.replace("\r", ""))
+            bio = re.sub(r"(?m)^[ \t]*\[\d+\]:.*$|\(\[[^\[\]]*\]\[\d+\]\)|^[ \t]*-{3,}[ \t]*$", "", bio.replace("\r", ""))
             if not bio.strip():
                 continue
             works = self._json(f"{LIBRARY}/authors/{quote(one)}/works.json?limit=200", "Open Library").get("entries") or []

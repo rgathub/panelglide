@@ -11,6 +11,20 @@ Added:
 Changed:
 
 - How sure the finder must be is kept for each finder. For our own model it is 60% at first and can be set from 50 to 90%.
+- A new install makes up the admin's first password and prints it in the log, instead of one that everyone knows. `reset-admin` prints a new one too. What you have now stays as it is.
+- Who had a library that is removed no longer gets the library its comics moved to. Choose under Settings, Users who may see it.
+- Of a file that gets uploaded with the name of another title, also one with another ending, the name gets a number.
+- Pages can be JPEG, PNG, GIF, WebP, AVIF, BMP, TIFF or JPEG 2000. Other kinds of files with the name of a picture are not opened.
+- Big libraries load faster when several people open them at the same time, and the app itself is a third of the size to load.
+
+Fixed:
+
+- Age ratings and tags stay with a file that is put back from the trash after it was added again, that replaces another one, or that is an EPUB you say is a book.
+- An upload that ends during a scan no longer takes over the tags and rating of a title whose file is gone.
+- Two different files with the same beginning, end and size no longer share pages, and both can be uploaded.
+- Signing out works while another tab waits for a sign-in, and stops downloads in other tabs. Notes and places that were not sent yet go only to the account of who made them.
+- Lists sorted by last name work with an author called "constructor".
+- Damaged or crafted files, and odd texts from Wikipedia and Open Library, can no longer keep the server busy for minutes or use up its memory. One bad `metadata.opf` no longer stops the export of all details.
 
 ## [1.10.6] - 2026-12-29
 

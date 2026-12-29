@@ -1,7 +1,10 @@
 """Age ratings of comics, and the limit of each user."""
+import shutil
+
 import pytest
+from epubs import comic as epub_comic
 from fastapi.testclient import TestClient
-from helpers import NEW, rows, sign_in, titles, with_info, work
+from helpers import NEW, make_comic, rows, sign_in, titles, with_info, work
 from test_access import EVERYONE, WHO, ask
 
 from panelglide.archive import ArchiveError
@@ -152,3 +155,27 @@ def test_a_file_that_cannot_be_read_for_now_keeps_its_rating(client, store, libr
     with store.db() as db:
         assert [r[0] for r in db.execute("SELECT age FROM comics WHERE path LIKE 'C/%'")] == [18]
     assert len(titles(kid)) == 2
+
+
+def test_a_rated_file_that_replaces_another_keeps_its_rating(client, store, library):
+    scan(store, library.parent)
+    sign_in(client)
+    make_comic(library / "one.cbz", pages=3, colour=91)
+    make_comic(library / "two.cbz", colour=92)
+    scan(store, library.parent)
+    assert rate(client, 18, rows(store)["one"]["id"]) in (200, 204)
+    shutil.copyfile(library / "one.cbz", library / "two.cbz")
+    scan(store, library.parent)
+    assert [r["age_set"] for r in rows(store).values() if r["path"] == "two.cbz" and not r["missing"]] == [18]
+
+
+def test_a_comic_that_becomes_a_book_keeps_the_rating_of_its_file(client, store, library):
+    epub_comic(library / "Drawn.epub", extra={"ComicInfo.xml": "<ComicInfo><Title>Drawn</Title><AgeRating>Adults Only 18+</AgeRating></ComicInfo>"})
+    scan(store, library.parent)
+    one = next(r for r in rows(store).values() if r["path"].endswith("Drawn.epub"))
+    assert (one["kind"], one["age"]) == ("comic", 18)
+    sign_in(client)
+    assert client.put(f"/api/comics/{one['id']}/kind", json={"kind": "book"}).status_code in (200, 204)
+    scan(store, library.parent)
+    one = store.comic(one["id"])
+    assert (one["kind"], one["age"]) == ("book", 18)

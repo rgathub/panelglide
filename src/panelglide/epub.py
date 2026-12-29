@@ -15,6 +15,9 @@ MAX_XML = 5_000_000
 MAX_DOCUMENT = 10_000_000
 PICTURES, TIMES, LETTERS = 8, 5, 60     # a comic has this many pictures, that much larger than its text, with fewer letters for each
 TEXTS = (".xhtml", ".html", ".htm", ".xml")
+MOST_DOCUMENTS = 20_000      # in the reading order
+MAX_TEXT = 20_000_000       # of all documents of a comic, which only show its pages
+MOST_SHOWN = 10_000         # pictures in one document
 MAX_NAME = 1000     # of a file in the archive. A document can repeat a long one without end
 ENCODINGS = re.compile(r"utf-(8|16|32)|ascii$|iso8859|cp\d|koi8|mac-|big5|gb|shift_jis|euc_|iso2022_|johab$|tis-620$")      # not punycode, which takes hours
 LOCKED = "This EPUB is copy-protected, so it cannot be opened"
@@ -38,12 +41,19 @@ def text_of(data):
 OPEN = re.compile(r"""<(?!(?>[^<>"']*(?:"[^"<]*"[^<>"']*|'[^'<]*'[^<>"']*)*)>)""")
 
 
-def markup(data):
-    """The text of a document for HTMLParser, without comments, and with each "<" that no ">" closes as a character.
+def closed(text):
+    """This HTML for HTMLParser, without comments, and with each "<" that no ">" closes as a character."""
+    for start, end in (("<!--", "-->"), ("<![CDATA[", "]]>")):      # the parser shows neither
+        first, *others = text.split(start)
+        text = first + "".join(other.partition(end)[2] for other in others)
+    return OPEN.sub("&lt;", text.replace("<!--", "&lt;!--").replace("<![", "&lt;!["))       # what is left came together just now
 
-    A document of nothing but such ones would keep the parser busy for hours. In a sound one there are none."""
-    first, *others = text_of(data).split("<!--")
-    return OPEN.sub("&lt;", first + "".join(other.partition("-->")[2] for other in others))
+
+def markup(data):
+    """The text of a document for HTMLParser.
+
+    A document of nothing but "<" would keep the parser busy for hours. In a sound one each is closed."""
+    return closed(text_of(data))
 
 
 def within(base, href):
@@ -84,7 +94,8 @@ class _Seen(HTMLParser):
     def _picture(self, tag, attrs):
         attrs = dict(attrs)
         if source := attrs.get("src") if tag == "img" else (attrs.get("xlink:href") or attrs.get("href")) if tag == "image" else None:
-            self.pictures.append(source)
+            if len(self.pictures) < MOST_SHOWN:
+                self.pictures.append(source)
 
 
 class Epub:
@@ -104,9 +115,12 @@ class Epub:
                 self.items[item.get("id")] = found[0], (item.get("media-type") or "").lower(), (item.get("properties") or "").split()
         spine = next(self.package.iter(OPF + "spine"), None)
         order = [self.items[r.get("idref")][0] for r in spine.iter(OPF + "itemref") if r.get("idref") in self.items] if spine is not None else []
+        if len(order) > MOST_DOCUMENTS:
+            raise ArchiveError("this EPUB has too many parts")
         self.spine = list(dict.fromkeys(order))
         documents = {name for name, kind, _ in self.items.values() if kind in ("application/xhtml+xml", "text/html", "text/x-oeb1-document")}
         self.chapters = [name for name in self.spine if name in documents or name.lower().endswith(TEXTS)]
+        self.number = {name: i for i, name in enumerate(self.chapters)}
         self.toc = spine.get("toc") if spine is not None else None
         self.direction = "rtl" if spine is not None and spine.get("page-progression-direction") == "rtl" else "ltr"
 
@@ -146,14 +160,17 @@ class Epub:
 
     def pictures(self):
         """The pages of a comic: each picture once, in the order they are shown. Where the documents show none, by name."""
-        shown = []
+        if self.long():
+            raise ArchiveError("this EPUB has too much text for a comic")
+        shown = {}
         for name in self.spine:
             if _is_page(name):
-                shown.append(name)
-            elif name in self.chapters:
-                shown += [found[0] for source in self.seen(name).pictures if (found := within(name, source))]
-        shown = [name for name in dict.fromkeys(shown) if name in self.names and _is_page(name)]
-        return shown or sorted(filter(_is_page, self.names), key=natural_key)
+                shown[name] = True
+            elif name in self.number:
+                for source in dict.fromkeys(self.seen(name).pictures):
+                    if (found := within(name, source)) and found[0] in self.names and _is_page(found[0]):
+                        shown[found[0]] = True
+        return list(shown) or sorted(filter(_is_page, self.names), key=natural_key)
 
     def cover(self):
         """The name of its cover picture, or of the first one it shows."""
@@ -169,10 +186,14 @@ class Epub:
                     return found[0]
         return None
 
+    def long(self):
+        """Whether its documents are more than those of a comic can be, and would take long to read."""
+        return sum(self.names[name].file_size for name in self.chapters) > MAX_TEXT
+
     def is_comic(self):
         pictures = [i for name, i in self.names.items() if _is_page(name)]
         texts = sum(i.file_size for name, i in self.names.items() if name.lower().endswith(TEXTS))
-        if len(pictures) < PICTURES or sum(i.file_size for i in pictures) < TIMES * texts:
+        if len(pictures) < PICTURES or sum(i.file_size for i in pictures) < TIMES * texts or self.long():
             return False
         letters, most = 0, LETTERS * len(pictures)
         for name in self.chapters:

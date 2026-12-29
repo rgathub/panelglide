@@ -676,3 +676,15 @@ def test_a_name_that_no_text_can_hold_does_not_stop_the_scan(store, library, cap
     counts = scan(store, library.parent)
     assert counts["added"] == 3 and {"Good, Vol. 1", "last"} <= set(rows(store))
     assert "b\\udce9.cbz" in capsys.readouterr().out
+
+
+def test_the_files_of_the_web_app_come_packed(store, folders, tmp_path):
+    (tmp_path / "static" / "assets").mkdir(parents=True)
+    text = "let a = 1;" * 500
+    (tmp_path / "static" / "assets" / "app-1.js").write_text(text)
+    c = TestClient(create_app(store, folders, "secret", static=tmp_path / "static"))
+    packed = c.get("/assets/app-1.js", headers={"accept-encoding": "gzip"})
+    plain = c.get("/assets/app-1.js", headers={"accept-encoding": "identity"})
+    assert packed.text == plain.text == text and packed.headers["content-type"].startswith("text/javascript")
+    assert packed.headers["content-encoding"] == "gzip" and int(packed.headers["content-length"]) < 500
+    assert "content-encoding" not in plain.headers and packed.headers["vary"] == plain.headers["vary"] == "Accept-Encoding"

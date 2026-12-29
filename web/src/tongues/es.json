@@ -777,6 +777,7 @@
   "Other comics": "Otros cómics",
   "Other comics are there too, so only files with this comic’s name are listed.": "También hay otros cómics, así que solo aparecen los archivos con el nombre de este.",
   "Others": "Otros",
+  "packed in a way that is not read: {{filename}}": "comprimido de una forma que no se lee: {{filename}}",
   "Page": "Página",
   "Page count": "Número de páginas",
   "Page Down": "Av Pág",
@@ -1701,5 +1702,8 @@
   "{{when}}: {{what}}": "{{when}}: {{what}}",
   "{{year}}s": "Década de {{year}}",
   "There is a genre and a tag with this name. Both change.": "Hay un género y una etiqueta con este nombre. Cambian los dos.",
+  "this EPUB has too many parts": "este EPUB tiene demasiadas partes",
+  "this EPUB has too much text for a comic": "este EPUB tiene demasiado texto para un cómic",
+  "too many details": "demasiados datos",
   "{{count}} comics wait until the admin presses Rescan._many": "{{count}} de cómics esperan hasta que el administrador pulse Volver a escanear."
 }

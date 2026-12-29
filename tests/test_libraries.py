@@ -703,3 +703,17 @@ def test_of_scans_asked_for_during_a_scan_one_with_panels_counts(store, folders,
     monkeypatch.setattr("panelglide.scanner.scan", scan)
     scanner.run()
     assert seen == [True, not quiet]
+
+
+def test_who_had_a_removed_library_does_not_get_another_one(client, store, tmp_path):
+    kids, manga = add(client, "empty", "Kids"), add(client)
+    make_comic(tmp_path / "empty" / "kid.cbz", colour=90)
+    scan(store, Folders(tmp_path), kids)
+    key = client.post("/api/users", json={"name": "Kid", "password": NEW, "all_libraries": False, "libraries": [kids], "tag_access": "all"}).json()["id"]
+    kid = store.libraries(store.user(key))
+    assert [one["id"] for one in kid] == [kids]
+    (tmp_path / "empty" / "kid.cbz").rename(tmp_path / "manga" / "kid.cbz")
+    assert client.delete(f"/api/libraries/{kids}").status_code == 204
+    scan(store, Folders(tmp_path), manga)
+    assert "kid" in titles(client, manga)
+    assert store.libraries(store.user(key)) == [] and store.library(store.user(key)) == []

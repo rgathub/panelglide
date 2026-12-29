@@ -756,6 +756,7 @@
   "Other comics": "दूसरी कॉमिक्स",
   "Other comics are there too, so only files with this comic’s name are listed.": "वहाँ दूसरी कॉमिक्स भी हैं, इसलिए सिर्फ़ इस कॉमिक के नाम वाली फ़ाइलें दिखाई गई हैं।",
   "Others": "बाकी",
+  "packed in a way that is not read: {{filename}}": "ऐसे तरीके से पैक किया गया है जो पढ़ा नहीं जाता: {{filename}}",
   "Page": "पृष्ठ",
   "Page count": "पृष्ठों की संख्या",
   "Page Down": "Page Down",
@@ -1608,5 +1609,8 @@
   "{{what}} will count as finished today in Stats.": "आँकड़ों में आज पूरा पढ़ा गिना जाएगा: {{what}}।",
   "{{when}}: {{what}}": "{{when}}: {{what}}",
   "{{year}}s": "{{year}} का दशक",
-  "There is a genre and a tag with this name. Both change.": "इस नाम की एक विधा और एक टैग दोनों हैं। दोनों बदलेंगे।"
+  "There is a genre and a tag with this name. Both change.": "इस नाम की एक विधा और एक टैग दोनों हैं। दोनों बदलेंगे।",
+  "this EPUB has too many parts": "इस EPUB में बहुत ज़्यादा भाग हैं",
+  "this EPUB has too much text for a comic": "इस EPUB में कॉमिक के लिए बहुत ज़्यादा टेक्स्ट है",
+  "too many details": "बहुत ज़्यादा विवरण"
 }

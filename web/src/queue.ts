@@ -11,7 +11,8 @@ export type Job =
 type Jobs = Record<string, Job>;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-const NAME = "panelglide-queue", MOST = 600, MOST_PAGES = 1000;
+export const QUEUE = "panelglide-queue";
+const MOST = 600, MOST_PAGES = 1000;
 
 const keyOf = (j: Job) => (j.kind === "place" ? `${j.spot !== "finished" && j.spot.undo ? "undo" : "place"}/${j.comic}` : j.kind === "reading" ? `reading/${j.comic}/${j.day}${j.id ? `/${j.id}` : ""}` : j.kind === "light" ? `light/${j.comic}/${j.id}` : `mark/${j.comic}/${j.page}/${j.panel}`);
 
@@ -24,19 +25,19 @@ export const dayOf = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() +
 export class Queue {
   private sending: Promise<Set<string>> | null = null;
   /** `drop` tells if the server will never take what it refused with this. */
-  constructor(private store: Store, private send: (job: Job) => Promise<unknown>, private drop: (error: unknown) => boolean) {}
+  constructor(private store: Store, private send: (job: Job) => Promise<unknown>, private drop: (error: unknown) => boolean, /** Where it is kept: each user has their own. */ private name = () => QUEUE) {}
 
   jobs(): Jobs {
     try {
-      return JSON.parse(this.store.getItem(NAME) ?? "{}");
+      return JSON.parse(this.store.getItem(this.name()) ?? "{}");
     } catch {
       return {};
     }
   }
 
   private write(jobs: Jobs) {
-    if (Object.keys(jobs).length) this.store.setItem(NAME, JSON.stringify(jobs));
-    else this.store.removeItem(NAME);
+    if (Object.keys(jobs).length) this.store.setItem(this.name(), JSON.stringify(jobs));
+    else this.store.removeItem(this.name());
   }
 
   get empty() { return !Object.keys(this.jobs()).length; }
@@ -66,7 +67,7 @@ export class Queue {
     this.write(Object.fromEntries(Object.entries(this.jobs()).filter(([, j]) => j.comic !== comic)));
   }
 
-  clear() { this.store.removeItem(NAME); }
+  clear() { this.store.removeItem(this.name()); }
 
   /** It is on the server. What was added to it meanwhile stays. */
   private done(key: string, sent: Job) {

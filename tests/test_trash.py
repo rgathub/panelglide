@@ -618,3 +618,23 @@ def test_another_comic_of_that_name_that_no_scan_has_found_yet_stays(app, key, a
     make_comic(at / "Title - Someone.cbr", colour=7)
     move(app, key)
     assert (at / "Title - Someone.cbr").is_file() and not (at / "Title - Someone.cbz").exists()
+
+
+def test_the_tags_come_back_when_the_file_was_there_again_meanwhile(app, store, key, at, library):
+    """Else a title that a tag hides from someone would be open to them."""
+    tag = app.post("/api/tags", json={"name": "Adults"}).json()["id"]
+    assert app.put(f"/api/tags/{tag}/comics", json={"comics": [key], "tagged": True}).status_code == 204
+    file = (at / "Title - Someone.cbz").read_bytes()
+    move(app, key)
+    (library / "Again").mkdir()
+    (library / "Again" / "Again.cbz").write_bytes(file)
+    scanned(store, library)
+    again = next(r["id"] for r in rows(store).values() if r["path"].startswith("Again/"))
+    def tagged(comic):
+        with store.db() as db:
+            return [r[0] for r in db.execute("SELECT tag_id FROM tagged WHERE comic_id=?", (comic,))]
+    assert tagged(again) == [tag]
+    app.post("/api/trash/back", json={"keys": [left(app)[0]["key"]]})
+    scanned(store, library)
+    back = next(r["id"] for r in rows(store).values() if r["path"].startswith(FOLDER) and not r["missing"])
+    assert tagged(back) == [tag]

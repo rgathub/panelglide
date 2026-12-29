@@ -22,6 +22,9 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 MAX_PAGE_BYTES = 200 * 1024 * 1024
 MAX_DICTIONARY = 128 * 1024 ** 2       # what unpacking LZMA may take. 7-Zip uses 64 MB at its strongest
 MAX_PIXELS = 100_000_000
+Image.init()
+# What a page can be, whatever its name. Not all that Pillow opens: for EPS it would start another program with what the file says
+FORMATS = [f for f in ("JPEG", "PNG", "GIF", "WEBP", "AVIF", "BMP", "TIFF", "JPEG2000") if f in Image.OPEN]
 
 
 def why(error, path):
@@ -100,9 +103,11 @@ def _zip(path):
 
 def _member(z, info, most):
     """At most `most` bytes of a file in a ZIP, without taking much more memory than that, whatever the file says."""
-    if info.compress_type not in (zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
+    if info.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
         with z.open(info) as f:
             return f.read(most)
+    if info.compress_type not in (zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
+        raise ArchiveError(f"packed in a way that is not read: {info.filename}")
     # zipfile unpacks these without a limit, so here they are only read as they are, and unpacked with one
     raw = copy.copy(info)
     raw.compress_type, raw.file_size, raw.CRC = zipfile.ZIP_STORED, info.compress_size, None
@@ -152,7 +157,7 @@ def read_page(path, name):
 def decode(data):
     """Decode the first frame to RGB, with transparency shown on white."""
     try:
-        with Image.open(io.BytesIO(data)) as im:
+        with Image.open(io.BytesIO(data), formats=FORMATS) as im:
             if im.width * im.height > MAX_PIXELS:
                 raise ArchiveError("page has too many pixels")
             if im.mode in ("RGB", "L", "1") and "transparency" not in im.info:

@@ -756,6 +756,7 @@
   "Other comics": "Andere Comics",
   "Other comics are there too, so only files with this comic’s name are listed.": "Hier liegen auch andere Comics, daher sind nur Dateien mit dem Namen dieses Comics aufgeführt.",
   "Others": "Andere",
+  "packed in a way that is not read: {{filename}}": "auf eine Art gepackt, die nicht gelesen wird: {{filename}}",
   "Page": "Seite",
   "Page count": "Seitenzahl",
   "Page Down": "Bild ab",
@@ -1608,5 +1609,8 @@
   "{{what}} will count as finished today in Stats.": "Zählt in der Statistik als heute gelesen: {{what}}.",
   "{{when}}: {{what}}": "{{when}}: {{what}}",
   "{{year}}s": "{{year}}er",
-  "There is a genre and a tag with this name. Both change.": "Es gibt ein Genre und ein Schlagwort mit diesem Namen. Beide ändern sich."
+  "There is a genre and a tag with this name. Both change.": "Es gibt ein Genre und ein Schlagwort mit diesem Namen. Beide ändern sich.",
+  "this EPUB has too many parts": "dieses EPUB hat zu viele Teile",
+  "this EPUB has too much text for a comic": "dieses EPUB hat zu viel Text für einen Comic",
+  "too many details": "zu viele Angaben"
 }

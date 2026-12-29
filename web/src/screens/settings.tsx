@@ -426,7 +426,7 @@ function Account() {
   };
   const signOut = async () => {
     try {
-      await sendWaiting();
+      await Promise.race([sendWaiting(), new Promise((r) => setTimeout(r, 10_000))]);     // another tab can be in the way
       await api("logout", { method: "POST" });
     } catch (e) {
       return setProblem((e as Error).message);

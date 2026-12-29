@@ -5,8 +5,14 @@ import hmac
 import secrets
 
 ADMIN = "admin"             # both the admin's key and name
-STANDARD = "panelglide"     # the admin's password on a fresh install. Everyone knows it, so it must be replaced
+STANDARD = "panelglide"     # the admin's password on a fresh install before version 1.11. Everyone knows it, so it must be replaced
+LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"     # none that look alike
 COST = {"n": 2 ** 14, "r": 8, "p": 1}
+
+
+def made_up():
+    """A password to sign in with once, easy to copy from a log."""
+    return "-".join("".join(secrets.choice(LETTERS) for _ in range(4)) for _ in range(4))
 
 
 def hashed(password):
