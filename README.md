@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/rgathub/panelglide/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rgathub/panelglide/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/rgathub/panelglide/badge)](https://scorecard.dev/viewer/?uri=github.com/rgathub/panelglide)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/19012/baseline)](https://www.bestpractices.dev/en/projects/19012/baseline-1)
 [![Open Source Helpers](https://codetriage.com/rgathub/panelglide/badges/users.svg)](https://codetriage.com/rgathub/panelglide)
 
 A self-hosted comic reader that moves panel to panel. A background worker finds the panels in each CBZ, CBR or EPUB comic and saves them as JSON, beside its own database. It never writes into a comic file. Files move or go only when the admin deletes them: a title stays in a trash for 30 days first, a supporting file goes at once. Mount your comics read-only and the app cannot touch them at all: see [What happens to your files](#what-happens-to-your-files).
