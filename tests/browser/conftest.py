@@ -1,4 +1,5 @@
 """A browser, and a server with a few comics. Needs npm run build in web/, and playwright install chromium."""
+import os
 import shutil
 import socket
 import threading
@@ -70,6 +71,8 @@ def server(ready, tmp_path, request):
     before = sums(library), sums(more / "manga")
     store = Store(tmp_path / "data")
     listens = socket.socket()       # the server gets it as it is, and closes it: a port that is let go in between can be taken by another program
+    if os.name == "posix":      # else Linux keeps the port for a minute from a test that starts another server on it. Windows would let anyone share it
+        listens.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listens.bind(("127.0.0.1", 0))
     port = listens.getsockname()[1]
     running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(mount), "secret", match=getattr(request.module, "MATCH", None), people=getattr(request.module, "people", lambda store: None)(store)), port=port, log_level="warning"))
