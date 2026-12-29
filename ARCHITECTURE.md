@@ -55,6 +55,7 @@ In `src/panelglide`:
 | `keys.py` | The keys that other apps use instead of a password |
 | `apps.py` | The addresses for other apps: the OPDS catalog, KOReader's sync and the REST API |
 | `api.py` | The API for scripts and other services, and its description as OpenAPI |
+| `own.py` | The part of the API with what a user keeps: bookmarks, highlights, ratings, collections and what they read |
 | `catalog.py`, `opds.py` | The lists for other apps, and writing them as OPDS |
 | `koreader.py` | What KOReader calls a file, and its positions in books |
 | `updates.py` | Whether a newer release is on GitHub |
@@ -190,8 +191,8 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
 
 - **Users** sign in with a password. The session is a random token in a cookie that scripts
   cannot read and that other sites cannot send.
-- **Other apps** sign in with a key, and only at the addresses in `apps.py` and `api.py`, where the cookie does
-  not work. A key can read what its user sees, and change only that user's place and what is finished.
+- **Other apps** sign in with a key, and only at the addresses in `apps.py`, `api.py` and `own.py`, where the cookie does
+  not work. A key can read what its user sees, and change only what that user keeps, such as their place, bookmarks and collections.
   The database has only hashes of it (SHA-256). KOReader sends an MD5 of what was typed, which it has built in,
   so there is a second hash, of that, which opens nothing but the place sync.
 - **Admins.** The main one has the key `admin` and is always there. It can make others (`users.admin`). `accounts.runs` says whether

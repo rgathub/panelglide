@@ -8,10 +8,14 @@ from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, create_model, model_validator
 from starlette.exceptions import HTTPException as AnyHTTPException
 
+from . import __version__, own
+from .accounts import runs
 from .catalog import Catalog, may_download
+from .own import moment
+from .shelves import cover_version, put_aside
 
 V1 = "/api/v1"
 PROBLEM = "application/problem+json"
@@ -21,6 +25,8 @@ T = TypeVar("T")
 class Me(BaseModel):
     name: str
     download: bool = Field(description="Whether this user may download files")
+    share: bool = Field(description="Whether this user may share collections")
+    server: str = Field(description="The version of PanelGlide")
 
 
 class Library(BaseModel):
@@ -46,6 +52,7 @@ class NewProgress(BaseModel):
     panel: int = Field(0, ge=0, le=10_000, description="In a comic the panel of the page, in a book the paragraph of the part. From 0")
     share: float | None = Field(None, ge=0, le=1, description="How far in the whole book. Worked out if left out")
     finished: bool = False
+    at: AwareDatetime | None = Field(None, description="When the reader was there, if that is a while ago. It does not replace what is newer")
 
     @model_validator(mode="after")
     def says_something(self):
@@ -71,6 +78,10 @@ class Comic(BaseModel):
     direction: Literal["ltr", "rtl"]
     size: int = Field(description="Of the file, in bytes")
     added_at: datetime
+    version: str = Field(description="Changes with the file, and so with its pages")
+    cover_version: str = Field(description="Changes with the cover")
+    stars: int | None = Field(description="This user's own rating, from 1 to 5")
+    hidden: bool = Field(description="Whether this user left it out of Continue reading")
     progress: Progress | None
 
 
@@ -111,19 +122,21 @@ def problem(status, detail, headers=None, field=None):
     return JSONResponse(found.model_dump(exclude_none=True), status, headers, PROBLEM)
 
 
-def _time(seconds):
-    return None if seconds is None else datetime.fromtimestamp(int(seconds), timezone.utc)
+def _ago(at):
+    """In seconds, as the store has it."""
+    return 0 if at is None else min(1e9, max(0, (datetime.now(timezone.utc) - at).total_seconds()))
 
 
 def _progress(c):
     if c["page"] is None:
         return None
-    return Progress(page=c["page"], panel=c["panel"], share=c["share"], finished=bool(c["finished"]), finished_at=_time(c["finished"]), updated_at=_time(c["updated"]))
+    return Progress(page=c["page"], panel=c["panel"], share=c["share"], finished=bool(c["finished"]), finished_at=moment(c["finished"]), updated_at=moment(c["updated"]))
 
 
 def _shown(c, kind=Comic, **more):
     same = {k: c[k] for k in ("id", "kind", "title", "authors", "genres", "year", "library", "pages", "direction", "size")}
-    return kind(**same, tags=c["labels"], series=c["series"] or None, number=c["series_index"], publisher=c["publisher"] or None, added_at=_time(c["added"]), progress=_progress(c), **more)
+    return kind(**same, tags=c["labels"], series=c["series"] or None, number=c["series_index"], publisher=c["publisher"] or None, added_at=moment(c["added"]),
+                version=c["fingerprint"], cover_version=cover_version(c) + (f"-{c['own_cover']}" if c["own_cover"] else ""), stars=c["own_stars"], hidden=put_aside(c), progress=_progress(c), **more)
 
 
 def _links(path, limit, offset, total, **values):
@@ -151,9 +164,9 @@ def add(app, store, folders, reader, readable, keep_place, cover, page, file):
     def everything(me=Depends(reader)):
         return Catalog(store, folders, me, books=True)
 
-    def serve(method, path, name, summary, *statuses, **more):
-        """An address, with what it can refuse beside a missing key."""
-        said = {401: "The key is missing, or does not work", 403: "This user may not download", 404: "There is none, or this user may not see it", 422: "A value is not right, or the file cannot be read"}
+    def serve(method, path, name, summary, *statuses, says=None, **more):
+        """An address, with what it can refuse beside a missing key. `says` is why, where that is something else than usual."""
+        said = {401: "The key is missing, or does not work", 403: "This user may not download", 404: "There is none, or this user may not see it", 422: "A value is not right, or the file cannot be read"} | (says or {})
         responses = {status: {"model": Problem, "description": said[status]} for status in (401, *statuses)} | more.pop("responses", {})
         return app.api_route(V1 + path, methods=[method], operation_id=name, summary=summary, responses=responses, **more)
 
@@ -168,9 +181,13 @@ def add(app, store, folders, reader, readable, keep_place, cover, page, file):
             return c
         raise HTTPException(404, "No such comic")       # hidden a moment ago
 
+    def whole(comic, found, page):
+        if page >= (one_of(comic, found)["pages"] or 100_000):
+            raise HTTPException(422, "It has no such page")
+
     @serve("GET", "/me", "getMe", "Whose key this is")
     def me(me=Depends(reader)) -> Me:
-        return Me(name=me["name"], download=may_download(me))
+        return Me(name=me["name"], download=may_download(me), share=runs(me) or bool(me["share"]), server=__version__)
 
     @serve("GET", "/libraries", "listLibraries", "The libraries in which this user sees something")
     def libraries(found=Depends(everything)) -> Libraries:
@@ -208,18 +225,28 @@ def add(app, store, folders, reader, readable, keep_place, cover, page, file):
     @serve("PUT", "/comics/{comic_id}/progress", "putProgress", "Set where this user is, or that it is finished", 404, 422)
     def put_progress(body: NewProgress, comic=Depends(readable), me=Depends(reader), found=Depends(everything)) -> Progress:
         if body.page is not None:
-            if body.page >= (one_of(comic, found)["pages"] or 100_000):
-                raise HTTPException(422, "It has no such page")
-            keep_place(store, folders, me, comic, body.page, body.panel, share=body.share)
+            whole(comic, found, body.page)
+            keep_place(store, folders, me, comic, body.page, body.panel, _ago(body.at), body.share)
         if body.finished:
-            store.set_finished(me["id"], comic["id"], True)
+            store.set_finished(me["id"], comic["id"], True, _ago(body.at))
         if at := _progress(one_of(comic, found)):
             return at
-        raise HTTPException(404, "This user has not started it")        # deleted a moment ago
+        raise HTTPException(404, "This user has not started it")        # deleted since, or a moment ago
 
     @serve("DELETE", "/comics/{comic_id}/progress", "deleteProgress", "Mark it as unread", 404, 422, status_code=204)
     def delete_progress(comic=Depends(readable), me=Depends(reader)) -> None:
         store.set_finished(me["id"], comic["id"], False)
+
+    def parts(kind):
+        return create_model(f"{kind.__name__}s", __base__=Items[kind], limit=(int, ...), offset=(int, ...))
+
+    def paged(response, path, items, limit, offset, **values):
+        """One part of a list that is all here."""
+        if offset or limit < len(items):
+            response.headers["Link"] = _links(V1 + path, limit, offset, len(items), **values)
+        return {"items": items[offset:offset + limit], "total": len(items), "limit": limit, "offset": offset}
+
+    own.add(store, serve, reader, readable, everything, whole, paged, parts)
 
     def sent(kind, what):
         return {200: {"description": what, "content": {kind: {"schema": {"type": "string", "format": "binary"}}}}}

@@ -25,9 +25,10 @@ A problem is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) JSON, `applicati
 | Status | Meaning |
 | --- | --- |
 | 401 | The key is missing, or does not work |
-| 403 | This user may not download |
+| 403 | This user may not do this, such as download |
 | 404 | There is none, or this user may not see it |
 | 405 | The address does not know this method |
+| 409 | There is already one with this name, or there are too many |
 | 422 | A value is not right, or the file cannot be read |
 
 ## A comic or book
@@ -45,6 +46,10 @@ A problem is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) JSON, `applicati
 | `direction` | `ltr` or `rtl` |
 | `size` | Of the file, in bytes |
 | `added_at` | When it was added |
+| `version` | Changes with the file, and so with its pages. Keep pages under it |
+| `cover_version` | Changes with the cover |
+| `stars` | This user's own rating, from 1 to 5, or `null` |
+| `hidden` | Whether this user left it out of Continue reading |
 | `progress` | Where this user is, or `null` when not started |
 | `description` | Only when asked for one comic |
 
@@ -62,7 +67,7 @@ A problem is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) JSON, `applicati
 
 ### `GET /api/v1/me`
 
-`name`, and `download`: whether this user may download files.
+`name`, `download` and `share`: whether this user may download files and share collections. `server` is the version of PanelGlide.
 
 ### `GET /api/v1/libraries`
 
@@ -110,9 +115,104 @@ The file as it is in the library. Needs the right to download.
 
 `{"page": 4}`, with `panel` and `share` if you know them, or `{"finished": true}`. Answers with the progress. A finished comic stays finished until a page after the first is set.
 
+An app that was offline adds `at`, the time when the reader was there, such as `2026-12-24T18:30:00Z`. It does not replace a place that is newer: the answer has the one that counts. It is 404 when it was marked as unread since.
+
 ### `DELETE /api/v1/comics/{comic_id}/progress`
 
 Marks it as unread: forgets the place, and that it was finished. Answers 204, also when there was none.
+
+### `PUT /api/v1/comics/{comic_id}/stars`
+
+`{"stars": 4}`, from 1 to 5. Answers 204.
+
+### `DELETE /api/v1/comics/{comic_id}/stars`
+
+Takes the rating away.
+
+### `PUT /api/v1/comics/{comic_id}/hidden`
+
+Leaves it out of Continue reading until it is read again. Answers 204.
+
+### `DELETE /api/v1/comics/{comic_id}/hidden`
+
+Has it there again.
+
+### `GET /api/v1/bookmarks`
+
+This user's bookmarks, the newest first, in parts as for the comics. `comic` is the id of the only one to look in. Each has `comic`, `page`, `panel`, `note` and `created_at`.
+
+### `PUT /api/v1/comics/{comic_id}/bookmarks/{page}/{panel}`
+
+Marks this spot, or changes its note: `{"note": "Look at this"}`, or `{}`. Answers with the bookmark.
+
+### `DELETE /api/v1/comics/{comic_id}/bookmarks/{page}/{panel}`
+
+Answers 204, also when there was none.
+
+### `GET /api/v1/highlights`
+
+This user's highlights in books, the newest first, in parts. `comic` works as for the bookmarks.
+
+| Field | |
+| --- | --- |
+| `id`, `comic` | Its own id, and that of the book |
+| `page`, `panel` | The part of the book, and the paragraph in which it starts. From 0 |
+| `start`, `end` | Where it is in the text of the part, in UTF-16 units, as JavaScript and Java count |
+| `text`, `note` | |
+| `color` | `yellow`, `green`, `blue` or `pink` |
+| `created_at` | |
+
+### `PUT /api/v1/comics/{comic_id}/highlights/{highlight_id}`
+
+You make the id, 32 of `0` to `9` and `a` to `f`, so that it can be sent again when the answer was lost. The body has the fields above without `id`, `comic` and `created_at`. Of one that is there, only `color` and `note` change.
+
+### `DELETE /api/v1/comics/{comic_id}/highlights/{highlight_id}`
+
+Answers 204, also when there was none.
+
+### `GET /api/v1/collections`
+
+This user's collections, then those that others share, with what this user sees of them. Each has `id`, `name`, `comics` (their ids, in order), `shared`, and `owner`: the name of whose it is, or `null` for this user's own. Only one's own can be changed.
+
+### `POST /api/v1/collections`
+
+`{"name": "Best"}`. Answers 201 with the collection.
+
+### `GET /api/v1/collections/{collection_id}`
+
+One of them.
+
+### `PATCH /api/v1/collections/{collection_id}`
+
+`name`, `shared` and `order`, all optional. `order` has the ids of its comics as they should follow. Those that are not in it go last, and none is added or taken out. Sharing needs the right to.
+
+### `DELETE /api/v1/collections/{collection_id}`
+
+The comics stay.
+
+### `PUT /api/v1/collections/{collection_id}/comics/{comic_id}`
+
+Puts a comic in it, as the last. Answers 204.
+
+### `DELETE /api/v1/collections/{collection_id}/comics/{comic_id}`
+
+Takes it out.
+
+### `POST /api/v1/comics/{comic_id}/reading`
+
+Adds time that was spent reading, for the statistics: `seconds` (up to 600) and `pages`. With an `id` that you make, as for a highlight, it is counted once even when it is sent again. `day`, such as `2026-12-24`, is for what was read offline, up to 400 days ago. Answers 204. The progress is on its own.
+
+### `GET /api/v1/statistics`
+
+What this user has read, in all libraries: `finished`, `finished_this_year`, `run` and `longest_run` (days in a row), and `days`, those of the last 365 that were read on, with `day`, `seconds` and `pages`.
+
+### `GET /api/v1/statistics/{year}`
+
+`finished`, `seconds`, `pages`, `days` (how many), `longest_run`, `months` (the seconds of each, from January), and `years`: those that have something.
+
+### `GET /api/v1/history`
+
+What was read on each day, the last first, 30 days at a time. Each has the `day` and its `titles`, with `comic`, `title`, `seconds`, `pages`, `finished` (on this day) and `deleted` (not in the library any more). Give `next` as `before` for the days before these. It is `null` when there are none.
 
 ## Other ways in
 

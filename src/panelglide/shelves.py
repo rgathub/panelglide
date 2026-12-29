@@ -91,7 +91,7 @@ def entries(rows):
         entry.update({name: value for name in ("labels", "characters", "teams", "arcs", "language", "sorts", "own", "opens") if (value := r.get(name))})
         if (day := r.get("published")) and day[:4] == str(r["year"]):
             entry["published"] = day
-        entry.update(first_finished=r.get("first_finished"), hidden=_hidden(r), series_hidden=False)
+        entry.update(first_finished=r.get("first_finished"), hidden=put_aside(r), series_hidden=False)
         found.append(entry)
         _grouped(groups, r, entry)
     _in_order(groups)
@@ -103,7 +103,7 @@ def outline(rows):
     found, groups = [], {}
     for r in rows:
         entry = {name: r[name] for name in ("id", "library", "title", "series_index", "added", "started", "finished", "updated", "first_finished")}
-        entry.update(series="", series_key=series_key(r["series"]), position=0, missing=bool(r["missing"]), place=r["page"] is not None, hidden=_hidden(r), series_hidden=False)
+        entry.update(series="", series_key=series_key(r["series"]), position=0, missing=bool(r["missing"]), place=r["page"] is not None, hidden=put_aside(r), series_hidden=False)
         found.append(entry)
         _grouped(groups, r, entry)
     _in_order(groups)
@@ -119,7 +119,7 @@ def filled(shelves, comics):
             for name, found in shelves]
 
 
-def _hidden(r):
+def put_aside(r):
     since = r.get("hidden_at")
     return since is not None and r["page"] is not None and not r["finished"] and since >= r["updated"]
 

@@ -76,7 +76,13 @@ WHO = {
         "GET /opds/comics/{comic_id}/cover", "GET /opds/comics/{comic_id}/pages/{number}", "GET /opds/comics/{comic_id}/file/{name}",
         "GET /koreader/users/auth", "GET /koreader/syncs/progress/{document}", "PUT /koreader/syncs/progress",
         "GET /api/v1/me", "GET /api/v1/libraries", "GET /api/v1/libraries/{library_id}", "GET /api/v1/comics", "GET /api/v1/comics/{comic_id}", "GET /api/v1/comics/{comic_id}/cover",
-        "GET /api/v1/comics/{comic_id}/pages/{number}", "GET /api/v1/comics/{comic_id}/file", "GET /api/v1/comics/{comic_id}/progress", "PUT /api/v1/comics/{comic_id}/progress", "DELETE /api/v1/comics/{comic_id}/progress"), KEY),
+        "GET /api/v1/comics/{comic_id}/pages/{number}", "GET /api/v1/comics/{comic_id}/file", "GET /api/v1/comics/{comic_id}/progress", "PUT /api/v1/comics/{comic_id}/progress", "DELETE /api/v1/comics/{comic_id}/progress",
+        "GET /api/v1/bookmarks", "PUT /api/v1/comics/{comic_id}/bookmarks/{page}/{panel}", "DELETE /api/v1/comics/{comic_id}/bookmarks/{page}/{panel}",
+        "GET /api/v1/highlights", "PUT /api/v1/comics/{comic_id}/highlights/{highlight_id}", "DELETE /api/v1/comics/{comic_id}/highlights/{highlight_id}",
+        "PUT /api/v1/comics/{comic_id}/stars", "DELETE /api/v1/comics/{comic_id}/stars", "PUT /api/v1/comics/{comic_id}/hidden", "DELETE /api/v1/comics/{comic_id}/hidden",
+        "GET /api/v1/collections", "POST /api/v1/collections", "GET /api/v1/collections/{collection_id}", "PATCH /api/v1/collections/{collection_id}",
+        "PUT /api/v1/collections/{collection_id}/comics/{comic_id}", "DELETE /api/v1/collections/{collection_id}/comics/{comic_id}", "DELETE /api/v1/collections/{collection_id}",
+        "POST /api/v1/comics/{comic_id}/reading", "GET /api/v1/statistics", "GET /api/v1/statistics/{year}", "GET /api/v1/history"), KEY),
 }
 LIST = b"<ReadingList><Books><Book Series='Other' Number='1'/></Books></ReadingList>"
 # A body that each address accepts, so that a refusal is about who asks
@@ -94,6 +100,9 @@ BODY = {
     "POST /api/me/keys": {"name": "Kobo", "days": None, "password": NEW},
     "PUT /koreader/syncs/progress": {"document": "0" * 32, "progress": "1", "percentage": .5, "device": "x", "device_id": "x"},
     "PUT /api/v1/comics/{comic_id}/progress": {"finished": True},
+    "PUT /api/v1/comics/{comic_id}/bookmarks/{page}/{panel}": {"note": "Good one"}, "PUT /api/v1/comics/{comic_id}/stars": {"stars": 4},
+    "PUT /api/v1/comics/{comic_id}/highlights/{highlight_id}": {"page": 0, "panel": 0, "start": 0, "end": 4, "text": "Good"},
+    "POST /api/v1/collections": {"name": "By key"}, "PATCH /api/v1/collections/{collection_id}": {"name": "Mine"}, "POST /api/v1/comics/{comic_id}/reading": {"seconds": 1, "pages": 1},
     "PUT /api/scan": {"hours": 6}, "PUT /api/libraries/{library_id}/left-out": {"path": None},
     "PUT /api/stars": {"comics": ["x"], "stars": 4},
     "PUT /api/me/password": {"old": NEW, "password": NEW}, "PUT /api/me/preferences": {"whole_page": True}, "PUT /api/comics/{comic_id}/place": {"page": 0},
@@ -116,7 +125,7 @@ BODY = {
 
 def ask(c, name, comic, collection="none", kept="x", look="x"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, kind="authors", key_id="x", gap=0, filter_id=kept, library="main", document="0" * 32, code="nl")
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, kind="authors", key_id="x", gap=0, filter_id=kept, library="main", document="0" * 32, code="nl", highlight_id="1" * 32, year=2026)
     return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good", "word": "good"}, json=BODY.get(name), content=LIST if path.endswith("collections/read") else None)
 
 
@@ -134,15 +143,15 @@ def test_every_address_for_a_key_that_may_not_see_the_comic(client, store, libra
     work(store, library)
     comic = rows(store)["Good, Vol. 1"]["id"]
     assert client.put(f"/api/users/{kid.id}", json={"download": True}).status_code < 300
-    key = store.add_key(kid.id, "Kobo", None)["key"]
+    key, mine = store.add_key(kid.id, "Kobo", None)["key"], store.name_collection(kid.id, "Mine")
     app = TestClient(client.app)
     app.headers.update({"Authorization": f"Bearer {key}", "x-auth-key": hashlib.md5(key.encode()).hexdigest()})
     for name, who in WHO.items():
-        answer = ask(app, name, comic)
+        answer = ask(app, name, comic, mine)
         if who == KEY:
             assert answer.status_code < 300 or answer.status_code == 404, (name, answer.text)
             if "{comic_id}" in name:
-                unknown = ask(app, name, "none")
+                unknown = ask(app, name, "none", mine)
                 assert (answer.status_code, answer.text) == (unknown.status_code, unknown.text) and answer.status_code == 404 and answer.json()["detail"] == "No such comic", name
             assert "Good" not in answer.text and comic not in answer.text, name
         elif who != OPEN:
