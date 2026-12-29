@@ -1,6 +1,6 @@
 # API
 
-For scripts and other apps. It reads what one user may see, and changes only that user's own reading. What is described here stays: within `v1`, fields and addresses may be added, but none is taken away or changes its meaning. The addresses under `/api/` without `v1` belong to the web app and can change at any time.
+For scripts and other apps. It reads what one user may see, and changes only what that user keeps: their progress, bookmarks, highlights, ratings and collections, which others see too if they are shared. What is described here stays: within `v1`, fields and addresses may be added, but none is taken away or changes its meaning. The addresses under `/api/` without `v1` belong to the web app and can change at any time.
 
 [openapi.json](openapi.json) describes all of it for programs, as OpenAPI 3.1 (Swagger). Your server has it too, at `/api/v1/openapi.json`, without a key. Import it into Postman, Insomnia, Home Assistant, n8n or a code generator, or open it in the [Swagger editor](https://editor.swagger.io).
 
@@ -63,6 +63,8 @@ A problem is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) JSON, `applicati
 | `finished`, `finished_at` | Whether it is finished, and since when |
 | `updated_at` | When this last changed |
 
+A comic whose file is missing for now, such as when a disk is not there, is in no list, and neither are its bookmarks and highlights. All of it comes back with the file, so an app should not delete what it has of it at once.
+
 ## Addresses
 
 ### `GET /api/v1/me`
@@ -115,7 +117,7 @@ The file as it is in the library. Needs the right to download.
 
 `{"page": 4}`, with `panel` and `share` if you know them, or `{"finished": true}`. Answers with the progress. A finished comic stays finished until a page after the first is set.
 
-An app that was offline adds `at`, the time when the reader was there, such as `2026-12-24T18:30:00Z`. It does not replace a place that is newer: the answer has the one that counts. It is 404 when it was marked as unread since.
+An app that was offline adds `at`, the time when the reader was there, such as `2026-12-24T18:30:00Z`, and best also `sent_at`, what its clock says as it sends this: then it does not matter if that clock is wrong. With `at` it can be sent again when the answer was lost, and is counted once. It does not replace a place that is newer: the answer has the one that counts. It is 404 when it was marked as unread since.
 
 ### `DELETE /api/v1/comics/{comic_id}/progress`
 
@@ -131,7 +133,7 @@ Takes the rating away.
 
 ### `PUT /api/v1/comics/{comic_id}/hidden`
 
-Leaves it out of Continue reading until it is read again. Answers 204.
+Leaves it out of Continue reading until it is read again. Answers 204. `hidden` is only true of a comic that was started and is not finished, as others are not there anyway.
 
 ### `DELETE /api/v1/comics/{comic_id}/hidden`
 
@@ -172,7 +174,7 @@ Answers 204, also when there was none.
 
 ### `GET /api/v1/collections`
 
-This user's collections, then those that others share, with what this user sees of them. Each has `id`, `name`, `comics` (their ids, in order), `shared`, and `owner`: the name of whose it is, or `null` for this user's own. Only one's own can be changed.
+This user's collections, then those that others share, with what this user sees of them, in parts. Each has `id`, `name`, `comics` (their ids, in order), `shared`, and `owner`: the name of whose it is, or `null` for this user's own. Only one's own can be changed.
 
 ### `POST /api/v1/collections`
 

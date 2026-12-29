@@ -135,6 +135,36 @@ def test_what_was_read_without_a_connection_does_not_replace_what_is_newer(api, 
     refused(api.put(comic, json={"page": 1, "at": "2026-12-01T10:00:00"}), 422)        # which time zone?
 
 
+def test_a_device_whose_clock_is_wrong(api, store):
+    comic = f"comics/{rows(store)['Good, Vol. 1']['id']}/progress"
+    api.put(comic, json={"page": 1})
+    assert api.put(comic, json={"page": 1, "panel": 3, "at": when(7200), "sent_at": when(7200)}).json()["panel"] == 3      # two hours slow, and it is read right now
+    assert api.put(comic, json={"page": 0, "at": when(-86400 + 600), "sent_at": when(-86400)}).json()["page"] == 1      # a day fast, and it was ten minutes ago
+
+
+def test_a_finish_that_is_sent_again_counts_once(api, store):
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    for ago in (900, 900, 900, 300):
+        api.put(f"comics/{comic}/progress", json={"finished": True, "at": when(ago)})
+    with store.db() as db:
+        assert db.execute("SELECT count(*) FROM finishes WHERE comic_id=?", (comic,)).fetchone()[0] == 2
+
+
+def test_there_are_not_endless_ones(api, signed, store, library, monkeypatch):
+    epub(library / "book.epub", {"a.xhtml": "<p>One</p>"}, metadata="<dc:title>Book</dc:title>")
+    epub(library / "more.epub", {"a.xhtml": "<p>Two</p>"}, metadata="<dc:title>More</dc:title>")
+    scan(store, library.parent)
+    book, more = (rows(store)[t]["id"] for t in ("Book", "More"))
+    monkeypatch.setattr("panelglide.store.MOST_HIGHLIGHTS_IN_ALL", 1)
+    monkeypatch.setattr("panelglide.store.MOST_BOOKMARKS_IN_ALL", 1)
+    light = {"page": 0, "panel": 0, "start": 0, "end": 3, "text": "One"}
+    assert api.put(f"comics/{book}/highlights/{'a' * 32}", json=light).status_code == 200
+    refused(api.put(f"comics/{more}/highlights/{'b' * 32}", json=light), 409)
+    refused(api.put(f"comics/{more}/highlights/{'a' * 32}", json=light), 409)       # the id is taken by one of another book
+    assert api.put(f"comics/{book}/bookmarks/0/0", json={}).status_code == 200
+    refused(api.put(f"comics/{more}/bookmarks/0/0", json={}), 409)
+
+
 def test_bookmarks(api, signed, store):
     comic, other = (rows(store)[t]["id"] for t in ("Good, Vol. 1", "Other Vol. 3"))
     made = api.put(f"comics/{comic}/bookmarks/1/0", json={"note": " Nice "}).json()
@@ -190,6 +220,19 @@ def test_versions(api, store, library):
     assert before["version"] == after["version"] and before["cover_version"] != after["cover_version"]
 
 
+def test_what_is_missing_for_now_keeps_its_place_in_a_collection(api, store):
+    good, other = (rows(store)[t]["id"] for t in ("Good, Vol. 1", "Other Vol. 3"))
+    key = api.post("collections", json={"name": "Best"}).json()["id"]
+    for comic in (good, other):
+        api.put(f"collections/{key}/comics/{comic}")
+    for missing in (1, 0):
+        with store.db() as db:
+            db.execute("UPDATE comics SET missing=? WHERE id=?", (missing, good))
+        if missing:
+            assert api.patch(f"collections/{key}", json={"order": [other]}).json()["comics"] == [other]
+    assert api.get(f"collections/{key}").json()["comics"] == [good, other]
+
+
 def test_collections(api, signed, kid, store):
     good, other = (rows(store)[t]["id"] for t in ("Good, Vol. 1", "Other Vol. 3"))
     made = api.post("collections", json={"name": " Best "})
@@ -202,9 +245,11 @@ def test_collections(api, signed, kid, store):
     assert api.get(f"collections/{key}").json()["comics"] == [good, other]
     changed = api.patch(f"collections/{key}", json={"name": "Better", "order": [other, "none"], "shared": True}).json()
     assert (changed["name"], changed["comics"], changed["shared"]) == ("Better", [other, good], True)
+    part = api.get("collections", params={"limit": 1, "offset": 1})
+    assert part.json() == {"items": [], "total": 1, "limit": 1, "offset": 1} and 'rel="prev"' in part.headers["link"]
 
     theirs = app(signed, store, kid.id)
-    assert theirs.get("collections").json() == {"items": [], "total": 0}       # nothing in it that they see
+    assert theirs.get("collections").json()["items"] == []       # nothing in it that they see
     refused(theirs.get(f"collections/{key}"), 404)
     give(signed, kid, good)
     assert theirs.get("collections").json()["items"] == [{"id": key, "name": "Better", "comics": [good], "shared": True, "owner": "admin"}]
@@ -278,7 +323,7 @@ def there(client):
 def test_everything_is_written_down(client):
     written = ROOT.joinpath("API.md").read_text("utf-8")
     assert set(re.findall(r"^### `([A-Z]+ /api/v1\S*)`", written, re.M)) == there(client)
-    for field in FIELDS | {"description", "page", "panel", "share", "finished", "finished_at", "updated_at", "server", "at", "note", "created_at", "color", "start", "end", "text", "shared", "owner", "order", "seconds", "run", "longest_run", "next", "before"}:
+    for field in FIELDS | {"description", "page", "panel", "share", "finished", "finished_at", "updated_at", "server", "at", "sent_at", "note", "created_at", "color", "start", "end", "text", "shared", "owner", "order", "seconds", "run", "longest_run", "next", "before"}:
         assert f"`{field}`" in written, field
 
 

@@ -669,6 +669,16 @@
               }
             }
           },
+          "409": {
+            "description": "There are too many",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "A value is not right, or the file cannot be read",
             "content": {
@@ -893,6 +903,16 @@
           },
           "404": {
             "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There are too many, or this id is one of another book",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1192,6 +1212,31 @@
       "get": {
         "summary": "This user's collections, then those that others share",
         "operationId": "listCollections",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1212,6 +1257,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -1219,14 +1274,14 @@
         "summary": "Make a collection",
         "operationId": "addCollection",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/NewCollection"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -2183,12 +2238,22 @@
           "total": {
             "type": "integer",
             "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
           }
         },
         "type": "object",
         "required": [
           "items",
-          "total"
+          "total",
+          "limit",
+          "offset"
         ],
         "title": "Collections"
       },
@@ -2653,14 +2718,8 @@
           },
           "color": {
             "type": "string",
-            "enum": [
-              "yellow",
-              "green",
-              "blue",
-              "pink"
-            ],
             "title": "Color",
-            "default": "yellow"
+            "description": "yellow, green, blue or pink. There can be more later"
           },
           "note": {
             "type": "string",
@@ -2690,6 +2749,7 @@
           "start",
           "end",
           "text",
+          "color",
           "id",
           "comic",
           "created_at"
@@ -2972,6 +3032,19 @@
             ],
             "title": "At",
             "description": "When the reader was there, if that is a while ago. It does not replace what is newer"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At",
+            "description": "What the clock of the device says as this is sent. With it, `at` is right even if that clock is not"
           }
         },
         "type": "object",

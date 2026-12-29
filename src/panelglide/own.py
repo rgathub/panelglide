@@ -49,6 +49,7 @@ class NewHighlight(BaseModel):
 
 class Highlight(NewHighlight):
     id: str
+    color: str = Field(description="yellow, green, blue or pink. There can be more later")
     comic: str = Field(description="The id of the book")
     created_at: datetime
 
@@ -74,11 +75,6 @@ class ChangedCollection(BaseModel):
     name: Name | None = None
     shared: bool | None = None
     order: list[str] | None = Field(None, max_length=100_000, description="The ids of its comics as they should follow. Others go last. None is added or taken out")
-
-
-class Collections(BaseModel):
-    items: list[Collection]
-    total: int
 
 
 class Day(BaseModel):
@@ -130,6 +126,10 @@ def add(store, serve, reader, readable, everything, whole, paged, parts):
     """`whole` checks that a comic has this page. `paged` makes a list in parts, of the kind that `parts` gives."""
     limited, skipped = Query(50, ge=1, le=200), Query(0, ge=0)
 
+    def of(kept, me, comic):
+        """All that this user keeps of a kind, or that of one comic, the newest first."""
+        return sorted(({"comic_id": comic, **one} for one in kept(me["id"], comic)), key=lambda one: -one["created"])
+
     # --- bookmarks ---
 
     def marked(comic_id, m):
@@ -138,15 +138,15 @@ def add(store, serve, reader, readable, everything, whole, paged, parts):
     @serve("GET", "/bookmarks", "listBookmarks", "This user's bookmarks, the newest first", 422)
     def bookmarks(response: Response, comic: str | None = Query(None, description="Only of the comic with this id"), limit: int = limited, offset: int = skipped,
                   me=Depends(reader), found=Depends(everything)) -> parts(Bookmark):
-        marks = [m for m in store.bookmarks(me["id"]) if comic in (None, m["comic_id"])]
+        marks = of(store.bookmarks, me, comic)
         there = found.present({m["comic_id"] for m in marks})
         return paged(response, "/bookmarks", [marked(m["comic_id"], m) for m in marks if m["comic_id"] in there], limit, offset, comic=comic)
 
-    @serve("PUT", "/comics/{comic_id}/bookmarks/{page}/{panel}", "putBookmark", "Mark this spot, or change its note", 404, 422)
+    @serve("PUT", "/comics/{comic_id}/bookmarks/{page}/{panel}", "putBookmark", "Mark this spot, or change its note", 404, 409, 422, says={409: "There are too many"})
     def bookmark(body: Note, page: Page, panel: PanelNumber, comic=Depends(readable), me=Depends(reader), found=Depends(everything)) -> Bookmark:
         whole(comic, found, page)
         if not store.bookmark(me["id"], comic["id"], page, panel, body.note):
-            raise HTTPException(422, "There are too many bookmarks. Remove some first")
+            raise HTTPException(409, "There are too many bookmarks. Remove some first")
         if at := next((m for m in store.bookmarks(me["id"], comic["id"]) if (m["page"], m["panel"]) == (page, panel)), None):
             return marked(comic["id"], at)
         raise HTTPException(404, "No such bookmark")        # removed a moment ago
@@ -163,18 +163,19 @@ def add(store, serve, reader, readable, everything, whole, paged, parts):
     @serve("GET", "/highlights", "listHighlights", "This user's highlights in books, the newest first", 422)
     def highlights(response: Response, comic: str | None = Query(None, description="Only of the book with this id"), limit: int = limited, offset: int = skipped,
                    me=Depends(reader), found=Depends(everything)) -> parts(Highlight):
-        lights = [h for h in store.highlights(me["id"]) if comic in (None, h["comic_id"])]
+        lights = of(store.highlights, me, comic)
         there = found.present({h["comic_id"] for h in lights})
         return paged(response, "/highlights", [lit(h["comic_id"], h) for h in lights if h["comic_id"] in there], limit, offset, comic=comic)
 
-    @serve("PUT", "/comics/{comic_id}/highlights/{highlight_id}", "putHighlight", "Keep a highlight under an id that you make: 32 of 0-9 and a-f. It can be sent again", 404, 422)
+    @serve("PUT", "/comics/{comic_id}/highlights/{highlight_id}", "putHighlight", "Keep a highlight under an id that you make: 32 of 0-9 and a-f. It can be sent again", 404, 409, 422,
+           says={409: "There are too many, or this id is one of another book"})
     def highlight(body: NewHighlight, highlight_id: HighlightId, comic=Depends(readable), me=Depends(reader), found=Depends(everything)) -> Highlight:
         if comic["kind"] != "book":
             raise HTTPException(422, "Only books have highlights")
         whole(comic, found, body.page)
         kept = body.model_dump()
         if not store.highlight(me["id"], comic["id"], highlight_id, chapter=kept.pop("page"), **kept):
-            raise HTTPException(422, "There are too many highlights in this book, or this id is one of another book")
+            raise HTTPException(409, "There are too many highlights, or this id is one of another book")
         if at := next((h for h in store.highlights(me["id"], comic["id"]) if h["id"] == highlight_id), None):
             return lit(comic["id"], at)
         raise HTTPException(404, "No such highlight")       # removed a moment ago
@@ -230,10 +231,9 @@ def add(store, serve, reader, readable, everything, whole, paged, parts):
 
     taken = {409: "There is one with this name, or there are too many"}
 
-    @serve("GET", "/collections", "listCollections", "This user's collections, then those that others share")
-    def collections(me=Depends(reader), found=Depends(everything)) -> Collections:
-        items = collected(me, found)
-        return Collections(items=items, total=len(items))
+    @serve("GET", "/collections", "listCollections", "This user's collections, then those that others share", 422)
+    def collections(response: Response, limit: int = limited, offset: int = skipped, me=Depends(reader), found=Depends(everything)) -> parts(Collection):
+        return paged(response, "/collections", collected(me, found), limit, offset)
 
     @serve("POST", "/collections", "addCollection", "Make a collection", 409, 422, says=taken, status_code=201)
     def add_collection(body: NewCollection, me=Depends(reader), found=Depends(everything)) -> Collection:
@@ -250,7 +250,7 @@ def add(store, serve, reader, readable, everything, whole, paged, parts):
         if body.name is not None:
             named(body.name, me, key)
         if body.order is not None:
-            store.order_collection(key, body.order, me)
+            store.order_collection(key, body.order, me, missing=False)
         if body.shared is not None:
             store.share_collection(key, body.shared)
         return one_of(me, found, key)

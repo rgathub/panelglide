@@ -54,6 +54,8 @@ class NewProgress(BaseModel):
     finished: bool = False
     at: AwareDatetime | None = Field(None, description="When the reader was there, if that is a while ago. It does not replace what is newer")
 
+    sent_at: AwareDatetime | None = Field(None, description="What the clock of the device says as this is sent. With it, `at` is right even if that clock is not")
+
     @model_validator(mode="after")
     def says_something(self):
         if self.page is None and not self.finished:
@@ -122,9 +124,9 @@ def problem(status, detail, headers=None, field=None):
     return JSONResponse(found.model_dump(exclude_none=True), status, headers, PROBLEM)
 
 
-def _ago(at):
-    """In seconds, as the store has it."""
-    return 0 if at is None else min(1e9, max(0, (datetime.now(timezone.utc) - at).total_seconds()))
+def _ago(body):
+    """How many seconds ago the reader was there, as the store has it."""
+    return 0 if body.at is None else min(1e9, max(0, ((body.sent_at or datetime.now(timezone.utc)) - body.at).total_seconds()))
 
 
 def _progress(c):
@@ -226,9 +228,9 @@ def add(app, store, folders, reader, readable, keep_place, cover, page, file):
     def put_progress(body: NewProgress, comic=Depends(readable), me=Depends(reader), found=Depends(everything)) -> Progress:
         if body.page is not None:
             whole(comic, found, body.page)
-            keep_place(store, folders, me, comic, body.page, body.panel, _ago(body.at), body.share)
+            keep_place(store, folders, me, comic, body.page, body.panel, _ago(body), body.share)
         if body.finished:
-            store.set_finished(me["id"], comic["id"], True, _ago(body.at))
+            store.set_finished(me["id"], comic["id"], True, _ago(body))
         if at := _progress(one_of(comic, found)):
             return at
         raise HTTPException(404, "This user has not started it")        # deleted since, or a moment ago
