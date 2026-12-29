@@ -5,7 +5,7 @@ from collections import Counter
 from fastapi import Depends, HTTPException, Query, Request
 
 from ..access import rule
-from ..accounts import ADMIN
+from ..accounts import runs
 from ..answers import listing, saved
 from ..archive import ArchiveError
 from ..bodies import Apart, ChosenFinder, Column, Comics, Forget, Kind, Named, NewLibrary, Often, Opened, Running, Splitting
@@ -24,7 +24,7 @@ PUBLIC = ("id", "title", "authors", "series", "series_index", "direction", "stat
 
 def add(app, parts):
     store, folders, scanner, uploads, finder, watcher = parts.store, parts.folders, parts.scanner, parts.uploads, parts.finder, parts.watcher
-    wanted, admins, finders = parts.wanted, parts.admins, parts.scanner.finders
+    user, wanted, admins, finders = parts.user, parts.wanted, parts.admins, parts.scanner.finders
 
     @app.post("/api/comics/clear", dependencies=admins)
     def clear_missing(body: Comics):
@@ -67,10 +67,10 @@ def add(app, parts):
         store.open_column(key, body.name, body.open)
 
     @app.post("/api/libraries/{library_id}/read", dependencies=admins)
-    def finish_marked(body: Column, key=Depends(shelf)):
-        """The titles that are ticked in this column of Calibre become finished for the admin, once."""
+    def finish_marked(body: Column, key=Depends(shelf), me=Depends(user)):
+        """The titles that are ticked in this column of Calibre become finished for who asks, once."""
         column(key, body.name, ticked=True)
-        return {"marked": store.finish_marked(ADMIN, key, body.name)}
+        return {"marked": store.finish_marked(me["id"], key, body.name)}
 
     @app.post("/api/libraries", dependencies=admins)
     def add_library(body: NewLibrary):
@@ -170,7 +170,7 @@ def add(app, parts):
 
     @app.get("/api/status")
     def status(me=Depends(watcher)):
-        all_of_it = me["id"] == ADMIN       # what went wrong can name folders and files
+        all_of_it = runs(me)       # what went wrong can name folders and files
         chosen = finders.chosen(store)
         shown, values = rule(me)
         with store.db() as db:
@@ -207,9 +207,9 @@ def add(app, parts):
         scanner.every(body.hours)
 
     @app.get("/api/checkup", dependencies=admins)
-    def look_over(request: Request, library: str | None = None):
+    def look_over(request: Request, library: str | None = None, me=Depends(user)):
         """What in one library, or in all, needs a look."""
-        return listing(request, checkup(store, library and shelf(library)))
+        return listing(request, checkup(store, me, library and shelf(library)))
 
     @app.put("/api/checkup/kept", status_code=204, dependencies=admins)
     def keep_copies(body: Comics):

@@ -29,7 +29,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`web.py`**: puts the app together, and serves the web app's files. **`routes/`**: the HTTP API of the web app, one module per topic, each with `add(app, parts)`; `parts` has the services and the checks.
 - **`guard.py`**: signing in, sessions and the checks that routes depend on (`user`, `admin`, `wanted` …). **`bodies.py`**: what requests may send. **`answers.py`**: answers that several routes give. **`scanner.py`**: when to scan.
 - **`access.py`**: which comics a user may see. Everything that shows comics to a person goes through `rule`; new endpoints must too.
-- **`accounts.py`**: passwords and the admin account. **`devices.py`**: names for signed-in devices. **`updates.py`**: whether a newer release is out.
+- **`accounts.py`**: passwords, the main admin's account, and `runs`: whether a user is an admin. Never compare with `ADMIN` for a right. **`devices.py`**: names for signed-in devices. **`updates.py`**: whether a newer release is out.
 - **`apps.py`**: the addresses for other apps, which take a key (**`keys.py`**) and never the cookie: the OPDS catalog (**`catalog.py`**, **`opds.py`**), KOReader's place sync (**`koreader.py`**) and the REST API (**`api.py`**). `API.md` and `openapi.json` describe the API, and what is in them stays that way. After changing it, run `python tools/openapi.py`.
 - **`store.py`**: the SQLite index, the worker queue, settings, and the panel JSON files.
 - **`scan.py`** and **`libraries.py`**: keep the index in step with the comics mount, where each top-level folder is a library.
@@ -51,7 +51,7 @@ Tests: fixtures are in `tests/conftest.py` and `tests/browser/conftest.py`, and 
 ## Rules
 
 - Every text on the screen goes through `t` or `<Say>`, as a whole sentence written out. After changing texts run `python tools/texts.py` (texts of the server) and `npm run texts` in `web/`, and translate what it lists.
-- Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, new library folders, the app's own `.panelglide` files, moving a title to the trash (`.panelglide-trash` in its library) and back when the admin asks, emptying that trash when the admin asks or 30 days after a title was deleted, and the admin deleting a supporting file (never a comic or a book) in Edit details, Files.
+- Existing comic files are never changed, replaced or renamed. Corrections live in the database or `/data/corrections`. The only writes to the comics mount are new uploads, new library folders, the app's own `.panelglide` files, moving a title, or an EPUB that was left out, to the trash (`.panelglide-trash` in its library) and back when the admin asks, emptying that trash when the admin asks or 30 days after a title was deleted, and the admin deleting a supporting file (never a comic or a book) in Edit details, Files.
 - No panel model is in the repository, and none may be added. Only PanelGlide's own model may be in an image: the `Dockerfile` downloads it by checksum, and the slim images have none. The licenses of Inkwell and Koharu forbid them in any image.
 - Settings in the README's table must stay in step with the code.
 - Pin GitHub Actions to commits, base images to digests, and Python packages by hash: after changing `pyproject.toml` or a `requirements/*.in`, run `sh requirements/lock.sh`.

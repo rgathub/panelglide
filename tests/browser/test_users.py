@@ -10,6 +10,35 @@ from panelglide.scan import scan
 pytestmark = pytest.mark.browser
 
 
+def test_another_admin(page, server):
+    page.goto(server.url + "/#/settings/users/new")
+    page.get_by_label("Name").fill("Ann")
+    page.get_by_label("Password").fill(NEW)
+    page.get_by_label("Is an admin too").check()
+    expect(page.get_by_role("heading", name="Rights")).to_have_count(0)      # an admin has them all
+    page.get_by_role("button", name="Add user").click()
+    expect(page.get_by_text("Added. Ann can sign in now")).to_be_visible()
+    expect(page.get_by_label("Is an admin too")).to_be_checked()
+    server.store.save_user(name="Bob", password=NEW, admin=True)
+    make_kid(server, "West 1")
+    sign_out(page, server)
+    sign_in(page, NEW, "ann")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    page.goto(server.url + "/#/settings/users")
+    expect(page.get_by_text("Main admin, sees everything")).to_be_visible()
+    expect(page.get_by_text("Admin, sees everything", exact=True)).to_have_count(2)
+    expect(page.get_by_role("link", name="Change Bob")).to_have_count(0)
+    page.get_by_role("link", name="Change Kid").click()
+    expect(page.get_by_label("May edit details, for everyone")).to_be_visible()
+    expect(page.get_by_label("Is an admin too")).to_have_count(0)
+    page.get_by_label("May edit details, for everyone").check()
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("Saved")).to_be_visible()
+    bob = next(u["id"] for u in server.store.users() if u["name"] == "Bob")
+    page.goto(f"{server.url}/#/settings/users/{bob}")
+    expect(page.get_by_text("Only the main admin can change another admin.")).to_be_visible()
+
+
 def test_tag_a_series_and_make_a_child_profile(page, server):
     page.goto(server.url + "/#/series/west")
     page.get_by_role("button", name="More for West").click()

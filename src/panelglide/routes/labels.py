@@ -5,7 +5,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 
 from .. import lists
-from ..accounts import ADMIN
+from ..accounts import runs
 from ..answers import attached, received, saved
 from ..bodies import ChangedFilter, Collection, Genre, GenreName, Imported, Named, NewName, OldName, Rating, SavedFilter, Stars, Tagging
 
@@ -180,7 +180,7 @@ def add(app, parts):
 
     @app.put("/api/collections/{collection_id}", status_code=204)
     def change_collection(body: Collection, key=Depends(collection), me=Depends(user)):
-        if body.shared and me["id"] != ADMIN and not me["share"]:
+        if body.shared and not runs(me) and not me["share"]:
             raise HTTPException(403, "You cannot share collections. Ask the admin")
         if body.name is not None:
             saved(store.name_collection(me["id"], body.name, key), "collection")

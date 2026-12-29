@@ -1,4 +1,4 @@
-/** Users, tags and libraries: for the admin only. */
+/** Users, tags and libraries: for admins only. */
 import { t } from "../i18n";
 import { AGES, ageName } from "../ages";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -10,8 +10,9 @@ import { useComics, useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { Say } from "../say";
 import { size } from "../time";
-import type { Genres, LeftOut, Libraries, Tag, User } from "../types";
+import type { Genres, LeftOut, Libraries, Me, Tag, User } from "../types";
 import { createTag } from "./tags";
+import { Doom, MOST, type Refusal } from "./trash";
 
 /** What went wrong, with an end. */
 export const sentence = (s: string) => (/[.?!。？！]$/.test(s) ? s : `${s}.`);
@@ -26,8 +27,11 @@ const sees = (u: User, tags: Tag[]) => {
   return age === null ? t("Sees all except {{names}}: {{comics}}", { names, comics }) : t("Sees all except {{names}}, up to {{age}}: {{comics}}", { names, age, comics });
 };
 
+/** Only the main admin changes the other ones. */
+const mayChange = (me: Me, u: User) => me.id === "admin" || !u.admin;
+
 export function Users() {
-  const { data, error } = useLoad<User[]>("users"), { data: tags = [] } = useLoad<Tag[]>("tags");
+  const { data, error } = useLoad<User[]>("users"), { data: tags = [] } = useLoad<Tag[]>("tags"), { me } = useMe();
   useScroll(!!data);
   if (!data) return <Unready title={t("The users did not load")} error={error} />;
   const others = data.filter((u) => u.id !== "admin");
@@ -37,12 +41,12 @@ export function Users() {
       <section>
         <p>{t("Everyone signs in with their own name, and has their own places, collections and reading time.")}</p>
         <ul class="rows">
-          <li><span>{data.find((u) => u.id === "admin")?.name}<small>{t("Sees everything")}</small></span></li>
+          <li><span>{data.find((u) => u.id === "admin")?.name}<small>{t("Main admin, sees everything")}</small></span></li>
           {others.map((u) => (
             <li key={u.id}>
-              <span><a href={to("settings", "users", u.id)}>{u.name}</a>
-                <small>{u.disabled ? t("Cannot sign in") : sees(u, tags)}</small></span>
-              <a class="button" href={to("settings", "users", u.id)} aria-label={t("Change {{name}}", { name: u.name })}>{t("Change")}</a>
+              <span>{mayChange(me, u) ? <a href={to("settings", "users", u.id)}>{u.name}</a> : u.name}
+                <small>{u.disabled ? t("Cannot sign in") : u.admin ? t("Admin, sees everything") : sees(u, tags)}</small></span>
+              {mayChange(me, u) && <a class="button" href={to("settings", "users", u.id)} aria-label={t("Change {{name}}", { name: u.name })}>{t("Change")}</a>}
             </li>
           ))}
         </ul>
@@ -52,7 +56,7 @@ export function Users() {
   );
 }
 
-const NEW: User = { id: "", name: "", disabled: false, fix: false, edit: false, upload: false, download: false, share: false, watch: false, all_libraries: true, libraries: [], tag_access: "only", tags: [], comics: 0, age_limit: null, unrated: false, without_rating: 0 };
+const NEW: User = { id: "", name: "", admin: false, disabled: false, fix: false, edit: false, upload: false, download: false, share: false, watch: false, all_libraries: true, libraries: [], tag_access: "only", tags: [], comics: 0, age_limit: null, unrated: false, without_rating: 0 };
 const HINTS = {
   all: t("Everything in their libraries, and every comic added later."),
   only: t("Comics with at least one of the tags below. Anything without one stays hidden, also new comics. Best for a child."),
@@ -62,12 +66,13 @@ const HINTS = {
 export function OneUser({ id }: { id: string }) {
   const isNew = id === "new";
   const { data: users, error, fresh, reload } = useLoad<User[]>("users");
-  const { data: tags } = useLoad<Tag[]>("tags"), { data: folders } = useLoad<Libraries>("libraries");
+  const { data: tags } = useLoad<Tag[]>("tags"), { data: folders } = useLoad<Libraries>("libraries"), { me } = useMe();
   useScroll(fresh && !!tags && !!folders);
   const saved = isNew ? NEW : users?.find((u) => u.id === id);
   if (!users || !fresh || !tags || !folders) return <Unready title={t("The user did not load")} error={error} />;
   if (!saved || id === "admin") return <Notice title={t("There is no such user")}><a class="button" href="#/settings/users">{t("All users")}</a></Notice>;
-  return <UserForm key={id} saved={saved} isNew={isNew} tags={tags} libraries={folders.libraries} reload={reload} />;
+  if (!mayChange(me, saved)) return <Notice title={saved.name}><p>{t("Only the main admin can change another admin.")}</p><a class="button" href="#/settings/users">{t("All users")}</a></Notice>;
+  return <UserForm key={id} main={me.id === "admin"} saved={saved} isNew={isNew} tags={tags} libraries={folders.libraries} reload={reload} />;
 }
 
 /** The user just added, whose page says so once. */
@@ -86,8 +91,8 @@ const Boxes = ({ label, list, chosen, onChoose }: { label: string; list: Listed[
   </fieldset>
 );
 
-function UserForm({ saved, isNew, tags, libraries, reload }:
-  { saved: User; isNew: boolean; tags: Tag[]; libraries: Libraries["libraries"]; reload: () => Promise<void> }) {
+function UserForm({ main, saved, isNew, tags, libraries, reload }:
+  { /** Whether the main admin asks. */ main: boolean; saved: User; isNew: boolean; tags: Tag[]; libraries: Libraries["libraries"]; reload: () => Promise<void> }) {
   const [fresh] = useState(() => { const it = !!added && added === saved.id; added = ""; return it; });
   const [u, setUser] = useState(saved), [password, setPassword] = useState("");
   const [problem, setProblem] = useState(""), [note, setNote] = useState(""), [taken, setTaken] = useState(false);     // the name is another one's
@@ -95,7 +100,7 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
   const submit = async (e: Event) => {
     e.preventDefault();
     const { name, disabled, fix, edit, upload, download, share, watch, all_libraries, tag_access, unrated } = u;
-    const body = { name, disabled, fix, edit, upload, download, share, watch, all_libraries, tag_access, unrated, age_limit: u.age_limit ?? "none", tags: u.tags, libraries: u.libraries, ...(password && { password }) };
+    const body = { ...(main && { admin: u.admin }), name, disabled, fix, edit, upload, download, share, watch, all_libraries, tag_access, unrated, age_limit: u.age_limit ?? "none", tags: u.tags, libraries: u.libraries, ...(password && { password }) };
     try {
       if (isNew) {
         const made = await api<{ id: string }>("users", { method: "POST", body });
@@ -128,7 +133,14 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
               onInput={(e) => { setPassword(e.currentTarget.value); setNote(""); }} /></label>
           <p><small>{isNew ? t("At least 8 characters. They can change it in their settings.") : t("Leave this empty to keep the password they have. A new one signs them out everywhere.")}</small></p>
         </section>
-        <section>
+        {main && (
+          <section class="boxes">
+            <h2>{t("Admin")}</h2>
+            <label><input type="checkbox" checked={u.admin} onChange={(e) => change({ admin: e.currentTarget.checked })} />{t("Is an admin too")}</label>
+            <p><small>{t("An admin sees all titles, and can do all that you can: change settings, delete titles and manage users. Only you can make or change another admin.")}</small></p>
+          </section>
+        )}
+        {!u.admin && <><section>
           <h2>{t("Comics")}</h2>
           <Choose label={t("Comics they see")} value={u.tag_access} onChange={(tag_access) => change({ tag_access })}
             choices={{ only: t("Only these tags"), except: t("All except these tags"), all: t("All comics") }} />
@@ -160,16 +172,17 @@ function UserForm({ saved, isNew, tags, libraries, reload }:
             {!u.all_libraries && <Boxes label={t("Libraries")} list={libraries} chosen={u.libraries} onChoose={(next) => change({ libraries: next })} />}
           </section>
         )}
-        <section class="boxes">
+        </>}
+        {(!u.admin || !isNew) && <section class="boxes">
           <h2>{t("Rights")}</h2>
-          <label><input type="checkbox" checked={u.fix} onChange={(e) => change({ fix: e.currentTarget.checked })} />{t("May find a comic’s panels again, fix them, and set the reading direction, for everyone")}</label>
+          {!u.admin && <><label><input type="checkbox" checked={u.fix} onChange={(e) => change({ fix: e.currentTarget.checked })} />{t("May find a comic’s panels again, fix them, and set the reading direction, for everyone")}</label>
           <label><input type="checkbox" checked={u.edit} onChange={(e) => change({ edit: e.currentTarget.checked })} />{t("May edit details, for everyone")}</label>
           <label><input type="checkbox" checked={u.upload} onChange={(e) => change({ upload: e.currentTarget.checked })} />{t("May upload comics, to the libraries they see")}</label>
           <label><input type="checkbox" checked={u.download} onChange={(e) => change({ download: e.currentTarget.checked })} />{t("May download comics they see, as files")}</label>
           <label><input type="checkbox" checked={u.share} onChange={(e) => change({ share: e.currentTarget.checked })} />{t("May share collections with everyone. Others see only the titles in them that they may see")}</label>
-          <label><input type="checkbox" checked={u.watch} onChange={(e) => change({ watch: e.currentTarget.checked })} />{t("May see scan progress, of the libraries they see")}</label>
+          <label><input type="checkbox" checked={u.watch} onChange={(e) => change({ watch: e.currentTarget.checked })} />{t("May see scan progress, of the libraries they see")}</label></>}
           {!isNew && <label><input type="checkbox" checked={!u.disabled} onChange={(e) => change({ disabled: !e.currentTarget.checked })} />{t("May sign in")}</label>}
-        </section>
+        </section>}
         <div class="actions">
           <button class="button main">{isNew ? t("Add user") : t("Save")}</button>
           <p role="status">{note}</p>
@@ -278,7 +291,7 @@ export function Tags() {
     <div class="settings">
       <h1>{t("Tags")}</h1>
       <section>
-        <p>{t("Your own tags decide which comics a user sees. Only you see them. Put them on a title from its own page or that of its series, or with Select in the library.")}</p>
+        <p>{t("Your own tags decide which comics a user sees. Only admins see them. Put them on a title from its own page or that of its series, or with Select in the library.")}</p>
         <NameForm label={t("New tag")} button={t("Create")} onName={async (name) => { await createTag(name); await reload(); }} />
         <ul class="rows">
           {data.map((item) => (
@@ -453,7 +466,7 @@ function Columns({ library: l, onChange }: { library: Libraries["libraries"][num
   return (
     <details class="columns">
       <summary>{t("Calibre columns ({{columns}})", { columns: l.columns.length })}</summary>
-      <p><small>{t("These are filters in the library. Only you see them, until you let everyone.")}</small></p>
+      <p><small>{t("These are filters in the library. Only admins see them, until you let everyone.")}</small></p>
       <ul>
         {l.columns.map((c) => (
           <li key={c.name}>
@@ -476,9 +489,16 @@ function Columns({ library: l, onChange }: { library: Libraries["libraries"][num
 
 const REASONS = { locked: t("Copy-protected"), broken: t("Cannot be read"), twin: t("There as CBZ or CBR too") };
 
+/** Delete, for files that are in no list. Says first which files go. */
+function DeleteFiles({ library, paths, button, what, onDone }: { library: string; paths: string[]; button: string; what: string; onDone: (refused: Refusal[]) => unknown }) {
+  const [open, setOpen] = useState(false), opener = useReturn(open);
+  return open ? <Doom files={paths.map((path) => ({ library, path }))} onClose={() => setOpen(false)} onDone={async (refused) => { setOpen(false); await onDone(refused); }} />
+    : <button type="button" class="button" ref={opener} aria-label={what} onClick={() => setOpen(true)}>{button}</button>;
+}
+
 /** The EPUBs that are not in a library, and why. */
 function LeftOutOf({ library: l, onChange }: { library: Libraries["libraries"][number]; onChange: () => Promise<unknown> }) {
-  const [open, setOpen] = useState(false), [problem, setProblem] = useState(""), [words, setWords] = useState(""), [found, setFound] = useState<LeftOut | null>(null);
+  const [open, setOpen] = useState(false), [problem, setProblem] = useState(""), [words, setWords] = useState(""), [found, setFound] = useState<LeftOut | null>(null), [stayed, setStayed] = useState("");
   useEffect(() => {
     if (!open) return;
     let current = true;
@@ -487,6 +507,7 @@ function LeftOutOf({ library: l, onChange }: { library: Libraries["libraries"][n
     return () => { current = false; clearTimeout(timer); };
   }, [open, words, l.left_out]);
   const forget = async (path: string | null) => {
+    setStayed("");
     try {
       await api(`libraries/${l.id}/left-out`, { method: "PUT", body: { path } });
       setProblem("");
@@ -495,17 +516,24 @@ function LeftOutOf({ library: l, onChange }: { library: Libraries["libraries"][n
     }
     await onChange();
   };
+  const deleted = async (refused: Refusal[]) => {
+    setStayed(refused.map((r) => `${r.title}: ${heard(r.problem)}.`).join(" "));
+    await onChange();
+  };
+  const broken = found?.files.filter((f) => f.reason === "broken").slice(0, MOST).map((f) => f.path) ?? [];
   return (
     <div class="its-epubs">
       <button type="button" class="button" aria-expanded={open} aria-label={t("EPUBs left out of {{name}}", { name: l.name })} onClick={() => setOpen(!open)}>{t("{{count}} EPUBs left out", { count: l.left_out })}</button>
-      {problem && <p class="problem" role="alert">{problem}</p>}
+      {(problem || stayed) && <p class="problem" role="alert">{problem || stayed}</p>}
       {open && found && (
         <div class="left-out" role="group" aria-label={t("Left out of {{name}}", { name: l.name })}>
-          <p>{t("These files are still in the folder. Forget takes a file off this list for good, unless it changes. The file itself stays.")}</p>
+          <p>{t("These files are still in the folder. Forget takes a file off this list for good, unless it changes. The file itself stays. Delete moves the file to the trash.")}</p>
           <p><small>{(Object.keys(REASONS) as (keyof typeof REASONS)[]).filter((r) => found.counts[r]).map((r) => t("{{reason}}: {{number}}", { reason: REASONS[r], number: found.counts[r]! })).join(", ")}.</small></p>
           {!words && found.found > 1 && <button type="button" class="button" onClick={() => forget(null)}>{t("Forget all {{count}}", { count: found.found })}</button>}
+          {!words && broken.length > 1 && <DeleteFiles key={broken.join("\n")} library={l.id} paths={broken} onDone={deleted} button={t("Delete {{count}} that cannot be read", { count: broken.length })} what={t("Delete {{count}} that cannot be read", { count: broken.length })} />}
           <input class="field" type="search" aria-label={t("Find a file")} placeholder={t("Find a file")} value={words} onInput={(e) => setWords(e.currentTarget.value)} />
-          <ul>{found.files.map((f) => <li key={f.path}><span>{f.path}<small>{REASONS[f.reason]}, {size(f.size)}</small></span><button type="button" class="button" aria-label={t("Forget {{name}}", { name: f.path })} onClick={() => forget(f.path)}>{t("Forget")}</button></li>)}</ul>
+          <ul>{found.files.map((f) => <li key={f.path}><span>{f.path}<small>{REASONS[f.reason]}, {size(f.size)}</small></span><button type="button" class="button" aria-label={t("Forget {{name}}", { name: f.path })} onClick={() => forget(f.path)}>{t("Forget")}</button>
+            <DeleteFiles library={l.id} paths={[f.path]} button={t("Delete")} what={t("Delete {{name}}", { name: f.path })} onDone={deleted} /></li>)}</ul>
           {!found.files.length ? <p>{t("Nothing matches.")}</p> : found.found > found.files.length && <p><small>{t("These are the first {{shown}} of {{found}}. Type a name to find others.", { shown: found.files.length, found: found.found })}</small></p>}
         </div>
       )}

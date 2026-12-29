@@ -7,7 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from .. import fetch, files
 from ..access import COUNTED, file_name, limited
-from ..accounts import ADMIN
+from ..accounts import runs
 from ..answers import received
 from ..archive import ArchiveError
 from ..bodies import Details, Link, Rows, SeveralDetails
@@ -81,7 +81,7 @@ def add(app, parts):
     def comic_files(comic=Depends(wanted), me=Depends(user)):
         """To others than the admin, not that the folder has more comics: they could be hidden from them."""
         found = files.files(store, folders, comic)
-        if me["id"] == ADMIN:
+        if runs(me):
             return found
         own = PurePosixPath(comic["path"]).name
         return {**found, "shared": False, "folder": re.sub(rf"{COUNTED}$", "", found["folder"]) if comic["uploaded"] and limited(me) else found["folder"],

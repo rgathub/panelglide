@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import __version__
 from .access import rule
-from .accounts import ADMIN
+from .accounts import runs
 from .archive import ArchiveError, read_comicinfo
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, look_again, no_author, write
@@ -657,7 +657,7 @@ def add(store, folders, library, relative, user, stale=(), named=None, sent=None
     hidden from this user: it would give them its details, or tell them that there is something hidden.
     `named` is the name it was sent with, if it had to get another: its details come from that one.
     `sent` are details that came with it: `values`, which of them are `guessed`, and the sums of the files `beside` it."""
-    allowed, values = ("1", []) if user["id"] == ADMIN else rule(user, deleted=True)
+    allowed, values = ("1", []) if runs(user) else rule(user, deleted=True)
     with store.db() as db:
         root = folders.root(db.execute("SELECT folder FROM libraries WHERE id=?", (library,)).fetchone()[0])
         path = root / relative
@@ -678,7 +678,7 @@ def add(store, folders, library, relative, user, stale=(), named=None, sent=None
             entry = no_author(entry)
         # A scan can have seen this file a moment ago. That is no comic from before
         back = before and not (before["library"] == library and before["path"] == relative and before["id"] not in stale)
-        trusted = not back or user["id"] == ADMIN or bool(user["edit"])
+        trusted = not back or runs(user) or bool(user["edit"])
         known = told(store, path, same[1], path.with_name("metadata.opf"))
         after = lambda db, comic_id: _keep_details(db, comic_id, known, sent, trusted)
     comic_id = _place(store, library, entry, before, stale, after)[0]

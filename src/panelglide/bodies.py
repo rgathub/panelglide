@@ -218,6 +218,7 @@ class NewLibrary(Named):
 class ChangedUser(BaseModel):
     name: Name | None = None
     password: Password | None = None
+    admin: bool | None = None          # only the main admin can say
     disabled: bool | None = None
     fix: bool | None = None
     edit: bool | None = None

@@ -5,7 +5,7 @@ from datetime import date
 from fastapi import Depends, HTTPException, Request, Response
 
 from ..access import rule
-from ..accounts import ADMIN
+from ..accounts import runs
 from ..answers import listing, page_answer, stop
 from ..archive import ArchiveError, why
 from ..bodies import Direction, Panels, SeriesDirection, SeriesHidden, SeriesView
@@ -60,7 +60,7 @@ def add(app, parts):
         roles = {name: sorted(roles[name], key=CREATORS.index) for name in entry["authors"] if name in roles}
         finder = store.get("worker") or {}
         stopped = finder.get("warning") if not finder.get("device") else None
-        if me["id"] != ADMIN:       # it can name folders of the server
+        if not runs(me):       # it can name folders of the server
             stopped = "the admin can see why" if stopped and me["fix"] else None
         more = json.loads(comic["more"]) if comic["more"] else {}
         return {**entry, **more, "isbn": comic["isbn"], "finding": bool(store.finds(comic)),

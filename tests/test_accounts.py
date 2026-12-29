@@ -98,7 +98,7 @@ def test_users_are_added_changed_and_deleted(client, store):
     key = add(client, "Zoë")
     assert add(client, "ZOË") == 409 and add(client, "ADMIN") == 409
     kid = next(u for u in client.get("/api/users").json() if u["id"] == key)
-    assert kid == {"id": key, "name": "Zoë", "must_change": False, "disabled": False, "fix": False, "edit": False, "upload": False, "download": False, "share": False, "watch": False, "whole_page": False, "near_end": True, "all_libraries": True,
+    assert kid == {"id": key, "name": "Zoë", "admin": False, "must_change": False, "disabled": False, "fix": False, "edit": False, "upload": False, "download": False, "share": False, "watch": False, "whole_page": False, "near_end": True, "all_libraries": True,
                    "tag_access": "only", "age_limit": None, "unrated": False, "without_rating": 0, "comics": 0, "tags": [], "libraries": []}
     them = TestClient(client.app)
     assert sign_in(them, NEW, "zoë") == 200

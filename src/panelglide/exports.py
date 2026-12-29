@@ -4,7 +4,7 @@ import io
 import re
 import time
 
-from .accounts import ADMIN
+from .accounts import runs
 from .archive import ArchiveError
 from .contents import whereabouts
 from .shelves import entries
@@ -84,7 +84,7 @@ def _progress(entry):
 def catalog(store, me, comics):
     """These titles in this order, as far as this user may see them. As CSV, with what makes Excel read all letters."""
     rows = {r["id"]: r for r in store.library(me)}
-    admin, tags = me["id"] == ADMIN, {}
+    admin, tags = runs(me), {}
     if admin:
         tags = {t["id"]: t["name"] for t in store.tags()}
     out = io.StringIO()

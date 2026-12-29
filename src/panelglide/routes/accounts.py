@@ -1,10 +1,12 @@
 """Signing in and out, one's own account, and the users that the admin makes."""
 from fastapi import Depends, HTTPException, Request, Response
 
-from ..accounts import ADMIN
+from ..accounts import ADMIN, runs
 from ..answers import saved
 from ..bodies import ChangedUser, Login, Look, NewKey, NewUser, OwnPassword, OwnSettings, Preferences
 from ..guard import COOKIE, WRONG
+
+MAIN = "Only the main admin can do this"
 
 
 def add(app, parts):
@@ -30,11 +32,11 @@ def add(app, parts):
     def about_me(me=Depends(signed_in)):
         into = set() if me["must_change"] else {one["id"] for one in store.libraries(me) if uploads.may(me) and not uploads.problem(one)}
         mine = [] if me["must_change"] else store.named_libraries(me, into)
-        return {"id": me["id"], "name": me["name"], "admin": me["id"] == ADMIN, "fix": me["id"] == ADMIN or bool(me["fix"]),
-                "edit": me["id"] == ADMIN or bool(me["edit"]), "whole_page": bool(me["whole_page"]), "near_end": bool(me["near_end"]),
-                "upload": bool(into), "download": me["id"] == ADMIN or bool(me["download"]), "share": me["id"] == ADMIN or bool(me["share"]), "watch": me["id"] == ADMIN or bool(me["watch"]),
+        return {"id": me["id"], "name": me["name"], "admin": runs(me), "fix": runs(me) or bool(me["fix"]),
+                "edit": runs(me) or bool(me["edit"]), "whole_page": bool(me["whole_page"]), "near_end": bool(me["near_end"]),
+                "upload": bool(into), "download": runs(me) or bool(me["download"]), "share": runs(me) or bool(me["share"]), "watch": runs(me) or bool(me["watch"]),
                 "must_change": bool(me["must_change"]), "version": updates.version, "languages": tongues.all(),
-                "update": updates.newer() if me["id"] == ADMIN else None,       # nobody else can update it
+                "update": updates.newer() if runs(me) else None,       # nobody else can update it
                 "settings": None if me["must_change"] else store.own_settings(me["id"]), "looks": [] if me["must_change"] else store.looks(me["id"]),
                 "libraries": [{"id": one["id"], "name": one["name"], "upload": one["id"] in into} for one in mine]}
 
@@ -111,23 +113,32 @@ def add(app, parts):
     def end_key(key_id: str, me=Depends(user)):
         store.end_key(me["id"], key_id)
 
-    def person(user_id: str):
+    def person(user_id: str, me=Depends(user)):
         if user_id == ADMIN:
             raise HTTPException(409, "The admin can see everything, and only has a password to change")
         if not (found := store.user(user_id)):
             raise HTTPException(404, "No such user")
+        if found["admin"] and me["id"] != ADMIN:
+            raise HTTPException(403, MAIN)
         return found
+
+    def makes(body, me):
+        """Making an admin, or taking that away, is for the main one."""
+        if body.admin is not None and me["id"] != ADMIN:
+            raise HTTPException(403, MAIN)
 
     @app.get("/api/users", dependencies=admins)
     def users():
-        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "download", "share", "watch", "all_libraries", "whole_page", "near_end", "unrated")}} for u in store.users()]
+        return [{**u, **{flag: bool(u[flag]) for flag in ("must_change", "disabled", "fix", "edit", "upload", "download", "share", "watch", "all_libraries", "whole_page", "near_end", "unrated")}, "admin": runs(u)} for u in store.users()]
 
     @app.post("/api/users", dependencies=admins)
-    def add_user(body: NewUser):
+    def add_user(body: NewUser, me=Depends(user)):
+        makes(body, me)
         return {"id": saved(store.save_user(**body.model_dump()), "user")}
 
     @app.put("/api/users/{user_id}", status_code=204, dependencies=admins)
-    def change_user(body: ChangedUser, found=Depends(person)):
+    def change_user(body: ChangedUser, found=Depends(person), me=Depends(user)):
+        makes(body, me)
         saved(store.save_user(found["id"], **body.model_dump()), "user")
 
     @app.delete("/api/users/{user_id}", status_code=204, dependencies=admins)

@@ -5,7 +5,6 @@ import unicodedata
 import uuid
 from collections import Counter
 
-from .accounts import ADMIN
 from .shelves import entries, series_name
 
 APART = "names_apart"     # the setting with the names that are meant to differ: [kind, library, names]
@@ -71,8 +70,9 @@ def keep_apart(store, kind, library, names):
     store.set(APART, [*(one for one in store.get(APART, []) if one[:2] != [kind, library] or not set(one[2]) <= set(names)), [kind, library, sorted(names)]])
 
 
-def checkup(store, library=None):
-    rows = store.library({"id": ADMIN}, library)
+def checkup(store, me, library=None):
+    """`me` is the admin who asks: how far a copy was read is about them."""
+    rows = store.library(me, library)
     here = [r for r in rows if not r["missing"]]
     with store.db() as db:
         kept = dict(db.execute("SELECT comic_id, mark FROM not_twice").fetchall())

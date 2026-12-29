@@ -51,7 +51,7 @@ In `src/panelglide`:
 | `bodies.py`, `answers.py` | What requests may send, and the answers that several routes give |
 | `scanner.py` | When the libraries are looked through |
 | `access.py` | Which comics a user may see |
-| `accounts.py` | Passwords (scrypt) and the admin account |
+| `accounts.py` | Passwords (scrypt), the main admin's account, and who is an admin |
 | `keys.py` | The keys that other apps use instead of a password |
 | `apps.py` | The addresses for other apps: the OPDS catalog, KOReader's sync and the REST API |
 | `api.py` | The API for scripts and other services, and its description as OpenAPI |
@@ -194,6 +194,8 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
   not work. A key can read what its user sees, and change only that user's place and what is finished.
   The database has only hashes of it (SHA-256). KOReader sends an MD5 of what was typed, which it has built in,
   so there is a second hash, of that, which opens nothing but the place sync.
+- **Admins.** The main one has the key `admin` and is always there. It can make others (`users.admin`). `accounts.runs` says whether
+  someone is one of them, and every check asks that. Only the main one can make, change or remove another.
 - **What a user sees** depends on their libraries, on the tags the admin gave comics, and on
   their age limit. `access.rule` turns that into one SQL condition, which every query for comics
   uses. Genres, and the tags that files have (`labels` in the code), never decide access.
