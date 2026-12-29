@@ -1,5 +1,5 @@
 import type { RefObject } from "preact";
-import { useEffect } from "preact/hooks";
+import { useLayoutEffect } from "preact/hooks";
 import { api, refusedWith, unreachable } from "../api";
 import { forget, isAway, isKept, putPlace, putReading } from "../kept";
 import { Keeper } from "../place";
@@ -11,7 +11,7 @@ const SLOW = 15_000;
 
 /** Saves the place and the reading time while something is open. `paged` is false for what has no pages to count. */
 export function useKeeper(keeper: RefObject<Keeper | undefined>, id: string, { onSaved, onGone, onClose }: Hears, paged = true) {
-  useEffect(() => {
+  useLayoutEffect(() => {       // before the first key, or its step is not saved
     const send = (path: string, method: "PUT" | "POST", body: unknown) => api(`comics/${id}/${path}`, { method, body, keepalive: true, timeout: SLOW })
       .catch((e) => {
         // Hidden from this user meanwhile: there is no use in trying again

@@ -241,10 +241,10 @@ def test_the_controls_of_a_book_have_two_rows_on_a_phone(page, books):
     page.get_by_role("button", name="Back", exact=True).click()
 
 
-AT_ONCE = """() => { new MutationObserver((_, watch) => {
+AT_ONCE = """key => { new MutationObserver((_, watch) => {
   if (!document.querySelector(".reader[tabindex]")) return;
   watch.disconnect();
-  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true }));
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 }).observe(document, { childList: true, subtree: true }); }"""
 
 
@@ -252,6 +252,13 @@ AT_ONCE = """() => { new MutationObserver((_, watch) => {
 def test_a_key_counts_from_the_moment_the_reader_shows(page, server, books, kind):
     url, key = (books.url, books.key) if kind == "book" else (server.url, row(server, "Plain")["id"])
     page.goto(url)
-    page.evaluate(AT_ONCE)
+    page.evaluate(AT_ONCE, "?")
     page.evaluate("key => { location.hash = '#/read/' + key; }", key)
     expect(page.get_by_role("dialog", name="Keys")).to_be_visible()
+
+
+def test_a_step_is_saved_from_the_moment_the_reader_shows(page, server):
+    page.goto(server.url)
+    page.evaluate(AT_ONCE, "ArrowRight")
+    page.evaluate("key => { location.hash = '#/read/' + key; }", row(server, "Plain")["id"])
+    wait_until(lambda: row(server, "Plain")["panel"] == 1)
