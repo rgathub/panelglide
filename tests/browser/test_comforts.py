@@ -239,3 +239,19 @@ def test_the_controls_of_a_book_have_two_rows_on_a_phone(page, books):
     assert page.locator(".controls.lower").bounding_box()["height"] < 130
     page.get_by_role("button", name="Next", exact=True).click()
     page.get_by_role("button", name="Back", exact=True).click()
+
+
+AT_ONCE = """() => { new MutationObserver((_, watch) => {
+  if (!document.querySelector(".reader[tabindex]")) return;
+  watch.disconnect();
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true, cancelable: true }));
+}).observe(document, { childList: true, subtree: true }); }"""
+
+
+@pytest.mark.parametrize("kind", ["comic", "book"])
+def test_a_key_counts_from_the_moment_the_reader_shows(page, server, books, kind):
+    url, key = (books.url, books.key) if kind == "book" else (server.url, row(server, "Plain")["id"])
+    page.goto(url)
+    page.evaluate(AT_ONCE)
+    page.evaluate("key => { location.hash = '#/read/' + key; }", key)
+    expect(page.get_by_role("dialog", name="Keys")).to_be_visible()

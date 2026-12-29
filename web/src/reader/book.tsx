@@ -347,7 +347,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), toControls = useRef(false);
   const used = () => clearTimeout(timer.current);
   useEffect(() => onArrived(() => setLook(settings.book)), []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const overflow = document.documentElement.style.overflow, title = document.title;
     document.documentElement.style.overflow = "hidden";
     document.title = comic.title;
@@ -382,7 +382,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
 
   const latest = useRef({ silent, over, far, setKeys, move, back, bookmark, shut, open, at, sizes, known: !!about, near_end: me.near_end, flowed, toSearch });
   latest.current = { silent, over, far, setKeys, move, back, bookmark, shut, open, at, sizes, known: !!about, near_end: me.near_end, flowed, toSearch };
-  useEffect(() => {
+  useLayoutEffect(() => {       // before the page shows, or a key pressed at once is lost
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey || root.current?.closest("[inert]")) return;
       const { move, back, bookmark, shut, open, toSearch, over, far } = latest.current, target = e.target as HTMLElement;
