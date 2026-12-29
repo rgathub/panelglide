@@ -29,7 +29,7 @@ def add(app, parts):
     @app.get("/api/comics/{comic_id}/contents", dependencies=private)
     def contents(comic=Depends(text_of_book)):
         with reading_book(comic):
-            return chapters.contents(folders.path(comic), store.made_contents(comic["fingerprint"]))
+            return chapters.contents(folders.path(comic), store.made_contents(comic))
 
     @app.get("/api/comics/{comic_id}/progress")
     def progress(comic=Depends(text_of_book), me=Depends(user)):
@@ -40,7 +40,7 @@ def add(app, parts):
         if now:
             spots.append((now["page"], now["panel"], now["panel"] if now["upto"] is None else now["upto"]))
         with reading_book(comic):
-            found = whereabouts(folders.path(comic), store.made_contents(comic["fingerprint"]), spots)
+            found = whereabouts(folders.path(comic), store.made_contents(comic), spots)
         at = found["places"].pop() if now else None
         if at and now["share"] is not None:
             at["share"] = now["share"]
@@ -53,7 +53,7 @@ def add(app, parts):
         """Looks for the chapters of a book without a good table of its own. The file stays as it is."""
         with reading_book(comic):
             path = folders.path(comic)
-            found = look(store, path, comic["fingerprint"])
+            found = look(store, path, comic)
             if found is None:
                 raise HTTPException(409, "This book has a contents table of its own")
             return chapters.contents(path, found)
@@ -61,7 +61,7 @@ def add(app, parts):
     @app.delete("/api/comics/{comic_id}/contents", status_code=204, dependencies=editors)
     def remove_contents(comic=Depends(text_of_book)):
         """Takes away the table that was made. The book's own comes back."""
-        store.keep_contents(comic["fingerprint"], [])
+        store.keep_contents(comic, [])
 
     @app.get("/api/comics/{comic_id}/chapters/{number}", dependencies=private)
     def chapter(request: Request, number: int, comic=Depends(text_of_book)):

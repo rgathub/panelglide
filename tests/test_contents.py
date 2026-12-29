@@ -197,8 +197,8 @@ def test_a_run_does_not_bring_back_what_was_removed_meanwhile(client, plain, sto
     waiting = next(b for b in store.books_to_look_at("main") if b["path"] == "plain.epub")
     client.post(f"/api/comics/{plain}/contents")
     client.delete(f"/api/comics/{plain}/contents")
-    look(store, tmp_path / "comics" / "plain.epub", waiting["fingerprint"], again=False)
-    assert store.made_contents(waiting["fingerprint"]) == []
+    look(store, tmp_path / "comics" / "plain.epub", waiting, again=False)
+    assert store.made_contents(waiting) == []
 
 
 def test_numbers_with_a_name(tmp_path):

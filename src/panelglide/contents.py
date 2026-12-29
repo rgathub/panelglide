@@ -1,7 +1,10 @@
 """Finds the chapters of books that have no contents table, or a poor one. What it finds is kept in the database, never in the file."""
+import contextlib
+import math
 import re
 import threading
 import time
+from bisect import bisect_right
 from collections import Counter
 from html.parser import HTMLParser
 from typing import NamedTuple
@@ -134,25 +137,39 @@ def whereabouts(path, made, spots):
 
     None for a place that is not in the book. It agrees with what the reader shows."""
     table = contents(path, made)
-    entries, sizes, places, read = table["contents"], table["sizes"], [], {}
+    entries, sizes, places, read, starts, before, total = table["contents"], table["sizes"], [], {}, {}, {}, 0
+    here = {}
+    for i, e in enumerate(entries):
+        here.setdefault(e["chapter"], []).append((i, e))
     with opened(path) as book:
+        read_too = set()       # of a huge book not all, the last of the spots first: that is where the reader is
+        for chapter in dict.fromkeys(chapter for chapter, _, _ in reversed(spots) if chapter < len(sizes)):
+            total += book.names[book.chapters[chapter]].file_size
+            if total > MAX_BOOK and read_too:
+                break
+            read_too.add(chapter)
         for chapter, panel, upto in spots:
             if chapter >= len(sizes):
                 places.append(None)
                 continue
             if chapter not in read:
                 read[chapter] = _Spots()
-                try:
-                    read[chapter].feed(cleaned(book, chapter, {}, lambda name: None))
-                    read[chapter].close()
-                except ArchiveError:        # the others may be fine
-                    pass
+                if chapter in read_too:
+                    with contextlib.suppress(ArchiveError):        # the others may be fine
+                        read[chapter].feed(cleaned(book, chapter, {}, lambda name: None))
+                        read[chapter].close()
+                numbers, first = sorted(read[chapter].paragraphs), math.inf
+                after = [first := min(first, read[chapter].paragraphs[p][0]) for p in reversed(numbers)][::-1]
+                starts[chapter] = numbers, after
+                before[chapter] = max((i for at, some in here.items() if at < chapter for i, _ in some[-1:]), default=-1)
             text = read[chapter]
-            after = min((at for p, (at, _) in text.paragraphs.items() if p > upto), default=text.seen + 1)
-            entry = -1
-            for i, e in enumerate(entries):
-                if e["chapter"] < chapter or (e["chapter"] == chapter and (e["panel"] <= upto if e.get("panel") else text.named.get(e["to"], 0) < after)):
-                    entry = i
+            numbers, firsts = starts[chapter]
+            next_one = bisect_right(numbers, upto)
+            after = firsts[next_one] if next_one < len(numbers) else text.seen + 1
+            entry = before[chapter]
+            for i, e in here.get(chapter, ()):
+                if e["panel"] <= upto if e.get("panel") else text.named.get(e["to"], 0) < after if chapter in read_too else not e["to"]:
+                    entry = max(entry, i)
             part = text.paragraphs.get(panel, (0, 0))[1] / text.letters if text.letters else 0
             places.append({"entry": entry, "title": entries[entry]["title"] if entry >= 0 else "",
                            "share": (sum(sizes[:chapter]) + sizes[chapter] * part) / (sum(sizes) or 1)})
@@ -337,7 +354,7 @@ class Finder:
                         return
                     begun = time.monotonic()
                     try:
-                        state["made"] += bool(look(self.store, self.folders.path(book), book["fingerprint"], again=False))
+                        state["made"] += bool(look(self.store, self.folders.path(book), book, again=False))
                     except (ArchiveError, OSError):     # it is gone, or cannot be read
                         pass
                     except Exception as e:      # one odd book must not keep the others from it
@@ -348,10 +365,10 @@ class Finder:
             state["active"] = False
 
 
-def look(store, path, fingerprint, again=True):
+def look(store, path, comic, again=True):
     """Finds the chapters of a book, unless it has a good table of its own, and keeps them. Returns them, or None for a good table.
 
     Without `again`, what a person did with this book meanwhile stays."""
     found = found_in(path) if contents(path)["few"] else None
-    store.keep_contents(fingerprint, found, again)
+    store.keep_contents(comic, found, again)
     return found

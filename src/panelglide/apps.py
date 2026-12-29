@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import api, koreader, opds
+from .access import file_name
 from .answers import page_answer
 from .archive import ArchiveError, why
 from .catalog import LETTERS, LONG, PART, Catalog, letter, may_download
@@ -92,12 +93,12 @@ def add(app, store, folders, cache):
     def page(number: int, width: int = 1600, comic=Depends(readable)):
         return page_answer(cache, folders, comic, number, width)
 
-    def file(may=Depends(downloader), comic=Depends(readable)):
+    def file(me=Depends(downloader), comic=Depends(readable)):
         if not (path := folders.real(comic)):
             raise HTTPException(404, "The comic's file is missing from the library")
         with contextlib.suppress(OSError):      # so that its place is known when KOReader opens it
             store.know_file(comic["fingerprint"], sum=koreader.name_of(path))
-        name = comic["path"].rsplit("/", 1)[-1]
+        name = file_name(comic, me)
         return FileResponse(path, filename=name, media_type=opds.file_type(name), headers={"Cache-Control": "private, no-store"})
 
     def serve(path, call):

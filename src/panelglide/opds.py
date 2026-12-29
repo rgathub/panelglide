@@ -113,7 +113,7 @@ def _title(entry, c, download):
     for rel, width in (("image", 800), ("image/thumbnail", 200)):
         _add(entry, "link", rel=f"http://opds-spec.org/{rel}", type="image/jpeg", href=address(f"{here}/cover", width=width, v=f"{c['fingerprint'][:8]}-{c['cover']}-{c['cover_page']}-{c['own_cover']}"))
     if download:
-        name = PurePosixPath(c["path"]).name        # some apps take the file's name from the address
+        name = c["file"]        # some apps take the file's name from the address
         _add(entry, "link", rel="http://opds-spec.org/acquisition/open-access", type=file_type(name), href=address(f"{here}/file/{quote(name, safe='')}"), length=c["size"])
     if c["kind"] == "comic" and c["pages"]:
         read = {f"{{{PSE}}}lastRead": min(c["page"] + 1, c["pages"]), f"{{{PSE}}}lastReadDate": _time(c["updated"])} if c["page"] is not None and not c["finished"] else {}

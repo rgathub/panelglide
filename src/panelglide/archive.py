@@ -4,6 +4,7 @@ import copy
 import errno
 import io
 import lzma
+import os
 import re
 import shutil
 import struct
@@ -22,6 +23,9 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 MAX_PAGE_BYTES = 200 * 1024 * 1024
 MAX_DICTIONARY = 128 * 1024 ** 2       # what unpacking LZMA may take. 7-Zip uses 64 MB at its strongest
 MAX_PIXELS = 100_000_000
+MAX_LIST = 16 * 1024 ** 2       # of what 7-Zip says about the files in an archive, some hundred bytes for each
+MOST_PAGES = 10_000             # of a comic
+MEMORY = 1024 ** 2              # for 7-Zip, in KB. A RAR says itself how much it needs, up to many GB
 Image.init()
 # What a page can be, whatever its name. Not all that Pillow opens: for EPS it would start another program with what the file says
 FORMATS = [f for f in ("JPEG", "PNG", "GIF", "WEBP", "AVIF", "BMP", "TIFF", "JPEG2000") if f in Image.OPEN]
@@ -30,6 +34,11 @@ FORMATS = [f for f in ("JPEG", "PNG", "GIF", "WEBP", "AVIF", "BMP", "TIFF", "JPE
 def why(error, path):
     """What to tell a reader about a comic that cannot be read: without the folders of the server."""
     return (getattr(error, "strerror", None) or str(error)).replace(str(path), Path(path).name)
+
+
+def one_line(text):
+    """For the log: a name in an archive can have line ends, or codes that a terminal obeys."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", lambda m: m[0].encode("unicode_escape").decode(), str(text))
 
 
 class ArchiveError(Exception):
@@ -56,17 +65,18 @@ def _seven_zip():
     raise ArchiveError("7-Zip is needed to read RAR files")
 
 
-def _run_7z(*args):
-    """Runs 7-Zip with a time limit, reading no more than one page's worth of output."""
+def _run_7z(*args, most=MAX_PAGE_BYTES):
+    """Runs 7-Zip with a limit on its time and memory, reading no more than `most` of its output."""
+    limited = ["sh", "-c", 'ulimit -v "$0" 2>/dev/null; exec "$@"', str(MEMORY)] if os.name == "posix" else []
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
-            [_seven_zip(), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors) as process:
+            [*limited, _seven_zip(), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors) as process:
         timer = threading.Timer(120, process.kill)
         timer.start()
         try:
-            out = process.stdout.read(MAX_PAGE_BYTES + 1)
-            if len(out) > MAX_PAGE_BYTES:
+            out = process.stdout.read(most + 1)
+            if len(out) > most:
                 process.kill()
-                raise ArchiveError("page too large")
+                raise ArchiveError("page too large" if most == MAX_PAGE_BYTES else "too many files in it")
             code = process.wait()
         finally:
             timer.cancel()
@@ -130,7 +140,18 @@ def _member(z, info, most):
     return out
 
 
+def _listed(path):
+    return _run_7z("l", "-slt", "-ba", "-sccUTF-8", "--", str(path), most=MAX_LIST).decode("utf-8", "replace")
+
+
 def list_pages(path):
+    pages = _pages(path)
+    if len(pages) > MOST_PAGES:
+        raise ArchiveError(f"more than {MOST_PAGES:,} pages")
+    return pages
+
+
+def _pages(path):
     if _is_zip(path):
         from .epub import Epub, is_epub  # which needs this module
         with _zip(path) as z:
@@ -138,8 +159,7 @@ def list_pages(path):
                 return Epub(z).pictures()
             names = [i.filename for i in z.infolist() if not i.is_dir()]
     else:
-        out = _run_7z("l", "-slt", "-ba", "-sccUTF-8", "--", str(path)).decode("utf-8", "replace")
-        names = [line[7:] for line in out.splitlines() if line.startswith("Path = ")]
+        names = [line[7:] for line in _listed(path).splitlines() if line.startswith("Path = ")]
     return sorted(filter(_is_page, names), key=natural_key)
 
 
@@ -183,8 +203,7 @@ def read_comicinfo(path):
                 return None
             data = _member(z, found, MAX_INFO_BYTES + 1)
             return data if len(data) <= MAX_INFO_BYTES else None
-    out = _run_7z("l", "-slt", "-ba", "-sccUTF-8", "--", str(path)).decode("utf-8", "replace")
-    for block in out.replace("\r", "").split("\n\n"):
+    for block in _listed(path).replace("\r", "").split("\n\n"):
         fields = dict(line.split(" = ", 1) for line in block.splitlines() if " = " in line)
         name, size = fields.get("Path", ""), fields.get("Size", "")
         if name.lower() == "comicinfo.xml":

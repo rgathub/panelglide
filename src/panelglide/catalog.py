@@ -3,7 +3,7 @@ import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-from .access import rule
+from .access import file_name, rule
 from .accounts import ADMIN
 from .archive import ArchiveError, natural_key
 from .pages import page_names
@@ -119,6 +119,7 @@ class Catalog:
         found = [rows[i] for i in ids if i in rows]
         for r in found:
             r["genres"], r["labels"], r["authors"] = r.get("genres", []), r.get("labels", []), r.get("names") or ([r["authors"]] if r["authors"] else [])
+            r["file"] = file_name(r, self.user)
             r["series_key"], r["series"] = series_key(r["series"]), series_name(r["series"])
         self._count(found)
         return found

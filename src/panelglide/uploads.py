@@ -15,9 +15,9 @@ import unicodedata
 import uuid
 from pathlib import Path
 
-from .access import rule
+from .access import COUNTED, rule
 from .accounts import ADMIN
-from .archive import ArchiveError, decode, list_pages, read_page
+from .archive import ArchiveError, decode, list_pages, one_line, read_page
 from .details import SCANNED
 from .epub import LOCKED
 from .libraries import MARKER
@@ -200,6 +200,7 @@ class Uploads:
             for kind in KINDS:
                 (pieces / f"{key}.{kind}").unlink(missing_ok=True)
             self._leave(pieces)
+            self._forget(key)
 
     @staticmethod
     def _leave(pieces):
@@ -224,6 +225,7 @@ class Uploads:
                         if KEY.fullmatch(file.stem) and file.suffix[1:] in KINDS \
                                 and now - (part if part.exists() else file).stat().st_mtime > LEFT:
                             file.unlink()
+                            self._forget(file.stem)
                     except OSError:
                         pass
                 self._leave(pieces)
@@ -355,6 +357,7 @@ class Uploads:
             try:
                 answer = self._finish(user, key, library, root, about)
             except FileNotFoundError:
+                self._forget(key)
                 raise Problem(404, GONE) from None
             except OSError as e:
                 raise self._cannot(e) from e
@@ -383,7 +386,7 @@ class Uploads:
                 with DECODING:
                     decode(read_page(file, pages[0]))
         except ArchiveError as e:
-            print(f"upload refused: {about['name']}: {e}", flush=True)
+            print(one_line(f"upload refused: {about['name']}: {e}"), flush=True)
             self._drop(pieces, key)
             raise Problem(422, f"This file does not open as a {'book' if about['name'].endswith('.epub') else 'comic'}. It may be damaged or have a password") from e
         if about["name"].endswith(".epub") != epub["epub"]:
@@ -433,7 +436,7 @@ class Uploads:
     def _shown(folder, root, user):
         """The folder it went to. "Title (2)" only for the admin, as above."""
         place = folder.relative_to(root).as_posix() + "/"
-        return place if user["id"] == ADMIN else re.sub(r" \(\d+\)/$", "/", place)
+        return place if user["id"] == ADMIN else re.sub(rf"{COUNTED}/$", "/", place)
 
     @staticmethod
     def _folder(root, values, made):

@@ -80,11 +80,16 @@ def test_removing_and_the_list_in_settings(page, server):
 
 def test_signing_out_removes_them(page, server):
     keep(page, server)
+    page.evaluate("""() => localStorage.setItem("panelglide", JSON.stringify({...JSON.parse(localStorage.getItem("panelglide")),
+        filters: [{kind: "author", value: "Someone"}], shifted: {comic: [3]}}))""")
+    page.goto("about:blank")
     page.goto(f"{server.url}/#/settings/account")
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
     wait_until(lambda: not names(page))
     assert page.evaluate("localStorage.getItem('panelglide-kept')") is None
+    kept = page.evaluate("JSON.parse(localStorage.getItem('panelglide'))")
+    assert kept["filters"] == [] and kept["shifted"] == {}
 
 
 def test_a_comic_hidden_from_a_user_leaves_the_device(page, server):

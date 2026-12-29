@@ -15,6 +15,10 @@ Changed:
 - Who had a library that is removed no longer gets the library its comics moved to. Choose under Settings, Users who may see it.
 - Of a file that gets uploaded with the name of another title, also one with another ending, the name gets a number.
 - Pages can be JPEG, PNG, GIF, WebP, AVIF, BMP, TIFF or JPEG 2000. Other kinds of files with the name of a picture are not opened.
+- After you add a removed library again, choose under Settings, Users who may see it.
+- There are limits to what one user can keep: 10,000 pages in a comic, 500 collections and 2,000 bookmarks in one title for each user, and 50 signed-in devices. The one used longest ago is then signed out.
+- Many wrong passwords for one name, from wherever they come, stop sign-ins for that name for up to an hour, except from where its password was right before.
+- The copy of the database from before an update signs nobody in, so everyone signs in again after going back to one.
 - Big libraries load faster when several people open them at the same time, and the app itself is a third of the size to load.
 
 Fixed:
@@ -24,6 +28,9 @@ Fixed:
 - Two different files with the same beginning, end and size no longer share pages, and both can be uploaded.
 - Signing out works while another tab waits for a sign-in, and stops downloads in other tabs. Notes and places that were not sent yet go only to the account of who made them.
 - Lists sorted by last name work with an author called "constructor".
+- Who sees only some titles learns less of the others: from the names of files, renamed authors, author pages, or chapters that were found for a copy of the same book.
+- Other apps on the same server cannot change anything in PanelGlide through your browser, and signing out clears what the browser kept of your covers, pages, filter and library.
+- A cover or photo that arrives after someone lost the right to change it is not saved.
 - Damaged or crafted files, and odd texts from Wikipedia and Open Library, can no longer keep the server busy for minutes or use up its memory. One bad `metadata.opf` no longer stops the export of all details.
 
 ## [1.10.6] - 2026-12-29

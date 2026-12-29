@@ -8,7 +8,7 @@ from fastapi import HTTPException, Response
 from fastapi.responses import StreamingResponse
 
 from .archive import ArchiveError, why
-from .match import MatchError, NotReady
+from .match import Busy, MatchError, NotReady
 
 UNSAFE = r'[\x00-\x1f\x7f"*/:<>?\\|]'      # in the name of a file
 
@@ -51,6 +51,8 @@ def matched(call):
         return call()
     except NotReady as e:
         raise HTTPException(409, str(e)) from e
+    except Busy as e:
+        raise HTTPException(429, str(e)) from e
     except MatchError as e:
         raise HTTPException(502, str(e)) from e
 

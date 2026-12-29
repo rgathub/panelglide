@@ -126,6 +126,8 @@ def test_someone_with_a_limit_is_told_that_uploads_can_stay_hidden(client, store
     said = lambda: kid.get("/api/uploads", params={"library": "main"}).json()["hidden"]
     assert said() is True
     kid.may(unrated=True)
+    assert said() is True       # else an answer without a link would tell of a hidden copy
+    kid.may(age_limit="none")
     assert said() is False
 
 

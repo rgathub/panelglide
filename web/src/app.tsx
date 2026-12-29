@@ -87,7 +87,7 @@ const reloadSafely = () => { if (another && safe()) location.reload(); };
 function arrived(me: Me, /** Its settings are the newest. */ counts: boolean) {
   actAs(me.id);
   if (counts || settings.user !== me.id) arrive(me.id, me.settings);
-  if (settings.user !== me.id) remember({ user: me.id, filters: [], library: "" });
+  if (settings.user !== me.id) remember({ user: me.id, filters: [], library: "", shifted: {} });
   remember({ name: me.name, looks: Object.fromEntries(me.looks.map(({ id, ...look }) => [id, look])) });
   wear();
   void use(settings.language, me.languages ?? {}, (code) => api<Texts>(`tongues/${code}`)).then((again) => { another ||= again; reloadSafely(); });
@@ -161,5 +161,5 @@ function App() {
 
 wear();      // before the first screen is drawn
 sizeCovers();
-onSignedOutElsewhere(forgetAll);      // this device may be lost
+onSignedOutElsewhere(() => { remember({ filters: [], library: "", shifted: {} }); return forgetAll(); });      // this device may be lost
 render(<App />, document.getElementById("app")!);

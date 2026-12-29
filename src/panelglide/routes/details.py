@@ -1,8 +1,12 @@
 """Correcting the details of titles, their covers, and the files beside them."""
+import re
+from pathlib import PurePosixPath
+
 from fastapi import Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from .. import fetch, files
+from ..access import COUNTED, file_name, limited
 from ..accounts import ADMIN
 from ..answers import received
 from ..archive import ArchiveError
@@ -17,7 +21,7 @@ FILE_CHANGED = "The file of this comic has changed. Open this page again to choo
 
 def add(app, parts):
     store, folders, cache, user, editor, wanted = parts.store, parts.folders, parts.cache, parts.user, parts.editor, parts.wanted
-    admins, editors = parts.admins, parts.editors
+    admins, editors, still = parts.admins, parts.editors, parts.still
 
     def pages_of(comic):
         if comic["kind"] == "book":     # none of which can be its cover
@@ -55,12 +59,14 @@ def add(app, parts):
             store.set_own_cover(comic["id"])
 
     @app.put("/api/comics/{comic_id}/cover", status_code=204, dependencies=editors)
-    async def own_cover(request: Request, comic=Depends(wanted)):
+    async def own_cover(request: Request, comic_id: str, comic=Depends(wanted)):
         data = await received(request, 20 * 1024 ** 2, "This picture is larger than 20 MB")
         try:
             data = await run_in_threadpool(picture, data)
         except ArchiveError as e:
             raise HTTPException(422, str(e)) from e
+        me = await run_in_threadpool(still, request)       # the picture can have taken long to arrive
+        comic = await run_in_threadpool(wanted, comic_id, me)
         await run_in_threadpool(store.set_own_cover, comic["id"], data)
 
     @app.post("/api/pictures", dependencies=editors)
@@ -75,7 +81,11 @@ def add(app, parts):
     def comic_files(comic=Depends(wanted), me=Depends(user)):
         """To others than the admin, not that the folder has more comics: they could be hidden from them."""
         found = files.files(store, folders, comic)
-        return {**found, "shared": found["shared"] and me["id"] == ADMIN}
+        if me["id"] == ADMIN:
+            return found
+        own = PurePosixPath(comic["path"]).name
+        return {**found, "shared": False, "folder": re.sub(rf"{COUNTED}$", "", found["folder"]) if comic["uploaded"] and limited(me) else found["folder"],
+                "files": [{**f, "name": file_name(comic, me)} if f["name"] == own else f for f in found["files"]]}
 
     @app.get("/api/comics/{comic_id}/files/{name}/picture", dependencies=editors)
     def picture_beside(name: str, comic=Depends(wanted)):

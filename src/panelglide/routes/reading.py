@@ -34,7 +34,8 @@ def add(app, parts):
 
     @app.put("/api/comics/{comic_id}/bookmarks/{page}/{panel}", status_code=204)
     def bookmark(body: Bookmark, page: Page, panel: PanelNumber, comic=Depends(wanted), me=Depends(user)):
-        store.bookmark(me["id"], comic["id"], page, panel, body.note)
+        if not store.bookmark(me["id"], comic["id"], page, panel, body.note):
+            raise HTTPException(422, "There are too many bookmarks. Remove some first")
 
     @app.delete("/api/comics/{comic_id}/bookmarks/{page}/{panel}", status_code=204)
     def unmark(page: Page, panel: PanelNumber, comic=Depends(wanted), me=Depends(user)):

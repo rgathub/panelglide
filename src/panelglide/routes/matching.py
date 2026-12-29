@@ -11,11 +11,12 @@ from ..archive import ArchiveError
 from ..bodies import AboutAuthor, Acceptance, Comics, LookUp, Switch
 from ..match import NAMES as PROVIDERS
 from ..pages import picture
+from ..people import EMPTY
 
 
 def add(app, parts):
     store, people, providers, lookup, user, editor = parts.store, parts.people, parts.providers, parts.lookup, parts.user, parts.editor
-    wanted, private, admins, editors = parts.wanted, parts.private, parts.admins, parts.editors
+    wanted, private, admins, editors, still = parts.wanted, parts.private, parts.admins, parts.editors, parts.still
 
     @app.get("/api/match/providers", dependencies=editors)
     def match_providers():
@@ -96,6 +97,11 @@ def add(app, parts):
             raise HTTPException(404, "There is no such author")
         return name
 
+    def sure(name=Depends(known), me=Depends(user)):
+        if not people.sure(me, name):
+            raise HTTPException(403, "Only the admin can do this")
+        return name
+
     @app.get("/api/authors")
     def photos_of_authors(me=Depends(user)):
         return people.photos(me)
@@ -117,29 +123,31 @@ def add(app, parts):
         people.stop()
 
     @app.get("/api/author")
-    def about_author(name=Depends(known)):
-        return {**people.one(name), "lookup": people.on}
+    def about_author(name=Depends(known), me=Depends(user)):
+        return {**(people.one(name) if people.sure(me, name) else EMPTY), "lookup": people.on}
 
     @app.get("/api/author/photo", dependencies=private)
-    def photo_of_author(name=Depends(known)):
-        if not (file := people.photo(name)):
+    def photo_of_author(name=Depends(known), me=Depends(user)):
+        if not people.sure(me, name) or not (file := people.photo(name)):
             raise HTTPException(404, "There is no photo")
         return FileResponse(file, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=2592000"})
 
     @app.get("/api/author/search", dependencies=editors)
-    def look_up_author(name=Depends(known), q: str = Query("", max_length=200), me=Depends(user)):
+    def look_up_author(name=Depends(sure), q: str = Query("", max_length=200), me=Depends(user)):
         return matched(lambda: people.search(me, name, q.strip()))
 
     @app.put("/api/author", status_code=204, dependencies=editors)
-    def write_author(body: AboutAuthor, name=Depends(known)):
+    def write_author(body: AboutAuthor, name=Depends(sure)):
         words, found = ((who.provider, who.id) if who else None for who in (body.words, body.found))
         matched(lambda: people.save(name, body.text.strip(), body.years.strip(), words, found, body.photo))
 
     @app.put("/api/author/photo", status_code=204, dependencies=editors)
-    async def own_photo(request: Request, name=Depends(known)):
+    async def own_photo(request: Request, name=Depends(sure)):
         data = await received(request, 20 * 1024 ** 2, "This picture is larger than 20 MB")
         try:
             data = await run_in_threadpool(picture, data)
         except ArchiveError as e:
             raise HTTPException(422, str(e)) from e
+        me = await run_in_threadpool(still, request)       # the picture can have taken long to arrive
+        await run_in_threadpool(lambda: sure(known(name, me), me))
         await run_in_threadpool(people.set_photo, name, data)

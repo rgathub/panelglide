@@ -16,9 +16,9 @@ from urllib.parse import quote, urlencode
 from PIL import Image
 
 from . import fetch
-from .access import rule
+from .access import limited, rule
 from .accounts import ADMIN
-from .match import MatchError, NotReady, TooMany, _split
+from .match import Busy, MatchError, NotReady, TooMany, _split
 from .scan import plain
 
 NAMES = {"wikipedia": "Wikipedia", "openlibrary": "Open Library"}
@@ -90,13 +90,29 @@ def _year(text):
     return found[1] if found else ""
 
 
+ASKING = 4      # searches at the same time
+
+
+def _named_for(me):
+    """`rule`, for `comic_authors a` too: titles whose author this user can count on.
+
+    Who sees only some titles, and can give those another author, would else see and change what is about any author by naming them."""
+    condition, values = rule(me)
+    if limited(me) and me["edit"]:
+        condition += (" AND (NOT EXISTS (SELECT 1 FROM corrected o WHERE o.comic_id=c.id AND o.field='authors') OR EXISTS "
+                      "(SELECT 1 FROM corrected o, json_each(o.found) n WHERE o.comic_id=c.id AND o.field='authors' AND n.value=a.name))")
+        if me["upload"]:
+            condition += " AND c.uploaded=0"
+    return condition, values
+
+
 class People:
     def __init__(self, store, get=None, picture=None, wait=1.0, slowly=SLOWLY, pause=PAUSE):
         self.store, self.folder = store, store.data / "authors"
         self._get, self._picture, self._wait, self._slowly, self._pause = get or fetch.get, picture or fetch.picture, wait, slowly, pause
         self._turn, self._last = threading.Lock(), {}
         self._known, self._lock = {}, threading.Lock()      # who was found lately, by provider and id
-        self._saving = threading.Lock()
+        self._saving, self._asking = threading.Lock(), threading.BoundedSemaphore(ASKING)      # searches wait for each other, each in a thread that others need
         self._stop, self._thread, self._starting = threading.Event(), None, threading.Lock()
         self._mine = threading.local()      # `stopping` in the thread that looks up all of them
         self._problem = ""
@@ -105,14 +121,20 @@ class People:
 
     def seen(self, me, name):
         """Whether this user may see a title of this author."""
-        condition, values = rule(me)
+        return self._any(name, *rule(me))
+
+    def sure(self, me, name):
+        """Whether what is known about this author is for this user: not if only they themselves can have named them."""
+        return self._any(name, *_named_for(me))
+
+    def _any(self, name, condition, values):
         with self.store.db() as db:
             return bool(db.execute(f"SELECT 1 FROM comic_authors a JOIN comics c ON c.id=a.comic_id WHERE a.name=? AND {condition} LIMIT 1",
                                    (name, *values)).fetchone())
 
     def photos(self, me):
         """The version of each photo, by the name of an author this user sees a title of."""
-        condition, values = rule(me)
+        condition, values = _named_for(me)
         with self.store.db() as db:
             return dict(map(tuple, db.execute(
                 f"""SELECT name, photo FROM authors WHERE photo<>'' AND name IN
@@ -335,7 +357,13 @@ class People:
     def search(self, me, name, asked=""):
         """The people it could be, the likeliest first."""
         self._ready()
-        people = sorted(self._look(asked or name, self._titles(name, me)), key=lambda p: (p["names"] is None, not p["exact"]))
+        if not self._asking.acquire(blocking=False):
+            raise Busy("Too many searches at once. Try again in a moment")
+        try:
+            found = self._look(asked or name, self._titles(name, me))
+        finally:
+            self._asking.release()
+        people = sorted(found, key=lambda p: (p["names"] is None, not p["exact"]))
         with self._lock:
             now = time.monotonic()
             self._known = dict([(k, v) for k, v in self._known.items() if v[0] > now][-SHELF:])

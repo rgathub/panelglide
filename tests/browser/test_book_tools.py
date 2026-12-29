@@ -225,7 +225,7 @@ def test_progress_agrees_with_the_chapters_that_were_found(page, plain, flow):
 
 
 def test_scrolling_names_the_chapter_the_reader_names(page, plain):
-    plain.store.keep_contents(plain.store.comic(plain.key)["fingerprint"], [{"title": f"Chapter {n + 1}", "chapter": 0, "to": "", "panel": n * 7, "depth": 0} for n in range(5)])
+    plain.store.keep_contents(plain.store.comic(plain.key), [{"title": f"Chapter {n + 1}", "chapter": 0, "to": "", "panel": n * 7, "depth": 0} for n in range(5)])
     page.goto(f"{plain.url}/#/read/{plain.key}")
     page.get_by_role("button", name="Text and layout").click()
     page.get_by_text("Scroll", exact=True).click()
