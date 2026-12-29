@@ -154,6 +154,15 @@ def test_genres_and_tags_are_shown_apart(page, server):
     expect(fact(page, "Genres")).to_have_text("War")
 
 
+def test_the_first_visit(page, server):
+    """Nothing goes wrong unseen before anyone signed in, which `page` watches for."""
+    page.context.clear_cookies()
+    page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
+    page.reload()
+    sign_in(page)
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+
+
 def test_a_wrong_password_is_replaced_by_typing(browser, server):
     context = browser.new_context()
     page = context.new_page()

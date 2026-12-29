@@ -1,5 +1,6 @@
 """Lets the tests run in parts at once, see tools/test.py, and has what most of them need."""
 import gc
+import typing
 
 import pytest
 from epubs import book, comic, protection
@@ -26,6 +27,8 @@ def _told_apart(kind):
     """What makes one type of value differ from another. Functions are in it with their address, and what is kept keeps them there."""
     if hasattr(kind, "__metadata__"):
         return _told_apart(kind.__origin__), *((type(one), repr(one), id(getattr(one, "default_factory", None))) for one in kind.__metadata__)
+    if parts := typing.get_args(kind):
+        return typing.get_origin(kind), *((type(one), _told_apart(one)) for one in parts)
     return kind if isinstance(kind, type) else repr(kind)
 
 
