@@ -368,6 +368,29 @@ def test_edit_panels(page, server):
     assert saved(server, number=1) is None
 
 
+def test_add_a_panel_that_another_one_covers(page, server):
+    """A drag on a panel moves it, so a missed one under it needs the button."""
+    sheet = edit(page, server)
+    boxes, add = page.locator("[data-box]"), page.get_by_role("button", name="Add panel")
+    add.click()
+    expect(add).to_have_attribute("aria-pressed", "true")
+    drag(page, sheet, (.1, .1), (.105, .105))                # too small to be meant: still adding
+    expect(boxes).to_have_count(4)
+    drag(page, sheet, (.1, .1), (.4, .3))
+    expect(boxes).to_have_count(5)
+    expect(add).to_have_attribute("aria-pressed", "false")
+    expect(page.get_by_role("button", name="Panel 5")).to_have_attribute("aria-pressed", "true")
+    drag(page, sheet, (.75, .25), (.7, .3))                  # moves again
+    expect(boxes).to_have_count(5)
+    add.click()
+    page.keyboard.press("Escape")                            # gives up adding, not the changes
+    expect(add).to_have_attribute("aria-pressed", "false")
+    expect(page.get_by_text("Lose your changes?")).to_have_count(0)
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator(".editor")).to_have_count(0)
+    assert saved(server) == [[0, 0, .5, .5], [.45, .05, .5, .5], [0, .5, .5, .5], [.5, .5, .5, .5], [.1, .1, .3, .2]]
+
+
 def test_renumber_undo_and_reset(page, server):
     edit(page, server)
     page.get_by_role("button", name="Renumber").click()

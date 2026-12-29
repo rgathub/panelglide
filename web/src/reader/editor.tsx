@@ -19,6 +19,7 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
   const [past, setPast] = useState<Box[][]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [tapped, setTapped] = useState<number[] | null>(null);    // while renumbering
+  const [adding, setAdding] = useState(false);     // the next drag draws, also where it would move a panel
   const [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   const [fit, setFit] = useState({ w: 0, h: 0, x: 0, y: 0 });
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -38,7 +39,7 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
   }, []);
 
   const change = (next: Box[]) => { setPast([...past.slice(-99), boxes]); setBoxes(next); setAsking(false); };
-  const undo = () => { const last = past.at(-1); if (last) { setBoxes(last); setPast(past.slice(0, -1)); setChosen(null); setTapped(null); } };
+  const undo = () => { const last = past.at(-1); if (last) { setBoxes(last); setPast(past.slice(0, -1)); setChosen(null); setTapped(null); setAdding(false); } };
   // Lets go of the focus too, or the next panel would look chosen
   const remove = () => { if (chosen !== null) { change(boxes.filter((_, i) => i !== chosen)); setChosen(null); root.current?.focus(); } };
   const tap = (i: number) => {
@@ -97,7 +98,7 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
   const down = (e: PointerEvent) => {
     if (e.button || drag || busy) return;
     const el = e.target as HTMLElement, box = el.closest<HTMLElement>("[data-box]"), handle = el.closest<HTMLElement>("[data-handle]");
-    const at = point(e), i = handle ? chosen : box ? Number(box.dataset.box) : null;
+    const at = point(e), i = adding ? null : handle ? chosen : box ? Number(box.dataset.box) : null;
     if (tapped) return i === null ? undefined : tap(i);
     table.current!.setPointerCapture(e.pointerId);
     setChosen(i);
@@ -114,14 +115,19 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
     setDrag(null);
     if (e.type === "pointercancel" || !drag.moving) return;
     if (drag.box !== null) change(shown);
-    else if (drawn && boxes.length < 100) { change([...boxes, drawn]); setChosen(boxes.length); }
+    else if (drawn && boxes.length < 100) {
+      change([...boxes, drawn]);
+      setChosen(boxes.length);
+      setAdding(false);
+      root.current?.focus();      // not on a panel that the drag began on
+    }
   };
   const key = (e: KeyboardEvent) => {
     e.stopPropagation();
     if (busy) return;
     const by = ARROWS[e.key];
     if (e.key === "Escape" && asking) return setAsking(false);
-    if (e.key === "Escape") return tapped ? setTapped(null) : chosen !== null ? setChosen(null) : cancel();
+    if (e.key === "Escape") return tapped ? setTapped(null) : adding ? setAdding(false) : chosen !== null ? setChosen(null) : cancel();
     if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return undo(); }
     if (chosen === null || tapped) return;
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); return remove(); }
@@ -135,8 +141,9 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
   // Smaller boxes lie on top, so a panel inside another can be reached
   const layer = (b: Box) => 100 - Math.round(b.w * b.h * 100);
   const selected = chosen !== null && !tapped ? shown[chosen] : undefined;
-  const hint = tapped ? t("Tap the panels in reading order: number {{number}} of {{total}}", { number: String(tapped.length + 1), total: String(boxes.length) })
-    : unsure && !past.length ? t("Shown whole: the finder is not sure of these panels. Correct them, then press Save.")
+  const hint = adding ? t("Drag on the page to draw the missed panel, also over other panels.")
+    : tapped ? t("Tap the panels in reading order: number {{number}} of {{total}}", { number: String(tapped.length + 1), total: String(boxes.length) })
+    : unsure && !past.length ? t("Shown whole: the finder is not sure of these panels. Correct them, add missed ones, then press Save.")
     : !boxes.length ? t("Shown whole. Drag on the page to draw a panel.") : t("Drag on the page to draw. Drag a panel to move it, or its handles to resize it.");
   return (
     <div class="editor" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("Fix panels, page {{number}}", { number: String(number + 1) })} onKeyDown={key}>
@@ -147,13 +154,13 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
         {problem && <span class="problem" role="alert">{problem}</span>}
         <button class="button main" disabled={busy || !!tapped} onClick={save}>{t("Save")}</button>
       </div>
-      <div class="table" ref={table} onPointerDown={down} onPointerMove={moved} onPointerUp={up} onPointerCancel={up}>
+      <div class={`table${adding ? " drawing" : ""}`} ref={table} onPointerDown={down} onPointerMove={moved} onPointerUp={up} onPointerCancel={up}>
         <div class="sheet" ref={sheet} style={{ left: `${fit.x}px`, top: `${fit.y}px`, width: `${fit.w}px`, height: `${fit.h}px` }}>
           {fit.w > 0 && <img src={pageUrl(comic, number, imageWidth(fit.w, devicePixelRatio))} alt={t("Page {{number}}", { number: String(number + 1) })} draggable={false} />}
           {shown.map((b, i) => (
             <button key={i} type="button" data-box={i} class={`box${i === chosen && !tapped ? " chosen" : ""}${tapped && !tapped.includes(i) ? " waiting" : ""}`}
               aria-label={t("Panel {{number}}", { number: String(i + 1) })} aria-pressed={i === chosen} style={{ ...px(b), zIndex: layer(b) }}
-              onFocus={() => { if (!tapped) setChosen(i); }} onClick={(e) => { if (!e.detail) tap(i); }}><b>{label(i)}</b></button>
+              onFocus={() => { if (!tapped && !adding) setChosen(i); }} onClick={(e) => { if (!e.detail) tap(i); }}><b>{label(i)}</b></button>
           ))}
           {drawn && <span class="box chosen" style={px(drawn)} />}
           {selected && HANDLES.map((h, n) => (
@@ -169,10 +176,11 @@ export function Editor({ comic, number, onDone }: { comic: OpenComic; number: nu
         </div>
       </div>
       <div class="tools">
+        <button class="button" aria-pressed={adding} disabled={boxes.length >= 100 || !!tapped || busy} onClick={() => { setAdding(!adding); setChosen(null); }}>{t("Add panel")}</button>
         <button class="button" disabled={chosen === null || !!tapped || busy} onClick={remove}>{t("Delete panel")}</button>
-        <button class="button" aria-pressed={!!tapped} disabled={boxes.length < 2 || busy} onClick={() => { setTapped(tapped ? null : []); setChosen(null); }}>{t("Renumber")}</button>
+        <button class="button" aria-pressed={!!tapped} disabled={boxes.length < 2 || busy} onClick={() => { setTapped(tapped ? null : []); setChosen(null); setAdding(false); }}>{t("Renumber")}</button>
         <button class="button" disabled={!past.length || busy} onClick={undo}>{t("Undo")}</button>
-        <button class="button" disabled={!boxes.length || busy} onClick={() => { change([]); setChosen(null); setTapped(null); }}>{t("Show page whole")}</button>
+        <button class="button" disabled={!boxes.length || busy} onClick={() => { change([]); setChosen(null); setTapped(null); setAdding(false); }}>{t("Show page whole")}</button>
         {page.corrected && <button class="button" disabled={busy} onClick={() => finish(() => api(path, { method: "DELETE" }))}>{t("Use the panels found")}</button>}
       </div>
     </div>

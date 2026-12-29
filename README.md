@@ -116,7 +116,8 @@ Open the page in the reader, show the controls and press Fix panels, at the top 
 The admin can let other users do this too: in Settings, Users, tick "May find a comic’s panels again, fix them, and set the reading direction, for everyone". They can then also press Find panels and Find panels again on the page of a comic they can see. What they change is changed for everyone.
 
 - A page can be shown whole because the finder was not sure of its panels. Fix panels then starts from the ones it found: correct them and press Save. For a comic that was done before version 1.4, first press Find panels again on its page.
-- Drag on the page to draw a panel. Drag a panel to move it, or its handles to resize it.
+- Drag on the page to draw a panel that was missed. Where another panel covers it, press Add panel first. A new panel comes last in the reading order; Renumber changes that.
+- Drag a panel to move it, or its handles to resize it.
 - Renumber: tap the panels in reading order.
 - Show page whole: removes all panels of this page.
 - Use the panels found: drops your correction.

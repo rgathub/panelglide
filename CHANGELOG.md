@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+Fixed:
+
+- Fix panels has a button Add panel, to draw a panel that was missed also where another one covers it. A drag there only moved the other one. On a page that the finder was not sure of, it now says that panels can be added.
+
 ## [1.10.5] - 2026-12-27
 
 Lets others than the admin see how scans go, and says more clearly what is being done. Your data is kept, and nobody has to sign in again. The database is upgraded, and a copy of it from before is kept. The first scan after this update reads the details of every title once more.
