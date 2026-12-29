@@ -28,6 +28,7 @@ Changed:
 
 Fixed:
 
+- Check-up opens much faster in a large library, as screens that need the same list now load it once.
 - Age ratings and tags stay with a file that is put back from the trash after it was added again, that replaces another one, or that is an EPUB you say is a book.
 - An upload that ends during a scan no longer takes over the tags and rating of a title whose file is gone.
 - Two different files with the same beginning, end and size no longer share pages, and both can be uploaded.

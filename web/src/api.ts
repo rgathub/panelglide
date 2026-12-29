@@ -48,10 +48,22 @@ export const unreachable = (e: unknown) => !(e instanceof Refused) || e.foreign 
 export const refusedWith = (e: unknown, ...status: number[]) => e instanceof Refused && !e.foreign && status.includes(e.status);
 
 const changes = new Set<Promise<unknown>>();
+/** What screens load right now. Only until the next change, as an answer from before it is old. */
+const loading = new Map<string, Promise<unknown>>();
+/** Loads a path once for all that ask for it at the same time. */
+export function shared<T>(path: string): Promise<T> {
+  const now = loading.get(path);
+  if (now) return now as Promise<T>;
+  const answer = api<T>(path), done = () => { if (loading.get(path) === answer) loading.delete(path); };
+  loading.set(path, answer);
+  answer.then(done, done);
+  return answer;
+}
 /** Lists wait for this change before they load. */
 export function track<T>(change: Promise<T>) {
   changes.add(change);
-  const done = () => { changes.delete(change); };
+  loading.clear();
+  const done = () => { changes.delete(change); loading.clear(); };
   change.then(done, done);
   return change;
 }
@@ -151,7 +163,7 @@ export function useLoad<T>(path: string) {
     if (!path) return;
     try {
       await settled();
-      known.set(path, await api<T>(path));
+      known.set(path, await shared<T>(path));
       loaded.current.add(path);
       setError("");
     } catch (e) {

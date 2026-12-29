@@ -77,3 +77,19 @@ test("what is kept anyway does not wait for the sign-in", async () => {
   expect(error.status).toBe(401);
   expect(show).toHaveBeenCalledWith(true);
 });
+
+test("what several ask for at the same time is loaded once, and again after a change", async () => {
+  const { api, shared } = await import("./api");
+  answers = [[200, ["old"]], [200, ["other"]], [204, null], [200, ["new"]], [500, { detail: "No" }], [200, ["again"]]];
+  expect(await Promise.all([shared("comics"), shared("comics"), shared("comics?library=a")])).toEqual([["old"], ["old"], ["other"]]);
+  const before = shared("comics");       // gets the answer to what was sent before the change
+  answers = [[204, null], [200, ["new"]], [500, { detail: "No" }], [200, ["again"]]];
+  await before.catch(() => {});
+  const change = api("comics/1", { method: "PUT", body: {} }), during = shared("comics");
+  await change;
+  const after = shared("comics");
+  await Promise.allSettled([during, after]);
+  expect(sent.map(([path]) => path)).toEqual(["/api/comics", "/api/comics?library=a", "/api/comics", "/api/comics/1", "/api/comics", "/api/comics"]);
+  await tick();
+  expect(await shared("comics")).toEqual(["again"]);        // one that failed is not kept
+});
