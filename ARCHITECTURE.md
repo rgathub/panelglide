@@ -191,7 +191,7 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
 
 - **Users** sign in with a password. The session is a random token in a cookie that scripts
   cannot read and that other sites cannot send.
-- **Other apps** sign in with a key, and only at the addresses in `apps.py`, `api.py`, `own.py` and `manage.py`, where the cookie does
+- **Other apps** sign in with a key, and only at the addresses in `apps.py`, `api.py`, `browse.py`, `own.py` and `manage.py`, where the cookie does
   not work. A key can read what its user sees, and change only what that user keeps, such as their place, bookmarks and collections.
   An admin key, which only opens the API, also manages the library, at the addresses in `manage.py`. It ends when its user is no longer an admin.
   The database has only hashes of it (SHA-256). KOReader sends an MD5 of what was typed, which it has built in,

@@ -343,6 +343,66 @@
             }
           },
           {
+            "name": "series",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The key of a series. Needs its library, and is in the order of the series",
+              "title": "Series"
+            },
+            "description": "The key of a series. Needs its library, and is in the order of the series"
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The name of an author",
+              "title": "Author"
+            },
+            "description": "The name of an author"
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these, which can be given many times. They all come at once, whatever the limit",
+              "title": "Id"
+            },
+            "description": "Only these, which can be given many times. They all come at once, whatever the limit"
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -1981,6 +2041,818 @@
           },
           "401": {
             "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sign-in": {
+      "post": {
+        "summary": "Get a key for an app, with a name and password",
+        "operationId": "signIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The name or password is not right",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This user has to choose a password in the web app first",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This user has too many keys",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/me/key": {
+      "delete": {
+        "summary": "End the key that this is sent with",
+        "operationId": "signOut",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/panels": {
+      "get": {
+        "summary": "The panels of all pages",
+        "operationId": "getPanels",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComicPanels"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "They have not been found yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/contents": {
+      "get": {
+        "summary": "The table of contents of a book",
+        "operationId": "getContents",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contents"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/parts/{number}": {
+      "get": {
+        "summary": "The text of one part of a book, as HTML",
+        "operationId": "getPart",
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Number"
+            }
+          },
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Part"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comics/{comic_id}/pictures": {
+      "get": {
+        "summary": "A picture in a book, at the address that its text has",
+        "operationId": "getPicture",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 1000,
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A picture",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/series": {
+      "get": {
+        "summary": "Series, in parts",
+        "operationId": "listSeries",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The id of a library",
+              "title": "Library"
+            },
+            "description": "The id of a library"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/authors": {
+      "get": {
+        "summary": "Authors, in parts",
+        "operationId": "listAuthors",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The id of a library",
+              "title": "Library"
+            },
+            "description": "The id of a library"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Authors"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/author": {
+      "get": {
+        "summary": "What is known about one author",
+        "operationId": "getAuthor",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "As in the list",
+              "title": "Name"
+            },
+            "description": "As in the list"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AboutAuthor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/author/photo": {
+      "get": {
+        "summary": "The photo of an author",
+        "operationId": "getAuthorPhoto",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "As in the list",
+              "title": "Name"
+            },
+            "description": "As in the list"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A JPEG",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/home": {
+      "get": {
+        "summary": "The shelves of Home",
+        "operationId": "getHome",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The id of a library",
+              "title": "Library"
+            },
+            "description": "The id of a library"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Home"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/changes": {
+      "get": {
+        "summary": "What is different since the last time",
+        "operationId": "getChanges",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next` of the last answer. Without it, `changed` has all titles",
+              "title": "Since"
+            },
+            "description": "The `next` of the last answer. Without it, `changed` has all titles"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`since` is too old, or of another key. Load everything again",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4246,88 +5118,6 @@
         }
       }
     },
-    "/api/v1/comics/{comic_id}/panels": {
-      "get": {
-        "tags": [
-          "Admin keys"
-        ],
-        "summary": "The panels of all pages",
-        "operationId": "getPanels",
-        "parameters": [
-          {
-            "name": "comic_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Comic Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComicPanels"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The key is missing, or does not work",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "This is no admin key",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "There is none, or this user may not see it",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The panels have not been found yet, or the file has changed",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "A value is not right, or the file cannot be read",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/comics/{comic_id}/panels/{page}": {
       "put": {
         "tags": [
@@ -5787,6 +6577,72 @@
   },
   "components": {
     "schemas": {
+      "AboutAuthor": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "comics": {
+            "type": "integer",
+            "title": "Comics"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo",
+            "description": "Changes with the photo. Null when there is none"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "years": {
+            "type": "string",
+            "title": "Years"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "Where the text is from. Empty when someone wrote it"
+          },
+          "link": {
+            "type": "string",
+            "title": "Link"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit",
+            "description": "Of the photo, as its license asks to show"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "comics",
+          "photo",
+          "text",
+          "years",
+          "source",
+          "link",
+          "credit"
+        ],
+        "title": "AboutAuthor"
+      },
       "Access": {
         "properties": {
           "disabled": {
@@ -6204,6 +7060,68 @@
         ],
         "title": "AllDetails"
       },
+      "Author": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "comics": {
+            "type": "integer",
+            "title": "Comics"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo",
+            "description": "Changes with the photo. Null when there is none"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "comics",
+          "photo"
+        ],
+        "title": "Author"
+      },
+      "Authors": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Author"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Authors"
+      },
       "Bookmark": {
         "properties": {
           "comic": {
@@ -6372,6 +7290,38 @@
         "type": "object",
         "title": "ChangedLibrary",
         "description": "What is left out stays."
+      },
+      "Changes": {
+        "properties": {
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changed",
+            "description": "The ids of titles that are new to this user, or of which anything is different"
+          },
+          "deleted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Deleted",
+            "description": "The ids of titles that are gone, or that this user may not see any more"
+          },
+          "next": {
+            "type": "string",
+            "title": "Next",
+            "description": "Send it as `since` the next time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changed",
+          "deleted",
+          "next"
+        ],
+        "title": "Changes"
       },
       "Checkup": {
         "properties": {
@@ -6661,6 +7611,11 @@
             "title": "Hidden",
             "description": "Whether this user left it out of Continue reading"
           },
+          "panels": {
+            "type": "boolean",
+            "title": "Panels",
+            "description": "Whether its panels are up to date. While they are found again, those from before may still be there. False for a book"
+          },
           "progress": {
             "anyOf": [
               {
@@ -6693,6 +7648,7 @@
           "cover_version",
           "stars",
           "hidden",
+          "panels",
           "progress"
         ],
         "title": "Comic",
@@ -6839,6 +7795,11 @@
             "title": "Hidden",
             "description": "Whether this user left it out of Continue reading"
           },
+          "panels": {
+            "type": "boolean",
+            "title": "Panels",
+            "description": "Whether its panels are up to date. While they are found again, those from before may still be there. False for a book"
+          },
           "progress": {
             "anyOf": [
               {
@@ -6882,6 +7843,7 @@
           "cover_version",
           "stars",
           "hidden",
+          "panels",
           "progress",
           "description"
         ],
@@ -6954,6 +7916,42 @@
           "offset"
         ],
         "title": "Comics"
+      },
+      "Contents": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "sizes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Sizes",
+            "description": "How long each part is, to tell how far one is"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "items",
+          "total",
+          "sizes"
+        ],
+        "title": "Contents",
+        "description": "Of a book."
       },
       "Copy": {
         "properties": {
@@ -7033,6 +8031,37 @@
           "direction"
         ],
         "title": "Direction"
+      },
+      "Entry": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "part": {
+            "type": "integer",
+            "title": "Part",
+            "description": "From 0"
+          },
+          "anchor": {
+            "type": "string",
+            "title": "Anchor",
+            "description": "Where in the part: the element with the id `b-` and this. Empty for its start"
+          },
+          "depth": {
+            "type": "integer",
+            "title": "Depth",
+            "description": "0 for a chapter, 1 for one in it, and so on"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "part",
+          "anchor",
+          "depth"
+        ],
+        "title": "Entry"
       },
       "Failed": {
         "properties": {
@@ -7287,6 +8316,28 @@
           "next"
         ],
         "title": "History"
+      },
+      "Home": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Shelf"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Only shelves with something on them"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "Home"
       },
       "Incomplete": {
         "properties": {
@@ -8548,6 +9599,25 @@
         "title": "Panel",
         "description": "Fractions of the page."
       },
+      "Part": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "html": {
+            "type": "string",
+            "title": "Html",
+            "description": "Without scripts and styles. Each paragraph has its number in `data-p`, which is the `panel` of a place in a book"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "html"
+        ],
+        "title": "Part"
+      },
       "Piece": {
         "properties": {
           "received": {
@@ -8911,6 +9981,137 @@
           "role"
         ],
         "title": "Role"
+      },
+      "Series": {
+        "properties": {
+          "library": {
+            "type": "string",
+            "title": "Library",
+            "description": "The id of its library"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "For `GET /comics`, with the library"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "comics": {
+            "type": "integer",
+            "title": "Comics"
+          },
+          "cover_of": {
+            "type": "string",
+            "title": "Cover Of",
+            "description": "The id of its first title, whose cover it can have"
+          }
+        },
+        "type": "object",
+        "required": [
+          "library",
+          "key",
+          "name",
+          "comics",
+          "cover_of"
+        ],
+        "title": "Series"
+      },
+      "SeriesList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Series"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "SeriesList"
+      },
+      "Shelf": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "`continue_reading`, `continue_series`, `new_in_series`, `recently_added`, `discover`, `read_again`. Leave out one that you do not know"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Comic"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "items"
+        ],
+        "title": "Shelf"
+      },
+      "SignIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Name"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Password"
+          },
+          "app": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "App",
+            "description": "What the key is called in Settings, such as the name of the app and the device"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "password",
+          "app"
+        ],
+        "title": "SignIn"
+      },
+      "SignedIn": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "For all other requests. It is not shown again"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "SignedIn"
       },
       "SomeComics": {
         "properties": {

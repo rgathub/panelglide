@@ -29,6 +29,8 @@ def test_a_key_from_making_to_removing(page, server, size):
     expect(shown).to_be_focused()
     key = shown.input_value()
     assert httpx.get(f"{server.url}/opds", auth=("admin", key)).status_code == 200
+    apps.get_by_role("button", name="Show it as a QR code").click()
+    expect(apps.get_by_role("img", name="QR code of the key")).to_be_visible()
     page.evaluate("document.execCommand = (what) => { window.copied = String(getSelection()) || document.activeElement.value; return what === 'copy' }; Object.defineProperty(navigator, 'clipboard', { value: undefined })")
     apps.get_by_role("button", name="Copy the key").click()
     expect(apps.get_by_text("Copied")).to_be_visible()

@@ -954,3 +954,4 @@ body.windowed { overflow: hidden; }
 /* Files to take along */
 .titled { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 @media (max-width: 720px), (max-height: 520px) { .bar.of-library .to-file { display: none; } }
+.key-code { margin: 0 0 16px; } .key-code svg { display: block; width: min(240px, 100%); height: auto; margin-bottom: 8px; }

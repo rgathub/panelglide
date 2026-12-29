@@ -10,7 +10,7 @@ ROOT = Path(__file__).parents[1]
 LIST = ROOT / "web" / "src" / "tongues" / "server.json"
 SAYING = {"HTTPException", "Ended", "Problem", "ArchiveError", "MatchError", "NotReady", "TooMany", "Busy", "ValueError", "NameTooLong", "LibraryUnavailable"}
 CALLED = {"check_password": 4, "received": 2, "warn": 0}      # these raise or keep it, with the text at this place
-APPS = {"own.py", "manage.py"}      # the web app never shows what these say
+APPS = {"browse.py", "own.py", "manage.py"}      # the web app never shows what these say
 KEPT = {"problem", "_problem"}      # what is told later, without raising it
 
 
