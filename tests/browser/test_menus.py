@@ -140,25 +140,33 @@ def test_a_library_that_waits_for_its_scan_says_so(page, server):
 
 def test_the_panel_finder_tells_finding_panels_from_looking_for_files(page, server):
     """Panels are found in a library while its folder waits to be looked through."""
+    older = [0]
+
     def busy(route):
         answer = route.fetch()
         found = answer.json()
         first, second = found["libraries"][:2]
+        third = {**second, "id": "third", "name": "Third"}
+        found["libraries"].append(third)
         first.update(scanning=True, in_line=False, running=True, counts={}, missing=0, later=0)
+        third.update(scanning=False, in_line=False, running=True, counts={"queued": 635}, missing=0, later=0, older=older[0])
         second.update(scanning=True, in_line=True, running=True, counts={"done": 3, "queued": 631, "processing": 1}, missing=0, later=0)
         found["current"] = {"id": "x", "title": "Stray", "page_count": 202, "pages_done": 60, "library": second["id"]}
         route.fulfill(response=answer, json=found)
     page.route("**/api/comics", lambda route: route.fulfill(json=[]))
     page.route("**/api/status", busy)
     page.goto(server.url + "/#/settings/panels")
-    first, second = (page.get_by_role("group", name=one["name"], exact=True) for one in server.store.libraries()[:2])
+    first, second, third = (page.get_by_role("group", name=name, exact=True) for name in (*(one["name"] for one in server.store.libraries()[:2]), "Third"))
     expect(second.get_by_text("3 of 635 comics done. Stray: page 60 of 202.")).to_be_visible()
     expect(second.get_by_text("New files are looked for after those of another library.")).to_be_visible()
     expect(first.get_by_text("Looking for new, changed and moved files.")).to_be_visible()
     expect(page.get_by_text("No comics yet.")).to_have_count(0)       # nobody knows yet
-    for one in (first, second):
-        expect(one.get_by_role("button", name="Rescan")).to_have_text("Rescan")
+    for one, says in ((first, "Scanning"), (second, "Finding panels"), (third, "Waiting")):
+        expect(one.get_by_role("button", name="Rescan")).to_have_text(says)
         expect(one.get_by_role("button", name="Rescan")).to_be_disabled()
+    older[0] = 14       # others that only a Rescan takes
+    expect(third.get_by_role("button", name="Rescan")).to_have_text("Rescan")
+    expect(third.get_by_role("button", name="Rescan")).to_be_enabled()
 
 
 def test_a_library_with_all_panels_is_not_finished_while_files_are_looked_for(page, server):

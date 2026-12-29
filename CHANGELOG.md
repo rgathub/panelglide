@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+Fixed:
+
+- In Settings, under Panel finder, Rescan says that a library is waiting, being scanned or having its panels found, until that is done. Before, it could be pressed again as soon as the files were looked through, as if nothing had been asked.
+- A key pressed the moment the reader shows counts, and the step is saved.
+
 ## [2.0.0] - 2026-12-29
 
 PanelGlide now comes with its own panel model, so there is nothing to download to find panels. It is version 2 because of that. Your comics, places, panels and settings are kept, and nobody has to sign in again.

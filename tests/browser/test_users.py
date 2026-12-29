@@ -599,6 +599,12 @@ def test_a_rescan_brings_older_comics_in_line(page, server):
     row.get_by_role("button", name="Rescan Comics", exact=True).click()
     wait_until(lambda: server.store.comic(one)["state"] != "done")
     expect(row.get_by_text("panels of another finder")).to_have_count(0)
+    again = row.get_by_role("button", name="Rescan Comics", exact=True)
+    expect(again).to_have_text("Waiting")       # until their panels are found, not only until its files were looked through
+    expect(again).to_be_disabled()
+    row.get_by_role("switch", name="Find panels in new comics").click()
+    expect(again).to_have_text("Rescan")
+    expect(again).to_be_enabled()
 
 
 def test_the_panel_finder_says_if_it_is_off(page, server):
