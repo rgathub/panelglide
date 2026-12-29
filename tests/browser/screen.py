@@ -72,8 +72,19 @@ def menu(page):
     return page.get_by_role("dialog", name="More for")
 
 
+def point(on):
+    """Points at a cover once it stands still. When it moves away from under the pointer, its buttons go too."""
+    boxes = []
+
+    def still():
+        boxes.append(on.bounding_box())
+        return boxes[-1] and len(boxes) > 3 and all(b == boxes[-1] for b in boxes[-4:])
+    wait_until(still)
+    on.hover()
+
+
 def more(page, title, where=None):
-    cover(where or shelf(page), title).hover()
+    point(cover(where or shelf(page), title))
     button(page, f"More for {title}").first.click()
     expect(menu(page)).to_be_visible()
 

@@ -103,3 +103,4 @@ def test_clear_missing_comics(page, server, width):
     expect(page.get_by_role("heading", name="4 comics")).to_be_visible()
     once_free(lambda: away.rename(file))
     quiet(page, "410")
+    quiet(page, "422")       # or its cover cannot be read, while it is moved

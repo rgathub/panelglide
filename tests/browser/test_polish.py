@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from screen import box, button, cover, edit, expect, fact, finish_reading, listening, open_form, read_first as read, row, shelf, sign_in, soon
+from screen import box, button, cover, edit, expect, fact, finish_reading, listening, open_form, point, read_first as read, row, shelf, sign_in, soon
 
 pytestmark = pytest.mark.browser
 
@@ -37,7 +37,7 @@ def test_closing_the_next_volume_shows_that_volume(page, server):
 
 def test_closing_the_next_volume_returns_to_a_shelf(page, server):
     spot = cover(shelf(page), "West 1")
-    spot.hover()
+    point(spot)
     button(page, "Read West 1").first.click()
     listening(page)
     next_volume(page)

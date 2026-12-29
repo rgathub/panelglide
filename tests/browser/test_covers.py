@@ -3,7 +3,7 @@ import io
 
 import pytest
 from PIL import Image
-from screen import BESIDE, NEW, button, cover, expect, make_kid, menu, more, row, shelf, sign_in, sign_out, soon, wait_until
+from screen import BESIDE, NEW, button, cover, expect, make_kid, menu, more, point, row, shelf, sign_in, sign_out, soon, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -15,7 +15,7 @@ def finished(server, title):
 def test_the_buttons_come_when_pointing_at_a_cover(page, server):
     page.mouse.move(2, 400)      # it can be on a cover since the sign-in
     expect(button(page, "Edit Plain")).to_have_count(0)
-    cover(shelf(page), "Plain").hover()
+    point(cover(shelf(page), "Plain"))
     for name in ("Read Plain", "Edit Plain", "More for Plain"):
         expect(button(page, name)).to_be_visible()
     expect(page.get_by_role("checkbox", name="Plain")).to_be_visible()
@@ -26,7 +26,7 @@ def test_the_buttons_come_when_pointing_at_a_cover(page, server):
 
 
 def test_read_from_a_cover(page, server):
-    cover(shelf(page), "Plain").hover()
+    point(cover(shelf(page), "Plain"))
     button(page, "Read Plain").click()
     expect(page.locator(".reader")).to_be_focused()
     assert soon(lambda: page.url.endswith(f"/#/read/{row(server, 'Plain')['id']}"))
@@ -40,7 +40,7 @@ def test_edit_from_a_shelf_steps_through_it_and_returns(page, server):
     at = line.evaluate("e => e.scrollLeft")
     assert at > 0
     titles = shelf(page).get_by_role("link").evaluate_all("all => all.map((a) => a.title)")
-    cover(shelf(page), titles[2]).hover()
+    point(cover(shelf(page), titles[2]))
     button(page, f"Edit {titles[2]}").click()
     window = page.get_by_role("dialog", name="Edit details")
     expect(window.get_by_role("textbox", name="Title")).to_have_value(titles[2])
@@ -74,7 +74,7 @@ def test_the_menu_starts_again_collects_tags_and_matches(page, server):
     server.store.save_place("admin", key, 1, 0)
     page.reload()
     line = shelf(page, "Continue reading")
-    line.locator(".holder").hover()
+    point(line.locator(".holder"))
     button(page, "More for West 1").click()
     expect(menu(page).get_by_role("link", name="Read from beginning")).to_have_attribute("href", f"#/read/{key}/start")
     button(page, "Collections").click()
@@ -113,7 +113,7 @@ def test_the_menu_by_keyboard(page, server):
 def test_select_on_home(page, server):
     server.store.save_place("admin", row(server, "Plain")["id"], 1, 0)
     page.reload()
-    cover(shelf(page), "Plain").hover()
+    point(cover(shelf(page), "Plain"))
     page.get_by_role("checkbox", name="Plain").first.click()
     status = page.locator(".selecting [role=status]")
     expect(status).to_have_text("1 selected")
@@ -169,7 +169,7 @@ def test_the_buttons_on_the_other_pages(page, server):
     server.store.collect(key, row(server, "Plain")["id"], True)
     for name, title in (("library", "Plain"), ("series/west", "West 2"), ("authors/Author", "Plain"), (f"collections/{key}", "Plain")):
         page.goto(f"{server.url}/#/{name}")
-        cover(page.locator("main"), title).hover()
+        point(cover(page.locator("main"), title))
         expect(button(page, f"Edit {title}")).to_be_visible()
         expect(button(page, f"More for {title}")).to_be_visible()
         page.mouse.move(2, 400)
@@ -188,7 +188,7 @@ def test_someone_who_may_not_edit(page, server):
         expect(button(page, name)).to_have_count(0)
     expect(button(page, "Collections")).to_be_visible()
     page.keyboard.press("Escape")
-    cover(shelf(page), "West 1").hover()
+    point(cover(shelf(page), "West 1"))
     page.get_by_role("checkbox", name="West 1").first.click()
     expect(button(page, "Mark as finished")).to_be_visible()
     for name in ("Edit details", "Tags"):
@@ -327,7 +327,7 @@ def test_a_selected_cover_is_marked_all_around(page, server):
 @pytest.mark.parametrize("size", [(1280, 800), (1000, 700), (700, 700), (850, 340)], ids=str)
 def test_the_arrows_are_beside_the_edit_window(page, server, size):
     page.set_viewport_size({"width": size[0], "height": size[1]})
-    cover(shelf(page), "Plain").hover()
+    point(cover(shelf(page), "Plain"))
     button(page, "Edit Plain").click()
     window = page.locator(".edit-window")
     expect(window.locator(".which")).to_be_visible()       # it moves things a little when it comes
@@ -355,7 +355,7 @@ def test_the_arrows_leave_the_window_free(page, server, size):
     """Beside a notch, and with a title that is longer than the window."""
     page.context.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"left": 44, "right": 44}})
     page.set_viewport_size({"width": size[0], "height": size[1]})
-    cover(shelf(page), "Plain").hover()
+    point(cover(shelf(page), "Plain"))
     button(page, "Edit Plain").click()
     title = page.locator(".edit-window .which")
     expect(title).to_be_visible()
@@ -368,7 +368,7 @@ def test_the_arrows_leave_the_window_free(page, server, size):
 
 def test_the_arrows_stay_in_the_bar_on_a_phone(page, server):
     page.set_viewport_size({"width": 390, "height": 780})
-    cover(shelf(page), "Plain").hover()
+    point(cover(shelf(page), "Plain"))
     button(page, "Edit Plain").click()
     expect(page.locator(".edit-window .which")).to_be_visible()
     w = page.locator(".edit-window").bounding_box()
