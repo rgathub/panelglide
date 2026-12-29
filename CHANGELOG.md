@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.10.6] - 2026-12-29
+
+Lets you add a panel that was missed where another one covers it. Your data is kept, and nobody has to sign in again. The first scan after this update reads the details of every title once more.
+
 Fixed:
 
 - Fix panels has a button Add panel, to draw a panel that was missed also where another one covers it. A drag there only moved the other one. On a page that the finder was not sure of, it now says that panels can be added.
