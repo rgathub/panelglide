@@ -207,6 +207,16 @@ def soon(check, seconds=5):
         time.sleep(.05)
 
 
+def answered(page, seconds=10):
+    """Waits until the app has all it asked for, before a test changes something behind its back. An answer from before that,
+    still on its way, would do for the next screen too."""
+    end, still = time.time() + seconds, 0
+    while still < 3:
+        page.wait_for_timeout(20)       # which also hears of what was asked and answered
+        still = 0 if page.asked else still + 1
+        assert time.time() < end, f"no answer: {[r.url for r in page.asked]}"
+
+
 def read(page, server, title):
     page.goto(f"{server.url}/#/read/{row(server, title)['id']}")
     expect(page.get_by_label("Page", exact=True)).to_be_attached()

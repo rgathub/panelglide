@@ -3,7 +3,7 @@ import io
 
 import pytest
 from PIL import Image
-from screen import BESIDE, NEW, button, cover, expect, make_kid, menu, more, point, row, shelf, sign_in, sign_out, soon, wait_until
+from screen import BESIDE, NEW, answered, button, cover, expect, make_kid, menu, more, point, row, shelf, sign_in, sign_out, soon, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -306,6 +306,7 @@ def test_the_menu_after_a_collection(page, server):
     page.get_by_role("group", name="Collections").get_by_label("Best").click()       # it leaves the page
     expect(menu(page)).to_have_count(0)
     expect(page.get_by_text("Nothing here yet")).to_be_visible()
+    answered(page)
     server.store.collect(key, row(server, "Plain")["id"], True)
     page.evaluate("location.hash = '#/'")
     expect(shelf(page)).to_be_visible()

@@ -8,7 +8,7 @@ import time
 import pytest
 import uvicorn
 from helpers import model_files
-from screen import ADMIN, Detector, add_comic, expect, novel, sums, sync_api
+from screen import ADMIN, Detector, add_comic, answered, expect, novel, sums, sync_api
 
 from panelglide import worker
 from panelglide.libraries import Folders
@@ -101,14 +101,18 @@ def browser():
 def page(browser, server):
     context = browser.new_context(viewport={"width": 1440, "height": 860}, reduced_motion="reduce")
     page = context.new_page()
-    page.problems = []
+    page.problems, page.asked = [], []
     page.on("console", lambda m: m.type == "error" and "401" not in m.text and page.problems.append(m.text))
     page.on("pageerror", lambda e: page.problems.append(str(e)))
     page.on("request", lambda r: r.url.startswith((server.url, "blob:")) or page.problems.append(r.url))
+    page.on("request", lambda r: r.resource_type == "fetch" and page.asked.append(r))
+    for done in ("requestfinished", "requestfailed"):
+        page.on(done, lambda r: r in page.asked and page.asked.remove(r))
     # Without the form, which has tests of its own: that saves a second look at the app in each test
     assert context.request.post(server.url + "/api/login", data={"name": "admin", "password": "secret"}).ok
     page.goto(server.url)
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    answered(page)
     yield page
     context.close()
     assert not page.problems
