@@ -1,4 +1,5 @@
 """The lists that other apps ask for, in parts. Each reads only what it shows, as there can be tens of thousands of titles."""
+import hashlib
 import json
 import unicodedata
 from collections import Counter
@@ -80,6 +81,32 @@ class Catalog:
         found = [r for r in self._rows("c.id, c.title, c.series, c.series_index", library, "AND c.series<>''") if key and series_key(r["series"]) == key]
         name = Counter(series_name(r["series"]) for r in sorted(found, key=lambda r: r["series"])).most_common(1)
         return name[0][0] if name else "", [r["id"] for r in sorted(found, key=lambda r: (r["series_index"] is None, r["series_index"] or 0, natural_key(r["title"]), r["id"]))]
+
+    def groups(self, library=None):
+        """The series of each library, with what is first in it."""
+        groups = {}
+        for r in self._rows("c.id, c.library, c.title, c.series, c.series_index", library, "AND c.series<>''"):
+            if key := series_key(r["series"]):
+                groups.setdefault((r["library"], key), []).append(r)
+        found = []
+        for (at, key), rows in groups.items():
+            names = Counter(series_name(r["series"]) for r in rows)
+            first = min(rows, key=lambda r: (r["series_index"] is None, r["series_index"] or 0, natural_key(r["title"]), r["id"]))
+            found.append({"library": at, "key": key, "name": max(sorted(names), key=names.get), "comics": len(rows), "cover_of": first["id"]})
+        return sorted(found, key=lambda s: (natural_key(folded(s["name"])), s["library"], s["key"]))
+
+    def marks(self):
+        """A mark for each title, which changes with anything that `details` has of it."""
+        rows = self._rows(
+            "c.id, c.kind, c.library, c.title, c.series, c.series_index, c.authors, c.publisher, c.year, c.direction, c.size, c.added, c.fingerprint, c.cover, c.cover_page, c.own_cover, "
+            "c.description, c.state='done', c.processed, p.page, p.panel, p.share, p.updated, p.finished, s.stars, h.since", join="LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? "
+            "LEFT JOIN ratings s ON s.comic_id=c.id AND s.user_id=? LEFT JOIN hidden h ON h.comic_id=c.id AND h.user_id=?", joined=[self.user["id"]] * 3)
+        lists = {}
+        with self.store.db() as db:
+            for table, column in (("comic_tags", "tag"), ("comic_labels", "name"), ("comic_authors", "name")):
+                for r in db.execute(f"SELECT comic_id, {column} FROM {table} ORDER BY comic_id, position"):
+                    lists.setdefault(r[0], []).append((table, r[1]))
+        return {r[0]: hashlib.blake2b(repr((tuple(r), lists.get(r[0]))).encode("utf-8", "replace"), digest_size=8).hexdigest() for r in rows}
 
     def authors(self, library=None):
         """The names, and how many titles each has."""

@@ -354,6 +354,23 @@ function ToCopy({ label, button, value, fresh }: { label: string; button: string
   );
 }
 
+/** The address of this server and the key, for an app that can scan them. */
+function KeyCode({ value }: { value: string }) {
+  const [code, setCode] = useState<{ size: number; path: string } | null>(null);
+  const show = async () => {
+    const { encode } = await import("uqr");
+    const { size, data } = encode(`panelglide:connect?url=${encodeURIComponent(location.origin)}&key=${encodeURIComponent(value)}`, { border: 4 });
+    setCode({ size, path: data.map((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : "")).join("")).join("") });
+  };
+  if (!code) return <button type="button" class="button" onClick={() => void show()}>{t("Show it as a QR code")}</button>;
+  return (
+    <figure class="key-code">
+      <svg viewBox={`0 0 ${code.size} ${code.size}`} role="img" aria-label={t("QR code of the key")} shape-rendering="crispEdges"><rect width={code.size} height={code.size} fill="#fff" /><path d={code.path} fill="#000" /></svg>
+      <figcaption>{t("For an app that can scan it. It holds the address of this server and the key, so show it to nobody else.")}</figcaption>
+    </figure>
+  );
+}
+
 function OtherApps() {
   const { me } = useMe(), { data: keys, error, reload } = useLoad<Key[]>("me/keys");
   const [making, setMaking] = useState(false), [manages, setManages] = useState(false), [days, setDays] = useState(""), [made, setMade] = useState(""), [problem, setProblem] = useState("");
@@ -392,6 +409,7 @@ function OtherApps() {
       ))}</ul>
       {made ? <div class="new-key">
         <ToCopy label={t("Your new key")} button={t("Copy the key")} value={made} fresh />
+        <KeyCode value={made} />
         <p>{t("Put it into the app now. It is not shown again, but you can always make another.")}</p>
         <button type="button" class="button main" onClick={() => { setMade(""); focusTitle(); void reload(); }}>{t("Done")}</button>
       </div> : making ? <form ref={form} class="password" onSubmit={make}>

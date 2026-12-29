@@ -69,7 +69,7 @@ WHO = {
     "GET /api/filters": EVERYONE, "POST /api/filters": EVERYONE, "PUT /api/filters/{filter_id}": EVERYONE, "DELETE /api/filters/{filter_id}": EVERYONE,
     "PUT /api/libraries/{library_id}/columns": ADMIN, "POST /api/libraries/{library_id}/read": ADMIN,
     "GET /api/me/keys": EVERYONE, "POST /api/me/keys": EVERYONE, "DELETE /api/me/keys/{key_id}": EVERYONE,
-    "POST /koreader/users/create": OPEN, "GET /api/v1/openapi.json": OPEN,
+    "POST /koreader/users/create": OPEN, "GET /api/v1/openapi.json": OPEN, "POST /api/v1/sign-in": OPEN,
     **dict.fromkeys((
         "GET /opds", "GET /opds/reading", "GET /opds/recent", "GET /opds/collections", "GET /opds/collections/{collection_id}", "GET /opds/libraries/{library}",
         "GET /opds/series", "GET /opds/series/volumes", "GET /opds/titles", "GET /opds/authors", "GET /opds/authors/titles", "GET /opds/search", "GET /opds/search.xml",
@@ -82,7 +82,9 @@ WHO = {
         "PUT /api/v1/comics/{comic_id}/stars", "DELETE /api/v1/comics/{comic_id}/stars", "PUT /api/v1/comics/{comic_id}/hidden", "DELETE /api/v1/comics/{comic_id}/hidden",
         "GET /api/v1/collections", "POST /api/v1/collections", "GET /api/v1/collections/{collection_id}", "PATCH /api/v1/collections/{collection_id}",
         "PUT /api/v1/collections/{collection_id}/comics/{comic_id}", "DELETE /api/v1/collections/{collection_id}/comics/{comic_id}", "DELETE /api/v1/collections/{collection_id}",
-        "POST /api/v1/comics/{comic_id}/reading", "GET /api/v1/statistics", "GET /api/v1/statistics/{year}", "GET /api/v1/history"), KEY),
+        "POST /api/v1/comics/{comic_id}/reading", "GET /api/v1/statistics", "GET /api/v1/statistics/{year}", "GET /api/v1/history",
+        "GET /api/v1/comics/{comic_id}/panels", "GET /api/v1/comics/{comic_id}/contents", "GET /api/v1/comics/{comic_id}/parts/{number}", "GET /api/v1/comics/{comic_id}/pictures",
+        "GET /api/v1/series", "GET /api/v1/authors", "GET /api/v1/author", "GET /api/v1/author/photo", "GET /api/v1/home", "GET /api/v1/changes"), KEY),
     **dict.fromkeys((
         "POST /api/v1/libraries", "PATCH /api/v1/libraries/{library_id}", "GET /api/v1/folders", "GET /api/v1/state", "POST /api/v1/scan", "POST /api/v1/libraries/{library_id}/scan",
         "POST /api/v1/uploads", "PUT /api/v1/uploads/{upload_id}", "DELETE /api/v1/uploads/{upload_id}", "POST /api/v1/uploads/{upload_id}/finish", "GET /api/v1/comics/{comic_id}/details",
@@ -90,10 +92,11 @@ WHO = {
         "GET /api/v1/providers", "GET /api/v1/matches", "GET /api/v1/matches/{provider}/{match_id}", "PUT /api/v1/comics/{comic_id}/age", "DELETE /api/v1/comics/{comic_id}/age",
         "GET /api/v1/access-tags", "POST /api/v1/access-tags", "PATCH /api/v1/access-tags/{tag_id}", "PUT /api/v1/access-tags/{tag_id}/comics/{comic_id}",
         "DELETE /api/v1/access-tags/{tag_id}/comics/{comic_id}", "GET /api/v1/genres", "POST /api/v1/genres/rename", "POST /api/v1/genres/undo", "GET /api/v1/names/{kind}",
-        "POST /api/v1/names/{kind}/rename", "POST /api/v1/names/{kind}/undo", "GET /api/v1/comics/{comic_id}/panels", "PUT /api/v1/comics/{comic_id}/panels/{page}",
+        "POST /api/v1/names/{kind}/rename", "POST /api/v1/names/{kind}/undo", "PUT /api/v1/comics/{comic_id}/panels/{page}",
         "DELETE /api/v1/comics/{comic_id}/panels/{page}", "POST /api/v1/comics/{comic_id}/panels/find", "PUT /api/v1/comics/{comic_id}/direction", "GET /api/v1/checkup",
         "POST /api/v1/checkup/keep", "GET /api/v1/incomplete", "GET /api/v1/unreadable", "POST /api/v1/missing/clear", "POST /api/v1/trash/preview", "GET /api/v1/trash",
         "POST /api/v1/trash", "POST /api/v1/trash/restore", "GET /api/v1/users", "POST /api/v1/users", "GET /api/v1/users/{user_id}", "PATCH /api/v1/users/{user_id}"), MANAGE),
+    "DELETE /api/v1/me/key": KEY,        # the last, as it ends the key
 }
 LIST = b"<ReadingList><Books><Book Series='Other' Number='1'/></Books></ReadingList>"
 # A body that each address accepts, so that a refusal is about who asks

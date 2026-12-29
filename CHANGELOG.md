@@ -10,6 +10,7 @@ Added:
 - EPUBs that were left out because they cannot be read, are copy-protected or are there twice can be deleted in Settings, Libraries. They go to the trash for 30 days.
 - The [API](API.md) has more of what a user keeps: bookmarks, highlights, ratings, collections, reading time, statistics and history. An app that was offline can say when a page was read, so that it does not replace a newer place.
 - Admin keys: a script or an AI agent can manage the library through the [API](API.md#managing-the-library), such as scan, upload, correct details and panels, find duplicates, move titles to the trash and say what users may see. Make one in Settings, Account, Other apps. It cannot empty the trash, delete users, or touch admins, passwords and keys.
+- The [API](API.md#showing-a-library) has what an app for a phone needs: panels, the text of books, series, authors, the shelves of Home, and what changed since the last time. An app can sign in with a name and password and gets a key of its own, or scan a new key as a QR code.
 - Images without a panel model, `slim` and `cuda-slim`, for those who download the models themselves.
 
 Changed:

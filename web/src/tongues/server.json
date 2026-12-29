@@ -19,6 +19,7 @@
   "Discover",
   "Files were moved while this library was scanned, so some may not be found yet. Look again once the moving is done",
   "Give a page, or finished: true. To mark it as unread, use DELETE",
+  "Give the library too, as a series is one of a library",
   "It has no such page",
   "Its file is a link, which the app does not move",
   "Its file is not there any more. Rescan the library",

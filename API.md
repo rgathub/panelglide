@@ -217,6 +217,68 @@ What this user has read, in all libraries: `finished`, `finished_this_year`, `ru
 
 What was read on each day, the last first, 30 days at a time. Each has the `day` and its `titles`, with `comic`, `title`, `seconds`, `pages`, `finished` (on this day) and `deleted` (not in the library any more). Give `next` as `before` for the days before these. It is `null` when there are none.
 
+## Showing a library
+
+What an app of its own needs beside the lists, such as one for a phone.
+
+### `POST /api/v1/sign-in`
+
+Gets a key for the app, so that nobody has to make one by hand: `{"name": "Ann", "password": "…", "app": "Comics on my phone"}`. It needs no key itself. Answers 201 with the `key`. Keep that, and never the password. It is a user key, also for an admin, and is under Settings, Account, Other apps, by the name in `app`, where it can be removed. It ends when the password changes.
+
+401 is a wrong name or password, 429 too many attempts, 403 a user who has to choose a password in the web app first, and 409 one with too many keys.
+
+### `DELETE /api/v1/me/key`
+
+Signs out: ends the key that it is sent with. Answers 204.
+
+### `GET /api/v1/home`
+
+The shelves of Home, in all libraries or in one `library`. Each has an `id` and its `items`, which are comics as in the list. The ids are `continue_reading`, `continue_series`, `new_in_series`, `recently_added`, `discover` and `read_again`. Leave out one that you do not know: there can be more later.
+
+### `GET /api/v1/series`
+
+Series, in parts: `library`, `key`, `name`, `comics` (how many) and `cover_of`, the id of the title whose cover it can have. `library` narrows it down. For its volumes in order, ask `GET /api/v1/comics` with `library` and `series`, which is the key.
+
+### `GET /api/v1/authors`
+
+Authors, in parts: `name`, `comics` and `photo`, which changes with the photo and is `null` without one. For their titles, ask `GET /api/v1/comics` with `author`.
+
+### `GET /api/v1/author`
+
+`name` in the address. The same, with `text`, `years`, `source`, `link`, and `credit`: show it with the photo, as its license asks.
+
+### `GET /api/v1/author/photo`
+
+`name` in the address. A JPEG, which may be kept for a month: add `&v=` and the `photo` of the author, so that a new one gets an address of its own.
+
+### `GET /api/v1/comics/{comic_id}/panels`
+
+`version`, `direction`, and `items`, one for each page: `number`, `width`, `height`, `mode` (`panels`, or `full` for a page that is shown whole), `panels` in reading order, each with `x`, `y`, `w` and `h` as fractions of the page, and `corrected`. 409 while they have not been found; asking puts the comic first in line, if the panel finder is on.
+
+### `GET /api/v1/comics/{comic_id}/contents`
+
+The table of contents of a book: `items` with `title`, `part`, `anchor` and `depth`, and `sizes`, how long each part is. It leads to the element of the part whose id is `b-` and the `anchor`.
+
+### `GET /api/v1/comics/{comic_id}/parts/{number}`
+
+The text of one part, in `html`, with its `version`. Also for users who may not download. It has no scripts and no styles. Each paragraph has its number in `data-p`, which is the `panel` of a place, a bookmark or a highlight. A link in the book has `data-chapter`, the part it leads to, and `data-to`, the anchor there. Classes tell how it looks: `b-i` italic, `b-b` bold, `b-c` centered, `b-r` to the right, `b-caps` small capitals, `b-u` underlined and `b-up` raised. New ones can come.
+
+### `GET /api/v1/comics/{comic_id}/pictures`
+
+A picture in a book. Its address is in the text, and needs the key like any other.
+
+### `GET /api/v1/changes`
+
+What is different since the last time, so that an app can keep its own list. The first time, leave out `since`: `changed` then has the ids of all titles. Load them with `/comics?id=…&id=…`, up to 200 at once, and then keep `next`.
+
+Later, ask `/changes?since=` with the `next` you kept. `changed` has the ids of titles that are new or in which anything of the list is different, also the user's own place, rating and `hidden`, and also when their panels were found again. Load those in the same way. `deleted` has the ids of titles that are gone, or that the user may not see any more. Then keep the new `next`, once all is saved.
+
+A `next` works for the key that got it. The one that you send stays, so ask again with it when an answer was lost. 410 means that it is too old: begin again. Corrected panels are not in it, so ask for the panels again when a comic is opened.
+
+### The QR code of a key
+
+When a key is made in the web app, it can be shown as a QR code. It holds `panelglide:connect?url=https%3A%2F%2Fcomics.example.org&key=abcd-…`: the address of the server, and the key, both percent-encoded.
+
 ## Managing the library
 
 These addresses need an **admin key**: one that an admin makes, with "Manage the library" as what it may do. With any other key they are 403. An admin key is for a script or an AI agent that looks after the library, so give it only to what you trust. It works only for this API, not for OPDS or KOReader, ends after 90 days unless you choose otherwise, and stops when its owner is no longer an admin.
@@ -346,10 +408,6 @@ All `authors`, `series` or `publishers`, in parts: `name`, `library` (of a serie
 ### `POST /api/v1/names/{kind}/undo`
 
 `{"name": "Alan  Moor"}`, for a series with its `library`. This starts a scan.
-
-### `GET /api/v1/comics/{comic_id}/panels`
-
-`version`, `direction`, and `items`, one for each page: `number`, `width`, `height`, `mode` (`panels`, or `full` for a page that is shown whole), `panels` in reading order, each with `x`, `y`, `w` and `h` as fractions of the page, and `corrected`. 409 while they have not been found.
 
 ### `PUT /api/v1/comics/{comic_id}/panels/{page}`
 

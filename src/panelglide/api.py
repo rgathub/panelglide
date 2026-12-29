@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field, create_model, model_validator
 from starlette.exceptions import HTTPException as AnyHTTPException
 
-from . import __version__, manage, own
+from . import __version__, browse, manage, own
 from .accounts import runs
 from .catalog import Catalog, may_download
 from .own import moment
@@ -85,6 +85,7 @@ class Comic(BaseModel):
     cover_version: str = Field(description="Changes with the cover")
     stars: int | None = Field(description="This user's own rating, from 1 to 5")
     hidden: bool = Field(description="Whether this user left it out of Continue reading")
+    panels: bool = Field(description="Whether its panels are up to date. While they are found again, those from before may still be there. False for a book")
     progress: Progress | None
 
 
@@ -139,7 +140,7 @@ def _progress(c):
 def _shown(c, kind=Comic, **more):
     same = {k: c[k] for k in ("id", "kind", "title", "authors", "genres", "year", "library", "pages", "direction", "size")}
     return kind(**same, tags=c["labels"], series=c["series"] or None, number=c["series_index"], publisher=c["publisher"] or None, added_at=moment(c["added"]),
-                version=c["fingerprint"], cover_version=cover_version(c) + (f"-{c['own_cover']}" if c["own_cover"] else ""), stars=c["own_stars"], hidden=put_aside(c), progress=_progress(c), **more)
+                version=c["fingerprint"], cover_version=cover_version(c) + (f"-{c['own_cover']}" if c["own_cover"] else ""), stars=c["own_stars"], hidden=put_aside(c), panels=c["kind"] == "comic" and c["state"] == "done", progress=_progress(c), **more)
 
 
 def _links(path, limit, offset, total, **values):
@@ -206,13 +207,26 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
         "description": "The first, prev, next and last part, when there are several", "schema": {"type": "string"}}}}})
     def comics(response: Response, q: str = Query("", max_length=500, description="Words that are all in the title, series or authors"),
                library: str | None = Query(None, description="The id of a library"), kind: Literal["comic", "book"] | None = None,
+               series: str | None = Query(None, max_length=500, description="The key of a series. Needs its library, and is in the order of the series"),
+               author: str | None = Query(None, max_length=500, description="The name of an author"),
+               id: list[str] | None = Query(None, max_length=200, description="Only these, which can be given many times. They all come at once, whatever the limit"),
                sort: Literal["title", "added"] = Query("title", description="`added` has the newest first"),
                limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), found=Depends(everything)) -> Comics:
         if library is not None:
             library_of(library, found)
+        if series is not None and library is None:
+            raise HTTPException(422, "Give the library too, as a series is one of a library")
         ids = found.search(q, library, kind, sort)
-        if offset or limit < len(ids):
-            response.headers["Link"] = _links(f"{V1}/comics", limit, offset, len(ids), q=q, library=library, kind=kind, sort=sort if sort != "title" else None)
+        for some in ([] if id is None else [id]), ([] if author is None else [found.by(library, author)]):
+            for only in map(set, some):
+                ids = [i for i in ids if i in only]
+        if series is not None:
+            there = set(ids)
+            ids = [i for i in found.volumes(library, series)[1] if i in there]
+        if id is not None:      # no links, which would have all of them in a header
+            limit, offset = 200, 0
+        elif offset or limit < len(ids):
+            response.headers["Link"] = _links(f"{V1}/comics", limit, offset, len(ids), q=q, library=library, kind=kind, series=series, author=author, sort=sort if sort != "title" else None)
         return Comics(items=[_shown(c) for c in found.details(ids[offset:offset + limit])], total=len(ids), limit=limit, offset=offset)
 
     @serve("GET", "/comics/{comic_id}", "getComic", "One comic or book, with its description", 404, 422)
@@ -241,8 +255,8 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
     def delete_progress(comic=Depends(readable), me=Depends(reader)) -> None:
         store.set_finished(me["id"], comic["id"], False)
 
-    def parts(kind):
-        return create_model(f"{kind.__name__}s", __base__=Items[kind], limit=(int, ...), offset=(int, ...))
+    def parts(kind, name=None):
+        return create_model(name or f"{kind.__name__}s", __base__=Items[kind], limit=(int, ...), offset=(int, ...))
 
     def paged(response, path, items, limit, offset, **values):
         """One part of a list that is all here."""
@@ -251,6 +265,7 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
         return {"items": items[offset:offset + limit], "total": len(items), "limit": limit, "offset": offset}
 
     own.add(store, serve, reader, readable, everything, whole, paged, parts)
+    browse.add(serve, shared, reader, readable, everything, library_of, Comic, _shown, paged, parts)
     manage.add(serve, shared, reader, paged, parts)
 
     def sent(kind, what):

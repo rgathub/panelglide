@@ -33,7 +33,6 @@ from .bodies import (
     Number,
     OldName,
     Page,
-    Panel,
     Panels,
     Password,
     Person,
@@ -43,6 +42,7 @@ from .bodies import (
     Title,
     Year,
 )
+from .browse import PagePanels, page_of
 from .checkup import checkup, keep
 from .own import moment
 from .pages import picture
@@ -260,22 +260,6 @@ class ChangedGenre(BaseModel):
 
 class GenreAgain(BaseModel):
     name: str = Field(min_length=1, max_length=1000)
-
-
-class PagePanels(BaseModel):
-    number: int = Field(description="Of the page, from 0")
-    width: int | None
-    height: int | None
-    mode: Literal["panels", "full"] = Field(description="`full` for a page that is shown whole")
-    panels: list[Panel] = Field(description="In reading order, as fractions of the page")
-    corrected: bool = Field(description="Whether someone corrected this page")
-
-
-class ComicPanels(BaseModel):
-    version: str = Field(description="Of the file they are from")
-    direction: Literal["ltr", "rtl"]
-    items: list[PagePanels]
-    total: int
 
 
 class NewPanels(Panels):
@@ -729,16 +713,7 @@ def add(serve, shared, reader, paged, parts):
             raise HTTPException(409, "The panels of this comic have not been found yet")
         return found
 
-    def page_of(number, p):
-        return PagePanels(number=number, width=p["width"], height=p["height"], mode=p["mode"], corrected=bool(p.get("corrected")),
-                          panels=[Panel.model_construct(**{k: b[k] for k in "xywh"}) for b in p["panels"]] if p["mode"] == "panels" else [])
-
     wait = {409: "The panels have not been found yet, or the file has changed"}
-
-    @do("GET", "/comics/{comic_id}/panels", "getPanels", "The panels of all pages", 404, 409, 422, says=wait)
-    def panels(comic=Depends(comic_only)) -> ComicPanels:
-        found = ready(comic)
-        return ComicPanels(version=comic["fingerprint"], direction=comic["direction"], items=[page_of(i, p) for i, p in enumerate(found)], total=len(found))
 
     def fixed(comic, number, version, fix):
         found = ready(comic)
