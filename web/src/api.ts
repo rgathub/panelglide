@@ -3,13 +3,14 @@ import { t } from "./i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Comic, Shelf } from "./types";
 
-type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; /** Sent as it is, instead of a body. */ file?: Blob; keepalive?: boolean; /** The answer as bytes. */ bytes?: boolean; signal?: AbortSignal; /** For each try, in milliseconds. */ timeout?: number };
+type Options = { method?: "GET" | "POST" | "PUT" | "DELETE"; /** A function is called for each try. */ body?: unknown; /** Sent as it is, instead of a body. */ file?: Blob; keepalive?: boolean; /** The answer as bytes. */ bytes?: boolean; signal?: AbortSignal; /** For each try, in milliseconds. */ timeout?: number; /** Fails when signed out, and does not wait for the sign-in. */ now?: boolean };
 
 let who = "", leaving = false;
 /** The page is about to load again for someone else, so nothing may hold it. */
 export const isLeaving = () => leaving;
 /** From now on requests are for this user, and the server refuses them once someone else is signed in. */
 export const actAs = (user: string) => { who = user; };
+export const actingAs = () => who;
 
 let signedIn: (() => void) | null = null, waiting: Promise<void> | null = null;
 let showSignIn: (show: boolean) => void = () => {};
@@ -75,7 +76,7 @@ export function api<T = null>(path: string, options: Options = {}): Promise<T> {
   return options.method && options.method !== "GET" ? track(answer) : answer;
 }
 
-async function call<T>(path: string, { method = "GET", body, file, keepalive, bytes, signal, timeout }: Options): Promise<T> {
+async function call<T>(path: string, { method = "GET", body, file, keepalive, bytes, signal, timeout, now }: Options): Promise<T> {
   for (;;) {
     if (leaving) return new Promise(() => {});
     const content = typeof body === "function" ? body() : body;
@@ -89,7 +90,9 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
     if (response.status === 401) {
       const { ended } = (await response.json().catch(() => null)) ?? {};
       if (ended) await onEnded().catch(() => {});
-      await askToSignIn();
+      const signed = askToSignIn();
+      if (now) throw new Refused(t("The server answered {{status}}", { status: "401" }), 401);
+      await signed;
     }
     else if (!response.ok) {
       const e = await problem(response);

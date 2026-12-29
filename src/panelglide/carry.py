@@ -23,6 +23,7 @@ DC, OPF = "http://purl.org/dc/elements/1.1/", "http://www.idpf.org/2007/opf"
 EMPTY = f'<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="{OPF}" version="2.0">\n  <metadata xmlns:dc="{DC}" xmlns:opf="{OPF}"/>\n</package>'.encode()
 ROLES = {"Writer": "aut", "Penciller": "ill", "Inker": "ink", "Colorist": "clr", "Letterer": "ltr", "CoverArtist": "cov", "Editor": "edt"}
 PIECE = 1024 * 1024
+MOST_ELEMENTS = 20_000      # of details in one file
 SMALL = 0xFFFF_FFFF - 64 * PIECE       # beyond this a ZIP needs its larger form
 
 
@@ -48,6 +49,12 @@ def with_package(data, now):
         root.insertBefore(doc.createElementNS(OPF, f"{root.prefix}:metadata" if root.prefix else "metadata"), root.firstChild)
     said = _package(parsed(data or EMPTY, doctype=True))
     meta = doc.getElementsByTagNameNS("*", "metadata")[0]
+    if len(meta.getElementsByTagNameNS("*", "*")) > MOST_ELEMENTS:
+        raise ValueError("too many details")
+    about = {}      # what is said about another one, by the id of that
+    for m in meta.getElementsByTagNameNS("*", "meta"):
+        if of := m.getAttribute("refines"):
+            about.setdefault(of, []).append(m)
     changed = data is None
 
     def tags(name):
@@ -57,9 +64,11 @@ def with_package(data, now):
         return [e for e in meta.getElementsByTagNameNS("*", "meta") if e.getAttribute("name") in names or having and all(e.getAttribute(k) == v for k, v in having.items())]
 
     def drop(some):
-        for e in some:
+        some = list(some)
+        while some:
+            e = some.pop()
             if key := e.getAttribute("id"):
-                drop([m for m in meta.getElementsByTagNameNS("*", "meta") if m.getAttribute("refines") == f"#{key}"])
+                some += about.pop(f"#{key}", ())
             if e.parentNode:
                 e.parentNode.removeChild(e)
 
@@ -151,6 +160,8 @@ def with_info(data, now):
     if not doc:
         data, doc = None, minidom.parseString(b"<ComicInfo/>")
     said, root = comicinfo(data or b""), doc.documentElement
+    if len(root.childNodes) > MOST_ELEMENTS:
+        raise ValueError("too many details")
     clean = lambda names: [" ".join(n.replace(",", " ").split()) for n in names]
 
     def put(name, text):
@@ -179,7 +190,8 @@ def with_info(data, now):
                 put(name, "")
     if "authors" in now:
         pairs = [[clean([name])[0], role] for name, role in now.get("roles") or [] if role in CREATORS]
-        pairs += [[name, "Writer"] for name in clean(now["authors"]) if name not in {p[0] for p in pairs}]       # what is not known is most likely
+        known = {p[0] for p in pairs}
+        pairs += [[name, "Writer"] for name in clean(now["authors"]) if name not in known]       # what is not known is most likely
         if clean(now["authors"]) != said.get("creators", []) or sorted(pairs) != sorted(said.get("roles", [])):
             for role in CREATORS:
                 put(role, ", ".join(name for name, what in pairs if what == role))
@@ -343,7 +355,12 @@ def library(titles):
             if not alone and at.with_suffix(".opf") in taken:       # the same name with another ending
                 at = at.with_name(f"{at.name}.x")
             taken.add(at.with_suffix(".opf"))
-            yield str(at.with_name("metadata.opf") if alone else at.with_suffix(".opf")), with_package(_beside(file) if alone else None, _shown(now() if callable(now) else now))
+            said = _shown(now() if callable(now) else now)
+            try:
+                data = with_package(_beside(file) if alone else None, said)
+            except (ValueError, RecursionError):        # its own metadata.opf is not sound, which must not stop the others
+                data = with_package(None, said)
+            yield str(at.with_name("metadata.opf") if alone else at.with_suffix(".opf")), data
             if cover and cover.is_file():
                 yield str(at.with_name("cover.jpg") if alone else at.with_suffix(".jpg")), cover.read_bytes()
     return zipped(files())

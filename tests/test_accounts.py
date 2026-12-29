@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -34,9 +35,11 @@ def test_passwords_are_salted_and_not_kept():
     assert not matches("pess", one) and not matches("", None) and not matches("", "")
 
 
-def test_fresh_install_opens_only_the_form_for_a_new_password(store, library):
+def test_fresh_install_opens_only_the_form_for_a_new_password(store, library, capsys):
     c = start(store, library)
-    r = c.post("/api/login", json={"name": " Admin ", "password": STANDARD})
+    first = re.search(r"password ([a-z0-9-]{19}),", capsys.readouterr().out)[1]
+    assert sign_in(c, STANDARD) == 401
+    r = c.post("/api/login", json={"name": " Admin ", "password": first})
     assert r.json() == {"id": "admin", "must_change": True}
     assert c.get("/api/me").json() == {"id": "admin", "name": "admin", "admin": True, "fix": True, "edit": True, "upload": False, "download": True, "share": True, "watch": True, "whole_page": False, "near_end": True, "must_change": True, "version": __version__, "update": None, "settings": None, "looks": [], "languages": {}, "libraries": []}
     for route in c.app.routes:
@@ -49,7 +52,7 @@ def test_fresh_install_opens_only_the_form_for_a_new_password(store, library):
     assert own(c, STANDARD) == 422 and own(c, "short") == 422
     assert own(c, NEW) == 204 and c.get("/api/comics").status_code == 200
     again = start(store, library)
-    assert sign_in(again, STANDARD) == 401 and sign_in(again, NEW) == 200
+    assert sign_in(again, first) == 401 and sign_in(again, NEW) == 200 and "password" not in capsys.readouterr().out
 
 
 def test_password_setting_counts_only_the_first_time(store, library):
@@ -160,9 +163,10 @@ def test_reset_command_while_the_app_runs(client, store, library):
     sign_in(client)
     env = {**os.environ, "PANELGLIDE_DATA": str(store.data), "PANELGLIDE_LIBRARY": str(library), "PYTHONPATH": SRC}
     done = subprocess.run([sys.executable, "-m", "panelglide", "reset-admin"], env=env, capture_output=True, text=True, timeout=60)
-    assert done.returncode == 0 and STANDARD in done.stdout, done
+    made = re.search(r"password ([a-z0-9-]{19}),", done.stdout)
+    assert done.returncode == 0 and made, done
     assert client.get("/api/me").status_code == 401
-    assert client.post("/api/login", json={"name": "admin", "password": STANDARD}).json()["must_change"]
+    assert client.post("/api/login", json={"name": "admin", "password": made[1]}).json()["must_change"]
 
 
 @pytest.mark.parametrize("wrong", ["reset", "reset-admin now"])

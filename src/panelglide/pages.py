@@ -56,6 +56,8 @@ def page_names(path, comic):
 
 
 class PageCache:
+    """The names have the id of the comic: another file can be made to have the same fingerprint, and its pages are not those of this one."""
+
     def __init__(self, folder, limit):
         self.folder, self.limit = Path(folder), limit
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -70,7 +72,7 @@ class PageCache:
         names = page_names(path, comic)
         if not 0 <= number < len(names):
             raise IndexError(number)
-        return self._cached(f"{comic['fingerprint'][:32]}-{number}", WIDTHS, width,
+        return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-{number}", WIDTHS, width,
                             lambda: read_page(path, names[number]))
 
     def cover(self, path, comic, width, found=False, own=None):
@@ -83,7 +85,7 @@ class PageCache:
         if comic["cover_page"] is not None and comic["kind"] == "comic" and not found:
             try:
                 name = page_names(path, comic)[comic["cover_page"]]
-                return self._cached(f"{comic['fingerprint'][:32]}-cover-{comic['cover_page']}", COVER_WIDTHS, width,
+                return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-cover-{comic['cover_page']}", COVER_WIDTHS, width,
                                     lambda: read_page(path, name))
             except (ArchiveError, OSError, IndexError):
                 pass
@@ -96,11 +98,11 @@ class PageCache:
         except (ArchiveError, OSError):
             pass
         if comic["kind"] == "book":
-            return self._cached(f"{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda: epub.cover(path))
+            return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda: epub.cover(path))
         names = page_names(path, comic)
         if not names:
             raise ArchiveError("no pages")
-        return self._cached(f"{comic['fingerprint'][:32]}-cover", COVER_WIDTHS, width,
+        return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-cover", COVER_WIDTHS, width,
                             lambda: read_page(path, names[0]))
 
     def beside(self, path, comic, file):

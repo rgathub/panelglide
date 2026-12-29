@@ -9,6 +9,7 @@ from pathlib import Path
 
 import helpers
 import pytest
+from epubs import comic as epub_comic
 from helpers import begin, colour, comic, made, person, read_only, rows, send, sign_in, sums
 from PIL import Image
 
@@ -1078,3 +1079,38 @@ def test_never_into_a_folder_that_scans_skip(client, store, folders):
     assert inside(root) == ["Alan Moore (2)/Lost Girls/Lost Girls 1/lost.cbz", "Alan Moore/.ignore"]
     scan(store, folders, "uploads")
     assert not client.get(f"/api/comics/{key}").json()["missing"]
+
+
+def test_an_upload_takes_the_name_of_no_other_title_whatever_the_ending(client, store, folders):
+    epub_comic(folders.mount / "uploads" / "Same.epub", metadata="<dc:title>The real one</dc:title>")
+    scan(store, folders, "uploads")
+    assert titles(client) == ["The real one"]
+    assert send(client, "same.cbz", comic()).json()["name"] == "same (2).cbz"
+    scan(store, folders, "uploads")
+    assert "The real one" in titles(client) and len(titles(client)) == 2
+
+
+def test_a_file_that_only_looks_the_same_is_added(client, monkeypatch):
+    monkeypatch.setattr(module, "fingerprint", lambda path, size: "same")
+    monkeypatch.setattr(scanning, "fingerprint", lambda path, size: "same")
+    one, two = comic(70), comic(71)
+    assert len(one) == len(two) and one != two
+    assert send(client, "One.cbz", one).json()["known"] is False
+    assert send(client, "Two.cbz", two).json()["known"] is False
+    assert send(client, "Three.cbz", one).json()["known"] is True
+
+
+def test_a_scan_leaves_an_upload_alone_until_it_is_added(client, store, folders, monkeypatch):
+    """Else it takes the place of a comic that is gone, with its tags and its rating."""
+    old = send(client, "Gone.cbz", comic(70)).json()["id"]
+    client.put("/api/ages", json={"comics": [old], "age": 18})
+    (folders.mount / "uploads" / "Gone.cbz").unlink()
+    (folders.mount / "uploads" / "Other.cbz").write_bytes(comic(75))
+    scan(store, folders, "uploads")
+    real = module.add
+    def slowly(*args, **more):
+        scan(store, folders, "uploads")
+        return real(*args, **more)
+    monkeypatch.setattr(module, "add", slowly)
+    new = send(client, "Gone.cbz", comic(71)).json()["id"]
+    assert new != old and store.comic(new)["age_set"] is None and store.arriving == set()

@@ -80,10 +80,13 @@ function chance(id: string, seed: number): number {
 
 export const decade = (year: number) => String(Math.floor(year / 10) * 10);
 
+/** What this has for a name from a file, which can also be "constructor". */
+export const own = <T,>(all: Record<string, T> | null | undefined, name: string): T | undefined => (all && Object.hasOwn(all, name) ? all[name] : undefined);
+
 /** How a name sorts by last name: as the files say, or by its last word. */
 export function sortName(c: Pick<Comic, "sorts"> | undefined, name: string): string {
   const words = name.split(/\s+/).filter(Boolean);
-  return c?.sorts?.[name] ?? (name.includes(",") || words.length < 2 ? name : `${words.at(-1)}, ${words.slice(0, -1).join(" ")}`);
+  return own(c?.sorts, name) ?? (name.includes(",") || words.length < 2 ? name : `${words.at(-1)}, ${words.slice(0, -1).join(" ")}`);
 }
 /** 20110300 for March 2011, so that the date decides within a year. */
 const dated = (c: Comic) => (c.year === null ? null : Number(`${c.year}${(c.published ?? "").slice(5, 7).padEnd(2, "0")}${(c.published ?? "").slice(8, 10).padEnd(2, "0")}`));
@@ -224,7 +227,7 @@ export type AuthorSort = keyof typeof AUTHOR_SORTS;
 export type Author = [name: string, comics: Comic[]];
 /** `letter` is one that `letterOf` gives, or nothing for all. */
 export function arrangeAuthors(list: Author[], by: AuthorSort, descending: boolean, letter: string): Author[] {
-  const named = ([name, comics]: Author) => (by === "surname" ? sortName(comics.find((c) => c.sorts?.[name]), name) : name), alphabetic = by === "name" || by === "surname";
+  const named = ([name, comics]: Author) => (by === "surname" ? sortName(comics.find((c) => own(c.sorts, name)), name) : name), alphabetic = by === "name" || by === "surname";
   const sign = descending ? -1 : 1, value = ([, comics]: Author) => (by === "added" ? comics.reduce((most, c) => Math.max(most, c.added), 0) : comics.length);
   return list.map((a) => ({ a, n: named(a), v: alphabetic ? 0 : value(a) })).filter(({ n }) => !letter || letterOf(n) === letter)
     .sort((x, y) => (alphabetic ? sign * byName(x.n, y.n) : sign * (x.v - y.v) || byName(x.n, y.n))).map(({ a }) => a);

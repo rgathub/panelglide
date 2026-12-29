@@ -66,3 +66,14 @@ test("an error page of what is in front of the server is not its answer", async 
     expect([unreachable(error), refusedWith(error, 404), isAnswering()]).toEqual([false, status === 404, true]);
   }
 });
+
+
+test("what is kept anyway does not wait for the sign-in", async () => {
+  const { api, onSignIn } = await import("./api");
+  const show = vi.fn();
+  onSignIn(show);
+  answers = [[401, {}]];
+  const error = await api("comics/1/place", { method: "PUT", body: {}, now: true }).catch((e) => e);
+  expect(error.status).toBe(401);
+  expect(show).toHaveBeenCalledWith(true);
+});

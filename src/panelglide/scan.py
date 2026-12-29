@@ -17,7 +17,7 @@ from .accounts import ADMIN
 from .archive import ArchiveError, read_comicinfo
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, look_again, no_author, write
-from .epub import is_one, look
+from .epub import closed, is_one, look
 from .libraries import MAIN, MARKER, Folders, is_text
 from .lists import fill
 from .shelves import composed
@@ -67,8 +67,11 @@ class _Text(HTMLParser):
             self.parts.append(data.replace("\0", ""))
 
 
+MAX_HTML = 200_000      # of a description
+
+
 def plain(html):
-    parser = _Text()
+    html, parser = closed(html[:MAX_HTML]), _Text()
     try:
         parser.feed(html)
         parser.close()
@@ -117,6 +120,7 @@ def _stars(text, most):
 
 COLUMN = "calibre:user_metadata"
 MOST_COLUMNS, LONGEST = 30, 200
+MOST_NAMES = 1000       # authors, tags and such of one title
 MOST_EXACT = 2 ** 53        # beyond this a browser rounds
 EXTRAS = ("published", "sorts", "own", "more")      # what is only shown, and never corrected
 
@@ -184,7 +188,7 @@ def comicinfo(data):
     values = {e.tag.rsplit("}", 1)[-1]: (e.text or "").strip() for e in root}
 
     def split(*names):
-        return list(dict.fromkeys(p.strip() for n in names for p in values.get(n, "").split(",") if p.strip()))
+        return list(dict.fromkeys(p.strip() for n in names for p in values.get(n, "").split(",") if p.strip()))[:MOST_NAMES]
 
     found = {}
     for key, name in (("title", "Title"), ("series", "Series"), ("publisher", "Publisher")):
@@ -251,7 +255,8 @@ def metadata(path, relative, info=None, opf=True, inside=None):
     found["authors"] = ", ".join(found["creators"])
     found.setdefault("roles", [])
     # Without a metadata.opf, what it said before stays: None
-    sorts = {name: how for name, how in ((composed(name), how) for name, how in found.pop("sorted", {}).items()) if name in found["creators"] and how != _guessed(name)}
+    creators = set(found["creators"])
+    sorts = {name: how for name, how in ((composed(name), how) for name, how in found.pop("sorted", {}).items()) if name in creators and how != _guessed(name)}
     more = {name: found.pop(name) for name in ("ids", "web", "count", "arc_numbers") if name in found}
     for name, value in (("sorts", sorts), ("own", found.pop("own", None)), ("more", more)):
         found[name] = composed(json.dumps(value, ensure_ascii=False)) if value else "" if there else None
@@ -287,7 +292,10 @@ def described(store, path, relative, mark, opf=True):
     """The details of this file, what `kind` it is, and the number of chapters of a book."""
     epub = _epub(store, path, mark)
     book = epub["kind"] == "book"
-    found = metadata(path, relative, {} if book else _info(store, path, mark), opf, epub["details"])
+    info = _info(store, path, mark)
+    if book:        # its ComicInfo.xml is about a comic, but who may see it stays
+        info = {name: value for name, value in info.items() if name in ("age", "unread")}
+    found = metadata(path, relative, info, opf, epub["details"])
     return {**found, "kind": epub["kind"], "chapters": epub["chapters"] if book else 0}
 
 
@@ -319,7 +327,7 @@ def _package(root):
     found = {}
 
     def texts(tag):
-        return [e.text.strip() for e in root.iter(DC + tag) if e.text and e.text.strip()]
+        return [e.text.strip() for e in root.iter(DC + tag) if e.text and e.text.strip()][:MOST_NAMES]
 
     metas = {e.get("name"): e.get("content") for e in root.iter(OPF + "meta")}
     if titles := texts("title"):
@@ -615,9 +623,10 @@ def _put(db, library, entry, before, stale=None, after=lambda db, comic_id: None
         db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE id=?", (there["id"],))
     entry = keep(db, comic_id, entry, library)
     values = {**_values(entry), "id": comic_id, "library": library, "uploaded": stale is not None}
-    if before and before["library"] != library:     # who could see it in a library that was removed may see its new one
+    if before and before["library"] != library:
+        # Who could see the whole mount before version 9 may see its folders. Not who had another library that was removed: this one can hold much more
         db.execute("INSERT OR IGNORE INTO user_libraries SELECT u.user_id, ? FROM user_libraries u JOIN libraries l "
-                   "ON l.id=u.library_id WHERE l.id=? AND l.removed=1", (library, before["library"]))
+                   "ON l.id=u.library_id WHERE l.id=? AND l.removed=1 AND (l.folder='' OR l.folder LIKE '/%')", (library, before["library"]))
     if before and before["library"] != library:
         _take_twins(db, comic_id, before)
     if before:
@@ -632,6 +641,9 @@ def _put(db, library, entry, before, stale=None, after=lambda db, comic_id: None
         _set_kind(db, comic_id, entry, None)
         # The admin rated this same file before, as another copy or one that was deleted
         db.execute("UPDATE comics SET age_set=(SELECT max(age_set) FROM comics WHERE size=:size AND fingerprint=:fingerprint) WHERE id=:id", values)
+        if stale is None:       # nor does it lose its tags, such as one from the trash whose file was sent again. An upload would tell of a hidden copy
+            db.execute("INSERT OR IGNORE INTO tagged (tag_id, comic_id) SELECT t.tag_id, :id FROM tagged t JOIN comics c ON c.id=t.comic_id "
+                       "WHERE c.size=:size AND c.fingerprint=:fingerprint AND c.library=:library", values)
     _save_lists(db, comic_id, entry)
     look_again(db, comic_id)
     after(db, comic_id)
@@ -756,6 +768,9 @@ def _update(db, old, entry, seen, panels):
     _save_lists(db, old["id"], entry)
     _set_kind(db, old["id"], entry, old)
     if old["fingerprint"] != mark:
+        # The stricter of what the admin said about this title, and about this file at another place
+        db.execute("UPDATE comics SET age_set=(SELECT max(age_set) FROM comics WHERE id=:id OR size=:size AND fingerprint=:mark) WHERE id=:id",
+                   {"id": old["id"], "size": entry["size"], "mark": mark})
         db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, page_count=0, priority=max(priority, 0), cover_page=? "
                    "WHERE id=? AND kind='comic'", (entry["cover_page"], old["id"]))
     # One that was in line stays there, unless its file was gone
@@ -808,6 +823,9 @@ def scan(store, folders, library=MAIN, panels=True):
 
     def look(path, twin):
         relative = path.relative_to(library).as_posix()
+        if (key, relative) in store.arriving:       # an upload that is being added, with what its user may do
+            found.add(relative)
+            return
         old = known.get(relative)
         try:
             stat = path.stat()

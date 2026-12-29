@@ -3,6 +3,7 @@
 Pieces are kept in a hidden folder there, which scans skip. A file gets its name only once it is complete and opens as a
 comic, and never takes the name of another."""
 import errno
+import filecmp
 import hashlib
 import json
 import os
@@ -12,6 +13,7 @@ import threading
 import time
 import unicodedata
 import uuid
+from pathlib import Path
 
 from .access import rule
 from .accounts import ADMIN
@@ -19,8 +21,8 @@ from .archive import ArchiveError, decode, list_pages, read_page
 from .details import SCANNED
 from .epub import LOCKED
 from .libraries import MARKER
-from .pages import picture
-from .scan import MAX_OPF, OPF, add, fingerprint, ignored, parsed, told, unknown, what
+from .pages import DECODING, picture
+from .scan import COMICS, EPUB, MAX_OPF, OPF, add, fingerprint, ignored, parsed, told, unknown, what
 
 PIECES = ".panelglide-incoming"
 KEY = re.compile("[0-9a-f]{32}")
@@ -378,7 +380,8 @@ class Uploads:
                 pages = list_pages(file)
                 if not pages:
                     raise ArchiveError("no pages")
-                decode(read_page(file, pages[0]))
+                with DECODING:
+                    decode(read_page(file, pages[0]))
         except ArchiveError as e:
             print(f"upload refused: {about['name']}: {e}", flush=True)
             self._drop(pieces, key)
@@ -390,23 +393,24 @@ class Uploads:
             self._drop(pieces, key)
             raise Problem(422, LOCKED)
         with self.finishing:
-            if same := self._same(user, about["size"], mark):
+            if same := self._same(user, file, about["size"], mark):
                 self._drop(pieces, key)
                 return {"name": about["name"], "id": same, "known": True}
             with self.store.db() as db:
                 before = {r["id"] for r in db.execute("SELECT id FROM comics WHERE library=? AND size=? AND fingerprint=?",
                                                       (library, about["size"], mark))}
-            details, made, sums = about.get("details"), [], {}
+            details, made, sums, arriving = about.get("details"), [], {}, set()
             try:
                 if details:
                     known = told(self.store, file, mark, pieces / f"{key}.opf")
                     folder = self._folder(root, {field: value if field not in details["guessed"] or unknown(known, field) else known[SCANNED.get(field, field)]
                                                  for field, value in details["values"].items()}, made)
                     sums = self._bring(pieces, key, folder)
-                    self._link(file, folder / about["name"])
                     name = (folder / about["name"]).relative_to(root).as_posix()
+                    self._announce(arriving, library, name)
+                    self._link(file, folder / about["name"])
                 else:
-                    name = self._name(file, root, about["name"])
+                    name = self._name(file, root, about["name"], lambda name: self._announce(arriving, library, name))
                 try:
                     if details:
                         comic = add(self.store, self.folders, library, name, user, before, sent={**details, "beside": sums})
@@ -418,6 +422,8 @@ class Uploads:
             except BaseException:
                 self._unmake(made)
                 raise
+            finally:
+                self.store.arriving.difference_update(arriving)
             self._drop(pieces, key)
         # "Name (2)" would tell them that there is another, which they may not see
         return {"name": name if user["id"] == ADMIN and not details else about["name"], "id": comic if self.store.seen(user, comic) else None, "known": False,
@@ -481,13 +487,20 @@ class Uploads:
             except OSError:     # someone else uses it by now
                 return
 
-    def _same(self, user, size, mark):
-        """This very file, if it is in a library where the user can see it."""
+    def _same(self, user, file, size, mark):
+        """This very file, if it is in a library where the user can see it. Its fingerprint is only of both ends."""
         allowed, values = rule(user)
         with self.store.db() as db:
             rows = db.execute("SELECT c.id, c.path, l.folder FROM comics c JOIN libraries l ON l.id=c.library "
                               f"WHERE c.missing=0 AND c.size=? AND c.fingerprint=? AND {allowed}", (size, mark, *values)).fetchall()
-        return next((r["id"] for r in rows if self.folders.path(r).exists()), None)
+        return next((r["id"] for r in rows if self._equal(file, self.folders.path(r))), None)
+
+    @staticmethod
+    def _equal(one, other):
+        try:
+            return filecmp.cmp(one, other, shallow=False)
+        except OSError:
+            return False
 
     @staticmethod
     def _take_back(file, target, same):
@@ -501,17 +514,26 @@ class Uploads:
         except FileNotFoundError:
             pass
 
-    def _name(self, file, root, wanted):
-        """Give the finished file its name, or the next free one."""
+    def _announce(self, arriving, library, name):
+        """A scan leaves this file alone until it is added. Else it could take it for a comic that is gone, with its tags and rating."""
+        arriving.add((library, name))
+        self.store.arriving.add((library, name))
+
+    def _name(self, file, root, wanted, announce):
+        """Give the finished file its name, or the next free one. An EPUB is hidden by a CBZ of its name, so any ending counts."""
         stem, _, kind = wanted.rpartition(".")
+        taken = {Path(name).stem.lower() for name in os.listdir(root) if name.lower().endswith((*COMICS, EPUB))}
         n = 1
         while True:
             name = wanted if n == 1 else f"{stem} ({n}).{kind}"
-            try:
-                self._link(file, root / name)
-                return name
-            except FileExistsError:
-                n += 1
+            if Path(name).stem.lower() not in taken:
+                announce(name)
+                try:
+                    self._link(file, root / name)
+                    return name
+                except FileExistsError:
+                    pass
+            n += 1
 
     @staticmethod
     def _link(file, target):

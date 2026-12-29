@@ -3,6 +3,7 @@ import xml.etree.ElementTree as ET
 from xml.parsers import expat
 
 MAX_NAMESPACE = 100
+DEEPEST = 200       # elements in each other. What reads them calls itself for each
 
 
 def legal(text):
@@ -23,6 +24,15 @@ def parsed(data, doctype=False):
     def namespace(_, uri):
         if len(uri or "") > MAX_NAMESPACE:       # repeated in the name of every element
             raise ValueError("a namespace is too long")
+    depth = 0
+    def enter(*_):
+        nonlocal depth
+        depth += 1
+        if depth > DEEPEST:
+            raise ValueError("too many elements in each other")
+    def leave(_):
+        nonlocal depth
+        depth -= 1
     check = expat.ParserCreate(namespace_separator="}")        # looking for the text is not enough: the file can be in UTF-16
     if doctype:
         check.EntityDeclHandler = refuse
@@ -30,6 +40,7 @@ def parsed(data, doctype=False):
     else:
         check.StartDoctypeDeclHandler = refuse
     check.StartNamespaceDeclHandler = namespace
+    check.StartElementHandler, check.EndElementHandler = enter, leave
     try:
         check.Parse(data, True)
         return ET.fromstring(data)

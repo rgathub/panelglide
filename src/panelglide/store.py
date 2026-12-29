@@ -6,12 +6,12 @@ import sqlite3
 import threading
 import time
 import uuid
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
 from . import details, keys, names
 from .access import rule
-from .accounts import ADMIN, STANDARD, hashed
+from .accounts import ADMIN, STANDARD, hashed, made_up
 from .finders import DONE_BY, OWN, SURENESS, by
 from .order import order
 from .shelves import folded, series_key
@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS comics (
   sorts TEXT NOT NULL DEFAULT '', own TEXT NOT NULL DEFAULT '', more TEXT NOT NULL DEFAULT '', UNIQUE (library, path));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE INDEX IF NOT EXISTS same_file ON comics (size, fingerprint);
+CREATE INDEX IF NOT EXISTS shelved ON comics (library, missing, kind, state);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, password TEXT NOT NULL DEFAULT '',
   must_change INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, fix INTEGER NOT NULL DEFAULT 0,
@@ -114,7 +115,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 35    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 36    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -329,6 +330,8 @@ TO_VERSION_35 = """
 ALTER TABLE comics ADD COLUMN finder TEXT;
 UPDATE comics SET finder='pair-1' WHERE splits IS NOT NULL;
 """
+TO_VERSION_36 = "CREATE INDEX IF NOT EXISTS shelved ON comics (library, missing, kind, state);"      # for counting
+LISTING = threading.Lock()     # several long lists at the same time take far longer than one after the other
 MOST_FILTERS = 50
 MOST_LOOKS = 20
 FINDER_KEYS = {finder: "own" if finder == OWN else "sure" for finder in SURENESS}      # `sure` is from before there was a choice
@@ -379,6 +382,7 @@ class Store:
         self.covers = self.data / "covers"
         self.panels.mkdir(parents=True, exist_ok=True)
         self.file = self.data / "panelglide.db"
+        self.arriving = set()       # uploads that are being added, as (library, path). Scans leave them alone
         self._prepare()
 
     def _prepare(self):
@@ -396,7 +400,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -655,7 +659,7 @@ class Store:
         allowed, values = rule(user, library)
         if only is not None:
             allowed, values = f"c.id IN ({','.join('?' * len(only))}) AND {allowed}", [*only, *values]
-        with self.db() as db:
+        with nullcontext() if beside or only is not None else LISTING, self.db() as db:
             if beside:
                 key = series_key(beside["series"])
                 spelled = [r[0] for r in db.execute("SELECT DISTINCT series FROM comics WHERE library=?", (beside["library"],)) if key and series_key(r[0]) == key]
@@ -1068,11 +1072,13 @@ class Store:
     # --- users ---
 
     def first_password(self, password=None):
-        """Gives the admin this password, or the standard one, if there is none yet."""
+        """Gives the admin this password if there is none yet. Without one it makes one up, to be replaced, and returns it."""
+        made = None if password else made_up()
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT password FROM users WHERE id=?", (ADMIN,)).fetchone()[0]:
-                self._set_password(db, ADMIN, password or STANDARD)
+                self._set_password(db, ADMIN, password or made, change=bool(made))
+                return made
 
     @staticmethod
     def _end(db, user_id, but=""):
@@ -1081,13 +1087,13 @@ class Store:
         db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
 
     @classmethod
-    def _set_password(cls, db, user_id, password, but=""):
-        db.execute("UPDATE users SET password=?, must_change=? WHERE id=?", (hashed(password), password == STANDARD, user_id))
+    def _set_password(cls, db, user_id, password, but="", change=False):
+        db.execute("UPDATE users SET password=?, must_change=? WHERE id=?", (hashed(password), change or password == STANDARD, user_id))
         db.execute("DELETE FROM keys WHERE user_id=?", (user_id,))
         cls._end(db, user_id, but)
 
-    def set_password(self, user_id, password, before=None, but=""):
-        """Also ends every session of this user. Returns it as it is stored.
+    def set_password(self, user_id, password, before=None, but="", change=False):
+        """With `change` they have to choose another. Also ends every session of this user. Returns it as it is stored.
 
         With `before`, the one they had as it was stored, it is None if that was changed meanwhile."""
         with self.db() as db:
@@ -1095,7 +1101,7 @@ class Store:
             now = db.execute("SELECT password FROM users WHERE id=?", (user_id,)).fetchone()
             if not now or (before is not None and now[0] != before):
                 return None
-            self._set_password(db, user_id, password, but)
+            self._set_password(db, user_id, password, but, change)
             return db.execute("SELECT password FROM users WHERE id=?", (user_id,)).fetchone()[0]
 
     def user(self, user_id):

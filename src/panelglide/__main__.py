@@ -10,7 +10,7 @@ from pathlib import Path
 import uvicorn
 
 from . import worker
-from .accounts import ADMIN, STANDARD
+from .accounts import ADMIN, made_up
 from .finders import Finders
 from .libraries import Folders
 from .match import Providers
@@ -74,8 +74,8 @@ def main():
     except Exception as e:
         sys.exit(f"Cannot use the data folder {data}: {e}")
     if sys.argv[1:]:
-        store.set_password(ADMIN, STANDARD)
-        sys.exit(print(f"Sign in as {ADMIN} with the password {STANDARD}, then choose a new one."))
+        store.set_password(ADMIN, made := made_up(), change=True)
+        sys.exit(print(f"Sign in as {ADMIN} with the password {made}, then choose a new one."))
     library = Folders(library)
     finders = Finders(setting("MODELS", str(data / "models")))
     scanner = Scanner(store, library, finders)

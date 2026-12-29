@@ -277,7 +277,7 @@ def test_a_cover_that_goes_before_it_could_say_how_to_clean_up(page, server):
     # Preact runs effects only after painting, which a slow device does late
     page.add_init_script("""const later = window.setTimeout, paint = window.requestAnimationFrame;
         window.requestAnimationFrame = (f) => window.slow ? 0 : paint(f);
-        window.setTimeout = (f, ms, ...a) => later(f, window.slow && (ms === 35 || ms === 100) ? 3000 : ms, ...a);""")
+        window.setTimeout = (f, ms, ...a) => later(f, window.slow && (ms === 36 || ms === 100) ? 3000 : ms, ...a);""")
     page.goto(server.url + "/#/library")
     page.reload()
     expect(cover(page.locator("main"), "Plain")).to_be_visible()

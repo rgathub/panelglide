@@ -53,7 +53,7 @@ def test_read_without_a_connection_and_send_it_later(page, server):
     wait_until(lambda: [m["note"] for m in server.store.bookmarks("admin")] == ["On the train"])
     with server.store.db() as db:
         wait_until(lambda: db.execute("SELECT total(seconds) FROM reading").fetchone()[0] >= 1)
-    wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue')") is None)
+    wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue/admin')") is None)
     page.problems.clear()       # requests that failed without a connection
 
 
@@ -156,7 +156,7 @@ def test_a_proxy_that_says_not_found_while_the_server_is_stopped_loses_nothing(p
             page.keyboard.press("ArrowRight")
         page.wait_for_timeout(1000)
         assert f"/kept/{comic}/pages/0" in names(page)
-        assert "place/" in (page.evaluate("localStorage.getItem('panelglide-queue')") or "")
+        assert "place/" in (page.evaluate("localStorage.getItem('panelglide-queue/admin')") or "")
         page.goto("about:blank")                                                                # and opened again
         page.goto(f"{server.url}/#/read/{comic}")
         expect(here.filter(has_text="Page 1 of 3, panel 2 of 4")).to_be_attached(timeout=15_000)
@@ -173,7 +173,7 @@ def test_a_proxy_that_says_not_found_while_the_server_is_stopped_loses_nothing(p
         page.goto(f"{server.url}/")
         expect(page.get_by_role("heading", name="Recently added")).to_be_visible(timeout=20_000)
         wait_until(lambda: (row(server, "West 1")["page"], row(server, "West 1")["panel"]) == (0, 1))
-        wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue')") is None)
+        wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue/admin')") is None)
         page.goto("about:blank")
     finally:
         again.should_exit = True
@@ -247,9 +247,48 @@ def test_two_tabs_send_once(page, server):
 
     wait_until(lambda: seconds() >= 1800)
     page.wait_for_timeout(700)
-    assert page.evaluate("localStorage.getItem('panelglide-queue')") is None
+    assert page.evaluate("localStorage.getItem('panelglide-queue/admin')") is None
     with server.store.db() as db:
         assert db.execute("SELECT total(seconds), total(pages) FROM reading").fetchone()[:] == (1800, 9)
+
+
+def test_an_old_tab_does_not_hold_up_a_sign_out(page, server):
+    comic = keep(page, server)
+    page.goto(f"{server.url}/#/read/{comic}")
+    expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached()
+    listening(page)
+    page.context.clear_cookies()
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_role("dialog", name="Sign in")).to_be_visible(timeout=15_000)       # and it stays open
+    other = page.context.new_page()
+    other.goto(server.url)
+    sign_in(other, "secret")
+    expect(other.get_by_role("heading", name="Recently added")).to_be_visible()
+    other.goto(f"{server.url}/#/settings/account")
+    with server.store.db() as db:
+        before = db.execute("SELECT count(*) FROM sessions").fetchone()[0]
+    other.get_by_role("button", name="Sign out", exact=True).click()
+    expect(other.get_by_role("dialog", name="Sign in")).to_be_visible(timeout=5000)
+    with server.store.db() as db:
+        assert db.execute("SELECT count(*) FROM sessions").fetchone()[0] == before - 1
+    assert row(server, "West 1")["panel"] == 1      # what the old tab could not send went with the other one
+    page.problems.clear()
+
+
+def test_what_one_person_did_is_not_sent_for_another(page, server):
+    comic = keep(page, server)
+    make_kid(server, "West 1")
+    jobs = {f"mark/{comic}/0/0": {"kind": "mark", "comic": comic, "page": 0, "panel": 0, "note": "Mine", "at": 1}}
+    page.evaluate("(j) => localStorage.setItem('panelglide-queue/admin', JSON.stringify(j))", jobs)
+    page.context.clear_cookies()
+    page.goto("about:blank")
+    page.goto(server.url)
+    sign_in(page, NEW, "Kid")
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+    page.wait_for_timeout(700)
+    with server.store.db() as db:
+        assert db.execute("SELECT count(*) FROM bookmarks").fetchone()[0] == 0
+    page.problems.clear()
 
 
 def test_unread_elsewhere_stays_unread_when_the_connection_is_back(page, server):
@@ -260,13 +299,13 @@ def test_unread_elsewhere_stays_unread_when_the_connection_is_back(page, server)
     listening(page)
     page.keyboard.press("ArrowRight")
     page.wait_for_timeout(1500)
-    wait_until(lambda: "place/" in (page.evaluate("localStorage.getItem('panelglide-queue')") or ""))
+    wait_until(lambda: "place/" in (page.evaluate("localStorage.getItem('panelglide-queue/admin')") or ""))
     server.store.set_finished("admin", comic, False)
     page.context.set_offline(False)
     page.goto("about:blank")
     page.goto(f"{server.url}/")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
-    wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue')") is None)
+    wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue/admin')") is None)
     assert row(server, "West 1")["page"] is None
     page.problems.clear()       # requests that failed without a connection
 
@@ -281,7 +320,7 @@ def test_the_list_of_kept_comics_misses_no_change_on_a_slow_device(page, server)
         db.execute("DELETE FROM user_tags WHERE user_id=?", (kid,))
     # Preact runs effects, where the list starts to listen, only after painting
     page.add_init_script("""window.requestAnimationFrame = () => 0; const later = window.setTimeout;
-        window.setTimeout = (f, ms, ...a) => later(f, ms === 35 || ms === 100 ? 1500 : ms, ...a);""")
+        window.setTimeout = (f, ms, ...a) => later(f, ms === 36 || ms === 100 ? 1500 : ms, ...a);""")
     page.goto(f"{server.url}/#/settings/reading")
     page.reload()
     expect(page.get_by_text("Nothing is kept yet")).to_be_visible(timeout=15_000)

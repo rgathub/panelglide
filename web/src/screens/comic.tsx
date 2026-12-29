@@ -9,7 +9,7 @@ import { Cover, Direction, focused, focusTitle, Notice, useReturn } from "../car
 import { ageName } from "../ages";
 import { type Named, percent, type Whereabouts } from "../book";
 import { named } from "../languages";
-import { progress } from "../library";
+import { own, progress } from "../library";
 import { useMe } from "../me";
 import { finishedEarly, forgetEarly, keepPlace, setFinished } from "../place";
 import { Collect } from "./collections";
@@ -63,8 +63,8 @@ const ROLES: [string, string][] = [["Writer", t("Writer")], ["Penciller", t("Pen
 
 /** Who made it: by what each did when the file says, the others as plain authors. */
 function Credits({ authors, roles }: { authors: string[]; roles: Record<string, string[]> }) {
-  const plain = authors.filter((name) => !roles[name]);
-  const done = ROLES.map(([role, label]) => [label, authors.filter((name) => roles[name]?.includes(role))] as const)
+  const plain = authors.filter((name) => !own(roles, name));
+  const done = ROLES.map(([role, label]) => [label, authors.filter((name) => own(roles, name)?.includes(role))] as const)
     .filter(([, names]) => names.length);
   return (
     <>
