@@ -1,4 +1,5 @@
 """A browser, and a server with a few comics. Needs npm run build in web/, and playwright install chromium."""
+import shutil
 import socket
 import threading
 import time
@@ -26,38 +27,48 @@ def books(server):
     return server
 
 
-@pytest.fixture
-def server(tmp_path, request):
-    if not (STATIC / "index.html").is_file():
-        pytest.skip("the web app is not built")
-    mount = tmp_path / "mount"      # each folder in it is a library
+@pytest.fixture(scope="session")
+def ready(tmp_path_factory):
+    """The mount and the data of a server with a few comics, whose panels were found. Made once, as it takes longer than most tests, and copied for each."""
+    root = tmp_path_factory.mktemp("ready")
+    mount = root / "mount"      # each folder in it is a library
     library = mount / "comics"
     add_comic(library, "West 1", series="West", number=1)
     add_comic(library, "West 2", series="West", number=2)
     add_comic(library, "East 1", series="East", number=1, tag="Manga")
     add_comic(library, "Plain")
     add_comic(library, "Waiting")
-    more = mount       # `manga` can be added
-    add_comic(more / "manga", "Far 1", series="Far", number=1, tag="Manga")
-    uploads = mount / "uploads"
-    uploads.mkdir()
-    before = sums(library), sums(more / "manga")
-    store = Store(tmp_path / "data")
+    add_comic(mount / "manga", "Far 1", series="Far", number=1, tag="Manga")       # a folder that can be added
+    (mount / "uploads").mkdir()
+    store = Store(root / "data")
     model_files(store)
     store.set("finder", "pair")
     with store.db() as db:
         db.execute("UPDATE libraries SET folder='comics', removed=0 WHERE id='main'")
         db.execute("INSERT INTO libraries (id, name, folder) VALUES ('uploads', 'Uploads', 'uploads')")
-    scan(store, library.parent)
+    scan(store, mount)
     store.set_finding(True)
     with store.db() as db:
         # One after the other: the clock of Windows is too coarse for that, and titles of one moment are sorted by name
         db.execute("UPDATE comics SET added=(SELECT min(added) FROM comics)+rowid*.01")
         db.execute("UPDATE comics SET state='failed' WHERE title='Waiting'")
     while comic := store.claim():
-        worker.process(store, library.parent, comic, Detector())
+        worker.process(store, mount, comic, Detector())
     with store.db() as db:
         db.execute("UPDATE comics SET state='queued' WHERE title='Waiting'")
+    return root
+
+
+@pytest.fixture
+def server(ready, tmp_path, request):
+    if not (STATIC / "index.html").is_file():
+        pytest.skip("the web app is not built")
+    for name in ("mount", "data"):
+        shutil.copytree(ready / name, tmp_path / name)      # with the times of the files, so that a scan finds nothing new
+    mount = tmp_path / "mount"
+    library, more, uploads = mount / "comics", mount, mount / "uploads"
+    before = sums(library), sums(more / "manga")
+    store = Store(tmp_path / "data")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]

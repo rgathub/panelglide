@@ -49,7 +49,7 @@ In `src/panelglide`:
 | `routes/` | The HTTP API of the web app, one module per topic: `accounts`, `labels` (tags, genres, names, filters, collections), `libraries`, `titles`, `books`, `reading`, `details`, `matching` and `files` (uploads, downloads, trash) |
 | `guard.py` | Who is asking: signing in, sessions, and the checks that routes depend on |
 | `bodies.py`, `answers.py` | What requests may send, and the answers that several routes give |
-| `scanner.py` | When the libraries are looked through |
+| `scanner.py` | When the libraries are looked through, and counting the pages of comics without panels after it |
 | `access.py` | Which comics a user may see |
 | `accounts.py` | Passwords (scrypt), the main admin's account, and who is an admin |
 | `keys.py` | The keys that other apps use instead of a password |

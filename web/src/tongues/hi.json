@@ -1440,7 +1440,7 @@
   "You have too many keys. Remove one first": "आपके पास बहुत ज़्यादा कुंजियाँ हैं। पहले कोई एक हटाएँ",
   "You may not download, so the catalog only has comics, to read page by page. Ask the admin if you want the files.": "आपको डाउनलोड की अनुमति नहीं है, इसलिए कैटलॉग में सिर्फ़ कॉमिक्स हैं, जिन्हें एक-एक पृष्ठ करके पढ़ा जा सकता है। अगर आपको फ़ाइलें चाहिए, तो एडमिन से पूछें।",
   "You see only certain comics, so what you add may not show up for you until the admin has tagged or rated it.": "आपको सिर्फ़ कुछ कॉमिक्स दिखती हैं, इसलिए हो सकता है कि आप जो जोड़ें, वह एडमिन के टैग या रेटिंग देने तक आपको न दिखे।",
-  "You signed in with the standard password, which everyone knows. PanelGlide opens once it is replaced.": "आपने डिफ़ॉल्ट पासवर्ड से साइन इन किया है, जो सबको पता है। इसे बदलने के बाद PanelGlide खुलेगा।",
+  "This password was only for signing in once. PanelGlide opens when you have chosen your own.": "यह पासवर्ड केवल एक बार साइन इन करने के लिए था। अपना पासवर्ड चुनते ही PanelGlide खुल जाएगा।",
   "You stopped at {{percent}}%, {{when}}.": "आप {{when}} {{percent}}% पर रुके थे।",
   "You stopped on page {{page}} of {{total}}, {{when}}.": "आप {{when}} {{total}} में से पृष्ठ {{page}} पर रुके थे।",
   "You stopped {{when}}.": "आप {{when}} रुके थे।",

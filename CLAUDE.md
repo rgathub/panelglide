@@ -12,7 +12,8 @@ PanelGlide is a self-hosted comic reader that moves panel to panel. A Python ser
 pip install -e ".[dev]"
 cd web && npm ci && npm run build && cd ..          # the server serves web/ from src/panelglide/static
 python -m ruff check .                               # unused code, mistakes and the order of imports
-python -m pytest                                     # server tests
+python tools/test.py                                 # all tests, split over the cores of the computer; `server` or `browser` for one kind
+python -m pytest                                     # server tests, one after the other
 python -m pytest tests/test_access.py -k name        # one test
 cd web && npx tsc --noEmit && npm test              # web type check and unit tests
 playwright install chromium && python -m pytest -m browser   # end to end, needs the built web app

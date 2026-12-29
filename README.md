@@ -462,6 +462,7 @@ cd web && npm run dev                         # in a second terminal, while that
 
 ```sh
 python -m ruff check .               # unused code, mistakes and the order of imports
+python tools/test.py                 # server and browser tests at once, on several cores
 python -m pytest                     # server
 npm test                             # web app, in web/
 playwright install chromium && python -m pytest -m browser   # both, in a real browser

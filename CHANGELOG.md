@@ -25,9 +25,11 @@ Changed:
 - Many wrong passwords for one name, from wherever they come, stop sign-ins for that name for up to an hour, except from where its password was right before.
 - The copy of the database from before an update signs nobody in, so everyone signs in again after going back to one.
 - Big libraries load faster when several people open them at the same time, and the app itself is a third of the size to load.
+- After a scan the pages of comics without panels are counted, so apps that use the API or OPDS don't wait for that the first time.
 
 Fixed:
 
+- Check-up opens much faster in a large library, as screens that need the same list now load it once.
 - Age ratings and tags stay with a file that is put back from the trash after it was added again, that replaces another one, or that is an EPUB you say is a book.
 - An upload that ends during a scan no longer takes over the tags and rating of a title whose file is gone.
 - Two different files with the same beginning, end and size no longer share pages, and both can be uploaded.

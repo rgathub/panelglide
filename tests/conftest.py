@@ -1,4 +1,6 @@
-"""Lets CI run the browser tests in parts, on several machines at once."""
+"""Lets the tests run in parts at once, see tools/test.py, and has what most of them need."""
+import gc
+
 import pytest
 from epubs import book, comic, protection
 from fastapi.testclient import TestClient
@@ -29,6 +31,12 @@ def pytest_collection_modifyitems(config, items):
         this, of = chosen
         config.hook.pytest_deselected(items=[t for i, t in enumerate(items) if i % of != this - 1])
         items[:] = items[this - 1::of]
+
+
+def pytest_collection_finish():
+    """What is loaded by now stays. Else Python looks through all of it again and again while each test makes its app, for a sixth of the time."""
+    gc.collect()
+    gc.freeze()
 
 
 @pytest.fixture

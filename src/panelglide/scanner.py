@@ -1,8 +1,10 @@
 """When the libraries are looked through."""
 import contextlib
+import os
 import threading
 import time
 
+from .catalog import count_pages
 from .finders import Finders
 from .libraries import Folders
 from .scan import scan
@@ -18,6 +20,7 @@ class Scanner:
         self.panels = {}        # of those wanted, by library, what is asked, see `run`
         self.asking, self.changed, self.doing = threading.Lock(), threading.Event(), set()     # `doing`: what is left of the scan that goes on
         self.now = None         # the library that is looked through
+        self.counting, self.uncountable = threading.Lock(), set()
 
     def _want(self, library, panels):
         with self.asking:       # of what is asked for one library, a Rescan with panels counts most
@@ -43,6 +46,24 @@ class Scanner:
             finally:
                 self.doing, self.now = set(), None
                 self.lock.release()
+        self._count()
+
+    def _count(self):
+        """Counts the pages of comics whose panels were not found, a few at a time. Else the first app that asks for many of them waits until all are opened."""
+        if not self.counting.acquire(blocking=False):
+            return
+        try:
+            tried, there = set(), lambda c: os.path.isfile(self.folders.path(c))      # False too for a share that hangs, where Path raises
+            while new := [c for c in self.store.uncounted() if c["fingerprint"] not in self.uncountable | tried]:
+                for i in range(0, len(new), 20):
+                    some = [c for c in new[i:i + 20] if there(c)]     # not a share that is away, which the next scan tries again
+                    found = count_pages(self.store, self.folders, some, together=2)
+                    self.uncountable.update(c["fingerprint"] for c in some if not found[c["fingerprint"]] and there(c))     # until the app starts anew
+                tried.update(c["fingerprint"] for c in new)
+        except Exception as e:      # the scans go on
+            print(f"the pages of some comics were not counted: {e}", flush=True)
+        finally:
+            self.counting.release()
 
     @contextlib.contextmanager
     def paused(self, wait=-1):

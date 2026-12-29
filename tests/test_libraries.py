@@ -1,3 +1,5 @@
+import errno
+import os
 import shutil
 import threading
 import time
@@ -6,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from helpers import Detector, make_comic, rows, sign_in
 
-from panelglide import worker
+from panelglide import scanner as scanner_module, worker
+from panelglide.catalog import count_pages
 from panelglide.finders import Finders
 from panelglide.libraries import Folders
 from panelglide.scan import _set_kind, scan
@@ -717,3 +720,76 @@ def test_who_had_a_removed_library_does_not_get_another_one(client, store, tmp_p
     scan(store, Folders(tmp_path), manga)
     assert "kid" in titles(client, manga)
     assert store.libraries(store.user(key)) == [] and store.library(store.user(key)) == []
+
+
+def test_pages_are_counted_after_a_scan(store, folders, tmp_path, monkeypatch):
+    make_comic(tmp_path / "comics" / "Long.cbz", pages=5, colour=91)
+    (tmp_path / "comics" / "damaged.cbz").write_bytes(b"nothing")
+    scanner, asked, count = Scanner(store, folders), [], scanner_module.count_pages
+    monkeypatch.setattr(scanner_module, "count_pages", lambda store, folders, comics, **more: asked.append([c["path"] for c in comics]) or count(store, folders, comics, **more))
+    scanner.run()
+    with store.db() as db:
+        counted = dict(db.execute("SELECT c.path, f.pages FROM comics c LEFT JOIN files f ON f.fingerprint=c.fingerprint WHERE c.kind='comic'"))
+    assert counted.pop("damaged.cbz") is None and counted["Long.cbz"] == 5 and all(counted.values())
+    scanner.run()
+    assert len(asked) == 1 and "damaged.cbz" in asked[0]       # each once, also what cannot be read
+
+
+def test_pages_are_counted_once_a_share_is_back(store, folders, tmp_path):
+    scan(store, folders)
+    (tmp_path / "comics").rename(tmp_path / "away")
+    scanner = Scanner(store, folders)
+    scanner.run()
+    assert len(store.uncounted()) == 2
+    (tmp_path / "away").rename(tmp_path / "comics")
+    scanner.run()
+    assert not store.uncounted()
+
+
+def test_pages_are_counted_after_a_share_went_away_meanwhile(store, folders, tmp_path, monkeypatch):
+    scanner, count = Scanner(store, folders), scanner_module.count_pages
+
+    def goes(*args, **more):
+        (tmp_path / "comics").rename(tmp_path / "away")
+        return count(*args, **more)
+    monkeypatch.setattr(scanner_module, "count_pages", goes)
+    scanner.run()
+    assert len(store.uncounted()) == 2
+    monkeypatch.setattr(scanner_module, "count_pages", count)
+    (tmp_path / "away").rename(tmp_path / "comics")
+    scanner.run()
+    assert not store.uncounted()
+
+
+def test_a_share_that_gives_errors_does_not_stop_the_count_of_others(store, folders, tmp_path, monkeypatch):
+    make_comic(tmp_path / "comics" / "Stale.cbz", colour=92)
+    scan(store, folders)
+    real = os.stat
+
+    def stat(path, *args, **more):
+        if str(path).endswith("Stale.cbz"):
+            raise OSError(errno.EIO, "stale")
+        return real(path, *args, **more)
+    monkeypatch.setattr(os, "stat", stat)
+    monkeypatch.setattr("panelglide.scanner.scan", lambda *args, **more: {})
+    Scanner(store, folders).run()
+    monkeypatch.undo()
+    assert [c["path"] for c in store.uncounted()] == ["Stale.cbz"]
+
+
+def test_a_copy_that_is_gone_does_not_hide_the_count(store, folders, tmp_path):
+    shutil.copy(tmp_path / "comics" / "A" / "Good (1)" / "good.cbz", tmp_path / "comics" / "copy.cbz")
+    scan(store, folders)
+    (tmp_path / "comics" / "copy.cbz").unlink()
+    two = sorted((c for c in store.uncounted() if c["path"].endswith(("good.cbz", "copy.cbz"))), key=lambda c: c["path"] == "copy.cbz")
+    assert len(two) == 2 and list(count_pages(store, folders, two).values()) == [2]
+
+
+def test_a_count_that_fails_does_not_stop_the_scans(store, folders, monkeypatch, capsys):
+    def fail(*args, **more):
+        raise RuntimeError("no more room")
+    monkeypatch.setattr(scanner_module, "count_pages", fail)
+    scanner = Scanner(store, folders)
+    scanner.run()
+    scanner.run()
+    assert capsys.readouterr().out.count("not counted: no more room") == 2

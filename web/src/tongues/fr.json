@@ -1476,7 +1476,7 @@
   "You have too many keys. Remove one first": "Vous avez trop de clés. Retirez-en d’abord une",
   "You may not download, so the catalog only has comics, to read page by page. Ask the admin if you want the files.": "Vous n’avez pas le droit de télécharger, le catalogue ne contient donc que des BD, à lire page par page. Demandez à l’admin si vous voulez les fichiers.",
   "You see only certain comics, so what you add may not show up for you until the admin has tagged or rated it.": "Vous ne voyez que certaines BD, ce que vous ajoutez peut donc rester invisible pour vous tant que l’admin n’y a pas mis d’étiquette ou de classification.",
-  "You signed in with the standard password, which everyone knows. PanelGlide opens once it is replaced.": "Votre connexion utilise le mot de passe par défaut, que tout le monde connaît. PanelGlide s’ouvrira une fois qu’il sera remplacé.",
+  "This password was only for signing in once. PanelGlide opens when you have chosen your own.": "Ce mot de passe ne servait qu’à une connexion. PanelGlide s’ouvre dès que vous avez choisi le vôtre.",
   "You stopped at {{percent}}%, {{when}}.": "Vous en étiez à {{percent}} %, {{when}}.",
   "You stopped on page {{page}} of {{total}}, {{when}}.": "Vous en étiez à la page {{page}} sur {{total}}, {{when}}.",
   "You stopped {{when}}.": "Dernière lecture {{when}}.",

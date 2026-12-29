@@ -669,7 +669,7 @@ class Store:
     def outline(self, user, library=None):
         """Every comic the user may see, in the order of `library`, with only what `shelves.outline` needs: in a large library all the rest takes long to read."""
         allowed, values = rule(user, library)
-        with self.db() as db:
+        with LISTING, self.db() as db:
             rows = [dict(r) for r in db.execute(
                 "SELECT c.id, c.library, c.title, c.series, c.series_index, c.added, c.missing, p.page, p.updated, p.started, p.finished FROM comics c "
                 f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? WHERE {allowed} ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], *values))]
@@ -1241,6 +1241,13 @@ class Store:
         return found and dict(found)
 
     # --- keys for other apps ---
+
+    def uncounted(self):
+        """The comics whose pages nobody counted."""
+        with self.db() as db:
+            return [dict(r) for r in db.execute(
+                "SELECT c.path, c.size, c.mtime, c.fingerprint, l.folder FROM comics c JOIN libraries l ON l.id=c.library LEFT JOIN files f ON f.fingerprint=c.fingerprint "
+                "WHERE c.kind='comic' AND c.state<>'done' AND c.missing=0 AND l.removed=0 AND f.pages IS NULL ORDER BY c.added DESC")]
 
     def know_file(self, fingerprint, sum=None, pages=None):
         """Keep what KOReader calls this file, or how many pages it has."""

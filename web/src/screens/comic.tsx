@@ -88,10 +88,10 @@ export function ComicPage({ id }: { id: string }) {
   const [loading, setLoading] = useState(false), loader = useReturn(loading);
   const coming = !!c && !c.missing && c.finding && (c.state === "queued" || c.state === "processing");
   useEffect(() => {
-    if (!coming) return;
+    if (!coming || deleting) return;       // it can be gone by then
     const timer = setInterval(() => { if (!document.hidden) void reload(); }, 5_000);
     return () => clearInterval(timer);
-  }, [coming, id]);
+  }, [coming, deleting, id]);
   const { data: within, reload: again } = useLoad<Whereabouts>(c?.kind === "book" && !c.missing ? `comics/${encodeURIComponent(id)}/progress` : "");
   useScroll(!!c);
   // It says once that closing it near the end finished it

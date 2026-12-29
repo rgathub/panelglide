@@ -48,10 +48,22 @@ export const unreachable = (e: unknown) => !(e instanceof Refused) || e.foreign 
 export const refusedWith = (e: unknown, ...status: number[]) => e instanceof Refused && !e.foreign && status.includes(e.status);
 
 const changes = new Set<Promise<unknown>>();
+/** What screens load right now. Only until the next change, as an answer from before it is old. */
+const loading = new Map<string, { at: number; answer: Promise<unknown> }>();
+/** Loads a path once for all that ask for it at the same time. One that hangs holds up nobody who asks later. */
+export function shared<T>(path: string, /** The server may have something new, so not what is on its way. */ anew = false): Promise<T> {
+  const now = loading.get(path);
+  if (now && !anew && Date.now() - now.at < SLOW) return now.answer as Promise<T>;
+  const answer = api<T>(path), done = () => { if (loading.get(path)?.answer === answer) loading.delete(path); };
+  loading.set(path, { at: Date.now(), answer });
+  answer.then(done, done);
+  return answer;
+}
 /** Lists wait for this change before they load. */
 export function track<T>(change: Promise<T>) {
   changes.add(change);
-  const done = () => { changes.delete(change); };
+  loading.clear();
+  const done = () => { changes.delete(change); loading.clear(); };
   change.then(done, done);
   return change;
 }
@@ -139,6 +151,16 @@ export function remarkKnown(id: string, finished: boolean) {
   }
 }
 
+/** These were deleted, so the lists of before do not show them until the new ones are there: their covers are gone too. */
+export function forgetKnown(ids: string[]) {
+  const stays = (c: Comic) => !ids.includes(c.id);
+  for (const [path, data] of known) {
+    if (/^comics(\?|$|\/[^/]+\/like$)/.test(path)) known.set(path, (data as Comic[]).filter(stays));
+    else if (/^home(\?|$)/.test(path)) known.set(path, (data as Shelf[]).map((s) => ({ ...s, comics: s.comics.filter(stays) })).filter((s) => s.comics.length));
+  }
+  for (const id of ids) known.delete(`comics/${encodeURIComponent(id)}`);
+}
+
 const mounted = new Set<() => Promise<void>>();
 /** Loads all that is on the screen again. */
 export const reloadAll = () => Promise.all([...mounted].map((load) => load()));
@@ -147,11 +169,11 @@ export const reloadAll = () => Promise.all([...mounted].map((load) => load()));
 export function useLoad<T>(path: string) {
   const [, redraw] = useState(0);
   const [error, setError] = useState(""), loaded = useRef(new Set<string>());
-  const load = async () => {
+  const load = async (anew = false) => {
     if (!path) return;
     try {
       await settled();
-      known.set(path, await api<T>(path));
+      known.set(path, await shared<T>(path, anew));
       loaded.current.add(path);
       setError("");
     } catch (e) {
@@ -162,10 +184,11 @@ export function useLoad<T>(path: string) {
   useEffect(() => {
     setError("");
     load();
-    mounted.add(load);
-    return () => { mounted.delete(load); };
+    const again = () => load();
+    mounted.add(again);
+    return () => { mounted.delete(again); };
   }, [path]);
-  return { data: known.get(path) as T | undefined, error, /** Loaded since this screen is open, so not from an earlier one. */ fresh: loaded.current.has(path), reload: load };
+  return { data: known.get(path) as T | undefined, error, /** Loaded since this screen is open, so not from an earlier one. */ fresh: loaded.current.has(path), reload: () => load(true) };
 }
 
 export const coverUrl = (c: Comic, width: number) => `/api/comics/${c.id}/cover?width=${width}&v=${c.cover_version}`;
