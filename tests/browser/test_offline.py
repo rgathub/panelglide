@@ -275,19 +275,51 @@ def test_an_old_tab_does_not_hold_up_a_sign_out(page, server):
     page.problems.clear()
 
 
-def test_what_one_person_did_is_not_sent_for_another(page, server):
+def notes(server):
+    with server.store.db() as db:
+        return [tuple(r) for r in db.execute("SELECT user_id, note FROM bookmarks")]
+
+
+def waits(page, comic, key):
+    jobs = {f"mark/{comic}/0/0": {"kind": "mark", "comic": comic, "page": 0, "panel": 0, "note": "Mine", "at": 1}}
+    page.evaluate("([k, j]) => localStorage.setItem(k, JSON.stringify(j))", [key, jobs])
+
+
+def back_as(page, server, password, name):
+    """The session ended, and someone signs in."""
+    page.goto("about:blank")
+    page.context.clear_cookies()
+    page.goto(server.url)
+    sign_in(page, password, name)
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
+
+
+@pytest.mark.parametrize("key", ["panelglide-queue", "panelglide-queue/admin"])        # as before version 1.11, and now
+def test_what_one_person_did_waits_for_them_and_not_for_another(page, server, key):
     comic = keep(page, server)
     make_kid(server, "West 1")
-    jobs = {f"mark/{comic}/0/0": {"kind": "mark", "comic": comic, "page": 0, "panel": 0, "note": "Mine", "at": 1}}
-    page.evaluate("(j) => localStorage.setItem('panelglide-queue/admin', JSON.stringify(j))", jobs)
-    page.context.clear_cookies()
+    waits(page, comic, key)
+    back_as(page, server, NEW, "Kid")
+    page.wait_for_timeout(700)
+    assert notes(server) == []
+    keep(page, server)      # now what is kept is of someone else
+    back_as(page, server, "secret", "admin")
+    wait_until(lambda: notes(server) == [("admin", "Mine")])
+    wait_until(lambda: page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('panelglide-queue'))") == [])
+    page.problems.clear()
+
+
+def test_a_device_signed_out_from_another_one_keeps_nothing_that_waits(page, server):
+    comic = keep(page, server)
+    page.goto("about:blank")
+    page.goto(f"{server.url}/#/settings/account")
+    expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_visible()
+    waits(page, comic, "panelglide-queue/admin")
+    server.store.end_sessions("admin", "")
     page.goto("about:blank")
     page.goto(server.url)
-    sign_in(page, NEW, "Kid")
-    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
-    page.wait_for_timeout(700)
-    with server.store.db() as db:
-        assert db.execute("SELECT count(*) FROM bookmarks").fetchone()[0] == 0
+    expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
+    wait_until(lambda: page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('panelglide-queue'))") == [])
     page.problems.clear()
 
 
@@ -320,7 +352,7 @@ def test_the_list_of_kept_comics_misses_no_change_on_a_slow_device(page, server)
         db.execute("DELETE FROM user_tags WHERE user_id=?", (kid,))
     # Preact runs effects, where the list starts to listen, only after painting
     page.add_init_script("""window.requestAnimationFrame = () => 0; const later = window.setTimeout;
-        window.setTimeout = (f, ms, ...a) => later(f, ms === 36 || ms === 100 ? 1500 : ms, ...a);""")
+        window.setTimeout = (f, ms, ...a) => later(f, ms === 35 || ms === 100 ? 1500 : ms, ...a);""")
     page.goto(f"{server.url}/#/settings/reading")
     page.reload()
     expect(page.get_by_text("Nothing is kept yet")).to_be_visible(timeout=15_000)

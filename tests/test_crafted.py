@@ -59,6 +59,11 @@ def test_many_names(soon):
     assert len(found["creators"]) <= MOST_NAMES
 
 
+def test_the_first_of_the_same_names_counts():
+    assert composed(["e\u0301", "B", "\u00e9"]) == ["\u00e9", "B"]
+    assert composed([["e\u0301", "Writer"], ["B", "Inker"], ["\u00e9", "Writer"]]) == [["\u00e9", "Writer"], ["B", "Inker"]]
+
+
 def test_elements_in_each_other():
     deep = lambda n: b"<a>" * n + b"</a>" * n
     assert parsed(deep(DEEPEST)) is not None

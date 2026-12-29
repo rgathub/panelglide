@@ -189,13 +189,19 @@ export async function forget(id: string) {
   await drop(id);
 }
 
-/** For signing out, and when someone else signed in. */
+/** For signing out, here or from another device: also what was not sent. */
 export async function forgetAll() {
+  for (const id of [actingAs(), index().me?.id]) if (id) localStorage.removeItem(`${QUEUE}/${id}`);      // nobody is known yet when the app has just opened
+  localStorage.removeItem(QUEUE);
+  await forgetKept();
+}
+
+/** When someone else signed in. What the one before did waits until they are back. */
+async function forgetKept() {
   for (const d of doing.values()) d.stop();
+  queueOf();
   write({ me: null, comics: [] });
   localStorage.setItem(OUT, String(Date.now()));
-  queue.clear();
-  localStorage.removeItem(QUEUE);
   if (POSSIBLE) await caches.delete(CACHE);      // the service worker stays, and has nothing to answer with
 }
 
@@ -214,13 +220,16 @@ const going = new Map<string, Promise<unknown>>();
 export const placeSent = (comic: string) => going.get(comic);
 /** Where the changes of this user wait. Before version 1.11 there was one place for all: those are of who kept the comics. */
 function queueOf() {
-  const who = actingAs(), own = who ? `${QUEUE}/${who}` : QUEUE, store = globalThis.localStorage;
-  const before = who ? store.getItem(QUEUE) : null;
-  if (before !== null && index().me?.id === who) {
-    if (store.getItem(own) === null) store.setItem(own, before);
+  const who = actingAs(), owner = index().me?.id, store = globalThis.localStorage;
+  const before = owner ? store.getItem(QUEUE) : null;
+  if (before !== null) {
+    const theirs = `${QUEUE}/${owner}`;
+    try {
+      store.setItem(theirs, JSON.stringify({ ...JSON.parse(before), ...JSON.parse(store.getItem(theirs) ?? "{}") }));      // a tab of the old version can still add some
+    } catch { /* it cannot be read */ }
     store.removeItem(QUEUE);
   }
-  return own;
+  return who ? `${QUEUE}/${who}` : QUEUE;
 }
 const queue = new Queue(globalThis.localStorage, (j: Job) => {
   const path = pathOf(j.comic), options = { keepalive: true, timeout: 15_000, now: true };
@@ -246,7 +255,7 @@ let again: ReturnType<typeof setTimeout> | undefined;
 /** Sends what waits, and tries again later if that fails. */
 export function sendWaiting() {
   clearTimeout(again);
-  if (away || queue.empty) return Promise.resolve();
+  if (away || !actingAs() || queue.empty) return Promise.resolve();      // before it is known who is here, it could go to someone else
   // One tab at a time, or reading time would count twice
   const all = () => queue.flush();
   const sent = (navigator.locks ? navigator.locks.request("panelglide-queue", all) : all()).then(async (about) => { for (const id of about) await renew(id); }, () => { again = setTimeout(sendWaiting, 30_000); });
@@ -352,8 +361,8 @@ export const openKept = async () => {
 export async function connected(me: Me) {
   if (POSSIBLE) await tidy().catch(() => {});
   const { me: owner, comics } = index();       // only now, as something can be removed meanwhile
-  if (!comics.length) return;
-  if (owner?.id !== me.id) return forgetAll();
+  if (owner && owner.id !== me.id) await forgetKept();
+  if (!comics.length || owner?.id !== me.id) return sendWaiting();
   write({ me, comics });
   if (!POSSIBLE) return;
   await navigator.serviceWorker.register("/sw.js").catch(() => {});

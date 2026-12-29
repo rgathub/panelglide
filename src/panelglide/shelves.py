@@ -37,7 +37,12 @@ def composed(value):
         return KEPT.sub(lambda m: unicodedata.normalize("NFC", m[0]), value)
     if isinstance(value, list):
         now = [composed(v) for v in value]
-        return now if now == value else list({tuple(v) if isinstance(v, list) else v: v for v in reversed(now)}.values())[::-1]
+        if now == value:
+            return now
+        once = {}
+        for v in now:
+            once.setdefault(tuple(v) if isinstance(v, list) else v, v)
+        return list(once.values())
     return value
 
 
