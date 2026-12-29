@@ -21,9 +21,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  unit:
+  web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,22 +31,35 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
       - name: Web app
         working-directory: web
         run: |
           npm ci --no-fund --no-audit
           npx tsc --noEmit
           npm test
+
+  # The tests are split over machines, and tools/test.py uses all cores of each
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
       - name: 7-Zip, for RAR files
         run: sudo apt-get update -qq && sudo apt-get install -y -qq 7zip 7zip-rar
       - run: |
           pip install --require-hashes -r requirements/dev.txt
           pip install --no-deps --no-build-isolation -e .
       - run: ruff check .
-      - run: python -m pytest
+      - run: python tools/test.py server --jobs 4 --part ${{ matrix.part }}
 
   browser:
     runs-on: ubuntu-24.04
@@ -76,19 +89,20 @@ jobs:
           pip install --require-hashes -r requirements/dev.txt
           pip install --no-deps --no-build-isolation -e .
       - run: playwright install --with-deps chromium
-      - run: python -m pytest -m browser --part ${{ matrix.part }}
+      - run: python tools/test.py browser --jobs 3 --part ${{ matrix.part }}
 
   # What the rules of main ask for: every test passed
   test:
-    needs: [unit, browser]
+    needs: [web, server, browser]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - env:
-          UNIT: ${{ needs.unit.result }}
+          WEB: ${{ needs.web.result }}
+          SERVER: ${{ needs.server.result }}
           BROWSER: ${{ needs.browser.result }}
-        run: test "$UNIT $BROWSER" = "success success"
+        run: test "$WEB $SERVER $BROWSER" = "success success success"
 
   image:
     # The branch protection asks for the first and the third by these names

@@ -47,9 +47,9 @@ The tests don't.
 
    ```sh
    python -m ruff check .
-   python -m pytest
+   python tools/test.py server
    cd web && npx tsc --noEmit && npm test && npm run build && cd ..
-   playwright install chromium && python -m pytest -m browser
+   playwright install chromium && python tools/test.py browser
    ```
 
 4. If your change affects the Docker image, build it and check that it starts:
