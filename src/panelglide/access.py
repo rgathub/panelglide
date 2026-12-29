@@ -9,9 +9,9 @@ AGE = "coalesce(c.age_set, c.age)"       # nothing without a rating, which is no
 
 
 def file_name(comic, user):
-    """The name of a comic's file. "Name (2)" of an upload only for the admin: it tells that there is another, which others may not see."""
+    """The name of a comic's file. "Name (2)" of an upload only for who sees all titles: it tells that there is another, which can be hidden."""
     name = comic["path"].rsplit("/", 1)[-1]
-    return name if user["id"] == ADMIN or not comic["uploaded"] else re.sub(rf"{COUNTED}(?=\.[^.]+$)", "", name)
+    return name if not comic["uploaded"] or not limited(user) else re.sub(rf"{COUNTED}(?=\.[^.]+$)", "", name)
 
 
 def limited(user):

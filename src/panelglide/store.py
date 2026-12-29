@@ -1174,7 +1174,11 @@ class Store:
                 key = uuid.uuid4().hex
                 db.execute("INSERT INTO users (id, name) VALUES (?,?)", (key, name))
             if name is not None:
+                before = db.execute("SELECT name FROM users WHERE id=?", (key,)).fetchone()
                 db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
+                if before and (old := before[0].strip().casefold()) != (new := name.strip().casefold()):
+                    db.execute("DELETE FROM places WHERE name=?", (new,))
+                    db.execute("UPDATE places SET name=? WHERE name=?", (new, old))
             for flag in ("disabled", "fix", "edit", "upload", "download", "share", "watch", "all_libraries", "tag_access", "unrated"):
                 if flags.get(flag) is not None:
                     db.execute(f"UPDATE users SET {flag}=? WHERE id=?", (flags[flag], key))
@@ -1268,6 +1272,8 @@ class Store:
                 db.execute(f"DELETE FROM {table} WHERE collection_id IN (SELECT id FROM collections WHERE user_id=?)", (key,))
             for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "keys", "synced", "saved_filters", "own_settings", "looks", "views", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
+            if gone := db.execute("SELECT name FROM users WHERE id=?", (key,)).fetchone():
+                db.execute("DELETE FROM places WHERE name=?", (gone[0].strip().casefold(),))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 
     # --- tags ---

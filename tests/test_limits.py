@@ -1,4 +1,5 @@
 """How much one person can keep on the server, and what someone who sees only some titles can learn of the others."""
+import hashlib
 import io
 import json
 import os
@@ -19,6 +20,7 @@ from panelglide.access import file_name
 from panelglide.archive import ArchiveError, list_pages, one_line
 from panelglide.exports import plain
 from panelglide.guard import network
+from panelglide.koreader import comic_of
 from panelglide.scan import scan
 from panelglide.store import Store
 from panelglide.web import create_app
@@ -138,6 +140,19 @@ def test_where_a_password_was_right_is_known_after_a_restart(client, store, libr
     assert [sign_in(o, "wrong") for o in others] == [401, 401, 429] and sign_in(home) == 200
 
 
+def test_those_places_follow_a_new_name_and_go_with_the_user(client, store):
+    sign_in(client)
+    key = add(client, "Ann")
+    as_user(client, "Ann")
+
+    def places():
+        with store.db() as db:
+            return [r[0] for r in db.execute("SELECT name FROM places WHERE name<>'admin'")]
+    assert places() == ["ann"]
+    assert client.put(f"/api/users/{key}", json={"name": "Zoë"}).status_code == 204 and places() == ["zoë"]
+    assert client.delete(f"/api/users/{key}").status_code == 204 and places() == []
+
+
 def test_addresses_of_one_home_count_as_one():
     assert network("2001:db8:1:2::1") == network("2001:db8:1:2:ffff::9") != network("2001:db8:1:3::1")
     assert network("::ffff:192.0.2.1") == network("192.0.2.1") == "192.0.2.1" and network("testclient") == "testclient"
@@ -206,24 +221,35 @@ def test_a_cover_that_arrives_after_the_right_to_send_it_is_gone(client, store, 
 
 # --- titles that someone does not see ---
 
-def test_the_number_of_an_upload_tells_only_the_admin(client):
-    ann, admin = {"id": "ann"}, {"id": "admin"}
+def test_the_number_of_an_upload_tells_only_who_sees_all(client):
+    every = {"all_libraries": 1, "tag_access": "all", "age_limit": None}
+    ann, bob, admin = {"id": "ann", **every, "age_limit": 13}, {"id": "bob", **every}, {"id": "admin"}
     sent, found = {"path": "Saga (2)/Saga 1 (2).cbz", "uploaded": 1}, {"path": "Saga 1 (2).cbz", "uploaded": 0}
     assert file_name({"path": "Saga (2012)/Batman (1989).cbz", "uploaded": 1}, ann) == "Batman (1989).cbz"
-    assert file_name(sent, ann) == "Saga 1.cbz" and file_name(sent, admin) == file_name(found, ann) == "Saga 1 (2).cbz"
+    assert file_name(sent, ann) == "Saga 1.cbz" and file_name(sent, admin) == file_name(sent, bob) == file_name(found, ann) == "Saga 1 (2).cbz"
 
 
 def test_a_download_does_not_tell_of_another_file_of_that_name(uploads_client):
     admin = uploads_client
     assert send(admin, "Night.cbz", comic(5)).status_code == 200
     ann = person(admin, download=True, edit=True, age_limit=13, unrated=True)
-    for one in admin.get("/api/comics").json():
-        admin.put(f"/api/comics/{one['id']}/age", json={"age": 18})
+    assert admin.put("/api/ages", json={"comics": [c["id"] for c in admin.get("/api/comics").json()], "age": 18}).status_code == 204
     key = send(ann, "Night.cbz", comic(6)).json()["id"]
     said = ann.get(f"/api/comics/{key}/file").headers["Content-Disposition"]
     listed = ann.get(f"/api/comics/{key}/files").json()
     assert "(2)" not in said and "2" not in "".join(f["name"] for f in listed["files"]) and "(2)" not in listed["folder"]
     assert "%282%29" not in said and any("(2)" in f["name"] for f in admin.get(f"/api/comics/{key}/files").json()["files"])
+
+
+def test_koreader_finds_a_file_by_the_name_it_was_downloaded_with(uploads_client, store):
+    admin = uploads_client
+    send(admin, "Night.cbz", comic(5))
+    ann = person(admin, age_limit=13, unrated=True)
+    assert admin.put("/api/ages", json={"comics": [c["id"] for c in admin.get("/api/comics").json()], "age": 18}).status_code == 204
+    key = send(ann, "Night.cbz", comic(6)).json()["id"]
+    me = next(u for u in store.users() if u["id"] == ann.id)
+    for name in ("Night.cbz", "Night (2).cbz"):
+        assert comic_of(store, me, hashlib.md5(name.encode()).hexdigest())["id"] == key
 
 
 def test_an_epub_beside_a_comic_that_is_a_title_of_its_own(client, store, library):

@@ -4,7 +4,7 @@ import re
 import threading
 from collections import Counter
 
-from .access import rule
+from .access import file_name, rule
 from .archive import ArchiveError
 from .chapters import EMPTY, MAX_DOCUMENT, _Cleaner
 from .contents import whereabouts
@@ -66,13 +66,14 @@ class Learner:
 def comic_of(store, user, document):
     """The comic or book that KOReader means, if the user may see it. Of several copies, the one read last."""
     shown, values = rule(user)
-    look = f"SELECT c.id, c.path FROM comics c LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? WHERE {shown} AND c.missing=0"
+    look = f"SELECT c.id, c.path, c.uploaded FROM comics c LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? WHERE {shown} AND c.missing=0"
     last = " ORDER BY p.updated DESC, c.added, c.id"
     with store.db() as db:
         found = db.execute(f"{look} AND c.fingerprint IN (SELECT fingerprint FROM files WHERE sum=?){last}", (user["id"], *values, document)).fetchone()
         if not found:       # a setting there: by the file's name
-            found = next((r for r in db.execute(look + last, (user["id"], *values))
-                          if hashlib.md5(r["path"].rsplit("/", 1)[-1].encode(), usedforsecurity=False).hexdigest() == document), None)
+            every = db.execute(look + last, (user["id"], *values)).fetchall()
+            for name in (lambda r: r["path"].rsplit("/", 1)[-1], lambda r: file_name(r, user)):       # as it is there, or as it was downloaded
+                found = found or next((r for r in every if hashlib.md5(name(r).encode(), usedforsecurity=False).hexdigest() == document), None)
     return found and store.seen(user, found["id"])
 
 

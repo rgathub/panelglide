@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from .. import fetch, files
-from ..access import COUNTED, file_name
+from ..access import COUNTED, file_name, limited
 from ..accounts import ADMIN
 from ..answers import received
 from ..archive import ArchiveError
@@ -84,7 +84,7 @@ def add(app, parts):
         if me["id"] == ADMIN:
             return found
         own = PurePosixPath(comic["path"]).name
-        return {**found, "shared": False, "folder": re.sub(rf"{COUNTED}$", "", found["folder"]) if comic["uploaded"] else found["folder"],
+        return {**found, "shared": False, "folder": re.sub(rf"{COUNTED}$", "", found["folder"]) if comic["uploaded"] and limited(me) else found["folder"],
                 "files": [{**f, "name": file_name(comic, me)} if f["name"] == own else f for f in found["files"]]}
 
     @app.get("/api/comics/{comic_id}/files/{name}/picture", dependencies=editors)
