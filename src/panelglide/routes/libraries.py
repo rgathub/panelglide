@@ -182,7 +182,7 @@ def add(app, parts):
                 else:
                     counts.setdefault(r[0], {})[r[1]] = r[3]
             older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.state='done' AND c.missing=0 AND c.finder IS NOT ? AND c.error='' AND {shown} "
-                                    "GROUP BY c.library", (DONE_BY[chosen], *values)).fetchall())
+                                    "GROUP BY c.library", (DONE_BY[chosen], *values)).fetchall()) if not finders.missing(chosen) else {}
             later = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND {LATER} AND NOT {ASKED} AND {shown} "
                                     "GROUP BY c.library", values).fetchall())
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()

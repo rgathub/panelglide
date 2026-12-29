@@ -544,9 +544,13 @@ class Store:
             self.write_json(self.panels / f"{comic['id']}.json",
                             {**saved, "comic": {**saved["comic"], **{k: comic[k] for k in ("size", "mtime", "fingerprint")}}})
 
-    def found_before(self, comic):
-        """The pages as they were found the last time, by name, if the file is still the same."""
-        return {p["name"]: p for p in self.read_panels(comic["id"])["pages"]} if self._same_file(comic) else {}
+    def found_before(self, comic, finder):
+        """The pages as they were found the last time, by name, if the file is still the same. How sure another finder was means nothing for this one."""
+        if not self._same_file(comic):
+            return {}
+        result = self.read_panels(comic["id"])
+        same = by(result.get("detector")) == by(finder)
+        return {p["name"]: p if same else {k: v for k, v in p.items() if k != "sure"} for p in result["pages"]}
 
     def release(self, comic_id):
         """Put a comic back because of a pause or shutdown, which is not its fault."""
@@ -1442,9 +1446,9 @@ class Store:
     # --- panel files ---
 
     def any_done(self):
-        """Whether panels were ever found here."""
+        """Whether panels were ever found here, also of comics that wait to be done again."""
         with self.db() as db:
-            return bool(db.execute("SELECT 1 FROM comics WHERE kind='comic' AND state='done' LIMIT 1").fetchone())
+            return bool(db.execute("SELECT 1 FROM comics WHERE kind='comic' AND (state='done' OR processed IS NOT NULL) LIMIT 1").fetchone())
 
     def sureness(self, library, finder):
         """How sure this finder must be of a page in this library to split it, in percent. A comic follows the finder that did it."""

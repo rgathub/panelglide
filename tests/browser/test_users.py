@@ -530,9 +530,6 @@ def test_how_sure_the_finder_must_be(page, server):
 
 def test_choosing_the_panel_finder(page, server):
     models = server.store.data / "models"
-    models.mkdir()
-    for name in ("inkwell.onnx", "koharu.onnx"):
-        (models / name).touch()
     page.goto(server.url + "/#/settings/panels")
     choice = page.get_by_role("group", name="Find panels with")
     own, pair = choice.get_by_role("radio", name="PanelGlide’s own model"), choice.get_by_role("radio", name="Inkwell and Koharu")
@@ -551,7 +548,7 @@ def test_choosing_the_panel_finder(page, server):
     slider.press("Home")
     wait_until(lambda: server.store.sureness("main", "own") == 50)
     assert server.store.sureness("main", "pair") == 85 and server.store.get("finder") == "own"
-    expect(page.get_by_role("group", name="Comics", exact=True).get_by_text("comics still have the panels of another finder.")).to_be_visible()
+    expect(page.get_by_role("group", name="Comics", exact=True).get_by_text("comics have the panels of another finder and do not follow this.")).to_be_visible()
     (models / "koharu.onnx").unlink()
     expect(pair).to_be_disabled()
     expect(choice.get_by_text("Missing from the models folder: koharu.onnx.")).to_be_visible()
@@ -565,9 +562,9 @@ def test_a_rescan_brings_older_comics_in_line(page, server):
     expect(row.get_by_text("panels of another finder")).to_have_count(0)
     with server.store.db() as db:         # as a comic from an older version
         one = db.execute("UPDATE comics SET splits=NULL, finder=NULL WHERE id=(SELECT id FROM comics WHERE state='done' AND missing=0 AND kind='comic' LIMIT 1) RETURNING id").fetchone()[0]
-    expect(row.get_by_text("1 comic still has the panels of another finder. Rescan finds its panels again.")).to_be_visible()
+    expect(row.get_by_text("1 comic has the panels of another finder and does not follow this. Rescan finds its panels again.")).to_be_visible()
     row.get_by_role("switch", name="Find panels in new comics").click()
-    expect(row.get_by_text("1 comic still has the panels of another finder. Switch on Find panels in new comics, then press Rescan to find its panels again.")).to_be_visible()
+    expect(row.get_by_text("1 comic has the panels of another finder and does not follow this. Switch on Find panels in new comics, then press Rescan to find its panels again.")).to_be_visible()
     row.get_by_role("switch", name="Find panels in new comics").click()
     expect(row.get_by_text("Rescan finds its panels again.")).to_be_visible()
     row.get_by_role("button", name="Rescan Comics", exact=True).click()

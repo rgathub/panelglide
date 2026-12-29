@@ -222,3 +222,39 @@ def test_missing_files_are_named(finders):
     for make, name in ((worker.Own, "panelglide.onnx"), (worker.Pair, "inkwell.onnx, koharu.onnx")):
         with pytest.raises(FileNotFoundError, match=name):
             make(finders)
+
+
+def test_a_page_kept_from_another_finder_is_not_split_by_this_ones_rule(ready, store, library, monkeypatch):
+    """One that could not be read this time. The two models were 70% sure of it, too little for them and enough for our own."""
+    class Unsure(OwnDetector):
+        name = "pair-1"
+    store.retry(store.old)
+    work(store, library, Unsure())
+    assert mode(ready, store.old) == "full"
+    read, first = worker.read_page, store.read_panels(store.old)["pages"][0]["name"]
+
+    def broken(path, name):
+        if name == first:
+            raise worker.ArchiveError("damaged")
+        return read(path, name)
+    monkeypatch.setattr(worker, "read_page", broken)
+    store.retry(store.old)
+    work(store, library, OwnDetector())
+    pages = ready.get(f"/api/comics/{store.old}").json()["pages"]
+    assert [p["mode"] for p in pages] == ["full"] + ["panels"] * (len(pages) - 1) and len(pages[0]["maybe"]) == 2
+
+
+def test_a_rescan_without_the_model_files_leaves_what_is_done(ready, store):
+    for name in (*FILES[OWN], *FILES[PAIR]):
+        (store.data / "models" / name).unlink()
+    store.set("finder", "pair")
+    assert status(ready)["libraries"][0]["older"] == 0
+    ready.post("/api/libraries/main/scan")
+    assert store.comic(store.new)["state"] == "done"
+
+
+def test_comics_that_wait_to_be_done_again_count_for_the_first_choice(ready, store):
+    assert store.any_done()
+    with store.db() as db:
+        db.execute("UPDATE comics SET state='queued'")
+    assert store.any_done()

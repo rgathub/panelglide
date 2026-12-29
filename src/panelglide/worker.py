@@ -98,7 +98,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         if unreadable * 2 > len(pages):
             raise ArchiveError(f"{unreadable} of {len(pages)} pages could not be read")
         if unreadable:      # a page that could be read the last time keeps what was found then
-            before = store.found_before(comic)
+            before = store.found_before(comic, detector.name)
             pages = [before.get(p["name"], p) if p["reason"] == UNREADABLE else p for p in pages]
         # A file replaced meanwhile is left for the next scan to requeue
         stat = path.stat()

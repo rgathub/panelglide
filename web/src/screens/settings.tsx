@@ -138,7 +138,7 @@ function Sureness({ library: l, least, most, act }: { library: Finder; least: nu
           onInput={(e) => { const sure = Number(e.currentTarget.value); setMine(sure === l.sure ? null : sure); }} onChange={(e) => save(Number(e.currentTarget.value))} /><b aria-hidden="true">{now}%</b></span>
       </label>
       <small>{t("Lower goes panel to panel on more pages, higher shows more pages whole. This is the finder’s own estimate, not the share of pages that come out right.")}</small>
-      {!!l.older && <small>{t("{{count}} comics still have the panels of another finder.", { count: l.older })} {l.running ? t("Rescan finds their panels again.", { count: l.older })
+      {!!l.older && <small>{t("{{count}} comics have the panels of another finder and do not follow this.", { count: l.older })} {l.running ? t("Rescan finds their panels again.", { count: l.older })
         : t("Switch on Find panels in new comics, then press Rescan to find their panels again.", { count: l.older })}</small>}
     </div>
   );

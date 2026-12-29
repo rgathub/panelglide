@@ -81,7 +81,9 @@ class Scanner:
                 for what, n in scan(self.store, self.folders, one["id"], rescan is not False).items():
                     counts[what] = counts.get(what, 0) + n
                 if rescan:         # a Rescan of this library, not one of all. After it, so that new files are not behind these
-                    self.store.find_again(one["id"], self.finders.chosen(self.store))
+                    finder = self.finders.chosen(self.store)
+                    if not self.finders.missing(finder):        # else it would only switch finding off
+                        self.store.find_again(one["id"], finder)
             except Exception as e:
                 errors[one["id"]] = str(e)
             self.doing = self.doing - {one["id"]}

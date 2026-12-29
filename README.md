@@ -187,7 +187,7 @@ Then open `http://<your server>:8080`:
 2. Add your libraries under Settings, Libraries. Each folder directly in the comics folder can be one, see [Libraries](#libraries).
 3. Switch on finding panels for each, in Settings, under Panel finder. The panel model comes with the image; at the top of that page you can choose [other ones](#panel-models). While it is off, comics are read as full pages. For a single comic, press Find panels on its page instead. Once a comic is done, Find panels again on its page does it over, whether this is on or off. The panels you corrected by hand are kept.
 
-   How sure the finder must be, under the same switch, decides which pages go panel to panel. Lower splits more pages, higher shows more pages whole. With PanelGlide's own model it is 60% at first, and can be set from 50 to 90%. With Inkwell and Koharu it is 85% at first, and can be set from 70 to 90%; pages with art outside the panels always need at least 85% there. Each has its own setting, and a comic follows that of the finder that did it. It is the finder's own estimate, not the share of pages that come out right. Changes take effect at once, for new comics and for those already done. Comics that were done before version 1.4 follow it after one Rescan, which finds their panels again while the finder is on.
+   How sure the finder must be, under the same switch, decides which pages go panel to panel. Lower splits more pages, higher shows more pages whole. With PanelGlide's own model it is 60% at first, and can be set from 50 to 90%. With Inkwell and Koharu it is 85% at first, and can be set from 70 to 90%; pages with art outside the panels always need at least 85% there. Each has its own setting, and a comic follows that of the finder that did it. It is the finder's own estimate, not the share of pages that come out right. Changes take effect at once, for new comics and for those already done by the chosen finder. Comics that were done before version 1.4 follow it after one Rescan, which finds their panels again while the finder is on.
 
 Good to know:
 
@@ -209,7 +209,7 @@ The template is in [rgathub/aesthete-unraid-template](https://github.com/rgathub
 
 PanelGlide can find panels in two ways. The admin chooses one in Settings, under Panel finder:
 
-- **PanelGlide's own model.** It comes with the `latest` and `cuda` images, so there is nothing to download. In our tests it got more pages right than the other two together. In manga it also showed far fewer wrong panels, in American comics a few more.
+- **PanelGlide's own model.** It comes with the `latest` and `cuda` images, so there is nothing to download. In our tests it got more pages right than the other two together. In manga it also showed far fewer wrong panels, in American comics a few more. It only finds where the panels are; it does not create or change any images.
 - **Inkwell and Koharu**, the two that PanelGlide used before version 1.11. You download both yourself.
 
 | | American comics, 459 pages | Manga, 2,877 pages |
