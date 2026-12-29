@@ -247,7 +247,7 @@ CREATE TABLE IF NOT EXISTS bookmarks (user_id TEXT, comic_id TEXT, page INTEGER,
 # `missing` of a comic: 0 its file is there, 1 it is not, 2 the admin deleted it
 MAX_ATTEMPTS = 3
 USED_SECONDS = 3600      # how exactly the last use of a sign-in, or a key, is known
-MOST_HIGHLIGHTS = 5000      # of one user in one book
+MOST_HIGHLIGHTS, MOST_HIGHLIGHTS_IN_ALL = 5000, 50_000      # of one user, in one book and in all
 # How far in a book one is, from 0 to 1, by the length of its text, and the last paragraph that began on the screen
 TO_VERSION_23 = """
 ALTER TABLE progress ADD COLUMN share REAL;
@@ -760,6 +760,7 @@ class Store:
                            "WHERE excluded.updated>updated-30",
                            (user_id, comic_id, now, now, now, user_id, comic_id, now))
                 if db.execute("SELECT count(*) FROM finishes WHERE user_id=? AND comic_id=?", (user_id, comic_id)).fetchone()[0] < MOST_FINISHES:
+                    db.execute("DELETE FROM finishes WHERE user_id=? AND comic_id=? AND abs(finished-?)<2", (user_id, comic_id, now))      # sent again, as the answer was lost
                     db.execute(f"INSERT OR IGNORE INTO finishes SELECT ?,?,? {NOT_UNREAD_SINCE}", (user_id, comic_id, now, user_id, comic_id, now))
             else:
                 # If reading this brought its hidden series back to Home, it stays there
@@ -824,14 +825,15 @@ class Store:
     # --- highlights ---
 
     def highlight(self, user_id, comic_id, key, chapter, panel, start, end, text, color, note):
-        """Keep this one, or change its color and note. Returns False when there are too many in this book, or it is in another one."""
+        """Keep this one, or change its color and note. Returns False when there are too many, or it is in another book."""
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             before = db.execute("SELECT comic_id FROM highlights WHERE user_id=? AND id=?", (user_id, key)).fetchone()
             if before:
                 db.execute("UPDATE highlights SET color=?, note=? WHERE user_id=? AND id=? AND comic_id=?", (color, note, user_id, key, comic_id))
                 return before[0] == comic_id
-            if db.execute("SELECT count(*) FROM highlights WHERE user_id=? AND comic_id=?", (user_id, comic_id)).fetchone()[0] >= MOST_HIGHLIGHTS:
+            every, here = db.execute("SELECT count(*), coalesce(sum(comic_id=?), 0) FROM highlights WHERE user_id=?", (comic_id, user_id)).fetchone()
+            if here >= MOST_HIGHLIGHTS or every >= MOST_HIGHLIGHTS_IN_ALL:
                 return False
             db.execute("INSERT INTO highlights VALUES (?,?,?,?,?,?,?,?,?,?,?)", (user_id, key, comic_id, chapter, panel, start, end, text, color, note, time.time()))
             return True
@@ -1090,14 +1092,16 @@ class Store:
             else:
                 db.execute("DELETE FROM collection_comics WHERE collection_id=? AND comic_id=?", (key, comic_id))
 
-    def order_collection(self, key, comic_ids, user=None):
-        """Comics that are not in the given order, such as one added from another screen, go last. A gap stays after the comic before it, and so does a comic that this user does not see."""
+    def order_collection(self, key, comic_ids, user=None, missing=True):
+        """Comics that are not in the given order, such as one added from another screen, go last. A gap stays after the comic before it, and so does a comic that this user does not see.
+
+        Without `missing`, those whose files are gone count as not seen."""
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             now = [tuple(r) for r in db.execute("SELECT position, comic_id, NULL FROM collection_comics WHERE collection_id=? "
                                                 "UNION ALL SELECT position, NULL, id FROM collection_gaps WHERE collection_id=? ORDER BY 1, 3", (key, key))]
             allowed, values = rule(user) if user else ("1", ())
-            here = [r[0] for r in db.execute(f"SELECT l.comic_id FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? AND {allowed} ORDER BY l.position", (key, *values))]
+            here = [r[0] for r in db.execute(f"SELECT l.comic_id FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? AND {allowed}{'' if missing else ' AND c.missing=0'} ORDER BY l.position", (key, *values))]
             there = set(here)
             wanted = dict.fromkeys([*(c for c in comic_ids if c in there), *here])
             after, last = {None: [], **{c: [] for c in wanted}}, None

@@ -30,7 +30,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`guard.py`**: signing in, sessions and the checks that routes depend on (`user`, `admin`, `wanted` …). **`bodies.py`**: what requests may send. **`answers.py`**: answers that several routes give. **`scanner.py`**: when to scan.
 - **`access.py`**: which comics a user may see. Everything that shows comics to a person goes through `rule`; new endpoints must too.
 - **`accounts.py`**: passwords, the main admin's account, and `runs`: whether a user is an admin. Never compare with `ADMIN` for a right. **`devices.py`**: names for signed-in devices. **`updates.py`**: whether a newer release is out.
-- **`apps.py`**: the addresses for other apps, which take a key (**`keys.py`**) and never the cookie: the OPDS catalog (**`catalog.py`**, **`opds.py`**), KOReader's place sync (**`koreader.py`**) and the REST API (**`api.py`**). `API.md` and `openapi.json` describe the API, and what is in them stays that way. After changing it, run `python tools/openapi.py`.
+- **`apps.py`**: the addresses for other apps, which take a key (**`keys.py`**) and never the cookie: the OPDS catalog (**`catalog.py`**, **`opds.py`**), KOReader's place sync (**`koreader.py`**) and the REST API (**`api.py`**, and **`own.py`** for what a user keeps). `API.md` and `openapi.json` describe the API, and what is in them stays that way. After changing it, run `python tools/openapi.py`.
 - **`store.py`**: the SQLite index, the worker queue, settings, and the panel JSON files.
 - **`scan.py`** and **`libraries.py`**: keep the index in step with the comics mount, where each top-level folder is a library.
 - **`archive.py`**: read-only page access in ZIP and RAR archives, and in EPUB comics.

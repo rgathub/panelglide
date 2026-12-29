@@ -1,4 +1,5 @@
 """The lists that other apps ask for, in parts. Each reads only what it shows, as there can be tens of thousands of titles."""
+import json
 import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -103,14 +104,19 @@ class Catalog:
         there = {r[0] for r in self._rows("c.id", None, "AND c.id IN (SELECT l.comic_id FROM collection_comics l JOIN collections o ON o.id=l.collection_id WHERE o.user_id=?)", [self.user["id"]])}
         return [{**c, "comics": [i for i in c["comics"] if i in there]} for c in self.store.collections(self.user)]
 
+    def present(self, ids):
+        """Those of these ids that this user sees."""
+        return {r[0] for r in self._rows("c.id", None, "AND c.id IN (SELECT value FROM json_each(?))", [json.dumps(list(ids))])} if ids else set()
+
     def details(self, ids):
         """All that is shown of these, in this order."""
         if not ids:
             return []
         marks = ",".join("?" * len(ids))
         rows = {r["id"]: dict(r) for r in self._rows(
-            "c.*, l.folder, p.page, p.panel, p.share, p.updated, p.finished, f.pages AS counted", None, f"AND c.id IN ({marks})", ids,
-            "JOIN libraries l ON l.id=c.library LEFT JOIN files f ON f.fingerprint=c.fingerprint LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=?", [self.user["id"]])}
+            "c.*, l.folder, p.page, p.panel, p.share, p.updated, p.finished, f.pages AS counted, s.stars AS own_stars, h.since AS hidden_at", None, f"AND c.id IN ({marks})", ids,
+            "JOIN libraries l ON l.id=c.library LEFT JOIN files f ON f.fingerprint=c.fingerprint LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? "
+            "LEFT JOIN ratings s ON s.comic_id=c.id AND s.user_id=? LEFT JOIN hidden h ON h.comic_id=c.id AND h.user_id=?", [self.user["id"]] * 3)}
         with self.store.db() as db:
             for name, table, column in (("genres", "comic_tags", "tag"), ("labels", "comic_labels", "name"), ("names", "comic_authors", "name")):
                 for r in db.execute(f"SELECT comic_id, {column} FROM {table} WHERE comic_id IN ({marks}) ORDER BY comic_id, position", ids):
