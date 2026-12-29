@@ -69,11 +69,11 @@ def server(ready, tmp_path, request):
     library, more, uploads = mount / "comics", mount, mount / "uploads"
     before = sums(library), sums(more / "manga")
     store = Store(tmp_path / "data")
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+    listens = socket.socket()       # the server gets it as it is, and closes it: a port that is let go in between can be taken by another program
+    listens.bind(("127.0.0.1", 0))
+    port = listens.getsockname()[1]
     running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(mount), "secret", match=getattr(request.module, "MATCH", None), people=getattr(request.module, "people", lambda store: None)(store)), port=port, log_level="warning"))
-    thread = threading.Thread(target=running.run)
+    thread = threading.Thread(target=running.run, args=([listens],))
     thread.start()
     while not running.started:
         assert thread.is_alive()
