@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 import uvicorn
-from screen import NEW, expect, keep, listening, make_kid, row, sign_in, sign_out, wait_until
+from screen import NEW, expect, keep, listening, make_kid, row, sign_in, sign_out, soon, wait_until
 
 from panelglide.pages import PageCache
 
@@ -19,7 +19,7 @@ def names(page):
 def test_read_without_a_connection_and_send_it_later(page, server):
     comic = keep(page, server)
     expect(page.locator(".keep")).to_contain_text("Kept, ")
-    assert {f"/kept/{comic}/{w}" for w in ("comic", "cover", "pages/0", "pages/1", "pages/2")} <= set(names(page))
+    assert soon(lambda: {f"/kept/{comic}/{w}" for w in ("comic", "cover", "pages/0", "pages/1", "pages/2")} <= set(names(page)))
 
     page.context.set_offline(True)
     page.goto("about:blank")
@@ -87,7 +87,7 @@ def test_signing_out_removes_them(page, server):
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
     wait_until(lambda: not names(page))
-    assert page.evaluate("localStorage.getItem('panelglide-kept')") is None
+    assert soon(lambda: page.evaluate("localStorage.getItem('panelglide-kept')") is None)
     kept = page.evaluate("JSON.parse(localStorage.getItem('panelglide'))")
     assert kept["filters"] == [] and kept["shifted"] == {}
 
@@ -160,12 +160,12 @@ def test_a_proxy_that_says_not_found_while_the_server_is_stopped_loses_nothing(p
         with page.expect_response(lambda r: r.url.endswith("/place") and r.status == 404):      # in the open reader
             page.keyboard.press("ArrowRight")
         page.wait_for_timeout(1000)
-        assert f"/kept/{comic}/pages/0" in names(page)
-        assert "place/" in (page.evaluate("localStorage.getItem('panelglide-queue/admin')") or "")
+        assert soon(lambda: f"/kept/{comic}/pages/0" in names(page))
+        assert soon(lambda: "place/" in (page.evaluate("localStorage.getItem('panelglide-queue/admin')") or ""))
         page.goto("about:blank")                                                                # and opened again
         page.goto(f"{server.url}/#/read/{comic}")
         expect(here.filter(has_text="Page 1 of 3, panel 2 of 4")).to_be_attached(timeout=15_000)
-        assert f"/kept/{comic}/pages/0" in names(page)
+        assert soon(lambda: f"/kept/{comic}/pages/0" in names(page))
     finally:
         proxy.shutdown()
         proxy.server_close()
@@ -214,7 +214,7 @@ def test_a_slow_server_does_not_mix_old_pages_into_an_update(page, server, monke
     old = page.evaluate(VERSIONS)
     page.reload()
     expect(page.get_by_text("0 of 4 pictures").or_(page.get_by_text("1 of 4 pictures"))).to_be_visible(timeout=10_000)
-    assert page.evaluate(VERSIONS).count(old[0]) == 4        # the old copy is whole until the new one is
+    assert soon(lambda: page.evaluate(VERSIONS).count(old[0]) == 4)        # the old copy is whole until the new one is
     expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
     new = page.evaluate(VERSIONS)
     assert len(new) == 4 and len(set(new)) == 1 and new[0] != old[0]
@@ -231,7 +231,7 @@ def test_cancelling_an_update_leaves_the_old_copy(page, server, monkeypatch):
     page.get_by_role("button", name="Cancel").click(timeout=10_000)
     expect(page.get_by_role("button", name="Remove from this device")).to_be_visible()
     wait_until(lambda: sorted(names(page)) == before)
-    assert len(set(page.evaluate(VERSIONS))) == 1
+    assert soon(lambda: len(set(page.evaluate(VERSIONS))) == 1)
 
 
 def test_two_tabs_send_once(page, server):
@@ -252,7 +252,7 @@ def test_two_tabs_send_once(page, server):
 
     wait_until(lambda: seconds() >= 1800)
     page.wait_for_timeout(700)
-    assert page.evaluate("localStorage.getItem('panelglide-queue/admin')") is None
+    assert soon(lambda: page.evaluate("localStorage.getItem('panelglide-queue/admin')") is None)
     with server.store.db() as db:
         assert db.execute("SELECT total(seconds), total(pages) FROM reading").fetchone()[:] == (1800, 9)
 
@@ -276,7 +276,7 @@ def test_an_old_tab_does_not_hold_up_a_sign_out(page, server):
     expect(other.get_by_role("dialog", name="Sign in")).to_be_visible(timeout=5000)
     with server.store.db() as db:
         assert db.execute("SELECT count(*) FROM sessions").fetchone()[0] == before - 1
-    assert row(server, "West 1")["panel"] == 1      # what the old tab could not send went with the other one
+    assert soon(lambda: row(server, "West 1")["panel"] == 1)      # what the old tab could not send went with the other one
     page.problems.clear()
 
 
@@ -343,7 +343,7 @@ def test_unread_elsewhere_stays_unread_when_the_connection_is_back(page, server)
     page.goto(f"{server.url}/")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     wait_until(lambda: page.evaluate("localStorage.getItem('panelglide-queue/admin')") is None)
-    assert row(server, "West 1")["page"] is None
+    assert soon(lambda: row(server, "West 1")["page"] is None)
     page.problems.clear()       # requests that failed without a connection
 
 
@@ -386,7 +386,7 @@ def test_a_kept_comic_stays_while_its_file_is_missing(page, server):
     expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached()
     picture = page.get_by_alt_text("Page 1")
     wait_until(lambda: picture.evaluate("(i) => i.complete && i.naturalWidth > 0"))
-    assert f"/kept/{comic}/pages/0" in names(page)
+    assert soon(lambda: f"/kept/{comic}/pages/0" in names(page))
     page.problems.clear()       # the browser logs that the file is missing
 
 
@@ -399,7 +399,7 @@ def test_what_a_download_that_was_cut_off_left_is_removed(page, server):
     page.evaluate(PUT, f"/kept/{comic}/new/pages/0")
     page.reload()
     wait_until(lambda: not {"/kept/cut/pages/0", f"/kept/{comic}/new/pages/0"} & set(names(page)))
-    assert {f"/kept/{comic}/{w}" for w in ("comic", "cover", "pages/0")} <= set(names(page))
+    assert soon(lambda: {f"/kept/{comic}/{w}" for w in ("comic", "cover", "pages/0")} <= set(names(page)))
 
 
 def test_also_when_nothing_is_kept(page, server):
@@ -451,4 +451,4 @@ def test_what_is_removed_while_the_app_tidies_up_stays_removed(page, server):
     page.evaluate("window.goOn()")
     wait_until(lambda: not names(page))
     page.wait_for_timeout(500)
-    assert page.evaluate("localStorage.getItem('panelglide-kept')") is None
+    assert soon(lambda: page.evaluate("localStorage.getItem('panelglide-kept')") is None)

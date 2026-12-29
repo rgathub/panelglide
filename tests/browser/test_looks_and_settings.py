@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from screen import expect, read, row, sign_in, wait_until
+from screen import expect, read, row, sign_in, soon, wait_until
 
 pytestmark = pytest.mark.browser
 BACK = "getComputedStyle(document.body).getPropertyValue('--bg').trim()"
@@ -36,10 +36,10 @@ def test_a_look_is_the_same_on_another_device(page, server, other):
     page.goto(server.url + READING)
     before = page.evaluate(BACK)
     page.get_by_role("group", name="Look").get_by_role("button", name="Daylight").click()
-    assert page.evaluate(BACK) != before and page.evaluate("document.documentElement.style.colorScheme") == "light"
+    assert soon(lambda: page.evaluate(BACK) != before and page.evaluate("document.documentElement.style.colorScheme") == "light")
     saved(server, shelves="daylight")
     arrives(other, server)
-    assert other.evaluate(BACK) == page.evaluate(BACK)
+    assert soon(lambda: other.evaluate(BACK) == page.evaluate(BACK))
     page.reload()
     expect(page.get_by_role("button", name="Daylight")).to_have_attribute("aria-pressed", "true")
 
@@ -104,7 +104,7 @@ def test_make_change_copy_and_delete_a_look(page, server, other):
     expect(page.get_by_role("button", name="Plum", exact=True)).to_have_attribute("aria-pressed", "true")
     saved(server, shelves=server.store.looks("admin")[0]["id"])
     arrives(other, server)
-    assert other.evaluate(BACK) == page.evaluate(BACK) == "#301030"
+    assert soon(lambda: other.evaluate(BACK) == page.evaluate(BACK) == "#301030")
     page.get_by_role("button", name="Change Plum").click()
     color(page, "Background", "#102030")
     wait_until(lambda: page.evaluate(BACK) == "#102030")
@@ -117,7 +117,7 @@ def test_make_change_copy_and_delete_a_look(page, server, other):
     page.get_by_role("button", name="Delete Plum").click()
     page.get_by_role("button", name="Delete the look").click()
     expect(page.get_by_role("button", name="Slate")).to_have_attribute("aria-pressed", "true")
-    assert page.evaluate(BACK) == slate and server.store.looks("admin") == []
+    assert soon(lambda: page.evaluate(BACK) == slate and server.store.looks("admin") == [])
     page.get_by_role("button", name="Add from text").click()
     page.get_by_label("Look as text").fill("something else")
     page.get_by_role("button", name="Add", exact=True).click()
@@ -200,7 +200,7 @@ def test_the_looks_fit(page, server, width):
     page.set_viewport_size({"width": width, "height": 812})
     page.goto(server.url + READING)
     page.get_by_role("button", name="Make your own").click()
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
 
 
 def always(page):

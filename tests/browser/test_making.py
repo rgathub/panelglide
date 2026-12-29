@@ -3,7 +3,7 @@ import io
 
 import pytest
 from PIL import Image
-from screen import BLUE, GREEN, RED, SAVE, box, expect, open_form, window
+from screen import BLUE, GREEN, RED, SAVE, box, expect, open_form, soon, window
 
 pytestmark = pytest.mark.browser
 
@@ -183,7 +183,7 @@ def test_the_found_cover_comes_back(page, server):
 def test_nothing_sticks_out(page, server, width, height):
     page.set_viewport_size({"width": width, "height": height})
     open_maker(page, server)
-    assert page.evaluate("(() => { const p = document.querySelector('.edit-window .pane'); return p.scrollWidth <= p.clientWidth; })()")
+    assert soon(lambda: page.evaluate("(() => { const p = document.querySelector('.edit-window .pane'); return p.scrollWidth <= p.clientWidth; })()"))
     small = page.evaluate("[...document.querySelectorAll('.making :is(button:not(.panels *), input[type=text], .styles label, .colours label)')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height < 40).length")
     assert small == 0
 
@@ -194,7 +194,7 @@ LOOK = "document.querySelector('.making canvas').toDataURL()"
 def test_letters_outside_plain_latin_are_in_the_same_font(page, server):
     open_maker(page, server)       # the author is Zoë Kravić
     page.wait_for_timeout(1500)
-    assert page.evaluate("[...document.fonts].some(f => f.weight === '600' && f.status === 'loaded' && f.unicodeRange.includes('U+100'))")
+    assert soon(lambda: page.evaluate("[...document.fonts].some(f => f.weight === '600' && f.status === 'loaded' && f.unicodeRange.includes('U+100'))"))
     before = page.evaluate(LOOK)
     maker(page).get_by_label("Colour 2").check()
     maker(page).get_by_label("Colour 1").check()       # draws again, with all fonts there
@@ -308,7 +308,7 @@ def test_the_chosen_colour_shows_the_keyboard(page, server):
     maker(page).get_by_label("Author on the cover").focus()
     page.keyboard.press("Tab")
     expect(maker(page).get_by_label("Colour 1")).to_be_focused()
-    assert page.evaluate(outline) != before
+    assert soon(lambda: page.evaluate(outline) != before)
 
 
 @pytest.mark.parametrize("stuck", ["HTMLCanvasElement.prototype.toBlob = () => {}", "document.fonts.load = () => new Promise(() => {})"])

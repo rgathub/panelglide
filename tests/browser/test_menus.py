@@ -1,6 +1,6 @@
 """The menus over the library: what is shown, and in which order."""
 import pytest
-from screen import button, cards, chips, edit, expect, row, row_of, show, shows, sign_in, sort
+from screen import button, cards, chips, edit, expect, row, row_of, show, shows, sign_in, soon, sort
 
 pytestmark = pytest.mark.browser
 
@@ -23,7 +23,7 @@ def test_a_row_leads_to_a_menu_beside_it(page, server, width):
     expect(ages).to_be_visible()
     expect(tags).to_have_count(0)
     one, two = main.bounding_box(), page.locator(".drop-panel").last.bounding_box()
-    assert inside(page, one) and inside(page, two)
+    assert soon(lambda: inside(page, one) and inside(page, two))
     assert two["x"] >= one["x"] + one["width"] - 2 or two["x"] + two["width"] <= one["x"] + 2
     main.get_by_role("menuitem", name="Tag").click()
     tags.get_by_role("menuitemcheckbox", name="Manga").click()
@@ -80,18 +80,18 @@ def test_on_a_phone_the_rows_take_the_place_of_the_menu(browser, server):
     page.goto(server.url + "/#/library")
     button(page, "Show: All comics").tap()
     main = page.get_by_role("menu", name="Show")
-    assert inside(page, main.bounding_box())
+    assert soon(lambda: inside(page, main.bounding_box()))
     main.get_by_role("menuitem", name="Age rating").tap()
     expect(main).to_have_count(0)
-    assert inside(page, page.locator(".drop-panel").bounding_box())
+    assert soon(lambda: inside(page, page.locator(".drop-panel").bounding_box()))
     button(page, "Back").tap()
     expect(main.get_by_role("menuitem", name="Age rating")).to_be_focused()
     main.get_by_role("menuitem", name="Tag").tap()
     row_of(page, "label:Manga").tap()
     expect(button(page, "Show: Manga")).to_be_visible()
     button(page, "Sort by: Title").tap()
-    assert inside(page, page.get_by_role("menu", name="Sort by").bounding_box())
-    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    assert soon(lambda: inside(page, page.get_by_role("menu", name="Sort by").bounding_box()))
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
     context.close()
 
 

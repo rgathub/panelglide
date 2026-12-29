@@ -3,7 +3,7 @@ import re
 
 import pytest
 from helpers import OPF, make_comic
-from screen import BESIDE, NEW, cards, expect, fact, make_kid, read, row, show, shows, sign_in, sign_out, wait_until
+from screen import BESIDE, NEW, cards, expect, fact, make_kid, quiet, read, row, show, shows, sign_in, sign_out, soon, wait_until
 
 from panelglide.scan import scan
 
@@ -76,17 +76,17 @@ def test_tag_a_series_and_make_a_child_profile(page, server):
     page.keyboard.press("Escape")
     page.get_by_role("combobox", name="Search").fill("w")
     expect(page.locator("#found a").first).to_be_visible()
-    assert "East" not in page.locator("#found").inner_text()
+    assert soon(lambda: "East" not in page.locator("#found").inner_text())
     page.keyboard.press("Escape")
     page.goto(server.url + "/#/stats")
     expect(page.locator(".figures").nth(1)).to_contain_text("Comics")
-    assert page.locator(".figures").nth(1).locator("dd").first.inner_text() == "2"
+    assert soon(lambda: page.locator(".figures").nth(1).locator("dd").first.inner_text() == "2")
     page.goto(server.url + "/#/settings/account")
     expect(page.get_by_text("You are signed in as Kid")).to_be_visible()
     expect(page.get_by_role("heading", name="Panel finder")).to_have_count(0)
     page.goto(server.url + "/#/settings/users")
     expect(page.get_by_role("heading", name="Reading", exact=True)).to_be_visible()
-    assert page.get_by_role("navigation", name="Settings").get_by_role("link").all_text_contents() == ["Reading", "Account"]
+    assert soon(lambda: page.get_by_role("navigation", name="Settings").get_by_role("link").all_text_contents() == ["Reading", "Account"])
 
 
 def test_a_child_reads_without_the_buttons_of_the_admin(page, server):
@@ -99,8 +99,8 @@ def test_a_child_reads_without_the_buttons_of_the_admin(page, server):
     expect(page.get_by_role("button", name="Left to right")).to_have_count(0)
     expect(page.get_by_role("button", name="Tags")).to_have_count(0)
     read(page, server, "West 1")
-    assert page.locator(".controls").get_by_text("Next", exact=True).count() == 1
-    assert page.locator(".controls").get_by_text("Fix panels").count() == page.locator(".controls").get_by_text("Left to right").count() == 0
+    assert soon(lambda: page.locator(".controls").get_by_text("Next", exact=True).count() == 1)
+    assert soon(lambda: page.locator(".controls").get_by_text("Fix panels").count() == page.locator(".controls").get_by_text("Left to right").count() == 0)
     for _ in range(12):         # 3 pages of 4 panels
         page.keyboard.press("ArrowRight")
     expect(page.get_by_role("dialog", name="Finished")).to_be_visible()
@@ -150,7 +150,7 @@ def test_another_tab_left_open_by_someone_else_saves_nothing(page, server):
     assert row(server, "West 1")["page"] is None
     sign_in(page)                                   # the same person again: what was waiting is saved
     wait_until(lambda: row(server, "West 1")["panel"] == 1)
-    assert row(server, "West 1")["user_id"] == "admin"
+    assert soon(lambda: row(server, "West 1")["user_id"] == "admin")
 
 
 def test_the_standard_password_must_be_replaced(page, server):
@@ -194,7 +194,7 @@ def test_select_comics_in_the_library_and_tag_them(page, server):
     page.get_by_role("button", name="Create and add").click()
     expect(page.get_by_role("group", name="Tags").get_by_label("Kid")).to_be_checked()
     page.get_by_role("checkbox", name="West 1").check()
-    assert page.get_by_role("group", name="Tags").get_by_label("Kid").evaluate("e => e.indeterminate")
+    assert soon(lambda: page.get_by_role("group", name="Tags").get_by_label("Kid").evaluate("e => e.indeterminate"))
     page.set_viewport_size({"width": 375, "height": 500})       # the bar stays in reach
     page.evaluate("scrollTo(0, 0)")
     expect(page.get_by_text("3 selected")).to_be_in_viewport()
@@ -452,7 +452,7 @@ def test_the_panel_finder_of_one_library(page, server):
         page.get_by_role("button", name="Rescan Manga", exact=True).click()
     assert asked.value.status == 202
     page.set_viewport_size({"width": 375, "height": 900})
-    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
 
 
 def test_choose_how_often_libraries_are_scanned(page, server):
@@ -649,8 +649,7 @@ def test_the_panel_finder_when_every_file_is_missing(page, server):
     expect(page.get_by_role("group", name="Comics", exact=True).locator("small").first).to_have_text("No comics here now. 5 files missing.")
     page.get_by_role("link", name="5 files missing").click()
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
-    page.wait_for_load_state("networkidle")
-    page.problems.clear()       # Home was still asking for their covers
+    quiet(page, "410")
 
 
 ALL = {"Reading": "reading", "Account": "account", "Libraries": "libraries", "Panel finder": "panels", "Match": "match", "Look-up": "lookup", "Users": "users", "Tags": "tags", "Languages": "languages", "Names": "names", "Check-up": "checkup", "Trash": "trash"}
@@ -660,12 +659,12 @@ def test_the_settings_menu(page, server):
     page.goto(server.url + "/#/settings")
     menu = page.get_by_role("navigation", name="Settings")
     expect(page.get_by_role("heading", name="Panel finder")).to_be_visible()
-    assert menu.get_by_role("link").all_text_contents() == list(ALL)
+    assert soon(lambda: menu.get_by_role("link").all_text_contents() == list(ALL))
     for name, place in ALL.items():
         menu.get_by_role("link", name=name).click()
         expect(page.locator("main h1")).to_have_text(name)
         expect(menu.locator("[aria-current]")).to_have_text(name)
-        assert page.url.endswith(f"/#/settings/{place}")
+        assert soon(lambda: page.url.endswith(f"/#/settings/{place}"))
         expect(page.get_by_role("link", name="Settings", exact=True)).to_have_count(1)      # the one at the top
     page.go_back()
     expect(page.locator("main h1")).to_have_text("Check-up")
@@ -688,7 +687,7 @@ def test_the_settings_menu_on_a_phone(page, server):
         menu.get_by_role("link", name=name).click()
         expect(page.get_by_role("heading", name=name, exact=True)).to_be_visible()
         expect(menu).to_be_hidden()
-        assert page.evaluate("document.documentElement.scrollWidth") <= 375
+        assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
         page.locator("main").get_by_role("link", name="Settings", exact=True).click()
         expect(menu).to_be_visible()
 
@@ -743,7 +742,7 @@ def test_a_short_part_of_settings_does_not_scroll(page, server):
     page.set_viewport_size({"width": 1280, "height": 860})
     page.goto(server.url + "/#/settings/account")
     expect(page.locator("main h1")).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollHeight") == 860
+    assert soon(lambda: page.evaluate("document.documentElement.scrollHeight") == 860)
 
 
 def test_tags_of_files_beside_the_admins_own(page, server):
@@ -877,7 +876,7 @@ def test_rescan_without_finding_panels(page, server):
         expect(row.get_by_text("Rescanned. New and changed files are in.")).to_be_visible(timeout=15_000)
         assert server.store.claim()["title"] == "Quiet"
         page.set_viewport_size({"width": 375, "height": 900})
-        assert page.evaluate("document.documentElement.scrollWidth") <= 375
+        assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
     finally:
         server.store.set_finding(False)
 

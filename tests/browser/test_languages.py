@@ -3,7 +3,7 @@ import json
 import re
 
 import pytest
-from screen import expect, row, sign_in
+from screen import expect, row, sign_in, soon
 
 from panelglide.web import STATIC
 
@@ -64,6 +64,7 @@ def test_a_language_is_added_in_settings_and_goes_with_the_account(page, server,
     expect(page.get_by_text("4 texts are translated.")).to_be_visible()
     expect(page.locator(".problem")).to_contain_text("Delete {{name}}")
     page.goto(server.url + "/#/settings/reading")
+    expect(page.locator("input[type=file]")).to_have_count(0)       # left that page, and not only on the way
     page.goto(server.url + "/#/settings/languages")
     expect(page.locator(".problem")).to_have_count(0)
     page.locator("input[type=file]").wait_for(state="attached")
@@ -169,7 +170,7 @@ def test_every_language_to_choose_has_a_name(page, server):
     page.goto(server.url + "/#/settings/languages")
     choice = page.get_by_role("combobox", name="Language", exact=True)
     expect(choice.get_by_role("option", name="Tibetan")).to_have_count(1)
-    assert choice.evaluate("box => [...box.options].filter(o => o.value === o.text).map(o => o.value)") == []
+    assert soon(lambda: choice.evaluate("box => [...box.options].filter(o => o.value === o.text).map(o => o.value)") == [])
 
     put(page, server, "bo", {"Home": "Khyim"})
     page.reload()

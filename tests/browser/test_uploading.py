@@ -8,12 +8,11 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from screen import BESIDE, row, sign_in, sync_api, wait_until
+from screen import BESIDE, expect, row, sign_in, soon, wait_until
 
 from panelglide.access import rule
 
 pytestmark = pytest.mark.browser
-expect = sync_api.expect
 
 
 def comic(colour, pages=2, size=0):
@@ -73,8 +72,8 @@ def test_upload_several_then_edit_and_delete(page, server):
     expect(page.get_by_text("notes.pdf")).to_be_visible()
     expect(page.get_by_text("This file does not open as a comic")).to_be_visible()
     expect(page.get_by_text("You already have this comic")).to_be_visible()
-    assert page.get_by_role("link", name="again").get_attribute("href").endswith(row(server, "Plain")["id"])
-    assert names(server) == ["Saga/Saga v01/Saga v01.cbz", "Saga/Saga v02/Saga v02.cbz"]
+    assert soon(lambda: page.get_by_role("link", name="again").get_attribute("href").endswith(row(server, "Plain")["id"]))
+    assert soon(lambda: names(server) == ["Saga/Saga v01/Saga v01.cbz", "Saga/Saga v02/Saga v02.cbz"])
     page.problems.clear()       # the browser notes every refused file
     page.get_by_role("button", name="Edit details").click()
     expect(page.get_by_text("2 comics").first).to_be_visible()
@@ -88,7 +87,7 @@ def test_upload_several_then_edit_and_delete(page, server):
     page.get_by_role("button", name="Delete").click()
     page.get_by_role("button", name="Move to the trash").click()
     expect(page.get_by_role("heading", name="2 comics")).to_be_visible()
-    assert names(server) == ["Saga/Saga v01/Saga v01.cbz", "Saga/Saga v02/Saga v02.cbz"]
+    assert soon(lambda: names(server) == ["Saga/Saga v01/Saga v01.cbz", "Saga/Saga v02/Saga v02.cbz"])
 
 
 def test_leaving_stops_the_uploads(page, server):
@@ -166,7 +165,7 @@ def test_own_cover_picture(page, server, tmp_path):
     page.get_by_label("Cover picture").set_input_files(str(red))
     preview = page.get_by_alt_text("The new cover")
     expect(preview).to_be_visible()
-    assert preview.evaluate("(e) => e.decode().then(() => e.naturalWidth)") == 400
+    assert soon(lambda: preview.evaluate("(e) => e.decode().then(() => e.naturalWidth)") == 400)
     page.keyboard.press("Escape")
     page.get_by_role("alertdialog").get_by_role("button", name="Keep editing").click()
     page.get_by_role("button", name="Save and close").click()
@@ -187,7 +186,7 @@ def test_phone(page, server):
     to_uploads(page, server)
     choose(page, file("A very long name of a comic without end " * 4 + ".cbz", comic(3)), file("x.pdf", b"x"))
     expect(page.get_by_role("heading", name="1 added")).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
     page.problems.clear()
 
 
@@ -224,7 +223,7 @@ def test_into_the_library_chosen_at_the_top(page, server):
         expect(switch).to_be_disabled()
         expect(page.get_by_role("heading", name="1 added")).to_be_visible()
         expect(switch).to_be_enabled()
-        assert (server.library / "Into comics/Into comics.cbz").read_bytes() == data and names(server) == []
+        assert soon(lambda: (server.library / "Into comics/Into comics.cbz").read_bytes() == data and names(server) == [])
         page.get_by_role("link", name="Show in the library").click()
         page.get_by_role("link", name="Into comics").click(position=BESIDE)
         page.get_by_role("button", name="Delete").click()
@@ -272,7 +271,7 @@ def test_a_comic_with_its_cover_and_details(page, server):
     expect(card.get_by_text("with metadata.opf")).to_be_visible()
     shown = card.get_by_alt_text("Cover of Lost Girls, Book 1 - Alan Moore.cbz")
     expect(shown).to_be_visible()
-    assert shown.evaluate("(e) => e.decode().then(() => e.naturalWidth)") == 300
+    assert soon(lambda: shown.evaluate("(e) => e.decode().then(() => e.naturalWidth)") == 300)
     expect(page.get_by_text("notes.txt")).to_be_visible()
     assert names(server) == []      # nothing is sent yet
     card.get_by_label("Title", exact=True).fill(" ")
@@ -282,7 +281,7 @@ def test_a_comic_with_its_cover_and_details(page, server):
     expect(card.get_by_text("Goes to Alan Moore/Lost Girls/Book One/")).to_be_visible()
     send(page)
     expect(page.get_by_role("heading", name="1 added")).to_be_visible()
-    assert names(server) == [f"Alan Moore/Lost Girls/Book One/{n}" for n in ("Lost Girls, Book 1 - Alan Moore.cbz", "cover.jpg", "metadata.opf")]
+    assert soon(lambda: names(server) == [f"Alan Moore/Lost Girls/Book One/{n}" for n in ("Lost Girls, Book 1 - Alan Moore.cbz", "cover.jpg", "metadata.opf")])
     page.get_by_role("link", name="Book One").click()
     expect(page.get_by_role("heading", name="Book One")).to_be_visible()
     expect(page.get_by_role("link", name="Alan Moore").first).to_be_visible()
@@ -300,7 +299,7 @@ def test_the_cover_can_be_chosen_after_the_comic(page, server):
     expect(page.get_by_text("Not used: 1 file")).to_be_visible()
     send(page)
     expect(page.get_by_role("heading", name="1 added")).to_be_visible()
-    assert names(server) == [f"Alan Moore/Typed/Lost Girls, Book 1/{n}" for n in ("One.cbz", "cover.jpg", "metadata.opf")]
+    assert soon(lambda: names(server) == [f"Alan Moore/Typed/Lost Girls, Book 1/{n}" for n in ("One.cbz", "cover.jpg", "metadata.opf")])
     page.get_by_role("button", name="Upload more").click()
     expect(page.get_by_role("group")).to_have_count(0)
 
@@ -320,7 +319,7 @@ def test_a_folder_with_several_comics(page, server, tmp_path):
     page.get_by_role("button", name="Remove Second - Ann Author.cbz").click()
     send(page)
     expect(page.get_by_role("heading", name="1 added")).to_be_visible()
-    assert names(server) == ["Ann Author/First/First - Ann Author.cbz", "Ann Author/First/cover.jpg"]
+    assert soon(lambda: names(server) == ["Ann Author/First/First - Ann Author.cbz", "Ann Author/First/cover.jpg"])
 
 
 def test_dropping_files_and_a_cover_that_is_refused(page, server):
@@ -333,7 +332,7 @@ def test_dropping_files_and_a_cover_that_is_refused(page, server):
     send(page)
     expect(page.get_by_role("heading", name="1 added")).to_be_visible()
     expect(page.get_by_text("cover.jpg was not used: This is not a JPEG")).to_be_visible()
-    assert names(server) == ["Dropped/Dropped.cbz"]
+    assert soon(lambda: names(server) == ["Dropped/Dropped.cbz"])
     page.problems.clear()
 
 
@@ -374,7 +373,7 @@ def test_looking_up(page, server):
     expect(other.get_by_text("Metron found nothing")).to_be_visible()
     send(page)
     expect(page.get_by_role("heading", name="3 added")).to_be_visible()
-    assert names(server) == ["A, B/Saga/Found/Any.cbz", "A, B/Saga/Keep/Keep.cbz", "Nothing/Nothing.cbz"]
+    assert soon(lambda: names(server) == ["A, B/Saga/Found/Any.cbz", "A, B/Saga/Keep/Keep.cbz", "Nothing/Nothing.cbz"])
 
 
 def test_choosing_a_cover_on_the_card(page, server):
@@ -392,7 +391,7 @@ def test_choosing_a_cover_on_the_card(page, server):
     chosen.set_input_files([{"name": "front.png", "mimeType": "image/png", "buffer": picture()}])
     send(page)
     expect(card.get_by_text("Added to One/")).to_be_visible()
-    assert names(server) == ["One/One.cbz", "One/cover.jpg"]
+    assert soon(lambda: names(server) == ["One/One.cbz", "One/cover.jpg"])
     key = row(server, "One")["id"]
     data = page.request.get(f"{server.url}/api/comics/{key}/cover").body()
     red, green, _ = Image.open(io.BytesIO(data)).convert("RGB").getpixel((50, 50))

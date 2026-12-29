@@ -1,6 +1,6 @@
 """Star ratings, and the look of books."""
 import pytest
-from screen import again_with, button, cards, expect, keep, opened, row, seen, show, sort, wait_until
+from screen import again_with, button, cards, expect, keep, opened, row, seen, show, soon, sort, wait_until
 
 pytestmark = pytest.mark.browser
 ADMIN = {"id": "admin"}
@@ -69,7 +69,7 @@ def test_sort_filter_and_rate_several(page, server):
     page.goto(server.url + "/#/stats")
     rated = page.get_by_role("region", name="Your year").locator("section", has_text="Rated highest")
     expect(rated.locator("li").first).to_have_text("West 1★ 5")
-    assert sorted(rated.locator("li").all_text_contents()[1:]) == ["Plain★ 3", "West 2★ 3"]
+    assert soon(lambda: sorted(rated.locator("li").all_text_contents()[1:]) == ["Plain★ 3", "West 2★ 3"])
 
 
 def test_justified_text(page, books):
@@ -90,15 +90,15 @@ def test_fonts_come_when_they_are_chosen(page, books, name, family):
     asked = []
     page.on("request", lambda r: asked.append(r.url) if ".woff" in r.url and "barlow" not in r.url else None)
     opened(page, books, "/at/0/12")
-    assert not asked and "First 11: so" in seen(page)
+    assert soon(lambda: not asked and "First 11: so" in seen(page))
     button(page, "Text and layout").click()
     page.get_by_label("Font", exact=True).select_option(label=name)
     page.wait_for_function("(f) => [...document.fonts].some((x) => x.family.replaceAll('\"', '') === f && x.status === 'loaded')", arg=family)
     page.wait_for_timeout(200)
-    assert asked and page.locator(".text p").first.evaluate("(e) => getComputedStyle(e).fontFamily").replace('"', "").startswith(family)
+    assert soon(lambda: asked and page.locator(".text p").first.evaluate("(e) => getComputedStyle(e).fontFamily").replace('"', "").startswith(family))
     screens = page.evaluate("""() => { const s = document.querySelector('.sheet'); return Math.round((s.scrollWidth + 48) / (s.clientWidth + 48)); }""")
     expect(page.locator("p.unseen[role=status]")).to_contain_text(f"of {screens} in this chapter")       # counted with the new font
-    assert "First 11: so" in seen(page)
+    assert soon(lambda: "First 11: so" in seen(page))
     page.keyboard.press("Escape")
     page.reload()
     expect(page.locator(".book")).to_have_attribute("data-font", {"Atkinson Hyperlegible": "atkinson", "OpenDyslexic": "dyslexic"}.get(name, name.lower()))
@@ -123,11 +123,11 @@ def test_a_chosen_font_is_there_without_a_connection(page, books):
     keep(page, books, "A novel")
     page.reload()
     wait_until(lambda: page.evaluate("navigator.serviceWorker.controller !== null"))
-    assert page.evaluate(saved) == []       # not all of them for everyone
+    assert soon(lambda: page.evaluate(saved) == [])       # not all of them for everyone
     again_with(page, book={"font": "literata"})
     opened(page, books)
     wait_until(lambda: any("literata-latin-wght-normal" in p for p in page.evaluate(saved)))
-    assert not any("lora" in p for p in page.evaluate(saved))
+    assert soon(lambda: not any("lora" in p for p in page.evaluate(saved)))
     page.context.set_offline(True)
     page.reload()
     expect(page.locator(".text h1")).to_be_visible(timeout=15_000)

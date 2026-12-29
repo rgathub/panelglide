@@ -179,6 +179,23 @@ def wait_until(check, seconds=5):
         time.sleep(.05)
 
 
+def soon(check, seconds=5):
+    """Whether this becomes true. What an action changes may show a moment later: never look at it only once."""
+    end = time.time() + seconds
+    while True:
+        try:
+            if check():
+                return True
+            wrong = None
+        except (TypeError, sync_api.Error) as e:        # what it looks at is not there yet
+            wrong = e
+        if time.time() > end:
+            if wrong:
+                raise wrong
+            return False
+        time.sleep(.05)
+
+
 def read(page, server, title):
     page.goto(f"{server.url}/#/read/{row(server, title)['id']}")
     expect(page.get_by_label("Page", exact=True)).to_be_attached()

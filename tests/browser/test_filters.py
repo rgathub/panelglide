@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from screen import again_with, button, chips, edit, expect, row, shelf, show, shows, sort, wait_until
+from screen import again_with, button, chips, edit, expect, row, shelf, show, shows, soon, sort, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -30,9 +30,9 @@ def test_the_page_of_a_comic_leads_to_others(page, server, width):
         expect(facts).to_contain_text(text)
     expect(page.locator(".item")).to_contain_text("#1 of 12")
     links = [facts.get_by_role("link", name=name, exact=True) for name in ("Goodreads", "example.com")]
-    assert [a.get_attribute("href") for a in links] == ["https://www.goodreads.com/book/show/4395", "https://example.com/w"]
-    assert all("noopener" in a.get_attribute("rel") and "noreferrer" in a.get_attribute("rel") for a in links)
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: [a.get_attribute("href") for a in links] == ["https://www.goodreads.com/book/show/4395", "https://example.com/w"])
+    assert soon(lambda: all("noopener" in a.get_attribute("rel") and "noreferrer" in a.get_attribute("rel") for a in links))
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     facts.get_by_role("link", name="Echo").click()
     expect(chips(page).get_by_role("listitem").first).to_have_text("Echo×")
     shows(page, ["West 1", "West 2"])
@@ -98,7 +98,7 @@ def test_own_columns(page, server):
     assert not row(server, "Plain")["finished"]        # it asks
     button(page, "Mark them").click()
     expect(page.get_by_text("1 title marked as finished")).to_be_visible()
-    assert row(server, "Plain")["finished"] and not row(server, "East 1")["finished"]
+    assert soon(lambda: row(server, "Plain")["finished"] and not row(server, "East 1")["finished"])
 
 
 @pytest.mark.parametrize("width", [1440, 375])
@@ -112,7 +112,7 @@ def test_a_saved_filter(page, server, width):
     button(page, "Save filter").click()
     page.get_by_label("Name of the filter").fill("With Echo")
     page.get_by_role("checkbox", name="Show on Home").check()
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     button(page, "Save").click()
     expect(button(page, "Rename")).to_be_visible()
     # On Home, in its order, and its name opens it

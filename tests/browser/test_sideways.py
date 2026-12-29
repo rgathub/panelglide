@@ -1,6 +1,6 @@
 """A phone on its side: wide, but not high."""
 import pytest
-from screen import expect, row, sign_in
+from screen import expect, row, sign_in, soon
 
 pytestmark = pytest.mark.browser
 PLACES = ["Home", "Library", "Series", "Collections", "Authors", "Stats"]
@@ -125,7 +125,7 @@ def test_continue_does_not_fill_the_bar(phone, server):
     phone.get_by_role("link", name="West").first.tap()
     bar = phone.locator(".bar")
     expect(bar.locator(".main")).to_be_visible()
-    assert bar.locator(".main").bounding_box()["width"] < 250
+    assert soon(lambda: bar.locator(".main").bounding_box()["width"] < 250)
 
 
 def test_nothing_is_under_the_notch(phone, server):

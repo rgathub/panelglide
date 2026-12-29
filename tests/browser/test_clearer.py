@@ -4,7 +4,7 @@ import re
 
 import pytest
 from PIL import Image
-from screen import button, expect, listening, open_form, read, row, shelf, wait_until
+from screen import button, expect, listening, open_form, read, row, shelf, soon, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -54,10 +54,10 @@ def test_a_wide_cover_has_more_room_and_keeps_its_buttons_inside(page, server, l
         expect(holder.get_by_role("checkbox")).to_be_visible()
         for name in ("Read Plain", "Edit Plain", "More for Plain"):
             assert inside(holder.get_by_role("button", name=name, exact=True), cover), (place, name)
-        assert inside(holder.get_by_role("checkbox"), cover)
+        assert soon(lambda: inside(holder.get_by_role("checkbox"), cover))
         boxes = [holder.get_by_role("button", name=n, exact=True).bounding_box() for n in ("Edit Plain", "More for Plain")]
         assert boxes[0]["x"] + boxes[0]["width"] <= boxes[1]["x"] or boxes[0]["y"] + boxes[0]["height"] <= boxes[1]["y"]
-        assert page.evaluate("document.documentElement.scrollWidth") <= size[0]
+        assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= size[0])
 
 
 def test_a_series_has_two_buttons_and_a_menu(page, server):
@@ -115,7 +115,7 @@ def test_a_phone_has_room_for_results_a_long_series_name_and_a_link(page, server
     assert found["x"] >= 0 and found["x"] + found["width"] <= 375
     open_form(page, server, "West 1")
     page.get_by_role("tab", name="Cover").click()
-    assert page.get_by_label("Picture from a link").bounding_box()["width"] >= 180
+    assert soon(lambda: page.get_by_label("Picture from a link").bounding_box()["width"] >= 180)
 
 
 def test_a_single_cover_is_centred_and_a_phone_has_two_in_a_row(page, server):
@@ -163,7 +163,7 @@ def test_the_reader_on_a_phone_leaves_the_page_in_view(page, server, width):
     read(page, server, "West 1")
     upper, lower = (page.locator(f".controls.{n}").bounding_box()["height"] for n in ("upper", "lower"))
     assert upper + lower <= 812 * .22
-    assert inside(button(page, "Fix panels"), page.locator(".reader"))
+    assert soon(lambda: inside(button(page, "Fix panels"), page.locator(".reader")))
     button(page, "More").click()
     for name in ("Left to right", "Right to left"):
         assert inside(button(page, name), page.locator(".reader")), name
@@ -172,9 +172,9 @@ def test_the_reader_on_a_phone_leaves_the_page_in_view(page, server, width):
 def test_short_fields_share_a_row_on_a_computer(page, server):
     open_form(page, server, "West 1")
     at = lambda name: page.get_by_role("group", name=name, exact=True).bounding_box()
-    assert at("Series")["y"] == at("Number in the series")["y"] and at("Publisher")["y"] == at("Year")["y"]
+    assert soon(lambda: at("Series")["y"] == at("Number in the series")["y"] and at("Publisher")["y"] == at("Year")["y"])
     page.set_viewport_size({"width": 375, "height": 812})
-    assert at("Series")["y"] < at("Number in the series")["y"] < at("Publisher")["y"] < at("Year")["y"]
+    assert soon(lambda: at("Series")["y"] < at("Number in the series")["y"] < at("Publisher")["y"] < at("Year")["y"])
 
 
 def test_a_little_reading_is_a_low_bar_and_uncounted_pages_are_not_zero(page, server):
@@ -208,7 +208,7 @@ def test_the_menu_of_the_reader_is_on_the_screen(page, server, title, width):
     if title == "Waiting":
         expect(fix).to_have_count(0)
     else:       # at the top right, for a comic from right to left too
-        assert inside(fix, page.locator(".reader"), 0)
+        assert soon(lambda: inside(fix, page.locator(".reader"), 0))
         b = fix.bounding_box()
         assert b["y"] < 60 and b["x"] + b["width"] > width - 30
     button(page, "More").click()

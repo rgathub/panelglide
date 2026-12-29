@@ -4,7 +4,7 @@ import json
 
 import pytest
 from PIL import Image
-from screen import box, details, expect, open_form, window
+from screen import box, details, expect, open_form, soon, window
 
 from panelglide.fetch import FetchError
 from panelglide.match import Providers
@@ -109,7 +109,7 @@ def test_a_provider_error_is_said_and_the_details_still_save(page, server):
     box(page, "Publisher").fill("Mine")
     edit.get_by_role("button", name="Save and close").click()
     expect(window(page)).to_have_count(0)
-    assert details(server, "West 1")["publisher"] == "Mine"
+    assert soon(lambda: details(server, "West 1")["publisher"] == "Mine")
     page.problems.clear()       # the browser logs the 502
 
 

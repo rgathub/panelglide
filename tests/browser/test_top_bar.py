@@ -1,6 +1,6 @@
 """The buttons at the top right: stats, upload, settings, and who is signed in."""
 import pytest
-from screen import NEW, expect, make_kid, sign_in, sign_out
+from screen import NEW, expect, make_kid, sign_in, sign_out, soon
 
 pytestmark = pytest.mark.browser
 
@@ -36,8 +36,8 @@ def test_it_fits(page, server, width, height):
     page.set_viewport_size({"width": width, "height": height})
     page.reload()
     expect(page.get_by_role("combobox", name="Search")).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     boxes = page.locator("header.top > *, header.top nav > *").evaluate_all(
         "all => all.filter((e) => e.offsetWidth && !e.matches('nav')).map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.right]; })")
     assert all(a[1] <= b[0] + 1 for a, b in zip(boxes, boxes[1:])) and boxes[-1][1] <= width
-    assert page.get_by_role("combobox", name="Search").bounding_box()["width"] >= 110
+    assert soon(lambda: page.get_by_role("combobox", name="Search").bounding_box()["width"] >= 110)

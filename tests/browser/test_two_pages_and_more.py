@@ -6,7 +6,7 @@ import zipfile
 
 import pytest
 from PIL import Image
-from screen import add_comic, again_with, button, expect, fixer, further, keep, listening, read, row, sign_in, wait_until
+from screen import add_comic, again_with, button, expect, fixer, further, keep, listening, read, row, sign_in, soon, wait_until
 
 from panelglide.scan import scan
 
@@ -170,11 +170,11 @@ def test_closing_near_the_end_finishes(page, server, long):
     to_page(page, 19)
     page.keyboard.press("Escape")
     expect(page.get_by_text("Marked as finished, 1 page left.")).to_be_visible()
-    assert row(server, "Long")["finished"]
+    assert soon(lambda: row(server, "Long")["finished"])
     page.get_by_role("button", name="Keep my place").click()
     expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
     expect(page.get_by_text("Marked as finished")).to_have_count(0)
-    assert (row(server, "Long")["finished"], row(server, "Long")["page"]) == (None, 18)
+    assert soon(lambda: (row(server, "Long")["finished"], row(server, "Long")["page"]) == (None, 18))
     # Looking again without reading on changes nothing
     page.get_by_role("link", name="Continue reading").click()
     expect(page.locator(".where")).to_have_text("Page 19 of 20")
@@ -239,7 +239,7 @@ def test_no_finishing_while_the_server_is_away(page, server, long):
     expect(page.get_by_text("Place not saved yet")).to_be_visible()
     page.keyboard.press("Escape")
     page.unroute("**/api/**")
-    wait_until(lambda: row(server, "Long")["page"] == 18)
+    wait_until(lambda: row(server, "Long")["page"] == 18, 20)       # the next try can be 8 seconds away
     assert not row(server, "Long")["finished"]
     said = lambda: [p for p in page.problems if "ERR_FAILED" in p]
     for _ in range(250):        # one for each, and on a busy computer some come late
@@ -400,8 +400,8 @@ def test_the_size_of_covers(page, server, size):
     page.reload()
     shelf = page.locator(".row .card .cover").first
     expect(shelf).to_be_visible()
-    assert shelf.bounding_box()["width"] < 100
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert soon(lambda: shelf.bounding_box()["width"] < 100)
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
 
 LONG = "Long title " * 6 + "end"

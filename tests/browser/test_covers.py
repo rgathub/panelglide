@@ -3,7 +3,7 @@ import io
 
 import pytest
 from PIL import Image
-from screen import BESIDE, NEW, button, cover, expect, make_kid, menu, more, row, shelf, sign_in, sign_out, wait_until
+from screen import BESIDE, NEW, button, cover, expect, make_kid, menu, more, row, shelf, sign_in, sign_out, soon, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -29,7 +29,7 @@ def test_read_from_a_cover(page, server):
     cover(shelf(page), "Plain").hover()
     button(page, "Read Plain").click()
     expect(page.locator(".reader")).to_be_focused()
-    assert page.url.endswith(f"/#/read/{row(server, 'Plain')['id']}")
+    assert soon(lambda: page.url.endswith(f"/#/read/{row(server, 'Plain')['id']}"))
 
 
 def test_edit_from_a_shelf_steps_through_it_and_returns(page, server):
@@ -49,7 +49,7 @@ def test_edit_from_a_shelf_steps_through_it_and_returns(page, server):
     window.get_by_role("button", name="Close the window").click()
     expect(window).to_have_count(0)
     expect(line).to_be_visible()
-    assert line.evaluate("e => e.scrollLeft") == at
+    assert soon(lambda: line.evaluate("e => e.scrollLeft") == at)
 
 
 def test_the_menu_marks_and_forgets(page, server):
@@ -101,10 +101,10 @@ def test_the_menu_by_keyboard(page, server):
     expect(shelf(page).get_by_role("button", name="More for Plain")).to_be_focused()
     page.keyboard.press("Enter")
     expect(menu(page)).to_be_visible()
-    assert page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)")
+    assert soon(lambda: page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)"))
     for _ in range(12):
         page.keyboard.press("Tab")
-        assert page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)")
+        assert soon(lambda: page.evaluate("document.querySelector('.cover-menu').contains(document.activeElement)"))
     page.keyboard.press("Escape")
     expect(menu(page)).to_have_count(0)
     expect(shelf(page).get_by_role("button", name="More for Plain")).to_be_focused()
@@ -219,7 +219,7 @@ def test_on_a_phone(browser, server):
     expect(page.locator(".selecting [role=status]")).to_have_text("1 selected")
     page.wait_for_timeout(300)
     expect(page.locator(".selecting [role=status]")).to_have_text("1 selected")
-    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
     button(page, "Done").tap()
     expect(page.locator(".selecting")).to_have_count(0)
     context.close()

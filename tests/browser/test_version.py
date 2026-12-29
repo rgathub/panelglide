@@ -1,6 +1,6 @@
 """The version at the bottom of the menu, and the update beside it."""
 import pytest
-from screen import expect
+from screen import expect, soon
 
 from panelglide import __version__
 
@@ -25,13 +25,13 @@ def test_the_version_and_an_update(page, server, size, address):
     expect(version).to_have_count(1)
     newer.scroll_into_view_if_needed()
     expect(newer).to_be_in_viewport()
-    assert newer.get_attribute("href") == NEW and version.get_attribute("href").endswith(f"/v{__version__}")
+    assert soon(lambda: newer.get_attribute("href") == NEW and version.get_attribute("href").endswith(f"/v{__version__}"))
     assert newer.evaluate("e => getComputedStyle(e, '::after').content") == "none", "an arrow, as if it led to a settings page"
     others = page.locator(".rail > a, .sections > nav li a, .more a")
     box = version.bounding_box()
     for other in (o.bounding_box() for o in others.all() if o.is_visible()):
         assert other["y"] + other["height"] <= box["y"] + 1 or other["y"] >= box["y"] + box["height"] - 1 or other["x"] + other["width"] <= box["x"] + 1, other
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
 
 def test_without_an_update_only_the_version(page, server):

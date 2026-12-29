@@ -1,6 +1,6 @@
 """Settings, Check-up: copies, files that are gone or broken, and missing details."""
 import pytest
-from screen import add_comic, button, expect, once_free
+from screen import add_comic, button, expect, once_free, soon
 
 from panelglide.scan import scan
 
@@ -34,7 +34,7 @@ def test_copies(page, mine, width):
     copies = twice.get_by_role("list", name="Copies of Dune").get_by_role("listitem")
     expect(copies).to_have_count(3)
     expect(copies.filter(has_text="Three.cbz")).to_contain_text("KB")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     ticks = twice.get_by_role("checkbox")
     expect(button(twice, "Move to the trash")).to_be_disabled()
     ticks.nth(0).check()

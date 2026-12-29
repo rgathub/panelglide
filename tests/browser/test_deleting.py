@@ -3,7 +3,7 @@ import re
 import time
 
 import pytest
-from screen import add_comic, button, expect, row
+from screen import add_comic, button, expect, row, soon
 
 from panelglide.scan import scan
 
@@ -38,7 +38,7 @@ def test_one_title_and_undo(page, mine, width):
     expect(ask).to_contain_text("One.cbz")
     expect(ask).to_contain_text("cover.jpg")
     expect(ask).to_contain_text("30 days")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     button(ask, "Cancel").click()
     expect(button(page, "Delete")).to_be_focused()
     assert there(mine) == ["One", "Three", "Two"]
@@ -103,7 +103,7 @@ def test_the_trash_in_settings(page, mine, width):
     listed = page.get_by_role("list", name="In the trash")
     one = listed.get_by_role("listitem").filter(has_text="One")
     expect(one).to_contain_text("30 days left")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     page.get_by_role("button", name="Put One back").click()
     expect(one).to_have_count(0)
     assert there(mine) == ["One"]

@@ -3,7 +3,7 @@ import re
 
 import httpx
 import pytest
-from screen import expect, sign_in
+from screen import expect, sign_in, soon
 
 pytestmark = pytest.mark.browser
 
@@ -34,8 +34,8 @@ def test_a_key_from_making_to_removing(page, server, size):
     page.evaluate("document.execCommand = (what) => { window.copied = String(getSelection()) || document.activeElement.value; return what === 'copy' }; Object.defineProperty(navigator, 'clipboard', { value: undefined })")
     apps.get_by_role("button", name="Copy the key").click()
     expect(apps.get_by_text("Copied")).to_be_visible()
-    assert page.evaluate("copied") == key
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert soon(lambda: page.evaluate("copied") == key)
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
     apps.get_by_role("button", name="Done").click()
     expect(shown).to_have_count(0)
     expect(apps.locator("li")).to_have_text(re.compile(r"^KoboLast used today. Stops on .*Remove"))

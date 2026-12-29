@@ -1,6 +1,6 @@
 """The Files tab of Edit details, in a real browser."""
 import pytest
-from screen import NEW, box, expect, make_kid, open_form, sign_in, sign_out, wait_until, window
+from screen import NEW, box, expect, make_kid, open_form, sign_in, sign_out, soon, wait_until, window
 
 pytestmark = pytest.mark.browser
 
@@ -23,11 +23,11 @@ def test_a_supporting_file_is_deleted(page, server, tmp_path, wide):
     group = files(page)
     expect(group.locator("li")).to_have_count(4)
     expect(group.get_by_text("Author/West 1")).to_be_visible()
-    assert group.get_by_role("button").count() == 3        # not the comic
+    assert soon(lambda: group.get_by_role("button").count() == 3)        # not the comic
     small = group.locator("li").filter(has_text="cover.jpg").locator("img")
     wait_until(lambda: small.evaluate("(i) => i.complete && i.naturalWidth > 0"))
-    assert group.locator("img").count() == 1 and small.bounding_box()["height"] <= 72
-    assert page.evaluate("() => { const p = document.querySelector('.pane'); return p.scrollWidth <= p.clientWidth; }")
+    assert soon(lambda: group.locator("img").count() == 1 and small.bounding_box()["height"] <= 72)
+    assert soon(lambda: page.evaluate("() => { const p = document.querySelector('.pane'); return p.scrollWidth <= p.clientWidth; }"))
     group.get_by_role("button", name="Delete cover.jpg").click()
     expect(group.get_by_text("then the comic’s first page")).to_be_visible()
     expect(group.get_by_role("button", name="Cancel")).to_be_focused()
@@ -67,7 +67,7 @@ def test_who_may_edit_only_looks(page, server):
     open_form(page, server, "West 1")
     group = files(page)
     expect(group.locator("li")).to_have_count(3)
-    assert not group.get_by_role("button").count()
+    assert soon(lambda: not group.get_by_role("button").count())
 
 
 def test_details_stay_when_their_file_goes(page, server, tmp_path):
@@ -89,7 +89,7 @@ def test_details_stay_when_their_file_goes(page, server, tmp_path):
     expect(box(page, "Series")).to_have_value("West")
     expect(page.get_by_role("group", name="Series", exact=True).get_by_text("Corrected. Found: nothing")).to_be_visible()
     expect(box(page, "Publisher")).to_have_value("Typed")
-    assert thumb.get_attribute("src") != before
+    assert soon(lambda: thumb.get_attribute("src") != before)
     page.get_by_role("button", name="Save", exact=True).click()
     wait_until(lambda: server.store.details(key)[0]["publisher"] == "Typed")
     values, found = server.store.details(key)

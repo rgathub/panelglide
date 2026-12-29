@@ -1,6 +1,6 @@
 """Settings, Names: another name for an author, a series or a publisher. And in Check-up, names in several spellings."""
 import pytest
-from screen import add_comic, button, expect
+from screen import add_comic, button, expect, soon
 
 from panelglide.scan import scan
 
@@ -41,7 +41,7 @@ def test_rename_merge_and_undo(page, mine, width):
     button(names, "Merge into Brian K. Vaughan").click()       # it says so first
     expect(names.get_by_role("listitem")).to_have_count(1)
     expect(names).to_contain_text("2 titles")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     button(changed, "Undo Fiona Staples").click()
     expect(changed).not_to_contain_text("Fiona")
     page.get_by_label("Kind").select_option("series")

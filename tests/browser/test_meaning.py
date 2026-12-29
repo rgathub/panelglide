@@ -4,7 +4,7 @@ import dictionary
 import pytest
 from epubs import NCX, epub
 from helpers import release
-from screen import ADMIN, SELECT, expect, listening
+from screen import ADMIN, SELECT, expect, listening, soon
 
 from panelglide import words
 from panelglide.scan import scan
@@ -67,7 +67,7 @@ def test_a_word_that_is_not_there_leads_to_wiktionary(page, book):
     box = look(page, book, "xyzzy")
     expect(box).to_contain_text("This word is not in the dictionary")
     link = box.get_by_role("link", name="Wiktionary")
-    assert link.get_attribute("href") == "https://en.wiktionary.org/wiki/xyzzy" and link.get_attribute("target") == "_blank"
+    assert soon(lambda: link.get_attribute("href") == "https://en.wiktionary.org/wiki/xyzzy" and link.get_attribute("target") == "_blank")
 
 
 def test_another_language_has_only_the_link(page, book):
@@ -75,7 +75,7 @@ def test_another_language_has_only_the_link(page, book):
     page.on("request", lambda r: "words" in r.url and asked.append(r.url))
     box = look(page, book, "mice", "French")
     expect(box).to_contain_text("knows only English")
-    assert box.get_by_role("link", name="Wiktionary").get_attribute("href") == "https://fr.wiktionary.org/wiki/mice" and not asked
+    assert soon(lambda: box.get_by_role("link", name="Wiktionary").get_attribute("href") == "https://fr.wiktionary.org/wiki/mice" and not asked)
 
 
 def test_more_meanings(page, book):
@@ -110,4 +110,4 @@ def test_the_bar_fits_a_phone_and_the_credit_can_be_reached(page, book):
     credit = page.get_by_text("From Open English WordNet")
     credit.scroll_into_view_if_needed()
     expect(credit).to_be_in_viewport(ratio=1)
-    assert credit.evaluate("e => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + r.height / 2) === e; }")
+    assert soon(lambda: credit.evaluate("e => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + r.height / 2) === e; }"))

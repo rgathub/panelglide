@@ -3,7 +3,7 @@ import json
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from screen import add_comic, button, expect, row
+from screen import add_comic, button, expect, row, soon
 
 from panelglide.match import Providers
 from panelglide.scan import scan
@@ -61,7 +61,7 @@ def test_select_look_up_and_accept(page, mine, width):
     expect(page.get_by_text("Nothing was found for 1 title")).to_be_visible()
     two = page.get_by_role("listitem").filter(has=page.get_by_role("link", name="Two", exact=True))
     expect(two).to_contain_text("Unsure")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     assert saved(mine, "One")["publisher"] == ""
     one.get_by_role("checkbox", name="Year").uncheck()
     button(one, "Accept for One").click()

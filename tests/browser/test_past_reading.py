@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 
 import pytest
-from screen import button, expect, row
+from screen import button, expect, row, soon
 
 pytestmark = pytest.mark.browser
 
@@ -31,7 +31,7 @@ def test_on_the_page_of_a_title(page, server, width):
     part.get_by_text("Show each day").click()
     expect(part.locator("tbody tr")).to_have_count(2)
     expect(part.locator("tbody tr").first).to_contain_text("30 min")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     button(page, "Mark as unread").click()
     button(page, "Mark as unread").click()
     expect(part.locator("dt")).to_have_text(["Started", "Time"])
@@ -56,7 +56,7 @@ def test_day_by_day(page, server, width):
     expect(days.nth(1).get_by_role("heading")).to_have_text("Yesterday")
     expect(days.nth(1).get_by_role("listitem").first).to_contain_text("Plain")
     expect(days.nth(1).get_by_role("listitem").first).to_contain_text("20 min, 9 pages")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     button(page, "Show older days").click()
     expect(days).to_have_count(40)
     expect(button(page, "Show older days")).to_have_count(0)
