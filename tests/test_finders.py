@@ -1,5 +1,9 @@
 """The choice between PanelGlide's own model and the two that people download."""
+import os
+import subprocess
+import sys
 import threading
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -216,6 +220,53 @@ def test_the_worker_changes_between_two_comics(store, library, finders, monkeypa
     scan(store, library.parent)
     worker.run(store, library.parent, finders)
     assert made == ["pair", "own"] and {r["finder"] for r in rows(store).values()} == {"pair-1", "own-1"}
+
+
+@pytest.mark.parametrize("copying", [True, False])
+def test_finding_stays_on_while_a_model_is_still_copied(store, library, monkeypatch, copying):
+    tries = []
+
+    class Stop(threading.Event):
+        def wait(self, timeout=None):
+            for name in FILES[PAIR]:        # the copy is complete, or was broken all along
+                os.utime(store.data / "models" / name, (0, 0))
+            if not store.wanted():
+                self.set()
+
+    def load(*_):
+        tries.append(1)
+        if copying and len(tries) > 1:
+            detector = Detector()
+            detector.warnings = ()
+            return detector
+        raise RuntimeError("half a file")
+    if copying:
+        (store.data / "models" / "koharu.onnx").touch()
+        os.utime(store.data / "models" / "koharu.onnx")
+    monkeypatch.setattr(worker, "Pair", load)
+    monkeypatch.setattr(worker.threading, "Event", Stop)
+    monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
+    store.set_finding(True)
+    scan(store, library.parent)
+    seen = []
+
+    def process(*_):
+        seen.append(store.finding())
+        store.set_finding(False)
+        return 0
+    monkeypatch.setattr(worker, "process", process)
+    worker.run(store, library.parent, Finders(store.data / "models"))
+    assert (len(tries), seen) == ((2, [True]) if copying else (1, []))
+    assert bool(store.get("worker")["warning"]) is not copying
+
+
+def test_the_timing_tool_starts(tmp_path):
+    """It is run by hand, so nothing else tells when what it uses has changed."""
+    if Finders(tmp_path).comes_with_the_app(OWN):
+        pytest.skip("this copy of the code has the model, which takes long")
+    tool = Path(__file__).parents[1] / "tools" / "speed.py"
+    said = subprocess.run([sys.executable, tool, tmp_path, "cpu"], env={**os.environ, "PYTHONPATH": str(tool.parents[1] / "src")}, capture_output=True, text=True, timeout=60)
+    assert not said.returncode and [line.split()[0] for line in said.stdout.splitlines()] == ["panelglide.onnx", "inkwell.onnx", "koharu.onnx"], said.stderr
 
 
 def test_missing_files_are_named(finders):

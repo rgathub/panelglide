@@ -1,4 +1,5 @@
 """The panel finders to choose from, and the model files each needs. Nothing here loads a model."""
+import time
 from pathlib import Path
 
 OWN, PAIR = "own", "pair"
@@ -7,6 +8,7 @@ DONE_BY = {OWN: "own-1", PAIR: "pair-1"}        # saved with the panels, so that
 SURENESS = {OWN: 60, PAIR: 85}                  # percent, where the admin chose none
 LEAST = {OWN: 50, PAIR: 70}
 MOST = 90
+COPYING = 120       # seconds after the last change of a file in which it may still be copied
 BUILT_IN = Path(__file__).with_name(FILES[OWN][0])      # in the images that have it
 
 
@@ -27,6 +29,16 @@ class Finders:
 
     def missing(self, finder):
         return [file.name for file in self.files(finder) if not file.is_file()]
+
+    def arriving(self, finder):
+        """Whether one of its files changed a moment ago, so that it may not be complete yet."""
+        for file in self.files(finder):
+            try:
+                if abs(time.time() - file.stat().st_mtime) < COPYING:
+                    return True
+            except OSError:
+                pass
+        return False
 
     def comes_with_the_app(self, finder):
         return self.files(finder) == [self.built_in]

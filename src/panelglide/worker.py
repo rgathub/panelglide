@@ -158,8 +158,11 @@ def run(store, library, finders, device="auto", threads=4):
             except Exception as e:
                 store.release(comic["id"])
                 store.set("worker", {"device": None, "warning": str(e)})
-                store.set_finding(False)
                 print(f"cannot load the models: {e}", flush=True)
+                if finders.arriving(finder):        # tried again until the copy is complete, or stays broken
+                    stop.wait(5)
+                else:
+                    store.set_finding(False)
                 continue
             store.set("worker", {"device": detector.device, "warning": "; ".join(dict.fromkeys(detector.warnings)) or None})
             print(f"device: {detector.device}", *detector.warnings, flush=True)

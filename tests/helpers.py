@@ -64,6 +64,7 @@ def model_files(store):
     (store.data / "models").mkdir(exist_ok=True)
     for name in FILES[PAIR]:
         (store.data / "models" / name).touch()
+        os.utime(store.data / "models" / name, (0, 0))      # not just copied
 
 
 def mount(store, folder="comics"):
