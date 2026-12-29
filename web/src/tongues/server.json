@@ -135,6 +135,7 @@
   "This file is not what its name says. Give it the ending .epub if it is an EPUB, else .cbz or .cbr",
   "This file is too large",
   "This genre is not changed any more",
+  "This is an admin key, which only opens the API. Make a user key for this app",
   "This is not a JPEG, PNG or WebP picture that can be read",
   "This is not a book",
   "This is not a language file: it cannot be read as JSON",

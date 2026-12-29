@@ -103,8 +103,11 @@ def add(app, parts):
     @app.post("/api/me/keys")
     def add_key(body: NewKey, request: Request, response: Response, me=Depends(user)):
         """Asks for the password, so that a browser left open does not give lasting access."""
+        if body.admin and not runs(me):
+            raise HTTPException(403, "Only the admin can do this")
         check_password(request, me["name"], body.password, me["password"], "The password is not right")
-        if not (made := store.add_key(me["id"], body.name, body.days, me["password"])):
+        days = body.days if "days" in body.model_fields_set or not body.admin else 90
+        if not (made := store.add_key(me["id"], body.name, days, me["password"], body.admin)):
             raise HTTPException(409, "You have too many keys. Remove one first")
         response.headers["Cache-Control"] = "no-store"
         return made

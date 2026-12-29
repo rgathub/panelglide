@@ -19,44 +19,51 @@ from ..store import Replaced
 FILE_CHANGED = "The file of this comic has changed. Open this page again to choose a cover"
 
 
+def pages_of(folders, comic):
+    if comic["kind"] == "book":     # none of which can be its cover
+        return 0
+    try:
+        return len(page_names(folders.path(comic), comic))
+    except (ArchiveError, OSError):
+        return 0
+
+
+def named(values):
+    return {**values, "series": series_name(values["series"])} if "series" in values else values
+
+
+def correct(store, folders, me, comic, body):
+    """What was sent of the `Details`. `version` is of the file that the cover page was chosen from."""
+    changes = body.model_dump(exclude_unset=True, exclude={"version", "back"})
+    if "roles" in changes:
+        changes["roles"] = [list(p) for p in dict.fromkeys(changes["roles"])]
+    if body.cover_page is not None:
+        if body.version != comic["fingerprint"]:
+            raise HTTPException(409, FILE_CHANGED)
+        if not 0 <= body.cover_page < pages_of(folders, comic):
+            raise HTTPException(422, "There is no such page")
+    try:
+        if not store.edit(me, [comic["id"]], lambda i, now: changes, body.back, body.version if body.cover_page is not None else None):
+            raise HTTPException(404, "No such comic")
+    except Replaced as e:
+        raise HTTPException(409, FILE_CHANGED) from e
+    if "cover_page" in changes:
+        store.set_own_cover(comic["id"])
+
+
 def add(app, parts):
     store, folders, cache, user, editor, wanted = parts.store, parts.folders, parts.cache, parts.user, parts.editor, parts.wanted
     admins, editors, still = parts.admins, parts.editors, parts.still
-
-    def pages_of(comic):
-        if comic["kind"] == "book":     # none of which can be its cover
-            return 0
-        try:
-            return len(page_names(folders.path(comic), comic))
-        except (ArchiveError, OSError):
-            return 0
-
-    def named(values):
-        return {**values, "series": series_name(values["series"])} if "series" in values else values
 
     @app.get("/api/comics/{comic_id}/details", dependencies=editors)
     def details(comic=Depends(wanted)):
         values, found = store.details(comic["id"])
         return {"kind": comic["kind"], "epub": comic["path"].lower().endswith(".epub"), "values": named(values), "found": named(found), "cover_page": comic["cover_page"], "own_cover": bool(comic["own_cover"]),
-                "pages": pages_of(comic), "version": comic["fingerprint"]}
+                "pages": pages_of(folders, comic), "version": comic["fingerprint"]}
 
     @app.put("/api/comics/{comic_id}/details", status_code=204, dependencies=editors)
     def edit(body: Details, comic=Depends(wanted), me=Depends(user)):
-        changes = body.model_dump(exclude_unset=True, exclude={"version", "back"})
-        if "roles" in changes:
-            changes["roles"] = [list(p) for p in dict.fromkeys(changes["roles"])]
-        if body.cover_page is not None:
-            if body.version != comic["fingerprint"]:
-                raise HTTPException(409, FILE_CHANGED)
-            if not 0 <= body.cover_page < pages_of(comic):
-                raise HTTPException(422, "There is no such page")
-        try:
-            if not store.edit(me, [comic["id"]], lambda i, now: changes, body.back, body.version if body.cover_page is not None else None):
-                raise HTTPException(404, "No such comic")
-        except Replaced as e:
-            raise HTTPException(409, FILE_CHANGED) from e
-        if "cover_page" in changes:
-            store.set_own_cover(comic["id"])
+        correct(store, folders, me, comic, body)
 
     @app.put("/api/comics/{comic_id}/cover", status_code=204, dependencies=editors)
     async def own_cover(request: Request, comic_id: str, comic=Depends(wanted)):

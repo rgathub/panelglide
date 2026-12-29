@@ -42,7 +42,7 @@ class NotSynced(Exception):
     """KOReader shows the `message` of an answer."""
 
 
-def _sent(request):
+def sent(request):
     """The key in a request. The name beside it does not matter: apps disagree on how to send letters such as é."""
     kind, _, value = request.headers.get("Authorization", "").partition(" ")
     if kind.lower() == "bearer":
@@ -55,9 +55,13 @@ def _sent(request):
     return ""
 
 
-def add(app, store, folders, cache):
+def add(app, parts):
+    store, folders, cache = parts.store, parts.folders, parts.cache
+
     def reader(request: Request):
-        if found := store.key_user(_sent(request)):
+        if found := store.key_user(sent(request)):
+            if found["key_admin"] and not api.owns(request):        # an e-reader never needs one
+                raise HTTPException(403, "This is an admin key, which only opens the API. Make a user key for this app")
             return found
         raise HTTPException(401, "This needs a key. Make one in PanelGlide: Settings, Account", ASK)
 
@@ -261,4 +265,4 @@ def add(app, store, folders, cache):
             learner.start()
         return {"document": body.document, "timestamp": int(at)}
 
-    api.add(app, store, folders, reader, readable, keep_place, cover, page, file)
+    api.add(app, parts, reader, readable, keep_place, cover, page, file)

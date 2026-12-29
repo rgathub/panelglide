@@ -1,6 +1,6 @@
 # API
 
-For scripts and other apps. It reads what one user may see, and changes only what that user keeps: their progress, bookmarks, highlights, ratings and collections, which others see too if they are shared. What is described here stays: within `v1`, fields and addresses may be added, but none is taken away or changes its meaning. The addresses under `/api/` without `v1` belong to the web app and can change at any time.
+For scripts and other apps. It reads what one user may see, and changes only what that user keeps: their progress, bookmarks, highlights, ratings and collections, which others see too if they are shared. An admin key can also [manage the library](#managing-the-library). What is described here stays: within `v1`, fields and addresses may be added, but none is taken away or changes its meaning. The addresses under `/api/` without `v1` belong to the web app and can change at any time.
 
 [openapi.json](openapi.json) describes all of it for programs, as OpenAPI 3.1 (Swagger). Your server has it too, at `/api/v1/openapi.json`, without a key. Import it into Postman, Insomnia, Home Assistant, n8n or a code generator, or open it in the [Swagger editor](https://editor.swagger.io).
 
@@ -28,7 +28,8 @@ A problem is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) JSON, `applicati
 | 403 | This user may not do this, such as download |
 | 404 | There is none, or this user may not see it |
 | 405 | The address does not know this method |
-| 409 | There is already one with this name, or there are too many |
+| 409 | There is already one with this name, there are too many, or it cannot be done now |
+| 413 | What was sent is too large |
 | 422 | A value is not right, or the file cannot be read |
 
 ## A comic or book
@@ -69,7 +70,7 @@ A comic whose file is missing for now, such as when a disk is not there, is in n
 
 ### `GET /api/v1/me`
 
-`name`, `download` and `share`: whether this user may download files and share collections. `server` is the version of PanelGlide.
+`name`, `download` and `share`: whether this user may download files and share collections. `admin` tells whether this is an admin key. `server` is the version of PanelGlide.
 
 ### `GET /api/v1/libraries`
 
@@ -215,6 +216,216 @@ What this user has read, in all libraries: `finished`, `finished_this_year`, `ru
 ### `GET /api/v1/history`
 
 What was read on each day, the last first, 30 days at a time. Each has the `day` and its `titles`, with `comic`, `title`, `seconds`, `pages`, `finished` (on this day) and `deleted` (not in the library any more). Give `next` as `before` for the days before these. It is `null` when there are none.
+
+## Managing the library
+
+These addresses need an **admin key**: one that an admin makes, with "Manage the library" as what it may do. With any other key they are 403. An admin key is for a script or an AI agent that looks after the library, so give it only to what you trust. It works only for this API, not for OPDS or KOReader, ends after 90 days unless you choose otherwise, and stops when its owner is no longer an admin.
+
+What stays with you, in the web app: emptying the trash, removing a library, admins, passwords, keys, and deleting users. The files of comics are never changed. Titles go to the trash only after a preview, and can be put back for 30 days.
+
+### `GET /api/v1/state`
+
+`scanning`, `working_on` (the id of the comic whose panels are looked for), `pages_per_minute`, `problem` (why no panels are looked for), and `libraries`, each with `id`, `name`, `folder`, `find_panels`, `scanning`, `error` (of the last scan), `comics`, `books`, `panels` (how many comics are `waiting`, `working`, `done` and `failed`), `missing` and `unreadable`.
+
+### `POST /api/v1/scan`
+
+Scans all libraries, in the background. Answers 202.
+
+### `GET /api/v1/folders`
+
+The folders that could be a library, each with its `name`. `writable` tells whether the app can make a new one.
+
+### `POST /api/v1/libraries`
+
+`{"name": "Manga", "folder": "manga"}`, with `"new": true` to make the folder. Scans it. Answers 201 with its state.
+
+### `PATCH /api/v1/libraries/{library_id}`
+
+`name`, and `find_panels`: whether the panels of its comics are looked for.
+
+### `POST /api/v1/libraries/{library_id}/scan`
+
+Scans one library. `panels=false` in the address leaves the panels of what it finds for later. Answers 202.
+
+### `POST /api/v1/uploads`
+
+`{"library": "main", "name": "Saga 1.cbz", "size": 12345}`. With `title`, and maybe `series`, `number` and `authors`, the file gets a folder of its own. Answers 201 with the `id` of the upload, and in `piece` the most bytes that can be sent at once.
+
+### `PUT /api/v1/uploads/{upload_id}`
+
+The bytes of the next piece. `at` in the address is where in the file it begins. Answers with `received`: where the next one begins. After a lost answer, send the same piece again and go on from there.
+
+### `POST /api/v1/uploads/{upload_id}/finish`
+
+Checks the file and puts it in the library. Answers with the `id` of the title, its file's `name`, and `known`: true when the same file was there already, so that nothing was added.
+
+### `DELETE /api/v1/uploads/{upload_id}`
+
+Throws away what was sent.
+
+### `GET /api/v1/comics/{comic_id}/details`
+
+All that can be corrected, and `corrected` (the fields that someone changed), `path`, `version`, `pages`, `cover` (`found`, `page` or `own`), `age`, `age_set`, `access_tags`, `panels` (`waiting`, `working`, `done`, `failed`, or `null` for a book) and `error`.
+
+### `PATCH /api/v1/comics/{comic_id}/details`
+
+`title`, `series`, `number`, `authors`, `genres`, `tags`, `publisher`, `year`, `language`, `isbn`, `description`, `characters`, `teams`, `arcs`, and `roles`, such as `[{"name": "Fiona Staples", "role": "Penciller"}]`, for names that are among the `authors`. Only what is sent changes. `reset` has the names of fields to have again as the file says. `cover_page` with `version` makes a page the cover. Answers with all details.
+
+### `PUT /api/v1/comics/{comic_id}/cover`
+
+A JPEG, PNG or WebP of up to 20 MB, as the body. Answers 204.
+
+### `POST /api/v1/comics/{comic_id}/cover`
+
+`{"url": "https://…"}`: a picture from the internet, such as the `cover` of a match.
+
+### `DELETE /api/v1/comics/{comic_id}/cover`
+
+The cover that was found, again.
+
+### `GET /api/v1/providers`
+
+Where details can be looked up: `id`, `name`, `ready`, and `needs`, the settings that are missing. An admin turns them on in Settings, Match.
+
+### `GET /api/v1/matches`
+
+Looks details up. `provider`, and `q` (the title), `series`, `number` or `isbn`. Finds at most 10, and saves nothing: send what is right to the details. When `full` is false, the next address knows more. 429 asks to wait.
+
+### `GET /api/v1/matches/{provider}/{match_id}`
+
+All about one of them.
+
+### `PUT /api/v1/comics/{comic_id}/age`
+
+`{"age": 13}`: 0, 10, 13, 17 or 18. Users with an age limit see what is within it.
+
+### `DELETE /api/v1/comics/{comic_id}/age`
+
+What the file says, again.
+
+### `GET /api/v1/access-tags`
+
+The admins' own tags, which decide who sees a title: `id`, `name`, `comics` (how many), and `users`, whose access it decides.
+
+### `POST /api/v1/access-tags`
+
+`{"name": "Kids"}`. Answers 201 with it.
+
+### `PATCH /api/v1/access-tags/{tag_id}`
+
+Another `name`.
+
+### `PUT /api/v1/access-tags/{tag_id}/comics/{comic_id}`
+
+Puts it on a title. Answers 204.
+
+### `DELETE /api/v1/access-tags/{tag_id}/comics/{comic_id}`
+
+Takes it off.
+
+### `GET /api/v1/genres`
+
+The genres and tags of the files, and in `changed` those that were changed, each with `name` and `now`.
+
+### `POST /api/v1/genres/rename`
+
+`{"name": "Sci-Fi", "now": "Science Fiction"}`, in all titles and in later ones. An empty `now` leaves it out everywhere.
+
+### `POST /api/v1/genres/undo`
+
+`{"name": "Sci-Fi"}`: as the files say, after the scan that this starts.
+
+### `GET /api/v1/names/{kind}`
+
+All `authors`, `series` or `publishers`, in parts: `name`, `library` (of a series) and `comics`. `changed` has those that were changed.
+
+### `POST /api/v1/names/{kind}/rename`
+
+`{"name": "Alan  Moor", "now": "Alan Moore"}`, for a series with its `library`.
+
+### `POST /api/v1/names/{kind}/undo`
+
+`{"name": "Alan  Moor"}`, for a series with its `library`. This starts a scan.
+
+### `GET /api/v1/comics/{comic_id}/panels`
+
+`version`, `direction`, and `items`, one for each page: `number`, `width`, `height`, `mode` (`panels`, or `full` for a page that is shown whole), `panels` in reading order, each with `x`, `y`, `w` and `h` as fractions of the page, and `corrected`. 409 while they have not been found.
+
+### `PUT /api/v1/comics/{comic_id}/panels/{page}`
+
+Corrects one page: `{"version": "…", "mode": "panels", "panels": [{"x": 0, "y": 0, "w": 1, "h": 0.5}]}`, or `"mode": "full"` without panels. The `version` is that of the comic, so that a correction never lands on a page of another file.
+
+### `DELETE /api/v1/comics/{comic_id}/panels/{page}`
+
+As they were found, again. `version` goes in the address.
+
+### `POST /api/v1/comics/{comic_id}/panels/find`
+
+Finds them again, before those of other comics. Answers 202.
+
+### `PUT /api/v1/comics/{comic_id}/direction`
+
+`{"direction": "rtl"}` or `ltr`.
+
+### `GET /api/v1/checkup`
+
+What needs a look, in all libraries or in one `library`: `duplicates` (groups of the same title, each copy with `id`, `title`, `library`, `path`, `size` and `pages`), `missing` (files that are gone), `unreadable` (broken files), `failed` (no panels could be found) and `spellings` (names that differ only in capitals, accents, spaces or punctuation).
+
+### `POST /api/v1/checkup/keep`
+
+`{"comics": ["…", "…"]}`: these copies are meant to be there, and are not listed again.
+
+### `GET /api/v1/incomplete`
+
+Titles that lack details, in parts, each with what it `lacks`: `author`, `publisher`, `year`, `genre`, `description`, `cover`, `series` or `number`. `lacks` and `library` in the address narrow it down.
+
+### `GET /api/v1/unreadable`
+
+Files that are in no list, in parts: `library`, `path`, `size` and `reason`.
+
+### `POST /api/v1/missing/clear`
+
+`{"comics": ["…"]}`: takes titles off the lists whose file is gone. Never a file. `cleared` is how many.
+
+### `POST /api/v1/trash/preview`
+
+`{"comics": ["…"], "files": [{"library": "main", "path": "Broken.epub"}]}`, either or both, up to 100 of each. Changes nothing. Answers with all `files` that would go with each title, the `problem` of those that cannot, and `confirm`.
+
+### `POST /api/v1/trash`
+
+The same, with the `confirm` of its preview. It is 409 when other files would go by now: look at a new preview then. Answers with what was `moved`, each with its `key`, and what was `refused`.
+
+### `GET /api/v1/trash`
+
+What is in it, with `key`, `title`, `files`, `deleted_at` and `days_left` until it is deleted for good.
+
+### `POST /api/v1/trash/restore`
+
+`{"keys": ["…"]}`: puts titles back where they were.
+
+### `GET /api/v1/users`
+
+All users: `id`, `name`, `admin`, how many `comics` they see, and the fields below.
+
+### `GET /api/v1/users/{user_id}`
+
+One of them.
+
+### `POST /api/v1/users`
+
+Adds one, with `name`, a `password` that they have to change when they sign in, and any of these:
+
+| Field | |
+| --- | --- |
+| `fix_panels`, `edit_details`, `upload`, `download`, `share`, `see_progress` | What they may do. All false if left out |
+| `all_libraries`, `libraries` | Whether they have all libraries, or the ids of theirs |
+| `tag_access`, `access_tags` | `all` titles, `only` those with one of these tags (if left out), or all `except` those |
+| `age_limit`, `unrated` | 0, 10, 13, 17 or `null` for none, and whether they see what has no age |
+| `disabled` | Cannot sign in |
+
+### `PATCH /api/v1/users/{user_id}`
+
+Changes these fields, but not the name or the password. Only what is sent changes. Admins can only be changed in the web app.
 
 ## Other ways in
 

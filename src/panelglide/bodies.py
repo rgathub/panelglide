@@ -189,8 +189,9 @@ class InTrash(BaseModel):
     keys: list[str] = Field(max_length=100_000)
 class Genre(BaseModel):
     genre: str = Field(max_length=1000)
+GenreNow = Annotated[str, _line("name", 100)]
 class GenreName(Genre):
-    name: Annotated[str, _line("name", 100)]        # nothing to leave the genre out
+    name: GenreNow        # nothing to leave the genre out
 class OldName(BaseModel):
     name: str = Field(max_length=1000)
     library: str = Field("", max_length=100)       # only for a series
@@ -296,14 +297,18 @@ def _isbn(text):
     if text.strip() and not (number := isbn(text)):
         raise ValueError("This is not an ISBN. Check its digits")
     return number if text.strip() else ""
+Title, SeriesName, Publisher = Annotated[str, _line("title", 500, needed=True)], Annotated[str, _line("series", 500)], Annotated[str, _line("publisher", 500)]
+Year = Annotated[int | None, BeforeValidator(_integer), _between(1000, 9999, "The year must be between 1000 and 9999")]
+Language, Isbn = (Annotated[str, Field(max_length=100), AfterValidator(check)] for check in (_code, _isbn))
+Person, Description = Annotated[str, _line("name", 200)], Annotated[str, AfterValidator(_text)]
 class Shared(BaseModel):
     """Details that can be the same for several comics. Only the fields that were sent count."""
-    series: Annotated[str, _line("series", 500)] = ""
-    publisher: Annotated[str, _line("publisher", 500)] = ""
-    year: Annotated[int | None, BeforeValidator(_integer), _between(1000, 9999, "The year must be between 1000 and 9999")] = None
-    language: Annotated[str, Field(max_length=100), AfterValidator(_code)] = ""
+    series: SeriesName = ""
+    publisher: Publisher = ""
+    year: Year = None
+    language: Language = ""
 class Details(Shared):
-    title: Annotated[str, _line("title", 500, needed=True)] = ""
+    title: Title = ""
     authors: Names = []
     series_index: Annotated[float | None, Number] = None
     genres: Names = []
@@ -311,9 +316,9 @@ class Details(Shared):
     characters: Names = []
     teams: Names = []
     arcs: Names = []
-    isbn: Annotated[str, Field(max_length=100), AfterValidator(_isbn)] = ""
-    roles: Annotated[list[tuple[Annotated[str, _line("name", 200)], Literal[CREATORS]]], Field(max_length=10_000)] = []
-    description: Annotated[str, AfterValidator(_text)] = ""
+    isbn: Isbn = ""
+    roles: Annotated[list[tuple[Person, Literal[CREATORS]]], Field(max_length=10_000)] = []
+    description: Description = ""
     cover_page: int | None = None
     version: str = ""       # of the file the cover page was chosen from
     back: list[Literal[FIELDS]] = []        # to what was found
@@ -374,7 +379,8 @@ class Forget(BaseModel):
     path: str | None        # without, all
 class NewKey(BaseModel):
     name: Name
-    days: Literal[30, 90, 365] | None = None
+    admin: bool = False     # also manages the library, through the API
+    days: Literal[30, 90, 365] | None = None        # without, never
     password: str = Field(max_length=1000)
 class Often(BaseModel):
     hours: Literal[0, 1, 6, 12, 24, 168]

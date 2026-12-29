@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field, create_model, model_validator
 from starlette.exceptions import HTTPException as AnyHTTPException
 
-from . import __version__, own
+from . import __version__, manage, own
 from .accounts import runs
 from .catalog import Catalog, may_download
 from .own import moment
@@ -26,6 +26,7 @@ class Me(BaseModel):
     name: str
     download: bool = Field(description="Whether this user may download files")
     share: bool = Field(description="Whether this user may share collections")
+    admin: bool = Field(description="Whether this is an admin key, which can manage the library")
     server: str = Field(description="The version of PanelGlide")
 
 
@@ -149,8 +150,9 @@ def _links(path, limit, offset, total, **values):
     return ", ".join(f'<{path}?{urlencode({**given, "limit": limit, "offset": at})}>; rel="{rel}"' for rel, at in parts.items() if at is not None)
 
 
-def add(app, store, folders, reader, readable, keep_place, cover, page, file):
+def add(app, shared, reader, readable, keep_place, cover, page, file):
     """The arguments from `reader` on are what the other addresses for apps use too."""
+    store, folders = shared.store, shared.folders
 
     @app.exception_handler(AnyHTTPException)
     async def failed(request, error):
@@ -189,7 +191,7 @@ def add(app, store, folders, reader, readable, keep_place, cover, page, file):
 
     @serve("GET", "/me", "getMe", "Whose key this is")
     def me(me=Depends(reader)) -> Me:
-        return Me(name=me["name"], download=may_download(me), share=runs(me) or bool(me["share"]), server=__version__)
+        return Me(name=me["name"], download=may_download(me), share=runs(me) or bool(me["share"]), admin=bool(me["key_admin"]), server=__version__)
 
     @serve("GET", "/libraries", "listLibraries", "The libraries in which this user sees something")
     def libraries(found=Depends(everything)) -> Libraries:
@@ -249,6 +251,7 @@ def add(app, store, folders, reader, readable, keep_place, cover, page, file):
         return {"items": items[offset:offset + limit], "total": len(items), "limit": limit, "offset": offset}
 
     own.add(store, serve, reader, readable, everything, whole, paged, parts)
+    manage.add(serve, shared, reader, paged, parts)
 
     def sent(kind, what):
         return {200: {"description": what, "content": {kind: {"schema": {"type": "string", "format": "binary"}}}}}
