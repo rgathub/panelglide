@@ -5,7 +5,7 @@ import zipfile
 from datetime import date
 
 import pytest
-from helpers import made, make_comic, rows, sign_in, with_info
+from helpers import NEW, made, make_comic, rows, sign_in, with_info
 
 from panelglide.accounts import ADMIN
 from panelglide.codes import isbn, language
@@ -199,6 +199,15 @@ def test_read_in_calibre_becomes_finished_once(client, store, library):
     client.put(f"/api/comics/{key}/finished", json={"finished": False})
     assert client.post("/api/libraries/main/read", json={"name": "Read"}).json() == {"marked": 0}      # it was marked as unread since
     assert client.post("/api/libraries/main/read", json={"name": "Kind"}).status_code == 404
+
+
+def test_read_in_calibre_is_for_the_admin_who_asks(client, store, library):
+    beside(library, opf())
+    scan(store, library.parent)
+    ann = store.save_user(None, name="Ann", password=NEW, admin=True)
+    sign_in(client, NEW, "Ann")
+    assert client.post("/api/libraries/main/read", json={"name": "Read"}).json() == {"marked": 1}
+    assert listed(store, "Good, Vol. 1", dict(store.user(ann)))["finished"] and not listed(store, "Good, Vol. 1")["finished"]
 
 
 def test_a_place_is_not_lost_to_the_read_column(client, store, library):
