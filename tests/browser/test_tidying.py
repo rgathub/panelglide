@@ -1,6 +1,6 @@
 """Several filters, more ways to sort, genres with another name, and clearing comics whose files are gone."""
 import pytest
-from screen import again_with, button, chips, edit, expect, once_free, show, shows, sort, wait_until
+from screen import again_with, button, chips, edit, expect, once_free, quiet, show, shows, soon, sort, wait_until
 
 from panelglide.scan import scan
 
@@ -18,7 +18,7 @@ def test_several_filters(page, server, width):
     shows(page, ["West 1"])
     page.goto(server.url + "/#/library")
     expect(page.get_by_role("heading", name="1 of 5 comics")).to_be_visible()        # remembered
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     chips(page).get_by_role("button", name="Remove filter 1990s").click()
     expect(page.get_by_role("heading", name="2 of 5 comics")).to_be_focused()
     show(page, "lacks:year")
@@ -95,12 +95,12 @@ def test_clear_missing_comics(page, server, width):
     button(page, "Clear missing comics").click()
     expect(page.get_by_text("This title leaves the library Comics")).to_be_visible()
     page.wait_for_load_state("networkidle")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     page.screenshot(path=server.store.data / f"clear-{width}.png")
     button(page, "Clear 1").click()
     expect(page.get_by_text("Nothing matches")).to_be_visible()
     button(page, "Show all").click()
     expect(page.get_by_role("heading", name="4 comics")).to_be_visible()
     once_free(lambda: away.rename(file))
-    page.wait_for_load_state("networkidle")
-    page.problems.clear()       # the cover of a comic without a file
+    quiet(page, "410")
+    quiet(page, "422")       # or its cover cannot be read, while it is moved

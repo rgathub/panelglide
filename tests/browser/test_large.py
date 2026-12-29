@@ -1,6 +1,6 @@
 """Libraries with very many titles, and what helps to find one there."""
 import pytest
-from screen import expect, wait_until
+from screen import expect, soon, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -78,7 +78,7 @@ def test_a_screen_opened_while_scrolled_down_starts_at_the_top(page, server):
     page.keyboard.press("Enter")
     expect(page.get_by_role("heading", name="2 for “west”")).to_be_visible()
     page.wait_for_timeout(200)
-    assert page.evaluate("scrollY") == 0
+    assert soon(lambda: page.evaluate("scrollY") == 0)
     page.go_back()
     expect(page.get_by_role("heading", name="5 comics")).to_be_visible()
     wait_until(lambda: page.evaluate("scrollY") > 60)

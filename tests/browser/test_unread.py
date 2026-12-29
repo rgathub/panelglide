@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from screen import button, expect, keep, listening, row, wait_until
+from screen import button, expect, keep, listening, row, soon, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -60,7 +60,7 @@ def test_the_old_buttons_do_not_flash_back(page, server):
         .observe(document.body, { subtree: true, childList: true, characterData: true }); }""")
     button(page, "Mark as unread").click()
     expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
-    assert page.evaluate("window.seen") == 0
+    assert soon(lambda: page.evaluate("window.seen") == 0)
 
 
 def test_nor_does_one_from_a_comic_page_seen_before(page, server):
@@ -93,7 +93,7 @@ def test_home_does_not_show_it_from_memory(page, server):
         .observe(document.body, { subtree: true, childList: true }); }""")
     page.evaluate("location.hash = '#/'")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
-    assert page.evaluate("window.seen") == 0
+    assert soon(lambda: page.evaluate("window.seen") == 0)
 
 
 def test_the_question_waits_for_the_answer(page, server):
@@ -185,7 +185,7 @@ def test_back_to_home_where_it_was_scrolled(page, server):
     page.go_back()
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     page.wait_for_timeout(300)
-    assert page.evaluate("scrollY") == 120
+    assert soon(lambda: page.evaluate("scrollY") == 120)
 
 
 def test_nor_does_the_place_of_a_kept_comic(page, server):

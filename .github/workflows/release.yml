@@ -105,10 +105,31 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write # create the GitHub release
+      packages: read # look up where the images are
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: notes
+      - name: Link the images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}" name="${GITHUB_REPOSITORY#*/}" page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pkgs/container/${GITHUB_REPOSITORY#*/}"
+          # The page of one image has a number. Without it the link is to the page of all of them, and the release goes on
+          gh api "users/$GITHUB_REPOSITORY_OWNER/packages/container/$name/versions?per_page=100" --jq '.[] | .id as $id | .metadata.container.tags[] | "\(.) \($id)"' > ids.txt || : > ids.txt
+          line() {
+            id=$(awk -v tag="$v$1" '$1 == tag && $2 ~ /^[0-9]+$/ { print $2; exit }' ids.txt)
+            link="$page"
+            if [ -n "$id" ]; then link="$GITHUB_SERVER_URL/users/$GITHUB_REPOSITORY_OWNER/packages/container/$name/$id?tag=$v$1"; fi
+            echo "| [\`$IMAGE:$v$1\`]($link) | $2 |"
+          }
+          {
+            printf '\n## Docker images\n\n| Image | For |\n| --- | --- |\n'
+            line "" "Intel GPU or CPU"
+            line -cuda "NVIDIA GPU"
+            line -slim "Intel GPU or CPU, without a panel model"
+            line -cuda-slim "NVIDIA GPU, without a panel model"
+          } >> notes.md
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

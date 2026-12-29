@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import { heard } from "../heard";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { stale } from "../again";
 import { api, isAnswering, pageUrl, Refused, settled } from "../api";
 import { Choose, Direction, Notice } from "../cards";
@@ -161,9 +161,9 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       }
     },
   });
-  useEffect(() => keeper.current?.silent(silent), [silent]);
+  useLayoutEffect(() => keeper.current?.silent(silent), [silent]);       // before the first key too
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const overflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
     const title = document.title;
@@ -299,7 +299,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
     step(x >= 0.68 !== rtl);
   }, []);
   const active = useCallback(() => keeper.current?.active(), []);
-  useEffect(() => {
+  useLayoutEffect(() => {       // before the page shows, or a key pressed at once is lost
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey || root.current?.closest("[inert]") || latest.current.editing !== null) return;
       const { step, rtl, close, closeMore, over, far } = latest.current;

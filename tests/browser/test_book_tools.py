@@ -1,7 +1,7 @@
 """Finding chapters, searching, highlighting and keeping a book, in the browser."""
 import pytest
 from epubs import NCX, epub
-from screen import ADMIN, SELECT, expect, opened, place, quiet, seen, wait_until
+from screen import ADMIN, SELECT, expect, opened, place, quiet, seen, soon, wait_until
 
 from panelglide.scan import scan
 
@@ -31,7 +31,7 @@ def test_searching_goes_there_and_back(page, books):
     panel.locator("li button").click()
     expect(page.locator(".text h1")).to_have_text("The middle")
     wait_until(lambda: any(s.startswith("Second 17") for s in seen(page)))
-    assert drawn(page, "lit-found") == ["Second 17"]
+    assert soon(lambda: drawn(page, "lit-found") == ["Second 17"])
     page.wait_for_timeout(700)
     assert place(books) is None
     # What was found is still there
@@ -40,7 +40,7 @@ def test_searching_goes_there_and_back(page, books):
     page.keyboard.press("Escape")
     page.get_by_role("button", name="Back to where you were").click()
     expect(page.locator(".text h1")).to_have_text("The start")
-    assert drawn(page, "lit-found") == []
+    assert soon(lambda: drawn(page, "lit-found") == [])
 
 
 def test_searching_for_what_is_not_there(page, books):
@@ -61,7 +61,7 @@ def test_highlighting_with_a_note(page, books):
     page.get_by_role("button", name="Save note").click()
     expect(box).to_contain_text("Remember this")
     box.get_by_role("button", name="Done").click()
-    assert drawn(page, "lit-green") == ["First 1: some words"]
+    assert soon(lambda: drawn(page, "lit-green") == ["First 1: some words"])
     wait_until(lambda: [(h["text"], h["color"], h["note"], h["chapter"], h["panel"]) for h in books.store.highlights("admin")] == [("First 1: some words", "green", "Remember this", 0, 2)])
 
     page.reload()

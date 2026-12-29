@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 from PIL import Image, ImageDraw
-from screen import button, expect, keep, listening, read, row, sign_in, wait_until, where
+from screen import button, expect, keep, listening, read, row, sign_in, soon, wait_until, where
 
 from panelglide import worker
 from panelglide.detect import Detection
@@ -72,15 +72,15 @@ def test_strips_open_in_scroll_and_at_the_same_strip_again(page, server, strips)
     read(page, server, "Strips")
     expect(page.locator(".sheet-of img").nth(2)).to_be_visible()
     wheel(page, 316, 5)
-    assert where(page) == "Page 6 of 60"
+    expect(page.locator(".where")).to_have_text("Page 6 of 60")
     wait_until(lambda: row(server, "Strips")["page"] == 5)
-    assert page.locator(".sheet-of").count() < 20
+    assert soon(lambda: page.locator(".sheet-of").count() < 20)
     page.wait_for_timeout(1000)     # less than a second is not counted as reading
     page.keyboard.press("Escape")
     expect(page.locator(".reader")).to_have_count(0)
     read(page, server, "Strips")
-    assert where(page) == "Page 6 of 60"
-    assert abs(at(page, 6) - 72) < 2
+    expect(page.locator(".where")).to_have_text("Page 6 of 60")
+    assert soon(lambda: abs(at(page, 6) - 72) < 2)
     page.wait_for_timeout(800)
     assert row(server, "Strips")["page"] == 5
     # Pages passed count as read
@@ -133,7 +133,7 @@ def test_the_setting_for_strips(page, server, strips):
         expect(one.get_by_role("group")).to_have_count(1)
     group = page.get_by_role("group", name="Open strips in")
     expect(group.get_by_role("button", name="Scroll")).to_have_attribute("aria-pressed", "true")
-    assert group.get_by_role("button").all_text_contents() == ["Panels", "Scroll"]
+    assert soon(lambda: group.get_by_role("button").all_text_contents() == ["Panels", "Scroll"])
     group.get_by_role("button", name="Panels").click()
     expect(page.get_by_role("group", name="Open comics in").get_by_role("button", name="Panels")).to_have_attribute("aria-pressed", "true")
     read(page, server, "Strips")
@@ -143,26 +143,26 @@ def test_the_setting_for_strips(page, server, strips):
 def test_keys_buttons_and_the_slider(page, server, strips):
     read(page, server, "Strips")
     page.keyboard.press("ArrowRight")
-    assert where(page) == "Page 2 of 60" and abs(at(page, 2) - 72) < 2
+    assert soon(lambda: where(page) == "Page 2 of 60" and abs(at(page, 2) - 72) < 2)
     page.keyboard.press("ArrowLeft")
-    assert where(page) == "Page 1 of 60"
+    expect(page.locator(".where")).to_have_text("Page 1 of 60")
     page.keyboard.press("ArrowDown")
     wait_until(lambda: page.locator(".roll").evaluate("r => r.scrollTop") == 86)
     page.keyboard.press("PageDown")
     wait_until(lambda: where(page) == "Page 4 of 60")
     controls(page)
     button(page, "Next").click()
-    assert where(page) == "Page 5 of 60"
+    expect(page.locator(".where")).to_have_text("Page 5 of 60")
     wait_until(lambda: row(server, "Strips")["page"] == 4)
     page.get_by_label("Page", exact=True).fill("40")
-    assert where(page) == "Page 41 of 60" and abs(at(page, 41) - 72) < 2
+    assert soon(lambda: where(page) == "Page 41 of 60" and abs(at(page, 41) - 72) < 2)
     expect(page.get_by_alt_text("Page 41", exact=True)).to_be_visible()
 
 
 def test_the_end(page, server, strips):
     read(page, server, "Strips")
     page.get_by_label("Page", exact=True).fill("59")
-    assert where(page) == "Page 60 of 60" and abs(at(page, 60) - 72) < 2
+    assert soon(lambda: where(page) == "Page 60 of 60" and abs(at(page, 60) - 72) < 2)
     expect(page.get_by_role("dialog", name="Finished")).to_have_count(0)
     page.wait_for_timeout(700)
     assert not row(server, "Strips")["finished"]
@@ -171,7 +171,7 @@ def test_the_end(page, server, strips):
     wait_until(lambda: row(server, "Strips")["finished"])
     page.get_by_role("dialog").get_by_role("button", name="Back").click()
     expect(page.get_by_role("dialog", name="Finished")).to_have_count(0)
-    assert where(page) == "Page 60 of 60" and abs(at(page, 60) - 72) < 2
+    assert soon(lambda: where(page) == "Page 60 of 60" and abs(at(page, 60) - 72) < 2)
     page.wait_for_timeout(700)
     assert row(server, "Strips")["finished"]
 
@@ -182,13 +182,13 @@ def test_double_click_to_a_panel_and_back(page, server, strips):
     r = page.locator("[data-page='4']").bounding_box()
     page.mouse.dblclick(r["x"] + r["width"] * .5, r["y"] + r["height"] / 2)
     expect(page.locator(".stage")).to_be_visible()
-    assert where(page) == "Page 5 of 60, panel 2 of 3"
+    expect(page.locator(".where")).to_have_text("Page 5 of 60, panel 2 of 3")
     page.keyboard.press("ArrowRight")
-    assert where(page) == "Page 5 of 60, panel 3 of 3"
+    expect(page.locator(".where")).to_have_text("Page 5 of 60, panel 3 of 3")
     page.keyboard.press("ArrowRight")
     page.mouse.dblclick(720, 430)
     expect(page.locator(".roll")).to_be_visible()
-    assert where(page) == "Page 6 of 60" and abs(at(page, 6) - 72) < 2
+    assert soon(lambda: where(page) == "Page 6 of 60" and abs(at(page, 6) - 72) < 2)
 
 
 def test_one_click_shows_the_controls(page, server, strips):
@@ -207,7 +207,7 @@ def test_quick_clicks_go_on_turning_panels(page, server):
     """Only a comic that came from Scroll takes a double click, and only in the middle."""
     read(page, server, "West 1")
     page.mouse.dblclick(1300, 430)
-    assert where(page) == "Page 1 of 3, panel 3 of 4"
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 3 of 4")
 
 
 def test_bookmark_and_fix_panels(page, server, strips):
@@ -235,10 +235,10 @@ def test_an_upright_phone_opens_strips_in_panels(page, server, strips):
     read(page, server, "Strips")
     expect(page.locator(".stage")).to_be_visible()
     controls(page)
-    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 390)
     button(page, "Scroll").click()
     expect(page.locator(".roll")).to_be_visible()
-    assert page.locator("[data-page='0']").bounding_box()["width"] == 390
+    assert soon(lambda: page.locator("[data-page='0']").bounding_box()["width"] == 390)
     expect(page.get_by_alt_text("Page 5", exact=True)).to_be_visible()
 
 
@@ -252,7 +252,7 @@ def test_a_double_tap_on_a_phone(browser, server, strips):
     page.touchscreen.tap(700, 250)
     page.touchscreen.tap(700, 250)
     expect(page.locator(".stage")).to_be_visible()
-    assert where(page) == "Page 1 of 60, panel 3 of 3"
+    expect(page.locator(".where")).to_have_text("Page 1 of 60, panel 3 of 3")
     page.touchscreen.tap(422, 200)
     page.touchscreen.tap(422, 200)
     expect(page.locator(".roll")).to_be_visible()
@@ -281,7 +281,7 @@ def test_a_tap_at_the_side_ends_the_wait_for_a_second(page, server, strips):
     page.mouse.click(720, 430)
     page.wait_for_timeout(500)
     expect(page.locator(".stage")).to_be_visible()
-    assert page.locator(".unseen[role=status]").text_content() == "Page 1 of 60, panel 2 of 3"
+    assert soon(lambda: page.locator(".unseen[role=status]").text_content() == "Page 1 of 60, panel 2 of 3")
     expect(page.locator(".reader.hushed")).to_have_count(0)      # the last click alone
 
 
@@ -309,7 +309,7 @@ def test_long_pages(page, server):
     controls(page)
     button(page, "Scroll").click()
     page.keyboard.press("ArrowRight")
-    assert abs(at(page, 2) - at(page, 1) - 5000) < 1
+    assert soon(lambda: abs(at(page, 2) - at(page, 1) - 5000) < 1)
     wheel(page, 2100)
     wait_until(lambda: (row(server, "Long pages")["page"], row(server, "Long pages")["panel"]) == (1, 2))
     page.reload()
@@ -325,7 +325,7 @@ def test_pages_of_unknown_size_keep_the_place(page, server):
     button(page, "Scroll").click()
     page.keyboard.press("ArrowRight")
     wait_until(lambda: abs(page.locator("[data-page='1']").bounding_box()["height"] - 1000 * 1200 / 900) < 2)
-    assert abs(at(page, 2) - 72) < 2 and where(page) == "Page 2 of 3"
+    assert soon(lambda: abs(at(page, 2) - 72) < 2 and where(page) == "Page 2 of 3")
 
 
 def test_right_to_left_keys(page, server):
@@ -333,7 +333,7 @@ def test_right_to_left_keys(page, server):
     controls(page)
     button(page, "Scroll").click()
     page.keyboard.press("ArrowLeft")
-    assert where(page) == "Page 2 of 3"
+    expect(page.locator(".where")).to_have_text("Page 2 of 3")
 
 
 def test_without_a_connection(page, server, strips):

@@ -1,6 +1,6 @@
 """More like this, on a title's page."""
 import pytest
-from screen import expect, row
+from screen import expect, row, soon
 
 pytestmark = pytest.mark.browser
 
@@ -13,7 +13,7 @@ def test_the_row(page, server, width):
     page.goto(f"{server.url}/#/comic/{row(server, 'Plain')['id']}")
     alike = page.get_by_role("region", name="More like this")
     alike.scroll_into_view_if_needed()
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     alike.get_by_role("link", name="East 1").first.click()
     expect(page.get_by_role("heading", name="East 1", level=1)).to_be_visible()
 

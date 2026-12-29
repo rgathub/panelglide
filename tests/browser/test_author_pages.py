@@ -4,7 +4,7 @@ import io
 import pytest
 from helpers import Web, article, on_commons
 from PIL import Image
-from screen import expect, wait_until
+from screen import expect, soon, wait_until
 
 from panelglide.people import People
 
@@ -63,7 +63,7 @@ def test_choosing_someone_and_saving(page, server):
     expect(page.get_by_role("link", name="Wikipedia")).to_have_attribute("href", f"https://en.wikipedia.org/wiki/{NAME.replace(' ', '_')}")
     expect(page.get_by_text("Photo by Pat Lens")).to_be_visible()
     top = page.locator(".who")
-    assert top.bounding_box()["width"] > 1200 and top.locator("img").bounding_box()["x"] == page.get_by_role("heading", name="Series").evaluate("h => h.getBoundingClientRect().x + parseFloat(getComputedStyle(h).paddingLeft)")
+    assert soon(lambda: top.bounding_box()["width"] > 1200 and top.locator("img").bounding_box()["x"] == page.get_by_role("heading", name="Series").evaluate("h => h.getBoundingClientRect().x + parseFloat(getComputedStyle(h).paddingLeft)"))
     expect(page.get_by_role("button", name="Edit author")).to_be_focused()
     # The list of authors shows the photo
     page.goto(server.url + "/#/authors")
@@ -141,7 +141,7 @@ def test_it_fits_a_phone(page, server, size):
     save = dialog(page).get_by_role("button", name="Save")
     save.scroll_into_view_if_needed()
     expect(save).to_be_in_viewport(ratio=1)
-    assert page.evaluate("document.querySelector('.author-window').scrollWidth <= document.querySelector('.author-window').clientWidth")
+    assert soon(lambda: page.evaluate("document.querySelector('.author-window').scrollWidth <= document.querySelector('.author-window').clientWidth"))
     save.click()
     expect(page.get_by_text(WORDS)).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth <= innerWidth"))

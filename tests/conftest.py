@@ -1,17 +1,45 @@
 """Lets the tests run in parts at once, see tools/test.py, and has what most of them need."""
 import gc
+import typing
 
 import pytest
 from epubs import book, comic, protection
+from fastapi._compat import v2 as fields
 from fastapi.testclient import TestClient
-from helpers import NEW, OPF, made, make_comic, mount, sign_in, sums
+from helpers import NEW, OPF, REAL_COST, made, make_comic, mount, sign_in, sums
 
+from panelglide import accounts
 from panelglide.libraries import Folders
 from panelglide.scan import scan
 from panelglide.store import Store
 from panelglide.web import Scanner, create_app
 
 pytest.register_assert_rewrite("helpers")
+
+# Nearly every test signs in and makes an app of its own. Two things in that took most of the time, and are the same each time:
+# passwords are slow to compare on purpose, `slow_passwords` brings that back,
+accounts.COST["n"] = 2 ** 4
+# and FastAPI works out how to read each value of each address. That is kept for the next app
+_adapter, _kept = fields.TypeAdapter, {}
+
+
+def _told_apart(kind):
+    """What makes one type of value differ from another. Functions are in it with their address, and what is kept keeps them there."""
+    if hasattr(kind, "__metadata__"):
+        return _told_apart(kind.__origin__), *((type(one), repr(one), id(getattr(one, "default_factory", None))) for one in kind.__metadata__)
+    if parts := typing.get_args(kind):
+        return typing.get_origin(kind), *((type(one), _told_apart(one)) for one in parts)
+    return kind if isinstance(kind, type) else repr(kind)
+
+
+def _keep(kind, **more):
+    key = _told_apart(kind), repr(more)
+    if key not in _kept:
+        _kept[key] = _adapter(kind, **more), kind
+    return _kept[key][0]
+
+
+fields.TypeAdapter = _keep
 
 
 def part(text):
@@ -37,6 +65,12 @@ def pytest_collection_finish():
     """What is loaded by now stays. Else Python looks through all of it again and again while each test makes its app, for a sixth of the time."""
     gc.collect()
     gc.freeze()
+
+
+@pytest.fixture
+def slow_passwords(monkeypatch):
+    """As they are outside the tests."""
+    monkeypatch.setattr(accounts, "COST", REAL_COST)
 
 
 @pytest.fixture

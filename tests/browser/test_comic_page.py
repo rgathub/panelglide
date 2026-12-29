@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from screen import expect, row
+from screen import expect, row, soon
 
 pytestmark = pytest.mark.browser
 STORY = "Following the loss of most of his colleagues in a violent ambush, Kenton has become Lord Mastrell. " * 6
@@ -47,7 +47,7 @@ def test_all_buttons_are_on_one_row_when_there_is_room(page, server):
 
 def test_facts_without_a_story_start_at_the_left(page, server):
     at = boxes(page, server, 1600, story="")
-    assert abs(at["facts"]["x"] - page.locator(".item h1").bounding_box()["x"]) < 1
+    assert soon(lambda: abs(at["facts"]["x"] - page.locator(".item h1").bounding_box()["x"]) < 1)
 
 
 def test_one_picker_at_a_time_below_buttons_that_stay_in_place(page, server):
@@ -62,5 +62,5 @@ def test_one_picker_at_a_time_below_buttons_that_stay_in_place(page, server):
         expect(box).to_be_visible()
         expect(page.locator(".pickers fieldset")).to_have_count(1)
         assert [b.bounding_box() for b in buttons] == before
-        assert box.bounding_box()["y"] >= before[-1]["y"] + before[-1]["height"]
-        assert box.evaluate("e => e.contains(document.activeElement)")
+        assert soon(lambda: box.bounding_box()["y"] >= before[-1]["y"] + before[-1]["height"])
+        assert soon(lambda: box.evaluate("e => e.contains(document.activeElement)"))

@@ -201,6 +201,8 @@ def add(app, parts):
         told = all_of_it or scanner.now is None or scanner.now in {one["id"] for one in named}
         return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"], chosen), "older": older.get(one["id"], 0), "later": later.get(one["id"], 0), "counts": counts.get(one["id"], {}),
                                "missing": missing.get(one["id"], 0), "scanning": told and scanner.waits(one["id"]), "in_line": told and scanner.in_line(one["id"]),
+                               # Its comics are not taken while its folder is not there, see `worker.take`
+                               "away": bool(all_of_it and counts.get(one["id"], {}).get("queued")) and not folders.there(one["folder"]),
                                "error": errors.get(one["id"]) if all_of_it else None} for one in named],
                 "least": LEAST[chosen], "most": MOST,
                 "finders": [{"id": finder, "chosen": finder == chosen, "missing": finders.missing(finder), "with_app": finders.comes_with_the_app(finder)} for finder in FILES] if all_of_it else None,

@@ -200,7 +200,7 @@ Good to know:
 
 ### Unraid
 
-1. In Apps (Community Applications), search for **PanelGlide**, press Install and choose CPU only, Intel GPU or NVIDIA GPU. NVIDIA needs the Nvidia Driver plugin.
+1. In Apps (Community Applications), search for **PanelGlide**, press Install and choose CPU only, Intel GPU or NVIDIA GPU. NVIDIA needs the Nvidia Driver plugin. The choices whose name ends in `slim` come without a panel model.
 2. Set *Comics folder* to your share, such as `/mnt/user/media/comics`, with your comics in folders in it. To upload comics from the browser, set its access mode to Read/Write.
 3. Press Apply. To use [panel models](#panel-models) that you download yourself, put them in a folder named `models` in the data folder, which is `/mnt/user/appdata/panelglide` unless you changed it.
 4. Open the WebUI and sign in as `admin`. The first password is in the container's log: click its icon, then Logs. Add your libraries under Settings, Libraries, and switch on the panel finder for each.

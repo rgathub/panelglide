@@ -2,7 +2,7 @@
 from pathlib import Path
 
 import pytest
-from screen import button, expect, finish_reading, listening, row
+from screen import button, expect, finish_reading, listening, row, soon
 
 pytestmark = pytest.mark.browser
 CBL = b"""<?xml version="1.0"?><ReadingList><Name>The War</Name><Books><Book Series="East" Number="1" Volume="" Year=""/>
@@ -49,13 +49,13 @@ def test_importing_a_list(page, server, width):
     expect(button(unsure, "Waiting")).to_be_visible()
     button(unsure, "Choose for Plain 1").click()
     page.screenshot(path=f"run/import-{width}.png")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     button(page, "Save the list").click()
     expect(page.get_by_role("heading", name="The War, 3 comics")).to_be_visible()
     gap = page.get_by_role("group", name="West 7 (2012)")
     expect(gap).to_be_visible()
     page.screenshot(path=f"run/list-{width}.png")
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
     with page.expect_download() as waiting:
         page.get_by_role("link", name="Export").click()
     assert waiting.value.suggested_filename == "The War.cbl" and b"West" in Path(waiting.value.path()).read_bytes()

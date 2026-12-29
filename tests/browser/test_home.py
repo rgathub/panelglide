@@ -1,6 +1,6 @@
 """What each user leaves out of Home, and how far they are in a series."""
 import pytest
-from screen import button, cover, expect, menu, more, row, shelf, show, sign_in, wait_until
+from screen import button, cover, expect, menu, more, point, row, shelf, show, sign_in, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -50,7 +50,7 @@ def test_the_note_makes_room_for_selecting(page, server):
     menu(page).get_by_role("button", name="Hide from Continue reading").click()
     note = page.get_by_role("group", name="Hidden from Home")
     expect(note).to_be_visible()
-    cover(shelf(page), "Plain").hover()
+    point(cover(shelf(page), "Plain"))
     shelf(page).get_by_role("checkbox", name="Plain").click()
     expect(page.get_by_role("group", name="Selected comics")).to_be_visible()
     expect(note).to_have_count(0)

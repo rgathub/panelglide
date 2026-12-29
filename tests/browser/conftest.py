@@ -1,4 +1,5 @@
 """A browser, and a server with a few comics. Needs npm run build in web/, and playwright install chromium."""
+import os
 import shutil
 import socket
 import threading
@@ -7,7 +8,7 @@ import time
 import pytest
 import uvicorn
 from helpers import model_files
-from screen import ADMIN, Detector, add_comic, expect, novel, sign_in, sums, sync_api
+from screen import ADMIN, Detector, add_comic, expect, novel, sums, sync_api
 
 from panelglide import worker
 from panelglide.libraries import Folders
@@ -69,11 +70,13 @@ def server(ready, tmp_path, request):
     library, more, uploads = mount / "comics", mount, mount / "uploads"
     before = sums(library), sums(more / "manga")
     store = Store(tmp_path / "data")
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+    listens = socket.socket()       # the server gets it as it is, and closes it: a port that is let go in between can be taken by another program
+    if os.name == "posix":      # else Linux keeps the port for a minute from a test that starts another server on it. Windows would let anyone share it
+        listens.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listens.bind(("127.0.0.1", 0))
+    port = listens.getsockname()[1]
     running = uvicorn.Server(uvicorn.Config(create_app(store, Folders(mount), "secret", match=getattr(request.module, "MATCH", None), people=getattr(request.module, "people", lambda store: None)(store)), port=port, log_level="warning"))
-    thread = threading.Thread(target=running.run)
+    thread = threading.Thread(target=running.run, args=([listens],))
     thread.start()
     while not running.started:
         assert thread.is_alive()
@@ -102,8 +105,9 @@ def page(browser, server):
     page.on("console", lambda m: m.type == "error" and "401" not in m.text and page.problems.append(m.text))
     page.on("pageerror", lambda e: page.problems.append(str(e)))
     page.on("request", lambda r: r.url.startswith((server.url, "blob:")) or page.problems.append(r.url))
+    # Without the form, which has tests of its own: that saves a second look at the app in each test
+    assert context.request.post(server.url + "/api/login", data={"name": "admin", "password": "secret"}).ok
     page.goto(server.url)
-    sign_in(page, "secret")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     yield page
     context.close()

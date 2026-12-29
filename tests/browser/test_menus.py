@@ -1,6 +1,6 @@
 """The menus over the library: what is shown, and in which order."""
 import pytest
-from screen import button, cards, chips, edit, expect, row, row_of, show, shows, sign_in, sort
+from screen import button, cards, chips, edit, expect, row, row_of, show, shows, sign_in, soon, sort
 
 pytestmark = pytest.mark.browser
 
@@ -23,7 +23,7 @@ def test_a_row_leads_to_a_menu_beside_it(page, server, width):
     expect(ages).to_be_visible()
     expect(tags).to_have_count(0)
     one, two = main.bounding_box(), page.locator(".drop-panel").last.bounding_box()
-    assert inside(page, one) and inside(page, two)
+    assert soon(lambda: inside(page, one) and inside(page, two))
     assert two["x"] >= one["x"] + one["width"] - 2 or two["x"] + two["width"] <= one["x"] + 2
     main.get_by_role("menuitem", name="Tag").click()
     tags.get_by_role("menuitemcheckbox", name="Manga").click()
@@ -80,18 +80,18 @@ def test_on_a_phone_the_rows_take_the_place_of_the_menu(browser, server):
     page.goto(server.url + "/#/library")
     button(page, "Show: All comics").tap()
     main = page.get_by_role("menu", name="Show")
-    assert inside(page, main.bounding_box())
+    assert soon(lambda: inside(page, main.bounding_box()))
     main.get_by_role("menuitem", name="Age rating").tap()
     expect(main).to_have_count(0)
-    assert inside(page, page.locator(".drop-panel").bounding_box())
+    assert soon(lambda: inside(page, page.locator(".drop-panel").bounding_box()))
     button(page, "Back").tap()
     expect(main.get_by_role("menuitem", name="Age rating")).to_be_focused()
     main.get_by_role("menuitem", name="Tag").tap()
     row_of(page, "label:Manga").tap()
     expect(button(page, "Show: Manga")).to_be_visible()
     button(page, "Sort by: Title").tap()
-    assert inside(page, page.get_by_role("menu", name="Sort by").bounding_box())
-    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    assert soon(lambda: inside(page, page.get_by_role("menu", name="Sort by").bounding_box()))
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
     context.close()
 
 
@@ -140,25 +140,38 @@ def test_a_library_that_waits_for_its_scan_says_so(page, server):
 
 def test_the_panel_finder_tells_finding_panels_from_looking_for_files(page, server):
     """Panels are found in a library while its folder waits to be looked through."""
+    older, away = [0], [False]
+
     def busy(route):
         answer = route.fetch()
         found = answer.json()
         first, second = found["libraries"][:2]
+        third = {**second, "id": "third", "name": "Third"}
+        found["libraries"].append(third)
         first.update(scanning=True, in_line=False, running=True, counts={}, missing=0, later=0)
+        third.update(scanning=False, in_line=False, running=True, counts={"queued": 635}, missing=0, later=0, older=older[0], away=away[0])
         second.update(scanning=True, in_line=True, running=True, counts={"done": 3, "queued": 631, "processing": 1}, missing=0, later=0)
         found["current"] = {"id": "x", "title": "Stray", "page_count": 202, "pages_done": 60, "library": second["id"]}
         route.fulfill(response=answer, json=found)
     page.route("**/api/comics", lambda route: route.fulfill(json=[]))
     page.route("**/api/status", busy)
     page.goto(server.url + "/#/settings/panels")
-    first, second = (page.get_by_role("group", name=one["name"], exact=True) for one in server.store.libraries()[:2])
+    first, second, third = (page.get_by_role("group", name=name, exact=True) for name in (*(one["name"] for one in server.store.libraries()[:2]), "Third"))
     expect(second.get_by_text("3 of 635 comics done. Stray: page 60 of 202.")).to_be_visible()
     expect(second.get_by_text("New files are looked for after those of another library.")).to_be_visible()
     expect(first.get_by_text("Looking for new, changed and moved files.")).to_be_visible()
     expect(page.get_by_text("No comics yet.")).to_have_count(0)       # nobody knows yet
-    for one in (first, second):
-        expect(one.get_by_role("button", name="Rescan")).to_have_text("Rescan")
+    for one, says in ((first, "Scanning"), (second, "Finding panels"), (third, "Waiting")):
+        expect(one.get_by_role("button", name="Rescan")).to_have_text(says)
         expect(one.get_by_role("button", name="Rescan")).to_be_disabled()
+    older[0] = 14       # others that only a Rescan takes
+    expect(third.get_by_role("button", name="Rescan")).to_have_text("Rescan")
+    expect(third.get_by_role("button", name="Rescan")).to_be_enabled()
+    older[0] = 0
+    expect(third.get_by_role("button", name="Rescan")).to_have_text("Waiting")
+    away[0] = True      # nothing goes on while its folder is not there
+    expect(third.get_by_role("button", name="Rescan")).to_have_text("Rescan")
+    expect(third.get_by_role("button", name="Rescan")).to_be_enabled()
 
 
 def test_a_library_with_all_panels_is_not_finished_while_files_are_looked_for(page, server):

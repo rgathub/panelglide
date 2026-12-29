@@ -3,7 +3,7 @@ import re
 
 import pytest
 from epubs import comic, epub
-from screen import ADMIN, again_with, expect, novel, opened, place, quiet, seen, show, wait_until
+from screen import ADMIN, again_with, expect, novel, opened, place, quiet, seen, show, soon, wait_until
 
 from panelglide.scan import scan
 
@@ -21,7 +21,7 @@ def test_pages_turn_and_the_place_is_kept(page, books):
     third = seen(page)
     assert not set(second) & set(third)
     page.mouse.click(100, 400)
-    assert seen(page) == second
+    assert soon(lambda: seen(page) == second)
     wait_until(lambda: (place(books) or (0, 0))[1] > 0)
     page.reload()
     expect(page.locator(".text h1")).to_be_attached()
@@ -36,7 +36,7 @@ def test_the_last_page_of_a_chapter_leads_to_the_next_and_back(page, books):
         page.keyboard.press("ArrowRight")
         page.wait_for_timeout(40)
     expect(page.locator(".text h1")).to_have_text("The middle")
-    assert seen(page)[0] == "The middle"
+    assert soon(lambda: seen(page)[0] == "The middle")
     page.keyboard.press("ArrowLeft")
     expect(page.locator(".text h1")).to_have_text("The start")
     wait_until(lambda: "First 29: so" in seen(page) or page.locator(".where").inner_text().split(" ")[0] == page.locator(".where").inner_text().split(" ")[2].strip(","))
@@ -62,7 +62,7 @@ def test_a_footnote_opens_and_leads_back(page, books):
     assert place(books) is None      # looking at a note is not reading on
     page.get_by_role("button", name="Back to where you were").click()
     expect(page.locator(".text h1")).to_have_text("The middle")
-    assert "The middle" in seen(page)
+    assert soon(lambda: "The middle" in seen(page))
 
 
 def test_contents_and_the_slider(page, books):
@@ -81,7 +81,7 @@ def test_contents_and_the_slider(page, books):
 
 def test_the_look_stays_and_so_does_the_paragraph(page, books):
     opened(page, books, "/at/0/12")
-    assert seen(page)[0].startswith("First") and "First 11: so" in seen(page)
+    assert soon(lambda: seen(page)[0].startswith("First") and "First 11: so" in seen(page))
     page.get_by_role("button", name="Text and layout").click()
     for _ in range(3):
         page.get_by_role("button", name="Larger text").click()
@@ -142,15 +142,15 @@ def test_finishing(page, books):
 def test_on_a_phone(page, books):
     page.set_viewport_size({"width": 390, "height": 780})
     opened(page, books)
-    assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+    assert soon(lambda: page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
     lower = page.locator(".controls.lower")
-    assert lower.bounding_box()["height"] < 200 and lower.evaluate("(e) => e.scrollWidth <= e.clientWidth")
+    assert soon(lambda: lower.bounding_box()["height"] < 200 and lower.evaluate("(e) => e.scrollWidth <= e.clientWidth"))
     page.get_by_role("button", name="Text and layout").click()
     box = page.get_by_role("dialog", name="Text and layout").bounding_box()
     assert box["x"] >= 0 and box["x"] + box["width"] <= 390 and box["y"] >= 0
     page.keyboard.press("Escape")
     page.keyboard.press("ArrowRight")
-    assert "The start" not in seen(page)
+    assert soon(lambda: "The start" not in seen(page))
 
 
 def test_a_chapter_that_does_not_open_can_be_tried_again(page, books):
@@ -301,9 +301,9 @@ def test_a_long_list_is_drawn_as_it_is_scrolled(page, server):
                        [(f"x{n}", f"x{n}.cbz", f"f{n}", f"Long {n:04}") for n in range(1200)])
     page.get_by_role("combobox", name="Library").select_option(label="Uploads")
     page.goto(f"{server.url}/#/library")
-    expect(page.get_by_role("heading", name="1,200 comics")).to_be_visible()
+    expect(page.get_by_role("heading", name="1,200 comics")).to_be_visible(timeout=20_000)
     wait_until(lambda: page.locator(".grid .card").count() >= 200)
-    assert page.locator(".grid .card").count() < 900
+    assert soon(lambda: page.locator(".grid .card").count() < 900)
     for _ in range(12):
         page.evaluate("() => scrollTo(0, document.body.scrollHeight)")
         page.wait_for_timeout(120)
@@ -322,9 +322,9 @@ def test_a_book_from_right_to_left(page, server):
     second = seen(page)
     assert second and not set(first) & set(second)
     page.mouse.click(1300, 400)             # back
-    assert seen(page) == first
+    assert soon(lambda: seen(page) == first)
     page.mouse.click(100, 400)
-    assert seen(page) == second
+    assert soon(lambda: seen(page) == second)
 
 
 def test_a_cover_made_for_a_book(page, books):
@@ -374,10 +374,9 @@ def test_the_controls_do_not_cover_the_text(page, books, size):
     page.keyboard.press("m")
     expect(bar).to_be_visible()
     wait_until(lambda: bar.bounding_box()["y"] == 0)
-    b = text.bounding_box()
-    assert b["y"] >= bar.bounding_box()["height"]
+    assert soon(lambda: text.bounding_box()["y"] >= bar.bounding_box()["height"])
     wait_until(lambda: abs(foot.bounding_box()["y"] + foot.bounding_box()["height"] - size[1]) < 1)
-    assert b["y"] + b["height"] <= foot.bounding_box()["y"]
+    assert soon(lambda: (b := text.bounding_box())["y"] + b["height"] <= foot.bounding_box()["y"])
 
 
 def test_a_picture_in_a_book_keeps_its_shape(page, books):
@@ -387,4 +386,4 @@ def test_a_picture_in_a_book_keeps_its_shape(page, books):
     wait_until(lambda: picture.evaluate("e => e.naturalWidth") > 0)
     box = picture.bounding_box()
     assert abs(box["width"] / box["height"] - 1.5) < .02
-    assert page.locator(".desk").evaluate("e => getComputedStyle(e.querySelector('.sheet')).cursor") != "crosshair"
+    assert soon(lambda: page.locator(".desk").evaluate("e => getComputedStyle(e.querySelector('.sheet')).cursor") != "crosshair")

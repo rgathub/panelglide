@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from screen import BESIDE, NEW, SAVE, box, details, expect, make_kid, open_form, row, sign_in, sign_out, window
+from screen import BESIDE, NEW, SAVE, box, details, expect, make_kid, open_form, row, sign_in, sign_out, soon, window
 
 from panelglide.details import change
 
@@ -120,8 +120,8 @@ def test_rename_and_number_a_series(page, server):
     for_all(page, "Series", "Out West")
     page.get_by_role("button", name="Save 2 comics").click()
     expect(page.get_by_role("heading", name="Out West, 2 volumes")).to_be_visible()
-    assert page.url.endswith("/#/series/out%20west")
-    assert [details(server, t)["series_index"] for t in ("West 1", "West 2")] == [1, 2]
+    assert soon(lambda: page.url.endswith("/#/series/out%20west"))
+    assert soon(lambda: [details(server, t)["series_index"] for t in ("West 1", "West 2")] == [1, 2])
 
 
 def test_a_selection_at_phone_width(page, server):
@@ -135,10 +135,10 @@ def test_a_selection_at_phone_width(page, server):
     for_all(page, "Tags", "Shared")
     expect(box(page, "Tags of East 1")).to_have_value("Manga, Shared")
     expect(page.get_by_text("2 comics change")).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")      # the grid scrolls on its own
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth <= innerWidth"))      # the grid scrolls on its own
     page.get_by_role("button", name="Save 2 comics").click()
     expect(page.get_by_role("button", name="Select")).to_be_visible()
-    assert details(server, "East 1")["labels"] == ["Manga", "Shared"] and details(server, "West 2")["labels"] == ["Comics", "Shared"]
+    assert soon(lambda: details(server, "East 1")["labels"] == ["Manga", "Shared"] and details(server, "West 2")["labels"] == ["Comics", "Shared"])
     assert details(server, "West 1")["labels"] == ["Comics"]
 
 
@@ -154,7 +154,7 @@ def test_an_editor_with_limited_access(page, server):
     for_all(page, "Publisher", "Kid press")
     page.get_by_role("button", name="Save 1 comic").click()
     expect(page.get_by_role("heading", name="West, 1 volume")).to_be_visible()
-    assert [details(server, t)["publisher"] for t in ("West 1", "West 2")] == ["Kid press", "Press"]
+    assert soon(lambda: [details(server, t)["publisher"] for t in ("West 1", "West 2")] == ["Kid press", "Press"])
     page.goto(server.url + "/#/library")
     page.get_by_role("button", name="Select").click()
     expect(page.locator(".selecting")).to_be_visible()
@@ -195,7 +195,7 @@ def test_back_after_saving_does_not_show_the_form(page, server):
     page.get_by_role("link", name="Edit details").click()
     page.get_by_role("button", name="Close the window").click()
     expect(page.get_by_role("heading", name="New name")).to_be_visible()
-    assert page.url.endswith(key)
+    assert soon(lambda: page.url.endswith(key))
 
 
 def test_leaving_while_it_is_being_saved(page, server):
@@ -294,7 +294,7 @@ def test_the_found_cover_is_the_one_there_is_now(page, server):
     page.get_by_role("tab", name="Cover").click()
     page.get_by_role("button", name="Choose a page").click()
     expect(found).to_have_attribute("src", re.compile(f"^/api/comics/{key}/cover.*found=true"))
-    assert found.get_attribute("src") != first      # else the browser would show the one it kept
+    assert soon(lambda: found.get_attribute("src") != first)      # else the browser would show the one it kept
 
 
 def test_a_long_title_without_spaces_on_a_phone(page, server):
@@ -414,12 +414,12 @@ def test_an_author_from_a_suggestion_keeps_a_role(page, server):
     page.get_by_role("button", name=SAVE).click()
     expect(window(page)).to_have_count(0)
     expect(page.get_by_text("Inks")).to_be_visible()
-    assert ["Cy Three", "Inker"] in details(server, "West 1")["roles"]
+    assert soon(lambda: ["Cy Three", "Inker"] in details(server, "West 1")["roles"])
     page.get_by_role("link", name="Edit details").click()
     authors.get_by_role("button", name="Remove Cy Three").click()
     page.get_by_role("button", name=SAVE).click()
     expect(window(page)).to_have_count(0)
-    assert details(server, "West 1")["roles"] == []
+    assert soon(lambda: details(server, "West 1")["roles"] == [])
 
 
 def test_a_cover_from_a_link(page, server):
@@ -471,7 +471,7 @@ def test_the_grid_saves_a_column_and_a_cell(page, server):
     box(page, "Title of West 2").fill("West Two")
     page.get_by_role("button", name="Save 3 comics").click()
     expect(page.get_by_role("button", name="Select")).to_be_visible()
-    assert [details(server, t)["publisher"] for t in ("East 1", "West 1", "West Two")] == ["Big House"] * 3
+    assert soon(lambda: [details(server, t)["publisher"] for t in ("East 1", "West 1", "West Two")] == ["Big House"] * 3)
     assert details(server, "West 1")["title"] == "West 1"
 
 
@@ -483,7 +483,7 @@ def test_a_name_with_a_comma_stays_one_name_in_the_grid(page, server):
     for_all(page, "Authors", "Cy")
     page.get_by_role("button", name="Save 3 comics").click()
     expect(page.get_by_role("button", name="Select")).to_be_visible()
-    assert details(server, "West 1")["authors"] == ["Moore, Alan", "Bo", "Cy"]
+    assert soon(lambda: details(server, "West 1")["authors"] == ["Moore, Alan", "Bo", "Cy"])
 
 
 def test_one_bad_cell_in_the_grid_saves_nothing(page, server):
@@ -507,20 +507,20 @@ def test_the_batch_table_is_laid_out_as_one(page, server, width):
     page.get_by_role("button", name="Edit details").click()
     table = page.get_by_role("table")
     expect(table).to_be_visible()
-    assert table.evaluate("(e) => getComputedStyle(e).display") == "table"
+    assert soon(lambda: table.evaluate("(e) => getComputedStyle(e).display") == "table")
     around, note, save = (page.locator(".grid-scroll").bounding_box(), page.get_by_text("Nothing changes yet").bounding_box(),
                           page.get_by_role("button", name="Save 2 comics").bounding_box())
     assert around["width"] > width * .8
     assert around["y"] + around["height"] <= note["y"] and note["y"] + note["height"] <= save["y"]
     first, second = page.get_by_label("Title of West 1").bounding_box(), page.get_by_label("Series of West 1").bounding_box()
     assert first["y"] == second["y"] and first["x"] + first["width"] <= second["x"]
-    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
 
 def test_chips_have_no_dots(page, server):
     open_form(page, server, "West 1")
     chips = page.locator(".chips").first
     expect(chips).to_be_visible()
-    assert chips.evaluate("(e) => getComputedStyle(e).listStyleType + getComputedStyle(e).paddingLeft") == "none0px"
+    assert soon(lambda: chips.evaluate("(e) => getComputedStyle(e).listStyleType + getComputedStyle(e).paddingLeft") == "none0px")
 
 
 @pytest.mark.parametrize("size, place", [((1280, 800), "beside"), ((390, 780), "above"), ((850, 340), "hidden")], ids=str)

@@ -12,7 +12,7 @@ export const isLeaving = () => leaving;
 export const actAs = (user: string) => { who = user; };
 export const actingAs = () => who;
 
-let signedIn: (() => void) | null = null, waiting: Promise<void> | null = null;
+let signedIn: (() => void) | null = null, waiting: Promise<void> | null = null, /** How often someone signed in. */ times = 0;
 let showSignIn: (show: boolean) => void = () => {};
 export const onSignIn = (show: (show: boolean) => void) => { showSignIn = show; };
 
@@ -92,7 +92,7 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
   for (;;) {
     if (leaving) return new Promise(() => {});
     const content = typeof body === "function" ? body() : body;
-    const request = { at: Date.now() };
+    const request = { at: Date.now() }, before = times;
     if (!file && !bytes) asked.add(request);      // those take long anyway
     const response = await fetch(`/api/${path}`, {
       method, keepalive, signal: timeout ? AbortSignal.timeout(timeout) : signal, body: file ?? (content === undefined ? undefined : JSON.stringify(content)),
@@ -101,7 +101,10 @@ async function call<T>(path: string, { method = "GET", body, file, keepalive, by
     answering = !AWAY.includes(response.status);
     if (response.status === 401) {
       const { ended } = (await response.json().catch(() => null)) ?? {};
+      // Sent before the sign-in and answered after it: the form would come back for nothing, and what this device keeps would go
+      if (before !== times) continue;
       if (ended) await onEnded().catch(() => {});
+      if (before !== times) continue;      // signed in while that went on
       const signed = askToSignIn();
       if (now) throw new Refused(t("The server answered {{status}}", { status: "401" }), 401);
       await signed;
@@ -128,6 +131,7 @@ export async function signIn(name: string, password: string) {
     location.hash = "#/";
     return location.reload();
   }
+  times++;
   showSignIn(false);
   signedIn?.();
   signedIn = waiting = null;

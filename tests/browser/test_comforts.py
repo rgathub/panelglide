@@ -4,7 +4,7 @@ import time
 
 import pytest
 from PIL import Image, ImageDraw
-from screen import expect, listening, opened, read, row, seen, wait_until, where
+from screen import expect, listening, opened, read, row, seen, soon, wait_until, where
 
 pytestmark = pytest.mark.browser
 DAY = 86_400
@@ -36,11 +36,11 @@ def test_coming_back_after_a_long_time_asks_whether_to_start_over(page, server):
     expect(ask(page)).to_contain_text("You stopped on page 3 of 3, 6 weeks ago")
     page.keyboard.press("Enter")       # Continue has the focus
     expect(ask(page)).to_have_count(0)
-    assert "Page 3 of 3" in where(page)
+    expect(page.locator(".where")).to_contain_text("Page 3 of 3")
     page.goto(server.url)
     page.goto(f"{server.url}/#/read/{key}")
     ask(page).get_by_role("button", name="Start over").click()
-    assert "Page 1 of 3" in where(page)
+    expect(page.locator(".where")).to_contain_text("Page 1 of 3")
     listening(page)
     page.keyboard.press("ArrowRight")
     wait_until(lambda: (r := row(server, "West 1"))["page"] == 0 and r["panel"] == 1)
@@ -82,7 +82,8 @@ def test_reading_without_saving(page, server):
         page.get_by_role("button", name="Next", exact=True).click()
         if page.get_by_role("dialog", name="Finished").count():
             break
-    page.get_by_role("link", name="Read next").click()        # stays so in the next one
+    page.evaluate(AT_ONCE, ["ArrowRight", "West 2"])
+    page.get_by_role("link", name="Read next").click()        # stays so in the next one, from its first key on
     expect(page.get_by_role("region", name="West 2")).to_be_visible()
     page.keyboard.press("ArrowRight")
     page.wait_for_timeout(900)
@@ -105,7 +106,7 @@ def test_what_was_read_without_saving_stays_unsaved_after_switching_it_off(page,
         if "Page 3 of 3" in where(page):
             break
         page.get_by_role("button", name="Next", exact=True).click()
-    assert "Page 3 of 3" in where(page)
+    expect(page.locator(".where")).to_contain_text("Page 3 of 3")
     tick(page, "Do not save this time").uncheck()
     page.get_by_role("button", name="Close", exact=True).click()
     page.wait_for_timeout(900)
@@ -120,7 +121,7 @@ def test_what_was_read_without_saving_stays_unsaved_after_switching_it_off(page,
             break
         page.keyboard.press("PageDown")
         page.wait_for_timeout(40)
-    assert "This is the " in seen(page)
+    assert soon(lambda: "This is the " in seen(page))
     page.keyboard.press("m")        # turning a page hides the controls
     tick(page, "Do not save this time").uncheck()
     page.get_by_role("button", name="Close", exact=True).click()
@@ -184,13 +185,13 @@ def test_white_margins_can_be_trimmed(page, server, view):
     else:
         x = "document.querySelector('.cut').getBoundingClientRect()"
         ratio = f"(() => {{ const r = {x}; return r.width / r.height; }})()"
-        assert abs(page.evaluate(ratio) - .75) < .01
+        assert soon(lambda: abs(page.evaluate(ratio) - .75) < .01)
         page.keyboard.press("m")
         tick(page, "Trim white margins").check()
         wait_until(lambda: page.evaluate(ratio) > .82)
     page.reload()
     listening(page)
-    assert tick(page, "Trim white margins").is_checked()
+    assert soon(lambda: tick(page, "Trim white margins").is_checked())
 
 
 def test_panels_have_no_margins_to_trim(page, server):
@@ -201,16 +202,16 @@ def test_panels_have_no_margins_to_trim(page, server):
 def test_first_and_last_page_and_a_list_of_the_keys(page, server, books):
     read(page, server, "West 1")
     page.keyboard.press("End")
-    assert "Page 3 of 3" in where(page)
+    expect(page.locator(".where")).to_contain_text("Page 3 of 3")
     page.keyboard.press("Home")
-    assert "Page 1 of 3" in where(page)
+    expect(page.locator(".where")).to_contain_text("Page 1 of 3")
     page.keyboard.press("?")
     keys = page.get_by_role("dialog", name="Keys")
     expect(keys).to_contain_text("Add or remove a bookmark")
     page.keyboard.press("ArrowRight")       # not under it
     page.keyboard.press("Escape")
     expect(keys).to_have_count(0)
-    assert "Page 1 of 3" in where(page) and "panel 1" in where(page)
+    expect(page.locator(".where")).to_contain_text("Page 1 of 3, panel 1")
     opened(page, books)
     page.keyboard.press("End")
     expect(page.locator(".text h1")).to_have_text("Notes")
@@ -230,12 +231,35 @@ def test_the_menu_fits_a_phone(page, books, size):
         page.get_by_role("button", name="More", exact=True).click()
         box = page.get_by_role("group", name="More", exact=True).bounding_box()
         assert box["x"] >= 0 and box["y"] >= 0 and box["x"] + box["width"] <= size[0] and box["y"] + box["height"] <= size[1]
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert soon(lambda: page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
 
 
 def test_the_controls_of_a_book_have_two_rows_on_a_phone(page, books):
     page.set_viewport_size({"width": 360, "height": 740})
     opened(page, books)
-    assert page.locator(".controls.lower").bounding_box()["height"] < 130
+    assert soon(lambda: page.locator(".controls.lower").bounding_box()["height"] < 130)
     page.get_by_role("button", name="Next", exact=True).click()
     page.get_by_role("button", name="Back", exact=True).click()
+
+
+AT_ONCE = """([key, title]) => { new MutationObserver((_, watch) => {
+  if (!document.querySelector(`.reader[tabindex][aria-label="${title}"]`)) return;
+  watch.disconnect();
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+}).observe(document, { childList: true, attributes: true, subtree: true }); }"""
+
+
+@pytest.mark.parametrize("kind", ["comic", "book"])
+def test_a_key_counts_from_the_moment_the_reader_shows(page, server, books, kind):
+    url, key = (books.url, books.key) if kind == "book" else (server.url, row(server, "Plain")["id"])
+    page.goto(url)
+    page.evaluate(AT_ONCE, ["?", "A novel" if kind == "book" else "Plain"])
+    page.evaluate("key => { location.hash = '#/read/' + key; }", key)
+    expect(page.get_by_role("dialog", name="Keys")).to_be_visible()
+
+
+def test_a_step_is_saved_from_the_moment_the_reader_shows(page, server):
+    page.goto(server.url)
+    page.evaluate(AT_ONCE, ["ArrowRight", "Plain"])
+    page.evaluate("key => { location.hash = '#/read/' + key; }", row(server, "Plain")["id"])
+    wait_until(lambda: row(server, "Plain")["panel"] == 1)

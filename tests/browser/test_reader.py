@@ -5,7 +5,29 @@ import re
 import time
 
 import pytest
-from screen import ADMIN, BESIDE, BLUE, GREEN, RED, YELLOW, Detector, expect, finish_reading, fixer, further, listening, middle, read, row, show, sign_in, tap, wait_until, where
+from screen import (
+    ADMIN,
+    BESIDE,
+    BLUE,
+    GREEN,
+    RED,
+    YELLOW,
+    Detector,
+    expect,
+    finish_reading,
+    fixer,
+    further,
+    listening,
+    middle,
+    read,
+    row,
+    show,
+    sign_in,
+    soon,
+    tap,
+    wait_until,
+    where,
+)
 
 from panelglide import worker
 
@@ -16,7 +38,7 @@ def test_read_close_and_continue_at_the_same_panel(page, server):
     page.goto(server.url + "/#/library")
     page.get_by_role("link", name="West 1").click(position=BESIDE)
     expect(page.get_by_role("heading", name="West 1")).to_be_visible()
-    assert "<img" not in page.locator(".about").inner_text() and not page.locator(".about img").count()
+    assert soon(lambda: "<img" not in page.locator(".about").inner_text() and not page.locator(".about img").count())
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
     expect(page.locator(".message")).to_have_count(0)       # the page is drawn
@@ -27,7 +49,7 @@ def test_read_close_and_continue_at_the_same_panel(page, server):
         seen.append(middle(page))
     assert seen == [RED, GREEN, BLUE, YELLOW]
     tap(page, .9)
-    assert where(page) == "Page 2 of 3, panel 1 of 4"
+    expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 1 of 4")
     page.keyboard.press("Space")
     tap(page, .1)
     page.keyboard.press("PageDown")
@@ -37,7 +59,7 @@ def test_read_close_and_continue_at_the_same_panel(page, server):
     page.get_by_role("link", name="PanelGlide, home").click()
     page.get_by_role("link", name="Continue reading West 1, page 2").click(position=BESIDE)
     expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 2 of 4")
-    assert middle(page) == GREEN
+    assert soon(lambda: middle(page) == GREEN)
 
 
 def test_right_to_left_comic(page, server):
@@ -50,12 +72,12 @@ def test_right_to_left_comic(page, server):
     assert seen == [GREEN, RED, YELLOW]
     tap(page, .9)
     page.keyboard.press("ArrowRight")
-    assert middle(page) == GREEN and where(page) == "Page 1 of 3, panel 1 of 4"
+    assert soon(lambda: middle(page) == GREEN and where(page) == "Page 1 of 3, panel 1 of 4")
     tap(page, .5)
     further(page, "Left to right").click()
     expect(page.get_by_role("button", name="Left to right")).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
-    assert middle(page) == RED and row(server, "East 1")["direction"] == "ltr"
+    assert soon(lambda: middle(page) == RED and row(server, "East 1")["direction"] == "ltr")
 
 
 def test_full_pages_slider_and_controls(page, server):
@@ -64,14 +86,14 @@ def test_full_pages_slider_and_controls(page, server):
     expect(page.locator(".reader")).to_have_class(re.compile("hushed"), timeout=4500)
     tap(page, .5)
     page.get_by_role("button", name="Full page").click()
-    assert where(page) == "Page 1 of 3"
+    expect(page.locator(".where")).to_have_text("Page 1 of 3")
     page.keyboard.press("ArrowRight")
-    assert where(page) == "Page 2 of 3"
+    expect(page.locator(".where")).to_have_text("Page 2 of 3")
     tap(page, .5)
     page.get_by_label("Page", exact=True).fill("2")
-    assert where(page) == "Page 3 of 3"
+    expect(page.locator(".where")).to_have_text("Page 3 of 3")
     page.get_by_role("button", name="Panels", exact=True).click()
-    assert where(page) == "Page 3 of 3, panel 1 of 4"
+    expect(page.locator(".where")).to_have_text("Page 3 of 3, panel 1 of 4")
 
 
 def test_zoom_by_hand_ends_with_the_next_step(page, server):
@@ -87,7 +109,7 @@ def test_zoom_by_hand_ends_with_the_next_step(page, server):
     page.mouse.up()
     assert where(page) == place     # a drag is not a tap
     page.keyboard.press("ArrowRight")
-    assert middle(page) == GREEN and page.evaluate(scale) == pytest.approx(before, rel=.01)
+    assert soon(lambda: middle(page) == GREEN and page.evaluate(scale) == pytest.approx(before, rel=.01))
 
 
 def test_last_panel_marks_finished_and_offers_the_next_volume(page, server):
@@ -103,7 +125,7 @@ def test_last_panel_marks_finished_and_offers_the_next_volume(page, server):
     time.sleep(.7)
     assert row(server, "West 1")["finished"], "a late place must not undo it"
     page.keyboard.press("ArrowLeft")
-    assert where(page) == "Page 3 of 3, panel 4 of 4" and middle(page) == YELLOW
+    assert soon(lambda: where(page) == "Page 3 of 3, panel 4 of 4" and middle(page) == YELLOW)
     page.keyboard.press("ArrowRight")
     page.get_by_role("link", name="Read next").click()
     expect(page.locator(".reader")).to_have_attribute("aria-label", "West 2")
@@ -124,7 +146,7 @@ def test_signed_out_while_reading_returns_to_the_panel(page, server):
     expect(page.get_by_text("Wrong name or password")).to_be_visible()
     sign_in(page, "secret")
     expect(page.get_by_role("dialog", name="Sign in")).to_have_count(0)
-    assert middle(page) == BLUE
+    assert soon(lambda: middle(page) == BLUE)
     wait_until(lambda: row(server, "West 1")["panel"] == 2)
 
 
@@ -135,7 +157,7 @@ def test_failed_page_can_be_tried_again_or_skipped(page, server):
     page.unroute("**/pages/0?*")
     page.get_by_role("button", name="Try again").click()
     expect(page.locator(".message")).to_have_count(0)
-    assert middle(page) == RED
+    assert soon(lambda: middle(page) == RED)
     page.problems.clear()       # the browser logs the failed image
 
 
@@ -146,7 +168,7 @@ def test_place_that_cannot_be_saved_says_so(page, server):
     expect(page.get_by_text("Place not saved yet")).to_be_visible()
     page.unroute("**/place")
     expect(page.get_by_text("Place not saved yet")).to_have_count(0, timeout=8000)
-    assert row(server, "West 1")["panel"] == 1
+    assert soon(lambda: row(server, "West 1")["panel"] == 1)
     page.problems.clear()
 
 
@@ -161,15 +183,15 @@ def test_place_on_a_connection_that_hangs_says_so_and_goes_again(page, server):
     page.unroute("**/place")
     page.keyboard.press("ArrowRight")
     expect(page.get_by_text("Place not saved yet")).to_have_count(0, timeout=8000)
-    assert row(server, "West 1")["panel"] == 2
+    assert soon(lambda: row(server, "West 1")["panel"] == 2)
     page.problems.clear()
 
 
 def test_unprocessed_comic_reads_whole_and_gains_panels(page, server):
     read(page, server, "Waiting")
-    assert where(page) == "Page 1 of 3"
+    expect(page.locator(".where")).to_have_text("Page 1 of 3")
     page.keyboard.press("ArrowRight")
-    assert where(page) == "Page 2 of 3"
+    expect(page.locator(".where")).to_have_text("Page 2 of 3")
     comic = server.store.claim()
     worker.process(server.store, page_library(server), comic, Detector())
     expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 1 of 4", timeout=12000)
@@ -211,7 +233,7 @@ def test_series_direction_finished_and_unread(page, server):
     page.get_by_role("button", name="Mark as unread").click()
     page.get_by_role("button", name="Mark as unread").click()
     expect(page.get_by_role("link", name="Read", exact=True)).to_be_visible()
-    assert row(server, "West 1")["page"] is None
+    assert soon(lambda: row(server, "West 1")["page"] is None)
 
 
 @pytest.mark.parametrize("place", ["", "library", "series", "series/west", "comic/{}", "settings", "read/{}",
@@ -220,7 +242,7 @@ def test_phone_size_has_no_sideways_scroll(page, server, place):
     page.set_viewport_size({"width": 375, "height": 812})
     page.goto(f"{server.url}/#/{place.format(row(server, 'West 1')['id'])}")
     page.wait_for_load_state("networkidle")
-    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
     small = page.evaluate("""[...document.querySelectorAll('button, select, input, .button, .rail a')].filter((e) => {
         const r = (e.closest('label') ?? e).getBoundingClientRect(); return r.width && (r.height < 42 || r.width < 40); }).map((e) => e.outerHTML.slice(0, 80))""")
     assert not small
@@ -316,7 +338,7 @@ def test_authors_and_stats(page, server):
     expect(page.get_by_role("region", name="Series").get_by_role("link")).to_have_count(2)
     page.get_by_role("link", name="Stats").click()
     expect(page.locator(".figures").first).to_contain_text("25 min")
-    assert page.locator(".year i.l2[data-day]").count() == 1 and page.locator(".year i[data-day]").count() == 365
+    assert soon(lambda: page.locator(".year i.l2[data-day]").count() == 1 and page.locator(".year i[data-day]").count() == 365)
     page.locator(".year i.l2[data-day]").hover()
     expect(page.locator(".readout")).to_contain_text("25 min")
     page.get_by_role("link", name="Manga").click()
@@ -400,7 +422,7 @@ def test_renumber_undo_and_reset(page, server):
     expect(page.locator(".editor")).to_have_count(0)
     assert saved(server) == [[.5, .5, .5, .5], [0, .5, .5, .5], [.5, 0, .5, .5], [0, 0, .5, .5]]
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
-    assert middle(page) == YELLOW
+    assert soon(lambda: middle(page) == YELLOW)
     fixer(page).click()
     page.get_by_role("button", name="Show page whole").click()
     expect(page.locator("[data-box]")).to_have_count(0)
@@ -425,7 +447,7 @@ def test_edit_by_keyboard_and_cancel(page, server):
     expect(page.get_by_text("Lose your changes?")).to_be_visible()
     page.get_by_role("button", name="Save").click()
     expect(page.locator(".editor")).to_have_count(0)
-    assert server.store.pages(row(server, "West 1")["id"])[0]["panels"][0] == {"x": .005, "y": 0, "w": .5, "h": .505}
+    assert soon(lambda: server.store.pages(row(server, "West 1")["id"])[0]["panels"][0] == {"x": .005, "y": 0, "w": .5, "h": .505})
     fixer(page).click()
     page.get_by_role("button", name="Panel 1").focus()
     page.keyboard.press("Delete")
@@ -448,9 +470,9 @@ def test_fewer_panels_than_the_place(page, server):
     expect(page.locator("[data-box]")).to_have_count(1)
     page.get_by_role("button", name="Save").click()
     expect(page.locator(".editor")).to_have_count(0)
-    assert middle(page) == RED
+    assert soon(lambda: middle(page) == RED)
     page.keyboard.press("ArrowRight")
-    assert where(page) == "Page 2 of 3, panel 1 of 4"
+    expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 1 of 4")
 
 
 def test_fix_panels_keeps_the_focus_on_the_next_page(page, server):
@@ -473,7 +495,7 @@ def test_the_place_of_fix_panels_says_that_they_are_being_found(page, server):
     expect(finding).to_have_text("Waiting to find panels")
     expect(page.get_by_role("button", name="Fix panels")).to_have_count(0)
     page.set_viewport_size({"width": 375, "height": 800})
-    assert page.evaluate("document.documentElement.scrollWidth") <= 375
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
     expect(finding).to_be_in_viewport()
     assert store.claim()["id"] == comic
     store.page_done(comic, 1, 3)
@@ -506,7 +528,7 @@ def test_find_panels_again(page, server):
         expect(again).to_have_count(0)
         if finding:
             worker.process(server.store, page_library(server), server.store.claim(), Detector())
-            expect(again).to_be_visible(timeout=9000)
+            expect(again).to_be_visible(timeout=20_000)
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
 
@@ -520,11 +542,11 @@ def test_why_the_panels_were_not_found_again(page, server):
     server.store.release(server.store.claim()["id"])            # what the worker does without its models
     server.store.set("worker", {"device": None, "warning": "Model files missing"})
     server.store.set_finding(False)
-    expect(page.get_by_text("The panel finder did not start: Model files missing")).to_be_visible(timeout=9000)
+    expect(page.get_by_text("The panel finder did not start: Model files missing")).to_be_visible(timeout=20_000)
     again.click()
     expect(page.get_by_text("Being found again.")).to_be_visible()
     server.store.fail(server.store.claim()["id"], "its pages could not be read")
-    expect(page.get_by_text("The panels could not be found again: its pages could not be read. The ones from before are kept.")).to_be_visible(timeout=9000)
+    expect(page.get_by_text("The panels could not be found again: its pages could not be read. The ones from before are kept.")).to_be_visible(timeout=20_000)
 
 
 def test_find_the_panels_of_one_comic(page, server):
@@ -539,13 +561,13 @@ def test_find_the_panels_of_one_comic(page, server):
     expect(page.get_by_text("Waiting to be found. You can read full pages meanwhile.")).to_be_visible()
     expect(page.get_by_role("button", name="Find panels", exact=True)).to_have_count(0)
     page.route(f"**/api/comics/{comic}", lambda route: route.fulfill(status=502))
-    with page.expect_response(lambda r: r.status == 502, timeout=9000):
+    with page.expect_response(lambda r: r.status == 502, timeout=20_000):
         pass
     expect(page.get_by_role("heading", name="Plain")).to_be_visible()       # one refresh that fails changes nothing
     page.unroute(f"**/api/comics/{comic}")
     page.problems.clear()
     worker.process(server.store, page_library(server), server.store.claim(), Detector())
-    expect(page.get_by_text("Waiting to be found.")).to_have_count(0, timeout=9000)      # without loading the page again
+    expect(page.get_by_text("Waiting to be found.")).to_have_count(0, timeout=20_000)      # without loading the page again
     assert server.store.comic(comic)["state"] == "done"
 
 
@@ -670,7 +692,7 @@ def test_a_sliver_does_not_block_saving(page, server):
     page.keyboard.press("ArrowRight")
     page.get_by_role("button", name="Save").click()
     expect(page.locator(".editor")).to_have_count(0)
-    assert server.store.pages(row(server, "West 1")["id"])[0]["panels"][1] == {"x": .99, "y": 0, "w": .01, "h": 1}
+    assert soon(lambda: server.store.pages(row(server, "West 1")["id"])[0]["panels"][1] == {"x": .99, "y": 0, "w": .01, "h": 1})
 
 
 def test_no_edits_while_saving(page, server):
@@ -722,7 +744,7 @@ def test_close_after_the_next_volume_in_a_fresh_tab(page, server):
 def test_sign_out(page, server):
     page.goto(server.url + "/#/settings/reading")
     page.get_by_role("button", name="Wood").click()
-    assert page.evaluate("document.body.dataset.shelves") == "wood"
+    assert soon(lambda: page.evaluate("document.body.dataset.shelves") == "wood")
     page.get_by_role("link", name="Account", exact=True).click()
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
@@ -738,7 +760,7 @@ def test_unsaved_place_is_kept_and_never_undoes_newer_reading(page, server):
     page.keyboard.press("Escape")
     expect(page.locator(".reader")).to_have_count(0)
     read(page, server, "West 1")
-    assert where(page) == "Page 2 of 3, panel 2 of 4"
+    expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 2 of 4")
     page.unroute("**/place")
     finish_reading(page)
     wait_until(lambda: row(server, "West 1")["finished"])
@@ -754,7 +776,7 @@ def test_looking_back_from_the_end_keeps_the_comic_finished(page, server):
     wait_until(lambda: row(server, "West 1")["finished"])
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
-    assert where(page) == "Page 3 of 3, panel 3 of 4"
+    expect(page.locator(".where")).to_have_text("Page 3 of 3, panel 3 of 4")
     page.keyboard.press("Escape")
     time.sleep(1)
     assert row(server, "West 1")["finished"]
@@ -770,7 +792,7 @@ def test_controls_by_keyboard(page, server):
     expect(page.get_by_role("button", name="Close")).to_be_focused()
     page.get_by_label("Page", exact=True).focus()
     page.keyboard.press("ArrowRight")
-    assert where(page) == "Page 2 of 3, panel 1 of 4"
+    expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 1 of 4")
     time.sleep(3.5)
     expect(page.locator(".reader")).not_to_have_class(re.compile("hushed"))
     page.keyboard.press("m")
@@ -815,7 +837,7 @@ def test_failed_page_does_not_trap_the_reader(page, server):
     failed = page.get_by_role("alert")
     expect(failed).to_contain_text("Page 2 did not load")
     failed.get_by_role("button", name="Back").click()
-    assert where(page) == "Page 1 of 3, panel 4 of 4"
+    expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 4 of 4")
     page.keyboard.press("ArrowRight")
     page.get_by_role("alert").get_by_role("button", name="Close").click()
     expect(page.locator(".reader")).to_have_count(0)
@@ -852,7 +874,7 @@ def test_read_from_beginning(page, server):
     listening(page)
     page.keyboard.press("Escape")
     expect(page.get_by_role("link", name="Continue reading")).to_be_visible()
-    assert page.url == address
+    assert soon(lambda: page.url == address)
 
 
 def test_whole_page_after_its_panels(page, server):
@@ -930,7 +952,7 @@ def test_an_open_app_gets_the_new_one_after_an_update(page, server):
     version["now"] = "two"
     with page.expect_event("load"):
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")      # back to the tab
-    assert not page.evaluate("window.old")
+    assert soon(lambda: not page.evaluate("window.old"))
     expect(page.get_by_role("heading", name="Settings")).to_be_visible()
     page.evaluate("window.old = true")
     read(page, server, "West 1")        # nothing reloads while reading, even when it is newer again

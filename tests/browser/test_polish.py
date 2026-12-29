@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from screen import box, button, cover, edit, expect, fact, finish_reading, listening, open_form, read_first as read, row, shelf, sign_in
+from screen import box, button, cover, edit, expect, fact, finish_reading, listening, open_form, point, read_first as read, row, shelf, sign_in, soon
 
 pytestmark = pytest.mark.browser
 
@@ -37,7 +37,7 @@ def test_closing_the_next_volume_shows_that_volume(page, server):
 
 def test_closing_the_next_volume_returns_to_a_shelf(page, server):
     spot = cover(shelf(page), "West 1")
-    spot.hover()
+    point(spot)
     button(page, "Read West 1").first.click()
     listening(page)
     next_volume(page)
@@ -103,7 +103,7 @@ def test_a_picker_leaves_the_covers_in_view_on_a_phone(page, server):
     bar = select(page, server, "Plain")
     bar.get_by_role("button", name="Age rating").click()
     expect(bar.get_by_role("group", name="Age rating")).to_be_visible()
-    assert bar.bounding_box()["height"] < 290
+    assert soon(lambda: bar.bounding_box()["height"] < 290)
     expect(button(page, "Done")).to_be_in_viewport()
     expect(bar.get_by_role("button", name="Edit details")).to_be_hidden()
     bar.get_by_role("button", name="Age rating").first.click()
@@ -127,9 +127,9 @@ def test_the_fields_use_the_width_of_the_window(page, server):
     page.set_viewport_size({"width": 1440, "height": 900})
     open_form(page, server, "West 1")
     pane = page.locator("#edit-tab").bounding_box()["width"]
-    assert box(page, "Title").bounding_box()["width"] > pane * .9
-    assert page.get_by_role("textbox", name="Description").bounding_box()["width"] > pane * .9
-    assert box(page, "Year").bounding_box()["width"] < 200
+    assert soon(lambda: box(page, "Title").bounding_box()["width"] > pane * .9)
+    assert soon(lambda: page.get_by_role("textbox", name="Description").bounding_box()["width"] > pane * .9)
+    assert soon(lambda: box(page, "Year").bounding_box()["width"] < 200)
 
 
 def test_the_question_before_leaving_is_in_line_with_the_form(page, server):
@@ -139,7 +139,7 @@ def test_the_question_before_leaving_is_in_line_with_the_form(page, server):
     title.fill("Changed")
     page.keyboard.press("Escape")
     text = page.get_by_role("alertdialog").get_by_text("Your changes are not saved.")
-    assert abs(text.bounding_box()["x"] - title.bounding_box()["x"]) <= 1
+    assert soon(lambda: abs(text.bounding_box()["x"] - title.bounding_box()["x"]) <= 1)
 
 
 def test_genres_and_tags_are_shown_apart(page, server):
@@ -152,6 +152,15 @@ def test_genres_and_tags_are_shown_apart(page, server):
     page.reload()
     expect(fact(page, "Tags")).to_have_text("Kid, Comics")
     expect(fact(page, "Genres")).to_have_text("War")
+
+
+def test_the_first_visit(page, server):
+    """Nothing goes wrong unseen before anyone signed in, which `page` watches for."""
+    page.context.clear_cookies()
+    page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
+    page.reload()
+    sign_in(page)
+    expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
 
 
 def test_a_wrong_password_is_replaced_by_typing(browser, server):
@@ -199,8 +208,8 @@ def test_the_past_year_names_months_and_weekdays(page, server):
     page.goto(f"{server.url}/#/stats")
     grid = page.locator(".past .year")
     expect(grid.locator("i")).to_have_count(365)
-    assert 11 <= grid.locator("span").count() <= 13
-    assert sorted(page.locator(".weekdays span").all_text_contents()) == ["Fri", "Mon", "Wed"]
+    assert soon(lambda: 11 <= grid.locator("span").count() <= 13)
+    assert soon(lambda: sorted(page.locator(".weekdays span").all_text_contents()) == ["Fri", "Mon", "Wed"])
     tops = grid.locator("i").evaluate_all("(all) => new Set(all.map((e) => e.offsetTop)).size")
     assert tops == 7
 
@@ -229,7 +238,7 @@ def test_the_arrow_of_the_library_box_is_as_far_in_as_its_icon(page, server, wid
     assert abs(left - right) <= 1
     assert abs(arrow["y"] + arrow["height"] / 2 - whole["y"] - whole["height"] / 2) <= 1
     # A press on the arrow opens the choice
-    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [arrow["x"] + arrow["width"] / 2, arrow["y"] + arrow["height"] / 2]) == "SELECT"
+    assert soon(lambda: page.evaluate("([x, y]) => document.elementFromPoint(x, y).tagName", [arrow["x"] + arrow["width"] / 2, arrow["y"] + arrow["height"] / 2]) == "SELECT")
 
 
 def test_the_arrow_of_the_library_box_in_high_contrast(page, server):
@@ -237,4 +246,4 @@ def test_the_arrow_of_the_library_box_in_high_contrast(page, server):
     page.goto(server.url + "/#/")
     arrow = page.locator(".shelf-pick .arrow")
     expect(arrow).to_be_visible()
-    assert arrow.evaluate("(a) => getComputedStyle(a).stroke === getComputedStyle(a.parentElement.querySelector('select')).color")
+    assert soon(lambda: arrow.evaluate("(a) => getComputedStyle(a).stroke === getComputedStyle(a.parentElement.querySelector('select')).color"))

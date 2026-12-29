@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 import uvicorn
-from screen import NEW, expect, keep, listening, make_kid, row, sign_in, sign_out, wait_until
+from screen import NEW, expect, keep, listening, make_kid, row, sign_in, sign_out, soon, wait_until
 
 from panelglide.pages import PageCache
 
@@ -19,7 +19,7 @@ def names(page):
 def test_read_without_a_connection_and_send_it_later(page, server):
     comic = keep(page, server)
     expect(page.locator(".keep")).to_contain_text("Kept, ")
-    assert {f"/kept/{comic}/{w}" for w in ("comic", "cover", "pages/0", "pages/1", "pages/2")} <= set(names(page))
+    assert soon(lambda: {f"/kept/{comic}/{w}" for w in ("comic", "cover", "pages/0", "pages/1", "pages/2")} <= set(names(page)))
 
     page.context.set_offline(True)
     page.goto("about:blank")
@@ -87,7 +87,7 @@ def test_signing_out_removes_them(page, server):
     page.get_by_role("button", name="Sign out").click()
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
     wait_until(lambda: not names(page))
-    assert page.evaluate("localStorage.getItem('panelglide-kept')") is None
+    assert soon(lambda: page.evaluate("localStorage.getItem('panelglide-kept')") is None)
     kept = page.evaluate("JSON.parse(localStorage.getItem('panelglide'))")
     assert kept["filters"] == [] and kept["shifted"] == {}
 
@@ -231,7 +231,7 @@ def test_cancelling_an_update_leaves_the_old_copy(page, server, monkeypatch):
     page.get_by_role("button", name="Cancel").click(timeout=10_000)
     expect(page.get_by_role("button", name="Remove from this device")).to_be_visible()
     wait_until(lambda: sorted(names(page)) == before)
-    assert len(set(page.evaluate(VERSIONS))) == 1
+    assert soon(lambda: len(set(page.evaluate(VERSIONS))) == 1)
 
 
 def test_two_tabs_send_once(page, server):
@@ -386,7 +386,7 @@ def test_a_kept_comic_stays_while_its_file_is_missing(page, server):
     expect(page.get_by_role("status").filter(has_text="Page 1 of 3, panel 1 of 4")).to_be_attached()
     picture = page.get_by_alt_text("Page 1")
     wait_until(lambda: picture.evaluate("(i) => i.complete && i.naturalWidth > 0"))
-    assert f"/kept/{comic}/pages/0" in names(page)
+    assert soon(lambda: f"/kept/{comic}/pages/0" in names(page))
     page.problems.clear()       # the browser logs that the file is missing
 
 

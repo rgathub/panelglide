@@ -30,6 +30,26 @@ test("after signing in again as the same person, what was waiting goes on", asyn
   expect(reload).not.toHaveBeenCalled();
 });
 
+test("an answer from before the sign-in does not ask for another one", async () => {
+  const { api, onSignedOutElsewhere, onSignIn, signIn } = await import("./api");
+  const show = vi.fn(), forget = vi.fn(async () => {});
+  onSignIn(show);
+  onSignedOutElsewhere(forget);
+  let late: ((answer: Response) => void) | undefined;
+  const plain = fetch;
+  vi.stubGlobal("fetch", (path: string, options: RequestInit) => {
+    if (path !== "/api/me" || late) return plain(path, options);
+    return new Promise<Response>((resolve) => { late = resolve; });
+  });
+  answers = [[200, { id: "a", must_change: false }], [200, { id: "a" }]];
+  const me = api("me");
+  await signIn("A", "password");
+  late!(new Response(JSON.stringify({ ended: true }), { status: 401 }));
+  expect(await me).toEqual({ id: "a" });
+  expect(show.mock.calls).toEqual([[false]]);
+  expect(forget).not.toHaveBeenCalled();
+});
+
 test("nothing of one person is sent once another signs in", async () => {
   const { api, actAs, signIn } = await import("./api");
   actAs("a");
