@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from helpers import Detector, make_comic, rows, sign_in
 
-from panelglide import worker
+from panelglide import scanner as scanner_module, worker
 from panelglide.finders import Finders
 from panelglide.libraries import Folders
 from panelglide.scan import _set_kind, scan
@@ -717,3 +717,26 @@ def test_who_had_a_removed_library_does_not_get_another_one(client, store, tmp_p
     scan(store, Folders(tmp_path), manga)
     assert "kid" in titles(client, manga)
     assert store.libraries(store.user(key)) == [] and store.library(store.user(key)) == []
+
+
+def test_pages_are_counted_after_a_scan(store, folders, tmp_path, monkeypatch):
+    make_comic(tmp_path / "comics" / "Long.cbz", pages=5, colour=91)
+    (tmp_path / "comics" / "damaged.cbz").write_bytes(b"nothing")
+    scanner, asked, count = Scanner(store, folders), [], scanner_module.count_pages
+    monkeypatch.setattr(scanner_module, "count_pages", lambda store, folders, comics, **more: asked.append([c["path"] for c in comics]) or count(store, folders, comics, **more))
+    scanner.run()
+    with store.db() as db:
+        counted = dict(db.execute("SELECT c.path, f.pages FROM comics c LEFT JOIN files f ON f.fingerprint=c.fingerprint WHERE c.kind='comic'"))
+    assert counted.pop("damaged.cbz") is None and counted["Long.cbz"] == 5 and all(counted.values())
+    scanner.run()
+    assert len(asked) == 1 and "damaged.cbz" in asked[0]       # each once, also what cannot be read
+
+
+def test_a_count_that_fails_does_not_stop_the_scans(store, folders, monkeypatch, capsys):
+    def fail(*args, **more):
+        raise RuntimeError("no more room")
+    monkeypatch.setattr(scanner_module, "count_pages", fail)
+    scanner = Scanner(store, folders)
+    scanner.run()
+    scanner.run()
+    assert capsys.readouterr().out.count("not counted: no more room") == 2

@@ -4,12 +4,14 @@ import json
 import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 
 from .access import file_name, rule
 from .accounts import runs
 from .archive import ArchiveError, natural_key
 from .pages import page_names
 from .shelves import folded, series_key, series_name
+from .store import LISTING
 
 PART = 50
 LONG = 200      # from here on a list asks for a letter first
@@ -21,6 +23,28 @@ def letter(name):
     """Under which one a name is, whatever its accents."""
     first = next((c for c in unicodedata.normalize("NFKD", name) if c.isalnum()), "").lower()
     return "0" if first.isdigit() else first if first in LETTERS else "other"
+
+
+@lru_cache(50_000)     # every list asks for each title
+def _place(title):
+    return natural_key(folded(title))
+
+
+def count_pages(store, folders, comics, together=8):
+    """How many pages each of these has, by fingerprint. It is kept, unless the file cannot be read, which has 0."""
+    def count(c):
+        try:
+            return len(page_names(folders.path(c), c))
+        except (ArchiveError, OSError):
+            return 0
+    found = {}
+    if comics:
+        with ThreadPoolExecutor(together) as pool:
+            for c, pages in zip(comics, pool.map(count, comics)):
+                found[c["fingerprint"]] = pages
+                if pages:
+                    store.know_file(c["fingerprint"], pages=pages)
+    return found
 
 
 def may_download(user):
@@ -53,7 +77,8 @@ class Catalog:
 
     def titles(self, library=None):
         """The ids and titles, in the order of the titles."""
-        return sorted(((r["id"], r["title"]) for r in self._rows("c.id, c.title", library)), key=lambda t: (natural_key(folded(t[1])), t[0]))
+        with LISTING:
+            return sorted(((r["id"], r["title"]) for r in self._rows("c.id, c.title", library)), key=lambda t: (_place(t[1]), t[0]))
 
     def recent(self, library=None):
         return [r["id"] for r in self._rows("c.id", library, "ORDER BY c.added DESC, c.id LIMIT ?", [RECENT])]
@@ -97,16 +122,17 @@ class Catalog:
 
     def marks(self):
         """A mark for each title, which changes with anything that `details` has of it."""
-        rows = self._rows(
-            "c.id, c.kind, c.library, c.title, c.series, c.series_index, c.authors, c.publisher, c.year, c.direction, c.size, c.added, c.fingerprint, c.cover, c.cover_page, c.own_cover, "
-            "c.description, c.state='done', c.processed, p.page, p.panel, p.share, p.updated, p.finished, s.stars, h.since", join="LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? "
-            "LEFT JOIN ratings s ON s.comic_id=c.id AND s.user_id=? LEFT JOIN hidden h ON h.comic_id=c.id AND h.user_id=?", joined=[self.user["id"]] * 3)
-        lists = {}
-        with self.store.db() as db:
-            for table, column in (("comic_tags", "tag"), ("comic_labels", "name"), ("comic_authors", "name")):
-                for r in db.execute(f"SELECT comic_id, {column} FROM {table} ORDER BY comic_id, position"):
-                    lists.setdefault(r[0], []).append((table, r[1]))
-        return {r[0]: hashlib.blake2b(repr((tuple(r), lists.get(r[0]))).encode("utf-8", "replace"), digest_size=8).hexdigest() for r in rows}
+        with LISTING:
+            rows = self._rows(
+                "c.id, c.kind, c.library, c.title, c.series, c.series_index, c.authors, c.publisher, c.year, c.direction, c.size, c.added, c.fingerprint, c.cover, c.cover_page, c.own_cover, "
+                "c.description, c.state='done', c.processed, p.page, p.panel, p.share, p.updated, p.finished, s.stars, h.since", join="LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? "
+                "LEFT JOIN ratings s ON s.comic_id=c.id AND s.user_id=? LEFT JOIN hidden h ON h.comic_id=c.id AND h.user_id=?", joined=[self.user["id"]] * 3)
+            lists = {}
+            with self.store.db() as db:
+                for table, column in (("comic_tags", "tag"), ("comic_labels", "name"), ("comic_authors", "name")):
+                    for r in db.execute(f"SELECT comic_id, {column} FROM {table} ORDER BY comic_id, position"):
+                        lists.setdefault(r[0], []).append((table, r[1]))
+            return {r[0]: hashlib.blake2b(repr((tuple(r), lists.get(r[0]))).encode("utf-8", "replace"), digest_size=8).hexdigest() for r in rows}
 
     def authors(self, library=None):
         """The names, and how many titles each has."""
@@ -115,16 +141,16 @@ class Catalog:
 
     def by(self, library, author):
         rows = self._rows("c.id, c.title", library, "AND a.name=?", [author], "JOIN comic_authors a ON a.comic_id=c.id")
-        return [r["id"] for r in sorted(rows, key=lambda r: (natural_key(folded(r["title"])), r["id"]))]
+        return [r["id"] for r in sorted(rows, key=lambda r: (_place(r["title"]), r["id"]))]
 
     def search(self, words, library=None, kind=None, sort="title"):
         """Titles with all these words in their title, series or authors."""
         words = folded(words).split()
-        rows = self._rows("c.id, c.title, c.series, c.kind, c.added, (SELECT group_concat(a.name, ' ') FROM comic_authors a WHERE a.comic_id=c.id) AS names", library)
-        found = [r for r in rows if kind in (None, r["kind"]) and all(w in folded(f"{r['title']} {series_name(r['series'])} {r['names'] or ''}") for w in words)]
-        if sort == "added":
-            return [r["id"] for r in sorted(found, key=lambda r: (-r["added"], r["id"]))]
-        return [r["id"] for r in sorted(found, key=lambda r: (natural_key(folded(r["title"])), r["id"]))]
+        names = "(SELECT group_concat(a.name, ' ') FROM comic_authors a WHERE a.comic_id=c.id)" if words else "NULL"     # which take half of the time
+        with LISTING:
+            rows = self._rows(f"c.id, c.title, c.series, c.kind, c.added, {names} AS names", library)
+            found = [r for r in rows if kind in (None, r["kind"]) and all(w in folded(f"{r['title']} {series_name(r['series'])} {r['names'] or ''}") for w in words)]
+            return [r["id"] for r in sorted(found, key=(lambda r: (-r["added"], r["id"])) if sort == "added" else lambda r: (_place(r["title"]), r["id"]))]
 
     def collections(self):
         """With only those comics that this catalog has."""
@@ -158,18 +184,8 @@ class Catalog:
         return found
 
     def _count(self, rows):
-        """How many pages each comic has. Those whose panels were not found yet are counted once, and it is kept."""
-        def count(r):
-            try:
-                return len(page_names(self.folders.path(r), r))
-            except (ArchiveError, OSError):
-                return 0
-        new = [r for r in rows if r["kind"] == "comic" and r["state"] != "done" and not r["counted"]]
-        if new:
-            with ThreadPoolExecutor(8) as pool:
-                for r, pages in zip(new, list(pool.map(count, new))):
-                    r["counted"] = pages
-                    if pages:
-                        self.store.know_file(r["fingerprint"], pages=pages)
+        """How many pages each comic has. Those whose panels were not found yet are counted after a scan, or here if that is not done yet."""
+        new = count_pages(self.store, self.folders, [r for r in rows if r["kind"] == "comic" and r["state"] != "done" and not r["counted"]])
         for r in rows:
+            r["counted"] = r["counted"] or new.get(r["fingerprint"])
             r["pages"] = r["page_count"] if r["kind"] == "book" or r["state"] == "done" else r["counted"] or 0
