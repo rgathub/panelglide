@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from helpers import Detector, make_comic, rows, sign_in
 
 from panelglide import scanner as scanner_module, worker
+from panelglide.catalog import count_pages
 from panelglide.finders import Finders
 from panelglide.libraries import Folders
 from panelglide.scan import _set_kind, scan
@@ -730,6 +731,25 @@ def test_pages_are_counted_after_a_scan(store, folders, tmp_path, monkeypatch):
     assert counted.pop("damaged.cbz") is None and counted["Long.cbz"] == 5 and all(counted.values())
     scanner.run()
     assert len(asked) == 1 and "damaged.cbz" in asked[0]       # each once, also what cannot be read
+
+
+def test_pages_are_counted_once_a_share_is_back(store, folders, tmp_path):
+    scan(store, folders)
+    (tmp_path / "comics").rename(tmp_path / "away")
+    scanner = Scanner(store, folders)
+    scanner.run()
+    assert len(store.uncounted()) == 2
+    (tmp_path / "away").rename(tmp_path / "comics")
+    scanner.run()
+    assert not store.uncounted()
+
+
+def test_a_copy_that_is_gone_does_not_hide_the_count(store, folders, tmp_path):
+    shutil.copy(tmp_path / "comics" / "A" / "Good (1)" / "good.cbz", tmp_path / "comics" / "copy.cbz")
+    scan(store, folders)
+    (tmp_path / "comics" / "copy.cbz").unlink()
+    two = sorted((c for c in store.uncounted() if c["path"].endswith(("good.cbz", "copy.cbz"))), key=lambda c: c["path"] == "copy.cbz")
+    assert len(two) == 2 and list(count_pages(store, folders, two).values()) == [2]
 
 
 def test_a_count_that_fails_does_not_stop_the_scans(store, folders, monkeypatch, capsys):

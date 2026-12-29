@@ -52,9 +52,13 @@ class Scanner:
         if not self.counting.acquire(blocking=False):
             return
         try:
-            while some := [c for c in self.store.uncounted() if c["fingerprint"] not in self.uncountable][:20]:
-                found = count_pages(self.store, self.folders, some, together=2)
-                self.uncountable.update(mark for mark, pages in found.items() if not pages)     # until the app starts anew
+            tried = set()
+            while new := [c for c in self.store.uncounted() if c["fingerprint"] not in self.uncountable | tried]:
+                for i in range(0, len(new), 20):
+                    some = [c for c in new[i:i + 20] if self.folders.path(c).is_file()]     # not a share that is away, which the next scan tries again
+                    found = count_pages(self.store, self.folders, some, together=2)
+                    self.uncountable.update(mark for mark, pages in found.items() if not pages)     # until the app starts anew
+                tried.update(c["fingerprint"] for c in new)
         except Exception as e:      # the scans go on
             print(f"the pages of some comics were not counted: {e}", flush=True)
         finally:

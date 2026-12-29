@@ -8,8 +8,7 @@ from functools import lru_cache
 
 from .access import file_name, rule
 from .accounts import runs
-from .archive import ArchiveError, natural_key
-from .pages import page_names
+from .archive import ArchiveError, list_pages, natural_key
 from .shelves import folded, series_key, series_name
 from .store import LISTING
 
@@ -34,14 +33,14 @@ def count_pages(store, folders, comics, together=8):
     """How many pages each of these has, by fingerprint. It is kept, unless the file cannot be read, which has 0."""
     def count(c):
         try:
-            return len(page_names(folders.path(c), c))
+            return len(list_pages(folders.path(c)))
         except (ArchiveError, OSError):
             return 0
     found = {}
     if comics:
         with ThreadPoolExecutor(together) as pool:
             for c, pages in zip(comics, pool.map(count, comics)):
-                found[c["fingerprint"]] = pages
+                found[c["fingerprint"]] = pages or found.get(c["fingerprint"], 0)       # of two copies one can be gone
                 if pages:
                     store.know_file(c["fingerprint"], pages=pages)
     return found
