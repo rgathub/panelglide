@@ -85,6 +85,7 @@ In `src/panelglide`:
 | `trash.py` | Deleted titles and their files: moving them to the trash, back, and emptying it |
 | `checkup.py` | What could be put in order: copies, files that are gone or broken, missing details |
 | `like.py` | Titles that are like another one, by what they share and how rare that is |
+| `exchange.py` | Panels as files for another PanelGlide, and those that come from one: which comics they are for, and what an import changes. [PANELS.md](PANELS.md) describes the files |
 | `exports.py` | Highlights and notes as Markdown, and a list of titles as CSV |
 | `carry.py` | Details to take along: in a copy of a file, made while it is sent, or as `metadata.opf` files |
 | `names.py` | One name for an author, a series or a publisher in all titles, also those added later |
@@ -181,7 +182,8 @@ can also ask for a single comic, on its page, whatever its library's switch says
 
 A damaged page is shown whole and does not stop the comic. The result is one JSON file for each
 comic. Corrections are kept in separate files in `/data/corrections`, so finding the panels
-again does not lose them. The models are unloaded after a minute without work, to give the GPU
+again does not lose them. Panels that were imported for only some pages of a comic wait in `/data/given` until the worker
+does the others. A file that is being imported is in `/data/imports`, for at most a day. The models are unloaded after a minute without work, to give the GPU
 memory back.
 
 `PANELGLIDE_DEVICE` chooses an NVIDIA GPU (CUDA), an Intel GPU (OpenVINO) or the CPU. A GPU that

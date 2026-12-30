@@ -116,6 +116,9 @@ export type Gap = { id: number; series: string; number: string; volume: string; 
 export type Collection = { id: string; name: string; comics: string[]; shared: boolean; owner: string | null; gaps: Gap[] };
 /** A reading list from a file. `comics`: the titles each entry can be, the most likely first. */
 export type ReadList = { name: string; entries: { series: string; number: string; volume: string; year: string; state: "sure" | "unsure" | "missing"; comics: string[] }[] };
+/** What a file with panels of another PanelGlide is for. */
+export type PanelFile = { id: string; entries: { entry: number; title: string; series: string; number: number | null; state: "ready" | "same" | "unsure" | "missing" | "broken";
+  comics: { id: string; title: string; pages: number; of: number; changes: number; corrected: number; kept: number }[] }[] };
 export type Day = { day: string; seconds: number; pages: number };
 /** When one title was read, the last first. `marked`: a column of Calibre said that it was read, but not when. */
 export type TitlePast = { started: string | null; finishes: number[]; marked: boolean; days: Day[] };

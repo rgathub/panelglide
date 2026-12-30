@@ -60,6 +60,8 @@ WHO = {
     "GET /api/words": EVERYONE,
     "GET /api/tongues/{code}": EVERYONE, "PUT /api/tongues/{code}": ADMIN, "DELETE /api/tongues/{code}": ADMIN,
     "GET /api/comics/{comic_id}/like": EVERYONE,
+    "GET /api/comics/{comic_id}/panels/file": ADMIN, "GET /api/libraries/{library_id}/panels/file": ADMIN, "POST /api/panels/files": ADMIN,
+    "POST /api/panels/files/{key}": ADMIN, "DELETE /api/panels/files/{key}": ADMIN,
     "POST /api/details/export": ADMIN,     "GET /api/comics/{comic_id}/notes": EVERYONE, "GET /api/notes": EVERYONE, "POST /api/list": EVERYONE,
     "GET /api/checkup": ADMIN, "PUT /api/checkup/kept": ADMIN,
     "GET /api/trash": ADMIN, "POST /api/trash": ADMIN, "POST /api/trash/look": ADMIN, "POST /api/trash/back": ADMIN, "POST /api/trash/empty": ADMIN,
@@ -94,6 +96,8 @@ WHO = {
         "DELETE /api/v1/access-tags/{tag_id}/comics/{comic_id}", "GET /api/v1/genres", "POST /api/v1/genres/rename", "POST /api/v1/genres/undo", "GET /api/v1/names/{kind}",
         "POST /api/v1/names/{kind}/rename", "POST /api/v1/names/{kind}/undo", "PUT /api/v1/comics/{comic_id}/panels/{page}",
         "DELETE /api/v1/comics/{comic_id}/panels/{page}", "POST /api/v1/comics/{comic_id}/panels/find", "PUT /api/v1/comics/{comic_id}/direction", "GET /api/v1/checkup",
+        "GET /api/v1/comics/{comic_id}/panels/export", "GET /api/v1/libraries/{library_id}/panels/export", "POST /api/v1/panels/imports",
+        "POST /api/v1/panels/imports/{import_id}", "DELETE /api/v1/panels/imports/{import_id}",
         "POST /api/v1/checkup/keep", "POST /api/v1/checkup/apart", "GET /api/v1/incomplete", "GET /api/v1/unreadable", "POST /api/v1/missing/clear", "POST /api/v1/trash/preview", "GET /api/v1/trash",
         "POST /api/v1/trash", "POST /api/v1/trash/restore", "GET /api/v1/users", "POST /api/v1/users", "GET /api/v1/users/{user_id}", "PATCH /api/v1/users/{user_id}"), MANAGE),
     "DELETE /api/v1/me/key": KEY,        # the last, as it ends the key
@@ -104,6 +108,7 @@ BODY = {
     "PUT /api/checkup/kept": {"comics": []}, "PUT /api/checkup/apart": {"kind": "authors", "names": ["A", "a"]},
     "POST /api/lookup": {"comics": ["x"], "fields": ["year"]}, "POST /api/lookup/accept": {}, "POST /api/lookup/refuse": {"comics": []},
     "PUT /api/names/{kind}": {"name": "A", "now": "B"}, "POST /api/names/{kind}/undo": {"name": "A"},
+    "POST /api/panels/files/{key}": {}, "POST /api/v1/panels/imports/{import_id}": {},
     "PUT /api/tongues/{code}": {"Home": "Heim"}, "POST /api/list": {"comics": []},  "POST /api/details/export": {"comics": []},
     "POST /api/trash": {"comics": []}, "POST /api/trash/look": {"comics": []}, "POST /api/trash/back": {"keys": []}, "POST /api/trash/empty": {"keys": []},
     "PUT /api/authors/lookup": {"on": False}, "PUT /api/author": {"text": "", "years": ""},
@@ -146,7 +151,7 @@ BODY = {
 
 def ask(c, name, comic, collection="none", kept="x", look="x"):
     method, path = name.split()
-    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", session_id="x", provider="google", key="1" * 32, kind="authors", key_id="x", gap=0, filter_id=kept, library="main", document="0" * 32, code="nl", highlight_id="1" * 32, year=2026, match_id="x")
+    url = path.format(comic_id=comic, number=0, page=0, panel=0, collection_id=collection, user_id="x", tag_id="x", look_id=look, library_id="x", name="x.js", upload_id="x", import_id="x", session_id="x", provider="google", key="1" * 32, kind="authors", key_id="x", gap=0, filter_id=kept, library="main", document="0" * 32, code="nl", highlight_id="1" * 32, year=2026, match_id="x")
     return c.request(method, url, params={"version": "x", "at": 0, "library": "main", "key": "good", "name": "An Author", "q": "good", "word": "good"}, json=BODY.get(name), content=LIST if path.endswith("collections/read") else None)
 
 

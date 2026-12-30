@@ -5,9 +5,10 @@ import { heard } from "../heard";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../api";
 import { Asking } from "../cards";
-import { useMe } from "../me";
+import { useComics, useMe } from "../me";
 import { size } from "../time";
-import type { BesideFile, BesideFiles } from "../types";
+import type { BesideFile, BesideFiles, Comic } from "../types";
+import { ImportPanels } from "./panels";
 
 const DAY = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
 const KINDS = { comic: t("What you read here"), book: t("The book in another format"), unknown: t("Not a kind the app knows"), other: "" };
@@ -24,9 +25,9 @@ function Small({ from }: { from: string }) {
 }
 
 /** `onDeleted`: what is found about the comic can be different then. */
-export function FilesTab({ id, onDeleted }: { id: string; onDeleted: () => void }) {
+export function FilesTab({ id, kind, onDeleted }: { id: string; kind: Comic["kind"]; onDeleted: () => void }) {
   const [found, setFound] = useState<BesideFiles | null>(null), [error, setError] = useState(""), heading = useRef<HTMLHeadingElement>(null);
-  const { me } = useMe(), here = `comics/${encodeURIComponent(id)}/files`;
+  const { me } = useMe(), { data: comics } = useComics(), here = `comics/${encodeURIComponent(id)}/files`;
   const load = () => api<BesideFiles>(here).then((f) => { setFound(f); setError(""); }, (e: Error) => setError(e.message));
   useEffect(() => { void load(); }, [id]);
   const remove = async (f: BesideFile) => {
@@ -40,6 +41,7 @@ export function FilesTab({ id, onDeleted }: { id: string; onDeleted: () => void 
     await load();
     heading.current?.focus();       // the button is gone
   };
+  const state = comics?.find((c) => c.id === id)?.state;
   const pictures = !!found?.files.some((f) => f.picture);     // then all names line up
   return (
     <div>
@@ -67,6 +69,14 @@ export function FilesTab({ id, onDeleted }: { id: string; onDeleted: () => void 
           </>
         )}
       </div>
+      {me.admin && kind === "comic" && (
+        <div class="detail files" role="group" aria-label={t("Panels")}>
+          <h2>{t("Panels")}</h2>
+          <p>{t("Take the panels and corrections of this comic to another PanelGlide, or use those that another one exported.")}</p>
+          {state === "done" && <div class="actions"><a class="button" href={`/api/comics/${encodeURIComponent(id)}/panels/file`} download>{t("Export panels")}</a></div>}
+          <ImportPanels comic={id} onDone={onDeleted} />
+        </div>
+      )}
     </div>
   );
 }

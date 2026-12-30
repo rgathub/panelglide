@@ -91,11 +91,12 @@ def process(store, library, comic, detector, stopping=lambda: False):
         names = list_pages(path)
         if not names:
             raise ArchiveError("no pages found")
+        given = store.given_pages(comic, detector.name)
         for name in names:
             if stopping() or not store.finds(comic):
                 store.release(comic["id"])
                 return len(pages)
-            pages.append(find_page(path, name, comic["direction"], detector))
+            pages.append(given.get(name) or find_page(path, name, comic["direction"], detector))
             if not store.page_done(comic["id"], len(pages), len(names)):
                 return len(pages)
         unreadable = sum(p["reason"] == UNREADABLE for p in pages)
@@ -117,6 +118,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
     store.finish(comic, {
         "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"], "fingerprint": comic["fingerprint"]},
         "detector": detector.name, "direction": comic["direction"], "pages": pages})
+    store.drop_given(comic["id"])
     return len(pages)
 
 

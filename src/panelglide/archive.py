@@ -158,6 +158,27 @@ def _pages(path):
     return sorted(filter(_is_page, names), key=natural_key)
 
 
+def checksums(path):
+    """The pages in order, each with the checksum and size that the archive has of it, as "crc32-size". None where it has no checksum.
+
+    Nothing is unpacked for this. The same pictures say the same whatever the file and they are called, and however they are packed."""
+    pages, known = list_pages(path), {}
+    if _is_zip(path):
+        with _zip(path) as z:
+            known = {i.filename: f"{i.CRC:08x}-{i.file_size}" for i in z.infolist()}
+    else:
+        name = size = None
+        for line in _listed(path).splitlines():
+            key, _, value = line.partition(" = ")
+            if key == "Path":
+                name, size = value, None
+            elif key == "Size":
+                size = value
+            elif key == "CRC" and re.fullmatch("[0-9A-Fa-f]{8}", value) and size and size.isascii() and size.isdigit():
+                known[name] = f"{value.lower()}-{int(size)}"
+    return [(page, known.get(page)) for page in pages]
+
+
 def read_page(path, name):
     if _is_zip(path):
         with _zip(path) as z:
@@ -184,6 +205,15 @@ def decode(data):
         raise ArchiveError(f"cannot decode page: {e}") from e
     white = Image.new("RGBA", rgba.size, "white")
     return np.asarray(Image.alpha_composite(white, rgba).convert("RGB"))
+
+
+def shape(data):
+    """Width and height of a page, without decoding all of it."""
+    try:
+        with Image.open(io.BytesIO(data), formats=FORMATS) as im:
+            return im.size
+    except Exception as e:
+        raise ArchiveError(f"cannot decode page: {e}") from e
 
 
 MAX_INFO_BYTES = 1024 * 1024

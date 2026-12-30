@@ -10,9 +10,9 @@ from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
-from . import audit, fetch
+from . import audit, exchange, fetch
 from .accounts import runs
-from .answers import matched, received, saved
+from .answers import attached, matched, received, saved, streamed
 from .archive import ArchiveError
 from .bodies import (
     CREATORS,
@@ -34,6 +34,7 @@ from .bodies import (
     Number,
     OldName,
     Page,
+    PanelImport,
     Panels,
     Password,
     Person,
@@ -285,6 +286,35 @@ class GenreAgain(BaseModel):
 
 class NewPanels(Panels):
     version: str = Field(max_length=1000, description="Of the comic whose page this is")
+
+
+class PanelsFor(BaseModel):
+    id: str
+    title: str
+    pages: int = Field(description="How many of its pages the file has panels for")
+    of: int = Field(description="How many pages it has")
+    changes: int = Field(description="How many pages would be different after the import")
+    corrected: int = Field(description="How many of them somebody corrected on the other instance")
+    kept: int = Field(description="How many pages keep the correction that they have here")
+
+
+class PanelEntry(BaseModel):
+    entry: int = Field(description="Its number in the file")
+    title: str
+    series: str
+    number: float | None
+    state: Literal["ready", "same", "unsure", "missing", "broken"] = Field(description="`ready`: the pages are the same. `same`: nothing would change. "
+        "`unsure`: a comic with this name, but other pages, which is only imported if it is confirmed. `missing`: not in the library. `broken`: cannot be used")
+    comics: list[PanelsFor]
+
+
+class PanelPreview(BaseModel):
+    id: str = Field(description="Of the file. It is kept for a day")
+    entries: list[PanelEntry]
+
+
+class PanelsImported(BaseModel):
+    comics: int = Field(description="How many comics have other panels now")
 
 
 class Copy(BaseModel):
@@ -778,6 +808,43 @@ def add(serve, shared, reader, paged, parts):
         if comic["missing"]:
             raise HTTPException(409, "The comic's file is missing from the library")
         store.ask(comic["id"])
+
+    def download(kind, about):
+        return {200: {"content": {kind: {"schema": {"type": "string", "format": "binary"}}}, "description": about}}
+
+    @do("GET", "/comics/{comic_id}/panels/export", "exportPanels", "The panels as a file for another PanelGlide", 404, 409, 422, says={409: "The panels have not been found yet"},
+        responses=download("application/json", "The format is in PANELS.md"), response_class=Response)
+    def export_panels(comic=Depends(comic_only)):
+        if not (one := exchange.shared(store, folders, comic)):
+            raise HTTPException(409, "The panels of this comic have not been found yet")
+        return attached(exchange.text(one), f"{comic['title']}.panels.json", "application/json")
+
+    @do("GET", "/libraries/{library_id}/panels/export", "exportLibraryPanels", "The panels of all comics in a library, as a ZIP with a file for each", 404, 422,
+        responses=download("application/zip", "The format is in PANELS.md"), response_class=Response)
+    def export_library_panels(one=Depends(shelf), me=Depends(manager)):
+        return streamed(exchange.library(store, folders, exchange.comics_of(store, me, one["id"])), f"{one['name']}.panels.zip", "application/zip")
+
+    @do("POST", "/panels/imports", "previewPanels", "Send a file with panels, and see which comics it is for. No panels are saved", 413, 422,
+        says={413: "This file is too large", 422: "This is not a file with panels"}, status_code=201,
+        openapi_extra={"requestBody": {"required": True, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}})
+    async def preview_panels(request: Request, comic: str | None = Query(None, max_length=100, description="Only for this comic"), me=Depends(manager)) -> PanelPreview:
+        key = await shared.exchange.receive(request.stream())
+        try:
+            return await run_in_threadpool(shared.exchange.look, me, key, comic)
+        except Exception:
+            shared.exchange.forget(key)
+            raise
+
+    @do("POST", "/panels/imports/{import_id}", "importPanels", "Import the panels of a file that was sent. A correction made here is never replaced", 404, 422,
+        says={404: "This file is not here any more"})
+    def import_panels(import_id: str, body: PanelImport, request: Request, me=Depends(manager)) -> PanelsImported:
+        changed = shared.exchange.save(me, import_id, [(c.entry, c.comic) for c in body.confirmed], body.comic)
+        audit.several(request, [c["title"] for c in changed])
+        return PanelsImported(comics=len(changed))
+
+    @do("DELETE", "/panels/imports/{import_id}", "forgetPanels", "Throw away a file that was sent", 404, 422, says={404: "This file is not here any more"}, status_code=204)
+    def forget_panels(import_id: str, me=Depends(manager)) -> None:
+        shared.exchange.forget(import_id)
 
     @do("PUT", "/comics/{comic_id}/direction", "putDirection", "Say in which direction it is read", 404, 422, status_code=204)
     def direction(body: Direction, comic=Depends(comic_only)) -> None:

@@ -130,6 +130,19 @@ The admin can let other users do this too: in Settings, Users, tick "May find a 
 
 Corrections are kept apart from the panels found, in `/data/corrections`, so finding the panels again does not lose them. If the page itself changes in the file, its correction is no longer used.
 
+### Panels from another PanelGlide
+
+If two PanelGlides have the same comics, only one of them needs to find the panels, and what was corrected by hand can go along.
+
+1. On the first, an admin presses **Export panels**: for a whole library in Settings, Libraries, or for one comic in Edit details, Files.
+2. On the other, an admin presses **Import panels** in the same place and chooses that file. It shows which comics are ready, which are to be checked and which are not there. Nothing is saved before you press Import.
+
+- Comics are recognized by their pages, so the files can have other names, or be packed in another way. A comic that has the same name but other pages, as from another scan, is only imported if you tick it.
+- What you corrected yourself always stays.
+- If only some pages of a comic match, the panel finder does the others.
+- On a rescan, a PanelGlide finds the panels again of comics that another finder did, except for corrections. So choose the same panel finder on both, or turn finding panels off in that library.
+- The files have no pictures, no names of your files and folders, and nothing about users. [PANELS.md](PANELS.md) describes them for other programs.
+
 ## Editing details
 
 Edit details on a comic's page corrects its title, authors, series and number, publisher, year, genres, tags, description and cover. The cover can be any page of the comic, a picture of your own, or one you make: "Make a cover" takes a page or one of its panels, a style and a colour from the picture, and puts the title, number and author on it. On a series page, or after selecting comics, it changes several comics at once: only the fields you switch on, all comics or none.
