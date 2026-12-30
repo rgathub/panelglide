@@ -1721,5 +1721,6 @@
   "Imported the panels of {{count}} comics._one": "Panels von {{count}} Comic importiert.",
   "Imported the panels of {{count}} comics._other": "Panels von {{count}} Comics importiert.",
   "Import {{count}} comics_one": "{{count}} Comic importieren",
-  "Import {{count}} comics_other": "{{count}} Comics importieren"
+  "Import {{count}} comics_other": "{{count}} Comics importieren",
+  "Twice in this file": "Doppelt in dieser Datei"
 }

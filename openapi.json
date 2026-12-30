@@ -10454,10 +10454,11 @@
               "same",
               "unsure",
               "missing",
+              "double",
               "broken"
             ],
             "title": "State",
-            "description": "`ready`: the pages are the same. `same`: nothing would change. `unsure`: a comic with this name, but other pages, which is only imported if it is confirmed. `missing`: not in the library. `broken`: cannot be used"
+            "description": "`ready`: the pages are the same. `same`: nothing would change. `unsure`: a comic with this name, but other pages, which is only imported if it is confirmed. `missing`: not in the library. `double`: another entry is used for the same comic. `broken`: cannot be used"
           },
           "comics": {
             "items": {

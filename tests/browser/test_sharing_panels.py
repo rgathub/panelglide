@@ -4,7 +4,6 @@ import json
 import pytest
 from screen import button, expect, open_form, row, soon, window
 
-
 pytestmark = pytest.mark.browser
 
 

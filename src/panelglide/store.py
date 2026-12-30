@@ -614,14 +614,18 @@ class Store:
                               "WHERE id=? AND state='processing' AND missing=0", (done, total, comic_id)).rowcount == 1
 
     def finish(self, comic, result):
-        pages = result["pages"]
+        """False if the comic changed meanwhile, or got its panels from another instance."""
+        pages, now = result["pages"], self.comic(comic["id"])
+        if not now or now["state"] != "processing" or (now["size"], now["mtime"]) != (comic["size"], comic["mtime"]):
+            return False
         self.write_json(self.panels / f"{comic['id']}.json", result)
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")       # a correction meanwhile is counted here, or counts after this
-            db.execute("UPDATE comics SET state='done', attempts=0, page_count=?, pages_done=?, unsure_pages=?, splits=?, finder=?, "
-                       "processed=? WHERE id=? AND state='processing' AND size=? AND mtime=?",
-                       (len(pages), len(pages), *self._unsure(comic["id"]), result.get("detector"), time.time(), comic["id"], comic["size"], comic["mtime"]))
+            saved = db.execute("UPDATE comics SET state='done', attempts=0, page_count=?, pages_done=?, unsure_pages=?, splits=?, finder=?, "
+                               "processed=? WHERE id=? AND state='processing' AND size=? AND mtime=?",
+                               (len(pages), len(pages), *self._unsure(comic["id"]), result.get("detector"), time.time(), comic["id"], comic["size"], comic["mtime"])).rowcount
             db.execute(ANSWERED)
+        return saved == 1
 
     def fail(self, comic_id, error):
         """A comic that has panels from before is done with those, and says why they were not found again."""
@@ -633,8 +637,10 @@ class Store:
 
     def retry(self, comic_id):
         with self.db() as db:
-            db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0 "
-                       "WHERE id=? AND kind='comic' AND state IN ('failed','done')", (comic_id,))
+            again = db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0 "
+                               "WHERE id=? AND kind='comic' AND state IN ('failed','done')", (comic_id,)).rowcount
+        if again:       # all pages are looked at now
+            self.drop_given(comic_id)
 
     def bump(self, comic_id):
         with self.db() as db:
@@ -1603,6 +1609,7 @@ class Store:
                              "AND c.state='done' AND c.missing=0 AND c.finder IS NOT ? AND c.error=''", (library, DONE_BY[finder])).fetchall()
         for one in old:
             self._mark_file(one)
+            self.drop_given(one["id"])
         asked = []
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -1629,12 +1636,12 @@ class Store:
         return result, {p["name"]: fix for p in result["pages"] if (fix := fixed.get(p["name"])) and (fix["width"], fix["height"]) == (p["width"], p["height"])}
 
     def take_panels(self, comic, plan):
-        """Save the panels that `exchange` planned from another instance. False if the comic changed meanwhile.
+        """Save the panels that `exchange` planned from another instance. False if the comic changed meanwhile, and it must be planned again.
 
         If they are of all pages, or there were some already, the comic is done. Else they wait for the worker, which finds the rest."""
         key, now = comic["id"], self.comic(comic["id"])
         file = {k: comic[k] for k in ("path", "size", "mtime", "fingerprint")}
-        if not now or now["missing"] or any(now[k] != comic[k] for k in ("size", "mtime", "fingerprint", "direction")):
+        if not now or now["missing"] or any(now[k] != comic[k] for k in ("size", "mtime", "fingerprint", "direction", "state")):
             return False
         with CORRECTING:
             fixed = self._corrections(key)
@@ -1649,18 +1656,21 @@ class Store:
                 self.given.mkdir(exist_ok=True)
                 self.write_json(self.given / f"{key}.json", {"comic": file, "detector": plan["finder"], "direction": comic["direction"], "pages": plan["pages"]})
                 with self.db() as db:       # begins again, with these
-                    db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0 WHERE id=? AND state IN ('processing','failed')", (key,))
-                return True
+                    waits = db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0 WHERE id=? AND state<>'done'", (key,)).rowcount
+                if not waits:
+                    self.drop_given(key)
+                return waits == 1
             before = {p["name"]: p for p in self.read_panels(key)["pages"]} if plan["done"] else {}
             pages = [plan["pages"].get(n) or before.get(n) for n in plan["names"]]
             if None in pages:
                 return False
             self.write_json(self.panels / f"{key}.json", {"schema": 1, "comic": file, "detector": plan["finder"], "direction": comic["direction"], "pages": pages})
             self.drop_given(key)
+            asked_again = "" if plan["whole"] else " AND state='done'"
             with self.db() as db:
                 db.execute("BEGIN IMMEDIATE")
                 saved = db.execute("UPDATE comics SET state='done', attempts=0, error='', page_count=?, pages_done=?, unsure_pages=?, splits=?, finder=?, processed=? "
-                                   "WHERE id=? AND size=? AND mtime=? AND fingerprint=?",
+                                   f"WHERE id=? AND size=? AND mtime=? AND fingerprint=?{asked_again}",
                                    (len(pages), len(pages), *self._unsure(key), plan["finder"], time.time(), key, comic["size"], comic["mtime"], comic["fingerprint"])).rowcount
                 db.execute(ANSWERED)
             return saved == 1

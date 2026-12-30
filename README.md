@@ -139,7 +139,7 @@ If two PanelGlides have the same comics, only one of them needs to find the pane
 
 - Comics are recognized by their pages, so the files can have other names, or be packed in another way. A comic that has the same name but other pages, as from another scan, is only imported if you tick it.
 - What you corrected yourself always stays.
-- If only some pages of a comic match, the panel finder does the others.
+- If only some pages of a comic match, the panel finder does the others. In a library where finding panels is off, they are shown whole.
 - On a rescan, a PanelGlide finds the panels again of comics that another finder did, except for corrections. So choose the same panel finder on both, or turn finding panels off in that library.
 - The files have no pictures, no names of your files and folders, and nothing about users. [PANELS.md](PANELS.md) describes them for other programs.
 

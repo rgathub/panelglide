@@ -350,3 +350,98 @@ def test_the_api(here, there):
     assert there.api.delete(f"/api/v1/panels/imports/{found.json()['id']}").status_code == 404
     with there.store.db() as db:
         assert tuple(db.execute("SELECT action, about, count FROM activity ORDER BY id DESC").fetchone()) == ("panels-import", there.one()["title"], 1)
+
+
+def test_a_file_can_be_larger_than_other_requests(here):
+    data = json.loads(here.file())
+    big = zipped(good=json.dumps(data)) + b""
+    out = io.BytesIO(big)
+    with zipfile.ZipFile(out, "a", zipfile.ZIP_STORED) as z:
+        z.writestr("filler.bin", b"\0" * 40 * 1024 ** 2)
+    assert here.look(out.getvalue())["entries"][0]["state"] == "same"
+
+
+def test_the_worker_finishes_while_an_import_goes_on(here, there, monkeypatch):
+    repacked(good(here), there.comics / "x.cbz", more=[("00 credits.png", picture())])
+    there.scan(None)
+    plan, late = exchange.Exchange.plan, [1]
+
+    def slow(self, comic, *more, **asked):
+        made = plan(self, comic, *more, **asked)
+        if late and not asked:
+            late.pop()
+            there.scan()
+        return made
+    monkeypatch.setattr(exchange.Exchange, "plan", slow)
+    _, changed = there.take(here.file())
+    assert changed == 1 and not late and there.one()["state"] == "done"
+    assert there.pages()[2]["panels"] == [TOP, BOTTOM] and not list(there.store.given.glob("*"))
+
+
+def test_an_import_while_the_worker_is_at_it(here, there):
+    """What the worker found is not written over the import, and the import waits for it."""
+    repacked(good(here), there.comics / "x.cbz", more=[("00 credits.png", picture())])
+    there.scan(None)
+    there.store.set_finding(True)
+    comic, count = there.store.claim(), []
+
+    def hook():
+        count.append(1)
+        if len(count) == 5:
+            there.take(here.file())
+    worker.process(there.store, there.mount, comic, Detector(hook))
+    assert there.one()["state"] == "queued" and list(there.store.given.glob("*"))
+    there.scan()
+    assert there.pages()[2]["panels"] == [TOP, BOTTOM] and not list(there.store.given.glob("*"))
+
+
+def test_where_nothing_is_looked_for_the_other_pages_are_whole(here, there):
+    repacked(good(here), there.comics / "x.cbz", more=[("00 credits.png", picture())])
+    there.scan(None)
+    there.store.set_finding(False)
+    _, changed = there.take(here.file())
+    assert changed == 1 and there.one()["state"] == "done" and there.one()["unsure_pages"] == 1
+    pages = there.pages()
+    assert pages[0]["mode"] == "full" and (pages[0]["width"], pages[0]["height"]) == (900, 1200) and pages[2]["panels"] == [TOP, BOTTOM]
+
+
+def test_of_two_files_for_a_comic_the_corrected_one_is_used(here, there):
+    (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
+    there.scan(None)
+    plain = json.loads(here.file())
+    plain["pages"][1].pop("corrected")
+    entries, changed = there.take(zipped(a=json.dumps(plain), b=here.file()))
+    assert [e["state"] for e in entries] == ["double", "ready"] and changed == 1 and there.pages()[1]["corrected"]
+
+
+@pytest.mark.parametrize("done", [True, False])
+def test_a_wrong_size_in_a_file_does_not_replace_a_correction(here, there, done):
+    (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
+    there.scan()
+    there.fix(1, LEFT, RIGHT)
+    if not done:
+        there.store.retry(there.one()["id"])
+        there.store.panels.joinpath(f"{there.one()['id']}.json").unlink()
+    data = json.loads(here.file())
+    data["pages"][1].update(width=90, height=120)
+    there.take(json.dumps(data))
+    assert there.store.corrections_of(there.one()["id"])["1.png"]["panels"] == [LEFT, RIGHT]
+    data["pages"][1].update(width=120, height=90)
+    there.take(json.dumps(data))
+    assert there.store.corrections_of(there.one()["id"])["1.png"]["panels"] == [LEFT, RIGHT]
+
+
+def test_two_ticked_files_for_one_comic_count_once(here, there):
+    another_scan(there)
+    key, data = there.one()["id"], here.file()
+    _, changed = there.take(zipped(a=data, b=data), [{"entry": 0, "comic": key}, {"entry": 1, "comic": key}])
+    assert changed == 1
+
+
+def test_damaged_files_count_for_the_limit(here, monkeypatch):
+    whole = bytearray(zipped(a=b" " * 20_000, b=b" " * 20_000))
+    monkeypatch.setattr(exchange, "MAX_ALL", 25_000)
+    whole[60] ^= 255
+    here.look(bytes(whole), 413)
+    monkeypatch.setattr(exchange, "MAX_BOXES", 1)
+    here.look(here.file(), 422)

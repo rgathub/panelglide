@@ -443,6 +443,7 @@ Send one of these files, JSON or ZIP, as the body. Answers 201 with the `id` of 
 - `same`: nothing would change,
 - `unsure`: a comic with this name, but other pages. Only imported if you confirm it,
 - `missing`: not in your library,
+- `double`: another entry in the file is used for the same comic, as it has more of its pages or corrections,
 - `broken`: cannot be used.
 
 Each of the `comics` has `id`, `title`, `pages` (how many get panels), `of` (how many it has), `changes`, `corrected` and `kept` (pages that keep their correction). With `?comic=` it is only for that one, whatever the file calls it. 413 if it is larger than 100 MB.

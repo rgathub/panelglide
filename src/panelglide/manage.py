@@ -303,8 +303,8 @@ class PanelEntry(BaseModel):
     title: str
     series: str
     number: float | None
-    state: Literal["ready", "same", "unsure", "missing", "broken"] = Field(description="`ready`: the pages are the same. `same`: nothing would change. "
-        "`unsure`: a comic with this name, but other pages, which is only imported if it is confirmed. `missing`: not in the library. `broken`: cannot be used")
+    state: Literal["ready", "same", "unsure", "missing", "double", "broken"] = Field(description="`ready`: the pages are the same. `same`: nothing would change. "
+        "`unsure`: a comic with this name, but other pages, which is only imported if it is confirmed. `missing`: not in the library. `double`: another entry is used for the same comic. `broken`: cannot be used")
     comics: list[PanelsFor]
 
 

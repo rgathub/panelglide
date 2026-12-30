@@ -53,7 +53,7 @@ A program that reads these files should ignore fields that it does not know. Fie
 
 PanelGlide compares the checksums of the pages, which stay the same when a file is renamed, packed again, or gets details written into it.
 
-1. If at least half of the pages of a comic are in the file, it is that comic. The panels go to the pages with the same checksum. The panel finder does the others.
+1. If at least half of the pages of a comic are in the file, it is that comic. The panels go to the pages with the same checksum. The panel finder does the others; in a library where it is off, they are shown whole. If several files in a ZIP are for the same comic, the one with the most of its pages is used, then the one with the most corrections.
 2. If not, a comic with the same title, authors, series and number is suggested, but only if it has as many pages, of the same shape. It can be another edition, so an admin has to confirm it.
 3. Else the comic is not in the library.
 

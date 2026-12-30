@@ -115,10 +115,11 @@ def process(store, library, comic, detector, stopping=lambda: False):
             return len(pages)
         store.fail(comic["id"], why(e, path))
         return len(pages)
-    store.finish(comic, {
+    saved = store.finish(comic, {
         "schema": 1, "comic": {"path": comic["path"], "size": comic["size"], "mtime": comic["mtime"], "fingerprint": comic["fingerprint"]},
         "detector": detector.name, "direction": comic["direction"], "pages": pages})
-    store.drop_given(comic["id"])
+    if saved:       # else there can be newer ones
+        store.drop_given(comic["id"])
     return len(pages)
 
 

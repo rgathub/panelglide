@@ -30,12 +30,13 @@ WRONG = "Wrong name or password"
 class Measured:
     """Refuses a request that is too large while it comes in, before all of it is in memory."""
     ANYONE, MOST = 64 * 1024, 32 * 1024 ** 2
+    LARGER = {"/api/panels/files": 101 * 1024 ** 2, "/api/v1/panels/imports": 101 * 1024 ** 2}       # these go to the disk piece by piece, and say themselves what is too much
 
     def __init__(self, app, signed_in):
         self.app, self.signed_in = app, signed_in
 
     async def __call__(self, scope, receive, send):
-        size, known = 0, False
+        size, known, most = 0, False, self.LARGER.get(scope.get("path"), self.MOST)
 
         async def measured():
             nonlocal size, known
@@ -44,7 +45,7 @@ class Measured:
             if size > self.ANYONE and not known:
                 await run_in_threadpool(self.signed_in, Request(scope))
                 known = True
-            if size > self.MOST:
+            if size > most:
                 raise HTTPException(413, "This is too much for one request")
             return message
 

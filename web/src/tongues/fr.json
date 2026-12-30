@@ -1821,5 +1821,6 @@
   "Imported the panels of {{count}} comics._many": "Cases de {{count}} de BD importées.",
   "Import {{count}} comics_one": "Importer {{count}} BD",
   "Import {{count}} comics_other": "Importer {{count}} BD",
-  "Import {{count}} comics_many": "Importer {{count}} de BD"
+  "Import {{count}} comics_many": "Importer {{count}} de BD",
+  "Twice in this file": "En double dans ce fichier"
 }

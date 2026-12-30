@@ -1821,5 +1821,6 @@
   "Imported the panels of {{count}} comics._many": "Se importaron las viñetas de {{count}} de cómics.",
   "Import {{count}} comics_one": "Importar {{count}} cómic",
   "Import {{count}} comics_other": "Importar {{count}} cómics",
-  "Import {{count}} comics_many": "Importar {{count}} de cómics"
+  "Import {{count}} comics_many": "Importar {{count}} de cómics",
+  "Twice in this file": "Repetidos en este archivo"
 }

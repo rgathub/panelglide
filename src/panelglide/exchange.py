@@ -37,8 +37,10 @@ MAX_FILE = 16 * MB          # of one comic, unpacked
 MAX_ALL = 1024 * MB         # of all in a ZIP, unpacked
 MAX_FILES = 20_000
 MAX_PAGES = 10_000
+MAX_BOXES = 250_000         # of one comic
 KEPT = 24 * 3600            # seconds that a file waits for its import
 SAMPLES = 5                 # pages whose shape is compared before a comic with other pages is suggested
+TRIES = 3
 READERS = 8                 # archives read at once
 KEY = re.compile("[0-9a-f]{32}")
 NOT_ONE = "This is not a file with panels from PanelGlide"
@@ -202,6 +204,8 @@ def _number(checksum):
 
 
 def _read(data):
+    if data.count(b'"x"') > MAX_BOXES:       # each takes far more memory than it is long
+        raise Problem(422, NOT_ONE)
     try:
         if Version.model_validate_json(data).version > VERSION:
             raise Problem(422, NEWER)
@@ -283,9 +287,11 @@ class Exchange:
                 left = MAX_ALL
                 for number, info in enumerate(files):
                     one = None
+                    left -= min(info.file_size, MAX_FILE + 1)       # also if it turns out to be damaged
+                    if left < 0:
+                        raise Problem(413, TOO_LARGE)
                     try:
                         data = _member(z, info, MAX_FILE + 1)
-                        left -= len(data)
                         if len(data) <= MAX_FILE:
                             one = _read(data)
                     except (ArchiveError, zipfile.BadZipFile, RuntimeError, ValueError, EOFError, zlib.error, lzma.LZMAError) as e:
@@ -293,8 +299,6 @@ class Exchange:
                     except Problem as e:
                         if str(e) == NEWER:
                             raise
-                    if left < 0:
-                        raise Problem(413, TOO_LARGE)
                     yield number, info.filename.rsplit("/", 1)[-1][:-5], one
         except ArchiveError as e:
             raise Problem(422, NOT_ONE) from e
@@ -323,7 +327,8 @@ class Exchange:
         return {c["id"]: known[c["fingerprint"]] for c in comics if c["fingerprint"] in known}
 
     def match(self, user, key, only=None):
-        """What each file in it is for: (number, name, what it has, how it is known, the comics). `how` is "pages", "name", "broken" or "missing".
+        """What each file in it is for: (number, name, what it has, how it is known, the comics). `how` is "pages", "name", "broken", "missing",
+        or "double" if another file in it is used for all of its comics.
 
         With `only`, the one comic that it is for. What that is called does not matter then, as the admin chose it."""
         comics = comics_of(self.store, user, only=only)
@@ -342,9 +347,10 @@ class Exchange:
             shares = Counter(i for s in theirs for i in where.get(s, ()))
             # A page that says who scanned it can be in many comics, so half of them must be the same
             same = {i: share for i in shares if (share := sum(s in theirs for s in sums[i]) / len(sums[i])) >= .5}
+            worth = sum(p.corrected for p in one.pages)
             for i, share in same.items():
-                if share > best.get(i, (0,))[0]:
-                    best[i] = share, number
+                if (share, worth) > best.get(i, ((0, 0),))[0]:
+                    best[i] = (share, worth), number
             if same:
                 found.append((number, name, "pages", list(same)))
                 continue
@@ -353,11 +359,10 @@ class Exchange:
             found.append((number, name, "name" if fits else "missing", fits))
         # A comic takes the panels of the file that has the most of its pages, and a guess never comes before those
         for number, name, how, ids in found:
-            if how == "pages":
-                ids = [i for i in ids if best[i][1] == number]
-            elif how == "name":
-                ids = [i for i in ids if i not in best]
-            yield number, name, how if ids or how == "broken" else "missing", [by_id[i] for i in ids]
+            if how in ("pages", "name"):
+                ids = [i for i in ids if (best[i][1] == number if how == "pages" else i not in best)]
+                how = how if ids else "double"
+            yield number, name, how, [by_id[i] for i in ids]
 
     def fits(self, comic, pages):
         """Whether these could be the pages of this comic, from another scan: as many, and some of them of the same shape."""
@@ -368,8 +373,8 @@ class Exchange:
         shapes = self.shapes(comic, [names[i] for i in at])
         return all(_alike(shapes[names[i]], (pages[i].width, pages[i].height)) for i in at)
 
-    def shapes(self, comic, names):
-        """Width and height of these pages, from when the panels were found, or from the pages themselves."""
+    def shapes(self, comic, names, read=True):
+        """Width and height of these pages, from when the panels were found, or from the pages themselves. Without `read`, only those that are known."""
         kept = self.store.kept_panels(comic)
         known = {p["name"]: (p["width"], p["height"]) for p in kept[0]["pages"]} if kept else {}
 
@@ -380,10 +385,10 @@ class Exchange:
                 return shape(read_page(self.folders.path(comic), name))
             except (ArchiveError, OSError):
                 return 0, 0
-        return {name: size(name) for name in names}
+        return {name: size(name) for name in names if read or name in known}
 
-    def plan(self, comic, one, how):
-        """What would change in this comic. Nothing is saved.
+    def plan(self, comic, one, how, look=False):
+        """What would change in this comic. Nothing is saved. With `look`, pages whose shape is not known yet count as fitting, as reading them all takes long.
 
         `pages` are those found, by name, `fixes` the corrections, `whole` whether nothing is left to find, `kept` how many corrections of this instance stay."""
         names, sums = self.pages(comic)
@@ -393,14 +398,16 @@ class Exchange:
                 theirs.setdefault(_number(page.checksum), page)
             lined = len(names) == len(one.pages)       # the same picture can be there twice, with other panels
             got = {n: one.pages[i] if lined and _number(one.pages[i].checksum) == s else theirs.get(s) for i, (n, s) in enumerate(zip(names, sums)) if s}
-            got = {n: (p, (p.width, p.height)) for n, p in got.items() if p and p.width and p.height}
+            got = {n: p for n, p in got.items() if p}
         else:
-            shapes = self.shapes(comic, names) if len(names) == len(one.pages) else {}
-            got = {n: (p, shapes[n]) for n, p in zip(names, one.pages) if n in shapes and _alike(shapes[n], (p.width, p.height))}
-        kept = self.store.kept_panels(comic)
+            got = dict(zip(names, one.pages)) if len(names) == len(one.pages) else {}
+        kept, own = self.store.kept_panels(comic), self.store.corrections_of(comic["id"])
+        # What a file says of the size of a page is not believed where it matters: for other pages, and where there is a correction that must stay
+        shapes = self.shapes(comic, list(got) if how == "name" else [n for n in got if n in own or kept], read=not look)
+        got = {n: (p, shapes.get(n) or (p.width, p.height)) for n, p in got.items() if p.width and p.height}
+        got = {n: (p, size) for n, (p, size) in got.items() if _alike(size, (p.width, p.height))}
         before = {p["name"]: p for p in kept[0]["pages"]} if kept else {}
         done = kept and comic["state"] == "done"
-        own = self.store.corrections_of(comic["id"])
         finder = one.finder if one.finder in DONE_BY.values() else "other"
         whole = bool(names) and len(got) == len(names)
         now = finder if whole else kept[0].get("detector") if done else None
@@ -432,9 +439,14 @@ class Exchange:
 
         def seen(page):
             return page and {k: page.get(k) for k in ("mode", "panels", "maybe")}
-        changed = [n for n in pages if seen(pages[n]) != seen(before.get(n))] if done else list(pages)
+        matched, rest = len(got), [n for n in names if n not in got]
+        if got and rest and not done and not look and not self.store.finds(comic):      # nothing looks for the others, so they are shown whole
+            for name, (width, height) in self.shapes(comic, rest).items():
+                pages[name] = {"name": name, "width": width, "height": height, "mode": "full", "reason": "not looked for", "confidence": 0.0, "panels": []}
+            whole = True
+        changed = [n for n in pages if n in got and seen(pages[n]) != seen(before.get(n))] if done else list(got)
         return {"names": names, "pages": pages, "fixes": fixes, "whole": whole, "done": bool(done), "finder": now or finder, "kept": held,
-                "matched": len(got), "of": len(names), "changes": len({*changed, *fixes})}
+                "matched": matched, "of": len(names), "changes": len({*changed, *fixes})}
 
     def look(self, user, key, only=None):
         """What an import would do, for the admin to see first."""
@@ -446,24 +458,33 @@ class Exchange:
                 continue
             plans = []
             for comic in comics:
-                plan = self.plan(comic, one, how)
+                plan = self.plan(comic, one, how, look=True)
                 if plan["matched"]:
                     plans.append({"id": comic["id"], "title": comic["title"], "pages": plan["matched"], "of": plan["of"], "changes": plan["changes"],
                                   "corrected": len(plan["fixes"]), "kept": plan["kept"]})
-            state = "missing" if not plans else "same" if not any(p["changes"] for p in plans) else "unsure" if how == "name" else "ready"
+            state = "double" if how == "double" else "missing" if not plans else "same" if not any(p["changes"] for p in plans) else "unsure" if how == "name" else "ready"
             rows.append({"entry": number, "title": one.comic.title or name, "series": one.comic.series, "number": one.comic.number, "state": state, "comics": plans})
         return {"id": key, "entries": rows}
 
     def save(self, user, key, confirmed=(), only=None):
         """Import it: all that has the same pages, and of the others what the admin confirmed, as (number, comic). Returns the comics that changed."""
-        matched, confirmed, changed = {n: (how, comics) for n, _, how, comics in self.match(user, key, only)}, set(confirmed), []
+        matched, confirmed, changed = {n: (how, comics) for n, _, how, comics in self.match(user, key, only)}, set(confirmed), {}
         for number, _, one in self.read(key):
             how, comics = matched[number]
             for comic in comics if one else ():
-                if how == "name" and (number, comic["id"]) not in confirmed:
+                if comic["id"] in changed or how == "name" and (number, comic["id"]) not in confirmed:
                     continue
-                plan = self.plan(comic, one, how)
-                if plan["changes"] and self.store.take_panels(comic, plan):
-                    changed.append(comic)
+                for _ in range(TRIES):      # the worker can finish it at this moment, or a scan find another file
+                    now = self.store.comic(comic["id"])
+                    if not now or now["missing"] or now["fingerprint"] != comic["fingerprint"]:
+                        break
+                    plan = self.plan(now, one, how)
+                    if not plan["changes"]:
+                        break
+                    if self.store.take_panels(now, plan):
+                        changed[comic["id"]] = now
+                        break
+                else:
+                    log.warning("cannot import the panels of %s, as it keeps changing", comic["path"])
         self.forget(key)
-        return changed
+        return list(changed.values())

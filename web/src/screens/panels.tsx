@@ -6,7 +6,7 @@ import { useMore } from "../more";
 import type { PanelFile } from "../types";
 
 type Entry = PanelFile["entries"][number];
-const PARTS = { unsure: t("To check"), ready: t("Ready to import"), broken: t("Cannot be used"), missing: t("Not in your library"), same: t("Nothing new") } as const;
+const PARTS = { unsure: t("To check"), ready: t("Ready to import"), broken: t("Cannot be used"), missing: t("Not in your library"), double: t("Twice in this file"), same: t("Nothing new") } as const;
 const ORDER = Object.keys(PARTS) as (keyof typeof PARTS)[];
 const keyOf = (entry: number, comic: string) => `${entry} ${comic}`;
 
