@@ -343,8 +343,8 @@ class Trash:
     # --- out of it ---
 
     def _each(self, keys, act):
-        """With `_alone` around it."""
-        done, refused = 0, []
+        """With `_alone` around it. Returns the titles that it was done to, and those that were refused."""
+        done, refused = [], []
         for key in dict.fromkeys(keys):
             row = self._row(key)
             try:
@@ -353,7 +353,7 @@ class Trash:
                 if not self.folders.there(row["folder"]):
                     raise Problem(409, AWAY_NOW)
                 act(row)
-                done += 1
+                done.append(row["title"])
             except Problem as e:
                 refused.append({"key": key, "title": row["title"] if row else "", "problem": str(e)})
         return done, refused
@@ -361,7 +361,7 @@ class Trash:
     def back(self, keys):
         with self._alone():
             done, refused = self._each(keys, self._back)
-        return {"back": done, "refused": refused}
+        return {"back": len(done), "refused": refused, "titles": done}
 
     def _back(self, row):
         root, folder = self._where(row)
@@ -403,7 +403,7 @@ class Trash:
     def empty(self, keys):
         with self._alone():
             done, refused = self._each(keys, self._empty)
-        return {"deleted": done, "refused": refused}
+        return {"deleted": len(done), "refused": refused, "titles": done}
 
     def _empty(self, row):
         """Deletes the files that are noted, and only as they were when they came."""
@@ -441,7 +441,7 @@ class Trash:
         over = [key for key in over if (row := self._row(key)) and row["library"] not in waits]
         if over:
             done, refused = self._patiently(lambda: self._each(over, lambda row: self._over(row, now) and self._empty(row)))
-            log.log(logging.WARNING if refused else logging.INFO, "%s deleted for good, not %s", done, refused)
+            log.log(logging.WARNING if refused else logging.INFO, "%s deleted for good, not %s", len(done), refused)
 
     def _mend_all(self):
         for one in self.store.libraries():

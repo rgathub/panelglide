@@ -186,7 +186,7 @@ class Doomed(BaseModel):
     comics: list[str] = Field([], max_length=100)
     left_out: list[LeftOutFile] = Field([], max_length=100)
 class InTrash(BaseModel):
-    keys: list[str] = Field(max_length=100_000)
+    keys: list[Annotated[str, AfterValidator(_whole)]] = Field(max_length=100_000)
 class Genre(BaseModel):
     genre: str = Field(max_length=1000)
 GenreNow = Annotated[str, _line("name", 100)]

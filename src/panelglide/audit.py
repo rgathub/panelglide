@@ -12,7 +12,6 @@ log = logging.getLogger(__name__)
 KEPT = 90 * 24 * 3600
 MOST, MOST_OWN, MOST_FAILED = 50_000, 10_000, 2000
 NAMED = 300     # letters
-SAID = "series", "genre", "name", "author"       # what a body is about. Never `old`, which is a password when one changes it
 TROUBLE = sqlite3.Error, UnicodeError       # the latter for half a character, which JSON can hold and the database not
 FAILED = "sign-in-failed"
 OWN = "sign-in", "own-password", "key-add", "key-delete"      # what everybody can do
@@ -81,6 +80,15 @@ GROUPS = {
     "people": ("sign-in", FAILED, "own-password", "key-add", "key-delete", "user-add", "user-change", "user-delete", "access"),
     "setup": ("library-add", "library-change", "library-delete", "settings"),
 }
+# The one field that says what it is about, where the address does not. The others in a body are not looked at: anybody can send more than is asked for,
+# and one can be a password. Where nothing is here, the address or the route itself says it with `note`
+READS = {
+    "POST /api/me/keys": "name", "POST /api/users": "name", "POST /api/v1/users": "name", "POST /api/tags": "name", "POST /api/v1/access-tags": "name",
+    "POST /api/libraries": "name", "POST /api/v1/libraries": "name",
+    "PUT /api/details": "comics", "PUT /api/details/rows": "rows",        # all of them are changed, or none
+    "PUT /api/genres": "genre", "POST /api/genres/undo": "genre", "POST /api/v1/genres/rename": "name", "POST /api/v1/genres/undo": "name",
+    "PUT /api/names/{kind}": "name", "POST /api/names/{kind}/undo": "name", "POST /api/v1/names/{kind}/rename": "name", "POST /api/v1/names/{kind}/undo": "name",
+}
 # Where the name of what an address is about can be found before it is changed or gone
 TABLES = {"comic_id": ("comics", "title"), "user_id": ("users", "name"), "library_id": ("libraries", "name"), "tag_id": ("tags", "name"), "key_id": ("keys", "name")}
 
@@ -88,10 +96,11 @@ TABLES = {"comic_id": ("comics", "title"), "user_id": ("users", "name"), "librar
 def record(store, action, *, who=None, key=None, about=None, count=1, place=None):
     """Never stops what it writes about."""
     now = time.time()
+    about = about and str(about)[:NAMED].encode("utf-8", "replace").decode()       # half a character, which JSON can hold and the database not
     try:
         with store.db() as db:
             db.execute("INSERT INTO activity (at, action, who, key, about, count, place) VALUES (?,?,?,?,?,?,?)",
-                       (now, action, who, key, about and str(about)[:NAMED], count, place))
+                       (now, action, who, key, about, count, place))
             db.execute("DELETE FROM activity WHERE at<?", (now - KEPT,))
             # Each kind is counted apart, so that nobody who is not an admin can push out what the others did
             own = ",".join(f"'{a}'" for a in OWN)
@@ -101,11 +110,9 @@ def record(store, action, *, who=None, key=None, about=None, count=1, place=None
         log.exception("cannot write to the activity log")
 
 
-def _about(store, path, body):
+def _about(store, path, field, body):
     """What this is about: a name, and how many."""
-    body = body if isinstance(body, dict) else {}
-    rows = body.get("rows")
-    several = [r.get("id") for r in rows if isinstance(r, dict)] if isinstance(rows, list) else next((body[k] for k in ("comics", "keys", "ids") if isinstance(body.get(k), list)), None)
+    said = body.get(field) if field and isinstance(body, dict) else None
     with store.db() as db:
         def name(table, column, key, by="id"):
             row = db.execute(f"SELECT {column} FROM {table} WHERE {by}=?", (key,)).fetchone()
@@ -113,26 +120,27 @@ def _about(store, path, body):
         for part in ("comic_id", "user_id", "library_id", "tag_id", "key_id"):
             if part in path and (found := name(*TABLES[part], path[part])):
                 return found, 1
-        if several:
-            first = several[0] if isinstance(several[0], str) else ""
-            return name("comics", "title", first) or name("trash", "title", first, "key"), len(several)
-    said = next((body[k] for k in SAID if isinstance(body.get(k), str)), None)
+        if isinstance(said, list) and said:
+            ids = [i for i in (one.get("id") if isinstance(one, dict) else one for one in said) if isinstance(i, str)] or [""]
+            return name("comics", "title", ids[0]), len(set(ids))
+    said = " ".join(said.split()) if isinstance(said, str) else None        # as the app keeps a name: only spaces would show nothing
     return said or next((path[k] for k in ("provider", "code", "kind") if k in path), None), 1
 
 
 async def watch(request: Request):
     """Before each request that changes something: what it is about, as that can be gone afterwards."""
-    action = WHAT.get(f"{request.method} {request.scope['route'].path}")
+    address = f"{request.method} {request.scope['route'].path}"
+    action, field = WHAT.get(address), READS.get(address)
     if not action:
         return
     body = None
-    if "json" in request.headers.get("content-type", ""):
+    if field and "json" in request.headers.get("content-type", "").lower():
         try:
             body = await request.json()
         except ValueError:      # refused in a moment, or a picture that says it is JSON
             pass
     try:
-        about = await run_in_threadpool(_about, request.app.state.store, request.path_params, body)
+        about = await run_in_threadpool(_about, request.app.state.store, request.path_params, field, body)
     except TROUBLE:
         log.exception("cannot read what a change is about")
         about = None, 1
@@ -147,10 +155,9 @@ def note(request, about, count=1):
         request.state.activity = noted[0], about, count
 
 
-def some(request, count):
-    """How many of those that were asked for."""
-    if noted := getattr(request.state, "activity", None):
-        note(request, noted[1], count)
+def several(request, titles):
+    """The titles that it was done to, which can be fewer than were asked for."""
+    note(request, titles[0] if titles else None, len(titles))
 
 
 async def done(request, response):

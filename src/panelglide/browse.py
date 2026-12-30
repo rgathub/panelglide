@@ -113,6 +113,7 @@ def add(serve, shared, reader, readable, everything, library_of, comic_model, sh
             raise HTTPException(403, "Sign in to PanelGlide in a browser first, and choose a password")
         if not (made := store.add_key(found["id"], body.app, None, found["password"])):
             raise HTTPException(409, "You have too many keys. Remove one first, in PanelGlide: Settings, Account")
+        audit.note(request, found["name"])
         response.headers["Cache-Control"] = "no-store"
         return SignedIn(key=made["key"])
 

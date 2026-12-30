@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-30
+
+The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v42.db` in `/data`. The first scan after the update reads every title once, so it takes longer in a large library.
+
 Added:
 
 - A column of Calibre that you have no use for can be ignored: in Settings, Libraries, choose Nobody for who sees it, and it is no longer a filter.

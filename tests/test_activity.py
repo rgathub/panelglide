@@ -1,10 +1,11 @@
 """The activity log: what admins see of who changed what."""
+import json
 import time
 from io import BytesIO
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import begin, comic, put_details, rows, send, sign_in, titles
+from helpers import NEW, begin, comic, put_details, rows, send, sign_in, titles
 from PIL import Image
 from test_access import WHO
 
@@ -140,9 +141,8 @@ def test_no_password_is_written_down(client, store):
 
 
 def test_half_a_character(client, store):
-    before = said(client)
-    audit.record(store, "details", about="\ud800")
-    assert said(client) == before
+    audit.record(store, "details", about="a\ud800")
+    assert said(client)[0] == ("details", None, "a?", 1)
     sent = {"content": b'{"name": "\\ud800", "password": "x"}', "headers": {"content-type": "application/json"}}
     client.cookies.clear()
     assert client.post("/api/users", **sent).status_code == 401
@@ -184,7 +184,9 @@ def test_the_series_author_and_genre_have_a_name(client, store):
     asked = client.put("/api/author", params={"name": "Ann Bee"}, json={"text": "Writes.", "years": ""})
     assert asked.status_code == 204, asked.text
     assert said(client)[0] == ("author", "admin", "Ann Bee", 1)
-    assert audit._about(store, {}, {"genre": "Drama", "name": ""}) == ("Drama", 1)
+    put_details(client, one, genres=["Drama"])
+    assert client.put("/api/genres", json={"genre": "Drama", "name": ""}).status_code == 204
+    assert said(client)[0] == ("names", "admin", "Drama", 1)
 
 
 def test_a_picture_that_says_it_is_json(client, store):
@@ -192,3 +194,61 @@ def test_a_picture_that_says_it_is_json(client, store):
     Image.new("RGB", (400, 600), "red").save(data, "PNG")
     assert client.put(f"/api/comics/{one['id']}/cover", content=data.getvalue(), headers={"content-type": "application/json"}).status_code < 300
     assert said(client)[0] == ("cover", "admin", one["title"], 1)
+
+
+def test_what_is_read_is_what_the_address_asks_for(client):
+    """Else somebody could send one name to the app and another to the log."""
+    asked = {}
+    for route in client.app.routes:
+        for method in route.methods:
+            asked[f"{method} {route.path}"] = {f for body in route.dependant.body_params for f in getattr(body.field_info.annotation, "model_fields", {})}
+    assert set(audit.READS) <= set(audit.WHAT)
+    for name, field in audit.READS.items():
+        assert field in asked[name], name
+
+
+@pytest.mark.parametrize("more", [{"series": "Else"}, {"genre": "Else"}, {"comics": ["x"]}, {"keys": ["x"]}, {"rows": [{"id": "x"}]}, {"series": "\ud800"}, {"about": "Else", "who": "Else"}])
+def test_more_than_was_asked_for_changes_nothing_in_the_log(client, kid, store, more):
+    def sent(app, address, body, kind="application/json"):
+        assert app.post(address, content=json.dumps({**body, **more}), headers={"content-type": kind}).status_code < 300
+        return seen(client)[0]
+    kid.cookies.clear()
+    entry = sent(kid, "/api/login", {"name": "KID", "password": NEW}, "Application/JSON")
+    assert (entry["action"], entry["who"], entry["about"]) == ("sign-in", store.user(kid.id)["name"], None)
+    entry = sent(kid, "/api/me/keys", {"name": "Mine", "password": NEW})
+    assert (entry["action"], entry["who"], entry["about"], entry["count"]) == ("key-add", store.user(kid.id)["name"], "Mine", 1)
+    entry = sent(TestClient(client.app), "/api/v1/sign-in", {"name": "admin", "password": "secret", "app": "Kobo"})
+    assert (entry["action"], entry["who"], entry["about"]) == ("sign-in", "admin", None)
+
+
+def test_spaces_do_not_hide_a_name(client, kid):
+    assert kid.post("/api/me/keys", json={"name": " " * 400 + "Mine", "password": NEW}).status_code < 300
+    assert said(client)[0][2] == "Mine"
+
+
+@pytest.mark.parametrize("way", ["back", "empty"])
+def test_a_broken_key_keeps_nothing_out_of_the_log(client, way):
+    one = client.get("/api/comics").json()[0]["id"]
+    key = client.post("/api/trash", json={"comics": [one]}).json()["moved"][0]["key"]
+    before = said(client)
+    sent = {"content": json.dumps({"keys": [key, "\ud800"]}), "headers": {"content-type": "application/json"}}
+    assert client.post(f"/api/trash/{way}", **sent).status_code == 422
+    assert said(client) == before and client.get("/api/trash").json()["titles"][0]["key"] == key
+
+
+def test_only_what_was_changed_is_named_and_counted(client, store, library):
+    first, second = client.get("/api/comics").json()[:2]
+    assert client.put("/api/ages", json={"comics": ["none", second["id"], second["id"], "other"], "age": 13}).status_code == 204
+    assert said(client)[0][2:] == (second["title"], 1)
+    before = said(client)
+    assert client.put("/api/ages", json={"comics": ["none"], "age": 13}).status_code == 204
+    assert said(client) == before
+    key = client.post("/api/trash", json={"comics": [second["id"]]}).json()["moved"][0]["key"]
+    found = client.post("/api/trash/back", json={"keys": ["none", key]}).json()
+    assert set(found) == {"back", "refused"} and said(client)[0] == ("trash-back", "admin", second["title"], 1)
+    with store.db() as db:
+        path = db.execute("SELECT path FROM comics WHERE id=?", (second["id"],)).fetchone()[0]
+        db.execute("UPDATE comics SET missing=1 WHERE id=?", (second["id"],))
+    next(library.parent.rglob(path)).unlink()
+    assert client.post("/api/comics/clear", json={"comics": [first["id"], second["id"]]}).json() == {"cleared": 1}
+    assert said(client)[0] == ("clear", "admin", second["title"], 1)

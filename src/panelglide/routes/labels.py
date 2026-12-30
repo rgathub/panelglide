@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 
-from .. import lists
+from .. import audit, lists
 from ..accounts import runs
 from ..answers import attached, received, saved
 from ..bodies import ChangedFilter, Collection, Genre, GenreName, Imported, Named, NewName, OldName, Rating, SavedFilter, Stars, Tagging
@@ -105,8 +105,8 @@ def add(app, parts):
         store.tag(key, body.comics, body.tagged)
 
     @app.put("/api/ages", status_code=204, dependencies=admins)
-    def rate(body: Rating):
-        store.rate(body.comics, body.age)
+    def rate(body: Rating, request: Request):
+        audit.several(request, store.rate(body.comics, body.age))
 
     @app.put("/api/stars", status_code=204)
     def give_stars(body: Stars, me=Depends(user)):

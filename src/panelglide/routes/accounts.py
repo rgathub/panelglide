@@ -22,6 +22,7 @@ def add(app, parts):
         check_password(request, body.name, body.password, found["password"] if found and not found["disabled"] else None, WRONG)
         if not start_session(found["id"], found["password"], request, response):     # changed while it was compared
             raise HTTPException(401, WRONG)
+        audit.note(request, found["name"])
         return {"id": found["id"], "must_change": bool(found["must_change"])}
 
     @app.post("/api/logout", status_code=204, dependencies=[Depends(signed_in)])
