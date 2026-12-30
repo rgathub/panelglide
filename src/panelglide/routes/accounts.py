@@ -122,8 +122,9 @@ def add(app, parts):
         return made
 
     @app.delete("/api/me/keys/{key_id}", status_code=204)
-    def end_key(key_id: str, me=Depends(user)):
-        store.end_key(me["id"], key_id)
+    def end_key(key_id: str, request: Request, me=Depends(user)):
+        name = store.end_key(me["id"], key_id)
+        audit.note(request, name, 0 if name is None else 1)
 
     def person(user_id: str, me=Depends(user)):
         if user_id == ADMIN:

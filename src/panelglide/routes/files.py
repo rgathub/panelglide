@@ -75,8 +75,9 @@ def add(app, parts):
 
     @app.post("/api/uploads/{upload_id}/finish")
     def finish_upload(upload_id: str, request: Request, me=Depends(uploader)):
+        again = (upload_id, me["id"]) in uploads.done       # the answer did not come, so it is asked twice
         done = uploads.finish(me, upload_id)
-        audit.note(request, done["name"])
+        audit.note(request, done["name"], 0 if again or done["known"] else 1)
         return done
 
     @app.delete("/api/uploads/{upload_id}", status_code=204)

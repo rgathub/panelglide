@@ -1284,8 +1284,11 @@ class Store:
             return [{**r, "admin": bool(r["admin"])} for r in db.execute("SELECT id, name, created, expires, used, admin FROM keys WHERE user_id=? ORDER BY created DESC", (user_id,))]
 
     def end_key(self, user_id, key_id):
+        """Returns its name, or None if this user has no such key."""
         with self.db() as db:
+            row = db.execute("SELECT name FROM keys WHERE user_id=? AND id=?", (user_id, key_id)).fetchone()
             db.execute("DELETE FROM keys WHERE user_id=? AND id=?", (user_id, key_id))
+        return row and row["name"]
 
     def sync_marks(self, key_id, since):
         """What an app knew at that time, or None when that is too long ago."""

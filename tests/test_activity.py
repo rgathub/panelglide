@@ -1,9 +1,11 @@
 """The activity log: what admins see of who changed what."""
 import time
+from io import BytesIO
 
 import pytest
 from fastapi.testclient import TestClient
-from helpers import begin, comic, rows, send, sign_in, titles
+from helpers import begin, comic, put_details, rows, send, sign_in, titles
+from PIL import Image
 from test_access import WHO
 
 from panelglide import audit
@@ -102,6 +104,7 @@ def test_in_parts_and_by_what_it_is_about(client, store):
 
 def test_it_does_not_grow_without_end(store, monkeypatch):
     monkeypatch.setattr(audit, "MOST", 5)
+    monkeypatch.setattr(audit, "MOST_OWN", 4)
     monkeypatch.setattr(audit, "MOST_FAILED", 3)
     with store.db() as db:
         db.execute("INSERT INTO activity (at, action) VALUES (?, 'trash')", (time.time() - audit.KEPT - 5,))
@@ -109,9 +112,11 @@ def test_it_does_not_grow_without_end(store, monkeypatch):
     for n in range(9):
         audit.record(store, "trash", about=str(n))
         audit.record(store, audit.FAILED, about=str(n))
+        audit.record(store, "sign-in" if n % 2 else "key-delete", about=str(n))
     kept = audit.entries(store)
     assert [e["about"] for e in kept if e["action"] == "trash"] == list("87654")
     assert [e["about"] for e in kept if e["action"] == audit.FAILED] == list("876")
+    assert [e["about"] for e in kept if e["action"] in audit.OWN] == list("8765")
 
 
 def test_what_it_writes_about_is_done_also_when_it_cannot_write(client, store):
@@ -141,3 +146,49 @@ def test_half_a_character(client, store):
     sent = {"content": b'{"name": "\\ud800", "password": "x"}', "headers": {"content-type": "application/json"}}
     client.cookies.clear()
     assert client.post("/api/users", **sent).status_code == 401
+
+
+def test_a_key_that_is_not_there_or_of_somebody_else(client, kid, store):
+    before, theirs = said(client), store.add_key("admin", "Private name", None)["id"]
+    for key in ("none", theirs):
+        assert kid.delete(f"/api/me/keys/{key}").status_code == 204
+    assert said(client) == before and len(store.keys("admin")) == 1
+    assert client.delete(f"/api/me/keys/{theirs}").status_code == 204
+    assert said(client)[0] == ("key-delete", "admin", "Private name", 1)
+
+
+def test_an_app_that_signs_out(client, store):
+    key = store.add_key("admin", "Kobo", None)["key"]
+    assert TestClient(client.app).delete("/api/v1/me/key", headers={"Authorization": f"Bearer {key}"}).status_code == 204
+    entry = seen(client)[0]
+    assert (entry["action"], entry["who"], entry["key"], entry["about"]) == ("key-delete", "admin", "Kobo", "Kobo")
+
+
+def test_an_upload_that_was_there_or_is_asked_twice(uploads_client):
+    data, part = comic(), begin(uploads_client, "One.cbz", len(comic())).json()["id"]
+    assert uploads_client.put(f"/api/uploads/{part}", params={"at": 0}, content=data).status_code == 200
+    for _ in range(2):
+        assert uploads_client.post(f"/api/uploads/{part}/finish").status_code == 200
+    assert send(uploads_client, "Again.cbz", data).json()["known"]
+    assert [e[0] for e in said(uploads_client)].count("upload") == 1
+
+
+def test_the_series_author_and_genre_have_a_name(client, store):
+    with store.db() as db:
+        db.execute("UPDATE comics SET series='Saga'")
+    many, one = len(rows(store)), next(iter(rows(store).values()))["id"]
+    put_details(client, one, authors=["Ann Bee"])
+    assert client.put("/api/series/direction", json={"library": "main", "key": "saga", "direction": "rtl"}).status_code == 204
+    action, who, about, count = said(client)[0]
+    assert (action, who, count) == ("direction", "admin", many) and about in rows(store)
+    asked = client.put("/api/author", params={"name": "Ann Bee"}, json={"text": "Writes.", "years": ""})
+    assert asked.status_code == 204, asked.text
+    assert said(client)[0] == ("author", "admin", "Ann Bee", 1)
+    assert audit._about(store, {}, {"genre": "Drama", "name": ""}) == ("Drama", 1)
+
+
+def test_a_picture_that_says_it_is_json(client, store):
+    data, one = BytesIO(), next(iter(rows(store).values()))
+    Image.new("RGB", (400, 600), "red").save(data, "PNG")
+    assert client.put(f"/api/comics/{one['id']}/cover", content=data.getvalue(), headers={"content-type": "application/json"}).status_code < 300
+    assert said(client)[0] == ("cover", "admin", one["title"], 1)

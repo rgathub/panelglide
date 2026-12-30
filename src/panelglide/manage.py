@@ -573,8 +573,9 @@ def add(serve, shared, reader, paged, parts):
     @do("POST", "/uploads/{upload_id}/finish", "finishUpload", "Check the file, and put it in the library", 404, 409, 422, 503, 507,
         says=broken | {409: "Part of it is still missing", 422: "It does not open as a comic or book"})
     def finish_upload(upload_id: str, request: Request, me=Depends(manager)) -> Uploaded:
+        again = (upload_id, me["id"]) in uploads.done       # the answer did not come, so it is asked twice
         done = uploads.finish(me, upload_id)
-        audit.note(request, done["name"])
+        audit.note(request, done["name"], 0 if again or done["known"] else 1)
         return Uploaded(id=done["id"], name=done["name"], known=done["known"])
 
     @do("DELETE", "/uploads/{upload_id}", "cancelUpload", "Throw away what was sent of it", 404, 422, says=broken, status_code=204)

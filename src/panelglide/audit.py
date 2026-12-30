@@ -10,11 +10,12 @@ from fastapi.concurrency import run_in_threadpool
 
 log = logging.getLogger(__name__)
 KEPT = 90 * 24 * 3600
-MOST, MOST_FAILED = 50_000, 2000        # wrong passwords are counted apart, so that guessing cannot push out the rest
+MOST, MOST_OWN, MOST_FAILED = 50_000, 10_000, 2000
 NAMED = 300     # letters
-SAID = "series", "name", "genre", "author"       # what a body is about. Never `old`, which is a password when one changes it
+SAID = "series", "genre", "name", "author"       # what a body is about. Never `old`, which is a password when one changes it
 TROUBLE = sqlite3.Error, UnicodeError       # the latter for half a character, which JSON can hold and the database not
 FAILED = "sign-in-failed"
+OWN = "sign-in", "own-password", "key-add", "key-delete"      # what everybody can do
 WHAT = {
     "POST /api/login": "sign-in", "POST /api/v1/sign-in": "sign-in",
     "PUT /api/me/password": "own-password", "POST /api/me/keys": "key-add", "DELETE /api/me/keys/{key_id}": "key-delete", "DELETE /api/v1/me/key": "key-delete",
@@ -92,8 +93,10 @@ def record(store, action, *, who=None, key=None, about=None, count=1, place=None
             db.execute("INSERT INTO activity (at, action, who, key, about, count, place) VALUES (?,?,?,?,?,?,?)",
                        (now, action, who, key, about and str(about)[:NAMED], count, place))
             db.execute("DELETE FROM activity WHERE at<?", (now - KEPT,))
-            for some, most in (("=", MOST_FAILED), ("<>", MOST)):
-                db.execute(f"DELETE FROM activity WHERE action{some}? AND id<=(SELECT id FROM activity WHERE action{some}? ORDER BY id DESC LIMIT 1 OFFSET ?)", (FAILED, FAILED, most))
+            # Each kind is counted apart, so that nobody who is not an admin can push out what the others did
+            own = ",".join(f"'{a}'" for a in OWN)
+            for some, most in ((f"='{FAILED}'", MOST_FAILED), (f" IN ({own})", MOST_OWN), (f" NOT IN ('{FAILED}',{own})", MOST)):
+                db.execute(f"DELETE FROM activity WHERE action{some} AND id<=(SELECT id FROM activity WHERE action{some} ORDER BY id DESC LIMIT 1 OFFSET ?)", (most,))
     except TROUBLE:
         log.exception("cannot write to the activity log")
 
@@ -126,13 +129,15 @@ async def watch(request: Request):
     if "json" in request.headers.get("content-type", ""):
         try:
             body = await request.json()
-        except ValueError:      # refused in a moment
-            return
+        except ValueError:      # refused in a moment, or a picture that says it is JSON
+            pass
     try:
         about = await run_in_threadpool(_about, request.app.state.store, request.path_params, body)
     except TROUBLE:
         log.exception("cannot read what a change is about")
         about = None, 1
+    if action == "author":
+        about = request.query_params.get("name"), 1
     request.state.activity = action, *about
 
 
