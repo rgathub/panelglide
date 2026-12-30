@@ -249,3 +249,74 @@ def test_a_large_request_needs_someone_signed_in(store, tmp_path):
         assert c.post("/api/login", json={"name": "admin", "password": "secret"}).status_code == 200
         assert c.put("/api/me/settings", content=body(1_000_000)).status_code == 422       # looked at
         assert c.put("/api/me/settings", content=body(50_000_000)).status_code == 413
+
+
+@pytest.mark.parametrize("name", ["Two words", "Two\u00a0words", "a\tb", "Bob\u200b", "\u200bBob", "B\u00adob", "Bob\u3164", "Bob\ufe0f", "B\u034fob", "Bob\U000e0100"])
+def test_a_user_name_has_no_spaces_or_what_cannot_be_seen(client, name):
+    sign_in(client)
+    more = {"password": "a longer one"}
+    asked = client.post("/api/users", json={"name": name, **more})
+    assert asked.status_code == 422 and asked.json()["detail"] == "A user name cannot have spaces or invisible characters"
+    zoe = client.post("/api/users", json={"name": "  Zoe ", **more}).json()["id"]
+    assert client.put(f"/api/users/{zoe}", json={"name": name}).status_code == 422
+    assert client.put(f"/api/users/{zoe}", json={"name": "Zo\u00e9"}).status_code == 204
+    assert sign_in(TestClient(client.app), "a longer one", "ZOE\u0301") == 200
+
+
+def test_a_user_from_before_keeps_the_spaces(client, store):
+    sign_in(client)
+    key = store.save_user(name="Two   words", password="a longer one")
+    assert client.put(f"/api/users/{key}", json={"name": "Two   words", "upload": True}).status_code == 204
+    assert store.user(key)["name"] == "Two   words" and store.user(key)["upload"]
+    assert sign_in(TestClient(client.app), "a longer one", "two   words") == 200
+    assert client.put(f"/api/users/{key}", json={"name": "Three words"}).status_code == 422
+    assert client.put(f"/api/users/{key}", json={"name": "Words"}).status_code == 204
+
+
+def test_other_names_look_as_they_are(client):
+    sign_in(client)
+    for name in ("", "   ", "\u200b", " \u200d ", "\u3164", "\u2800"):
+        asked = client.post("/api/tags", json={"name": name})
+        assert asked.status_code == 422 and asked.json()["detail"] == "The name cannot be empty"
+    assert client.post("/api/tags", json={"name": "x" * 101}).json()["detail"] == "The name can have at most 100 characters"
+    assert client.post("/api/tags", json={"name": " Two \t words "}).status_code == 200
+    assert client.post("/api/tags", json={"name": "two words"}).status_code == 409
+    assert client.post("/api/tags", json={"name": "می\u200cخواهم"}).status_code == 200
+    assert {t["name"] for t in client.get("/api/tags").json()} == {"Two words", "می\u200cخواهم"}
+
+
+def test_wrong_passwords_count_for_every_spelling_of_a_name(client, store):
+    sign_in(client)
+    store.save_user(name="Jos\u00e9", password="a longer one")
+    other = TestClient(client.app)
+    asked = [sign_in(other, "wrong", name) for name in ("Jos\u00e9", "Jose\u0301", "JOSE\u0341", " jos\u00e9 ", "Jose\u0301", "Jos\u00e9")]
+    assert asked == [401] * 5 + [429]
+
+
+def test_two_users_from_before_with_names_that_look_the_same(client, store):
+    sign_in(client)
+    one = store.save_user(name="Jose\u0301", password="the first one")
+    with store.db() as db:
+        db.execute("INSERT INTO users (id, name) VALUES ('two', 'Jos\u00e9')")
+    store.save_user("two", password="the second one")
+    assert sign_in(TestClient(client.app), "the first one", "Jose\u0301") == 200
+    assert sign_in(TestClient(client.app), "the second one", "Jos\u00e9") == 200
+    assert client.put(f"/api/users/{one}", json={"name": "Jose\u0301", "upload": True}).status_code == 204
+    assert store.user(one)["upload"]
+    assert client.put(f"/api/users/{one}", json={"name": "JOS\u00e9"}).status_code == 409        # it would be the name of the other
+    assert sign_in(TestClient(client.app), "the second one", "Jos\u00e9") == 200
+    mine = TestClient(client.app)
+    asked = []
+    for _ in range(6):      # to sign in as oneself does not allow more guesses for the other
+        asked.append(sign_in(mine, "wrong", "Jos\u00e9"))
+        sign_in(mine, "the first one", "Jose\u0301")
+    assert asked == [401] * 5 + [429]
+    assert client.post("/api/users", json={"name": "JOS\u00c9", "password": "a longer one"}).status_code == 409
+
+
+def test_a_name_from_before_with_two_spaces_has_no_twin(client, store):
+    sign_in(client)
+    tag = store.save_tag("Two  words")
+    assert client.post("/api/tags", json={"name": "Two words"}).status_code == 409
+    assert client.put(f"/api/tags/{tag}", json={"name": "Two words"}).status_code in (200, 204)
+    assert [t["name"] for t in client.get("/api/tags").json()] == ["Two words"]

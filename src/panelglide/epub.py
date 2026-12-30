@@ -13,6 +13,7 @@ OPF = "{http://www.idpf.org/2007/opf}"
 FONTS = ("http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC")      # only obfuscated, which hides no text
 MAX_XML = 5_000_000
 MAX_DOCUMENT = 10_000_000
+PAGE = 1000          # bytes. A smaller picture is a line or a dot in a text, and no page of a comic
 PICTURES, TIMES, LETTERS = 8, 5, 60     # a comic has this many pictures, that much larger than its text, with fewer letters for each
 TEXTS = (".xhtml", ".html", ".htm", ".xml")
 MOST_DOCUMENTS = 20_000      # in the reading order
@@ -191,7 +192,7 @@ class Epub:
         return sum(self.names[name].file_size for name in self.chapters) > MAX_TEXT
 
     def is_comic(self):
-        pictures = [i for name, i in self.names.items() if _is_page(name)]
+        pictures = [i for name, i in self.names.items() if _is_page(name) and i.file_size >= PAGE]
         texts = sum(i.file_size for name, i in self.names.items() if name.lower().endswith(TEXTS))
         if len(pictures) < PICTURES or sum(i.file_size for i in pictures) < TIMES * texts or self.long():
             return False

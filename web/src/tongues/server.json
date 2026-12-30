@@ -6,6 +6,7 @@
   "A folder cannot have that name: no / \\ or :, and not starting with a dot",
   "A genre cannot have a comma",
   "A series is one of a library",
+  "A user name cannot have spaces or invisible characters",
   "Cannot read this book: {{value}}",
   "Cannot read this comic: {{value}}",
   "Cannot read this cover: {{value}}",

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+Added:
+
+- For scripts and AI agents with an admin key, the [API](API.md#managing-the-library) can say that an EPUB is a comic or a book, when it was taken for the other.
+
+Changed:
+
+- The name of a new user cannot have spaces. Who has one in their name keeps it, and signs in as before.
+- A user name with an accent counts as the same name however it is typed: for signing in, for wrong passwords, and when a name is taken.
+- Names of tags, collections, libraries, saved filters and keys have one space between words, and cannot be empty or invisible.
+
+Fixed:
+
+- A book with many tiny pictures, such as lines and dots in its text, was taken for a comic. This helps with files added or changed from now on; for one that is there already, press "This is a book" in Edit details.
+
 ## [2.1.0] - 2026-12-30
 
 The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v42.db` in `/data`. The first scan after the update reads every title once, so it takes longer in a large library.

@@ -16,7 +16,7 @@ from .access import rule
 from .accounts import ADMIN, STANDARD, hashed, made_up, runs
 from .finders import DONE_BY, OWN, SURENESS, by
 from .order import order
-from .shelves import folded, series_key
+from .shelves import alike, folded, series_key
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS comics (
@@ -1112,8 +1112,11 @@ class Store:
     @staticmethod
     def _taken(db, table, name, key, where="", values=()):
         # SQLite only compares ASCII letters without regard to case
-        return any(r["name"].casefold() == name.casefold() and r["id"] != key
-                   for r in db.execute(f"SELECT id, name FROM {table}{where}", values))
+        same = {r["id"]: r["name"].casefold() for r in db.execute(f"SELECT id, name FROM {table}{where}", values) if alike(r["name"]) == alike(name)}
+        if key not in same:
+            return bool(same)
+        # Two from before may be alike already, which must not stop other changes to them. But they never get one name
+        return any(other == name.casefold() for k, other in same.items() if k != key)
 
     def has_collection(self, user_id, key):
         with self.db() as db:
@@ -1196,7 +1199,9 @@ class Store:
 
     def user_named(self, name):
         with self.db() as db:
-            return next((r for r in db.execute("SELECT * FROM users") if r["name"].casefold() == name.strip().casefold()), None)
+            found = [r for r in db.execute("SELECT * FROM users") if alike(r["name"]) == alike(name)]
+            # Two from before may have names that look the same. Each signs in with their own
+            return next((r for r in found if r["name"].casefold() == name.strip().casefold()), found[0] if found else None)
 
     def users(self):
         """Everyone with their access, without the passwords."""

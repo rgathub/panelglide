@@ -31,6 +31,11 @@ def cover_version(r):
 KEPT = re.compile("[^\uf900-\ufaff\U0002f800-\U0002fa1f]+")
 
 
+def alike(name):
+    """The same for all names that look the same, but for capitals: how names of users, tags and the like are compared."""
+    return " ".join(composed(name).split()).casefold()
+
+
 def composed(value):
     """This text, or all text in this list, in the one form that is stored. "é" can also be an "e" and an accent, which looks the same."""
     if isinstance(value, str):

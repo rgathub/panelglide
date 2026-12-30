@@ -164,7 +164,8 @@ def guard(store, uploads):
             return bool(db.execute("SELECT 1 FROM places WHERE name=? AND place=?", (called, session_key(address))).fetchone())
 
     def check_password(request, name, password, stored, problem):
-        """Counts wrong ones by name, so that signing in as oneself does not allow more guesses for others.
+        """Counts wrong ones by name, so that signing in as oneself does not allow more guesses for others. `name` is that of
+        the user who was found, so all ways to type it count as one.
 
         Passwords are compared one at a time, as that takes memory."""
         address, now = network(request.client.host if request.client else ""), time.time()

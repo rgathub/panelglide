@@ -11,7 +11,7 @@ from . import audit, chapters
 from .archive import ArchiveError, why
 from .bodies import Login, Name, Panel
 from .guard import WRONG
-from .shelves import filled, home, outline
+from .shelves import alike, filled, home, outline
 
 # What the API calls the shelves of Home. New ones can come, and none of these goes
 SHELVES = {"Continue reading": "continue_reading", "Continue series": "continue_series", "New in series": "new_in_series",
@@ -108,7 +108,7 @@ def add(serve, shared, reader, readable, everything, library_of, comic_model, sh
            says={401: "The name or password is not right", 403: "This user has to choose a password in the web app first", 409: "This user has too many keys", 429: "Too many attempts"})
     def sign_in(body: SignIn, request: Request, response: Response) -> SignedIn:
         found = store.user_named(body.name)
-        shared.check_password(request, body.name, body.password, found["password"] if found and not found["disabled"] else None, WRONG)
+        shared.check_password(request, found["name"] if found else alike(body.name), body.password, found["password"] if found and not found["disabled"] else None, WRONG)
         if found["must_change"]:
             raise HTTPException(403, "Sign in to PanelGlide in a browser first, and choose a password")
         if not (made := store.add_key(found["id"], body.app, None, found["password"])):
