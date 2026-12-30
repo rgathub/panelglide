@@ -4,7 +4,7 @@ import time
 
 import pytest
 from PIL import Image, ImageDraw
-from screen import expect, listening, opened, read, row, seen, soon, wait_until, where
+from screen import expect, listening, opened, read, row, seen, sign_in, soon, wait_until, where
 
 pytestmark = pytest.mark.browser
 DAY = 86_400
@@ -263,3 +263,190 @@ def test_a_step_is_saved_from_the_moment_the_reader_shows(page, server):
     page.evaluate(AT_ONCE, ["ArrowRight", "Plain"])
     page.evaluate("key => { location.hash = '#/read/' + key; }", row(server, "Plain")["id"])
     wait_until(lambda: row(server, "Plain")["panel"] == 1)
+
+
+def around(page):
+    """How dark it is around the panel, from 0 to 1, and how wide its line is on the screen."""
+    return page.locator(".hole").evaluate("""(e) => { const s = getComputedStyle(e).boxShadow, scale = new DOMMatrix(getComputedStyle(e.parentElement).transform).a;
+      const dark = s.match(/rgba?\\(13, 15, 18(?:, ([\\d.]+))?\\)/), line = parseFloat(s.match(/0px 0px 0px ([\\d.]+)px/)[1]);
+      return [dark[1] === undefined ? 1 : Number(dark[1]), Math.round(line * scale)]; }""")
+
+
+@pytest.mark.parametrize("width", [1440, 375])
+def test_how_dark_it_is_around_the_panel(page, server, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    read(page, server, "West 1")
+    wait_until(lambda: around(page) == [.85, 0])
+    slider = tick(page, "Dark around the panel")
+    slider.focus()
+    page.keyboard.press("End")
+    wait_until(lambda: around(page) == [1, 0])
+    page.keyboard.press("Home")
+    wait_until(lambda: around(page) == [0, 2])        # else nothing would tell which panel it is
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    # Kept on the device, and only where there are panels
+    page.reload()
+    listening(page)
+    page.keyboard.press("ArrowRight")
+    wait_until(lambda: around(page) == [0, 2])
+    page.keyboard.press("m")        # a step hides the controls
+    page.get_by_role("button", name="Full page", exact=True).click()
+    expect(tick(page, "Dark around the panel")).to_have_count(0)
+
+
+def playing(page, server):
+    """Auto-read, three times as fast, from the first panel. The test can move the clock."""
+    page.clock.install()
+    read(page, server, "West 1")
+    tick(page, "Auto-read speed").focus()
+    page.keyboard.press("End")
+    page.get_by_role("button", name="Auto-read", exact=True).click()
+    expect(page.locator(".reader.hushed")).to_have_count(1)
+
+
+def stays(page, now):
+    """Nothing goes on by itself, also not after longer than any step takes."""
+    page.wait_for_timeout(200)      # a step that should not come would start to wait only now, and the clock must not move before that
+    page.clock.fast_forward(12_500)
+    page.wait_for_timeout(300)
+    assert where(page) == now
+
+
+@pytest.mark.parametrize("width", [1440, 375])
+def test_auto_read_goes_on_until_a_tap(page, server, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    playing(page, server)
+    first = where(page)
+    wait_until(lambda: where(page) != first, 8)
+    # A tap at the side only pauses it, and shows the controls
+    page.mouse.click(width * .9, 400)
+    now = where(page)
+    expect(page.get_by_role("button", name="Auto-read", exact=True)).to_be_visible()
+    stays(page, now)
+
+
+def test_auto_read_by_keyboard_ends_with_the_comic(page, server):
+    playing(page, server)
+    page.keyboard.press("p")
+    expect(page.get_by_role("button", name="Auto-read", exact=True)).to_be_visible()
+    page.keyboard.press("End")
+    page.keyboard.press("p")
+    expect(page.locator(".reader.hushed")).to_have_count(1)
+
+    def ended():
+        page.clock.fast_forward(4500)
+        page.wait_for_timeout(300)
+        return row(server, "West 1")["finished"]
+    assert soon(ended, 20)
+    expect(page.get_by_role("button", name="Auto-read", exact=True)).to_have_count(0)
+
+
+def test_zooming_pauses_auto_read(page, server):
+    playing(page, server)
+    page.mouse.move(700, 400)
+    page.mouse.wheel(0, -300)
+    now = where(page)
+    stays(page, now)
+
+
+def test_auto_read_waits_for_the_page(page, server):
+    held = []
+    page.clock.install()
+    read(page, server, "West 1")
+    tick(page, "Auto-read speed").focus()
+    page.keyboard.press("End")
+    page.get_by_role("button", name="More", exact=True).click()
+    page.locator(".reader").focus()
+    page.set_viewport_size({"width": 2400, "height": 1300})     # so that the pages that were fetched ahead are not large enough
+    page.route("**/pages/**", held.append)
+    page.keyboard.press("End")
+    expect(page.get_by_text("Loading page")).to_be_visible()
+    now = where(page)
+    page.keyboard.press("p")
+    expect(page.locator(".reader.hushed")).to_have_count(1)
+    stays(page, now)
+    for route in held:
+        route.continue_()
+    page.unroute("**/pages/**")
+    wait_until(lambda: where(page) != now or row(server, "West 1")["finished"], 8)
+
+
+def test_auto_read_stops_at_a_page_that_does_not_load(page, server):
+    page.clock.install()
+    read(page, server, "West 1")
+    page.keyboard.press("p")
+    expect(page.locator(".reader.hushed")).to_have_count(1)
+    page.set_viewport_size({"width": 2400, "height": 1300})
+    page.route("**/pages/**", lambda route: route.abort())
+    page.keyboard.press("End")
+    expect(page.get_by_text("did not load")).to_be_visible()
+    page.unroute("**/pages/**")
+    page.get_by_role("button", name="Try again").click()
+    expect(page.locator(".message")).to_have_count(0)
+    now = where(page)
+    stays(page, now)
+    page.problems[:] = [p for p in page.problems if "ERR_FAILED" not in p]
+
+
+def test_auto_read_does_not_start_on_a_page_that_did_not_load(page, server):
+    page.clock.install()
+    read(page, server, "West 1")
+    page.keyboard.press("p")
+    expect(page.locator(".reader.hushed")).to_have_count(1)
+    page.set_viewport_size({"width": 2400, "height": 1300})
+    page.route("**/pages/**", lambda route: route.abort())
+    page.keyboard.press("End")
+    expect(page.get_by_text("did not load")).to_be_visible()
+    page.keyboard.press("p")
+    page.wait_for_timeout(200)
+    page.unroute("**/pages/**")
+    page.get_by_role("button", name="Try again").click()
+    expect(page.locator(".message")).to_have_count(0)
+    stays(page, where(page))
+    assert not row(server, "West 1")["finished"]
+    page.problems[:] = [p for p in page.problems if "ERR_FAILED" not in p]
+
+
+def test_auto_read_stops_behind_the_sign_in(page, server):
+    playing(page, server)
+    with server.store.db() as db:
+        db.execute("DELETE FROM sessions")
+    expect(page.get_by_role("button", name="Sign in")).to_be_visible(timeout=10_000)       # once a step is saved
+    now = where(page)
+    stays(page, now)
+    page.problems[:] = [p for p in page.problems if "401" not in p]
+
+
+def test_auto_read_does_not_go_on_after_signing_in_while_a_page_loads(page, server):
+    held = []
+    page.clock.install()
+    read(page, server, "West 1")
+    page.keyboard.press("p")
+    expect(page.locator(".reader.hushed")).to_have_count(1)
+    page.set_viewport_size({"width": 2400, "height": 1300})
+    page.route("**/pages/**", held.append)
+    page.keyboard.press("End")
+    expect(page.get_by_text("Loading page")).to_be_visible()
+    with server.store.db() as db:
+        db.execute("DELETE FROM sessions")
+    for route in held:
+        route.continue_()
+    page.unroute("**/pages/**")
+    sign_in(page)
+    expect(page.get_by_text("Loading page")).to_have_count(0)
+    stays(page, where(page))
+    assert not row(server, "West 1")["finished"]
+    page.problems[:] = [p for p in page.problems if "401" not in p]
+
+
+def test_the_top_of_the_reader_fits_with_longer_words(page, server):
+    page.set_viewport_size({"width": 320, "height": 700})
+    read(page, server, "West 1")
+    fix = page.locator(".fixing .button")
+    fix.evaluate("(b) => { b.textContent = 'Panels korrigieren'; }")        # as in German
+    page.get_by_role("button", name="Close", exact=True).evaluate("(b) => { b.textContent = 'Schließen'; }")
+    box = fix.bounding_box()
+    assert box["x"] + box["width"] <= 320 and box["width"] > 100
+    assert fix.evaluate("(b) => getComputedStyle(b).display") == "block"       # else its text is cut at both ends, without the dots
+    play = page.get_by_role("button", name="Auto-read", exact=True).bounding_box()
+    assert play["width"] >= 38 and play["x"] + play["width"] <= box["x"]

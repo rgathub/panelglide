@@ -48,6 +48,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request and week
 - **`tongues.py`**: languages that the admin added, in `/data/languages`. In the web app `i18n.ts` (`t`), `say.tsx` (sentences with a link), `speaking.ts` (which language) and `heard.ts` (what the server says) translate, and `tongues/*.json` has the texts, with the English one as the key.
 
 Tests: fixtures are in `tests/conftest.py` and `tests/browser/conftest.py`, and what several test files use is in `tests/helpers.py` and `tests/browser/screen.py`, not in another test file (only the table of all routes stays in `test_access.py`).
+Browser tests share a server as long as they change nothing, which `tests/browser/conftest.py` finds out by itself. Where a test waits for a timer of the web app, it moves the clock (`page.clock.install()` first, then `page.clock.fast_forward(ms)`) instead of waiting for real.
 
 ## Rules
 
