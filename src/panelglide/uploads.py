@@ -6,6 +6,7 @@ import errno
 import filecmp
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -17,12 +18,14 @@ from pathlib import Path
 
 from .access import COUNTED, rule
 from .accounts import runs
-from .archive import ArchiveError, decode, list_pages, one_line, read_page
+from .archive import ArchiveError, decode, list_pages, read_page
 from .details import SCANNED
 from .epub import LOCKED
 from .libraries import MARKER
 from .pages import DECODING, picture
 from .scan import COMICS, EPUB, MAX_OPF, OPF, add, fingerprint, ignored, parsed, told, unknown, what
+
+log = logging.getLogger(__name__)
 
 PIECES = ".panelglide-incoming"
 KEY = re.compile("[0-9a-f]{32}")
@@ -104,7 +107,7 @@ class Uploads:
         try:
             (root / MARKER).touch()
         except OSError as e:
-            print(f"cannot write to {root}: {e}", flush=True)
+            log.error("cannot write to %s: %s", root, e)
 
     def problem(self, one):
         """Why nothing can be uploaded to this library now, for the admin. None if all is well.
@@ -124,7 +127,7 @@ class Uploads:
         try:
             found.append(self._look(one))
         except Exception as e:
-            print(f"cannot look at the folder of {one['name']}: {e}", flush=True)
+            log.error("cannot look at the folder of %s: %s", one["name"], e, exc_info=not isinstance(e, OSError))
             found.append("The folder of this library cannot be read, so nothing can be uploaded")
         over.set()
 
@@ -261,7 +264,7 @@ class Uploads:
 
     @staticmethod
     def _cannot(error):
-        print(f"upload: {error}", flush=True)
+        log.error("cannot save an upload: %s", error)
         return Problem(507, FULL) if error.errno in (errno.ENOSPC, errno.EDQUOT) else Problem(503, "The folder for this upload cannot be used now")
 
     def _mine(self, user, key):
@@ -386,7 +389,7 @@ class Uploads:
                 with DECODING:
                     decode(read_page(file, pages[0]))
         except ArchiveError as e:
-            print(one_line(f"upload refused: {about['name']}: {e}"), flush=True)
+            log.warning("upload refused: %s: %s", about["name"], e)
             self._drop(pieces, key)
             raise Problem(422, f"This file does not open as a {'book' if about['name'].endswith('.epub') else 'comic'}. It may be damaged or have a password") from e
         if about["name"].endswith(".epub") != epub["epub"]:

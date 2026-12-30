@@ -39,7 +39,7 @@ def packed(file):
 
 def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner=None, static=STATIC, match=None, updates=None, people=None):
     """`password` is for the admin, and only used if there is none yet."""
-    if made := store.first_password(password):
+    if made := store.first_password(password):      # printed, as the log can be set to leave out all that is not wrong
         print(f"First start: sign in as {ADMIN} with the password {made}, then choose a new one. If it is lost, reset-admin makes another", flush=True)
     updates = updates or Updates()
     people = people or People(store)

@@ -1,5 +1,6 @@
 """Finds the chapters of books that have no contents table, or a poor one. What it finds is kept in the database, never in the file."""
 import contextlib
+import logging
 import math
 import re
 import threading
@@ -12,6 +13,8 @@ from typing import NamedTuple
 from .archive import ArchiveError
 from .chapters import EMPTY, MOST_ENTRIES, cleaned, contents
 from .epub import opened
+
+log = logging.getLogger(__name__)
 
 FEWEST = 3                  # with fewer finds there is no table
 FEW = 2                     # a table of its own with no more entries than this may be replaced
@@ -357,8 +360,8 @@ class Finder:
                         state["made"] += bool(look(self.store, self.folders.path(book), book, again=False))
                     except (ArchiveError, OSError):     # it is gone, or cannot be read
                         pass
-                    except Exception as e:      # one odd book must not keep the others from it
-                        print(f"contents: {book['path']}: {e!r}", flush=True)
+                    except Exception:      # one odd book must not keep the others from it
+                        log.exception("cannot find the chapters of %s", book["path"])
                     state["done"] += 1
                     time.sleep(min(1, (time.monotonic() - begun) / 2))        # others want to read meanwhile
         finally:

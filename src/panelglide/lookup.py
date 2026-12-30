@@ -3,6 +3,7 @@
 `lookups` has a row for each title. `state`: waiting, sure, unsure, none (nothing was found), failed, refused or done. `wanted`: the details that
 were missing. `results`: what the providers said, the likeliest first."""
 import json
+import logging
 import threading
 import time
 from collections import Counter
@@ -12,6 +13,8 @@ from .access import rule
 from .checkup import bare
 from .match import MatchError, NotReady, TooMany, _split
 from .shelves import series_name
+
+log = logging.getLogger(__name__)
 
 FIELDS = ("authors", "publisher", "year", "genres", "description", "language", "isbn", "cover")       # what can be looked for
 TAKEN = ("title", "authors", "series", "series_index", "publisher", "year", "genres", "description", "characters", "teams", "arcs", "language", "isbn", "roles")
@@ -161,6 +164,8 @@ class Lookup:
             except Exception as e:      # one answer that nobody thought of must not end it
                 tries = row["tries"] + 1
                 self._problem = str(e) if isinstance(e, MatchError) else f"One title could not be looked up: {type(e).__name__}"
+                if not isinstance(e, MatchError):
+                    log.exception("a title could not be looked up")
                 self._save(row["comic_id"], "failed" if tries >= TRIES else "waiting", tries=tries)
                 stop.wait(min(self.pause, 10))
 

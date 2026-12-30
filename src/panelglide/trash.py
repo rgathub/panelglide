@@ -3,6 +3,7 @@
 Each has a folder of its own there, with the files and a note, `about.json`, of where they were. The note is written first, so whatever
 stops halfway can be undone at the next start. Files are only moved, never copied, and never take the place of another."""
 import json
+import logging
 import math
 import os
 import re
@@ -18,6 +19,8 @@ from .files import ORDER, _found
 from .libraries import MARKER
 from .scan import fingerprint
 from .uploads import BESIDE, Problem
+
+log = logging.getLogger(__name__)
 
 TRASH = ".panelglide-trash"
 NOTE, FILES = "about.json", "files"
@@ -160,7 +163,7 @@ class Trash:
             if len({_disk(f) for f in (path.parent, trash if trash.is_dir() else root)}) > 1:
                 raise Problem(409, "This title is on another disk than the library's folder, so it cannot be moved to the trash")
         except OSError as e:
-            print(f"cannot look at {comic['path']}: {e}", flush=True)
+            log.error("cannot look at %s: %s", comic["path"], e)
             raise Problem(409, "The folder of this title cannot be read, or is a link") from e
         beside = PurePosixPath(comic["path"]).parent
         with self.store.db() as db:
@@ -246,7 +249,7 @@ class Trash:
                 os.replace(source, folder / FILES / source.name)
             self._note_down(key, comic["library"], note)
         except (OSError, sqlite3.Error) as e:
-            print(f"cannot move {comic['path']} to the trash: {e}", flush=True)
+            log.error("cannot move %s to the trash: %s", comic["path"], e)
             self._undo(root, folder, note)
             raise Problem(409, "Its files could not be moved, so all is as it was. They may be in use; try again in a moment") from e
         self._say(folder, note, "in")
@@ -279,7 +282,7 @@ class Trash:
         try:
             self._write(folder, {**note, "state": state})
         except OSError as e:
-            print(f"cannot write to {folder}: {e}", flush=True)
+            log.error("cannot write to %s: %s", folder, e)
 
     @staticmethod
     def _read(folder):
@@ -318,7 +321,7 @@ class Trash:
                     raise OSError("there is another file in its place")
             except OSError as e:
                 whole = False
-                print(f"cannot undo the move of {f['path']}: {e}", flush=True)
+                log.error("cannot undo the move of %s: %s", f["path"], e)
         if note["state"] == "back":
             self._say(folder, note, "in")
             _clear((root / note["files"][0]["path"]).parent, root)
@@ -378,7 +381,7 @@ class Trash:
                 _put(folder / FILES / PurePosixPath(f["path"]).name, root / f["path"])
             known = self._note_back(row)
         except (OSError, sqlite3.Error) as e:
-            print(f"cannot put {row['title']} back: {e}", flush=True)
+            log.error("cannot put %s back: %s", row["title"], e)
             self._undo(root, folder, note)
             raise Problem(409, "Its files could not be put back, so they are still in the trash") from e
         self._drop(root, folder)
@@ -419,7 +422,7 @@ class Trash:
                     path.unlink(missing_ok=True)
                 self._drop(root, folder)
         except OSError as e:
-            print(f"cannot delete {row['title']} for good: {e}", flush=True)
+            log.error("cannot delete %s for good: %s", row["title"], e)
             raise Problem(409, "Its files could not be deleted. They may be in use, or the app may only read this folder") from e
         with self.store.db() as db:
             db.execute("DELETE FROM trash WHERE key=?", (row["key"],))
@@ -438,7 +441,7 @@ class Trash:
         over = [key for key in over if (row := self._row(key)) and row["library"] not in waits]
         if over:
             done, refused = self._patiently(lambda: self._each(over, lambda row: self._over(row, now) and self._empty(row)))
-            print(f"trash: {done} deleted for good, not {refused}", flush=True)
+            log.log(logging.WARNING if refused else logging.INFO, "%s deleted for good, not %s", done, refused)
 
     def _mend_all(self):
         for one in self.store.libraries():
@@ -446,7 +449,7 @@ class Trash:
                 if self.folders.there(one["folder"]):
                     self._mend(one)
             except (OSError, sqlite3.Error) as e:
-                print(f"cannot look at the trash of {one['name']}: {e}", flush=True)
+                log.error("cannot look at the trash of %s: %s", one["name"], e)
 
     def _over(self, row, now):
         """A date that lies ahead, a note that cannot be read, or files that are not as they were never lead to deleting."""
@@ -471,7 +474,7 @@ class Trash:
             try:
                 self._mend_one(one, root, folder, folder.name in known)
             except (OSError, sqlite3.Error, ValueError, ArithmeticError) as e:      # the others are fine
-                print(f"cannot look at {folder}: {e}", flush=True)
+                log.error("cannot look at %s: %s", folder, e)
 
     def _mend_one(self, one, root, folder, known):
         note = self._read(folder)
@@ -495,7 +498,7 @@ class Trash:
                 time.sleep(DAY)
                 try:
                     self.tidy()
-                except Exception as e:
-                    print(f"cannot tidy the trash: {e}", flush=True)
+                except Exception:
+                    log.exception("cannot tidy the trash")
         threading.Thread(target=loop, daemon=True).start()
 

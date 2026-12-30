@@ -785,14 +785,14 @@ def test_a_copy_that_is_gone_does_not_hide_the_count(store, folders, tmp_path):
     assert len(two) == 2 and list(count_pages(store, folders, two).values()) == [2]
 
 
-def test_a_count_that_fails_does_not_stop_the_scans(store, folders, monkeypatch, capsys):
+def test_a_count_that_fails_does_not_stop_the_scans(store, folders, monkeypatch, caplog):
     def fail(*args, **more):
         raise RuntimeError("no more room")
     monkeypatch.setattr(scanner_module, "count_pages", fail)
     scanner = Scanner(store, folders)
     scanner.run()
     scanner.run()
-    assert capsys.readouterr().out.count("not counted: no more room") == 2
+    assert caplog.text.count("were not counted") == 2 and caplog.text.count("RuntimeError: no more room") == 2
 
 
 def test_the_status_says_that_queued_comics_wait_for_their_folder(client, folders):

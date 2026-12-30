@@ -59,6 +59,7 @@ In `src/panelglide`:
 | `catalog.py`, `opds.py` | The lists for other apps, and writing them as OPDS |
 | `koreader.py` | What KOReader calls a file, and its positions in books |
 | `updates.py` | Whether a newer release is on GitHub |
+| `log.py` | How the container's log looks, and what is kept out of it |
 | `devices.py` | The name of a signed-in device, from what its browser says |
 | `store.py` | The SQLite index, its upgrades, the queue, settings and the panel JSON files |
 | `libraries.py` | Where the libraries are: each folder directly in the mount can be one |
@@ -216,6 +217,10 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
   latest release, which `PANELGLIDE_UPDATE_CHECK=off` stops. Looking up authors sends their names and
   compares the titles here. An author's photo and text are shown only to users who see one of their titles.
 - **The browser** gets a Content-Security-Policy that allows only the app's own files.
+- **The log** (`log.py`) has a time and a level on every line of the app, and the whole traceback of an error nobody
+  expected. Only the libraries for GPUs write some lines of their own.
+  Line ends in names are written as codes, so no file name can look like a line of its own. Wrong passwords are
+  logged with the address they came from, and never with what was typed as an unknown name.
 - **Keys** for Match are settings of the container. They are never saved in the database,
   written to the log or sent to the browser.
 

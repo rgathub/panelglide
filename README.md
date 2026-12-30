@@ -254,7 +254,8 @@ Set these as environment variables of the container:
 | `PANELGLIDE_HOST` | `0.0.0.0` | The address it listens on, such as `127.0.0.1` for this computer only when it runs without Docker |
 | `PANELGLIDE_PROXY` | `127.0.0.1` | The address of your reverse proxy, or several with commas, as the app sees it. Networks such as `172.18.0.0/16` work too. Name only proxies you trust: they say who is asking |
 | `PANELGLIDE_UPDATE_CHECK` | `on` | `off` stops asking GitHub for newer releases |
-| `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
+| `PANELGLIDE_LOG_LEVEL` | `info` | What the container's log says: `debug`, `info`, `warning` or `error`. `warning` leaves out what went well, such as each comic that is done |
+| `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on, and the times in the log |
 
 The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS. Behind a reverse proxy, set `PANELGLIDE_PROXY` to its address. Otherwise everyone seems to come from the same place, and someone who guesses passwords can keep all others from signing in.
 

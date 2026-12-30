@@ -1,6 +1,7 @@
 """Page images, resized for the screen and cached."""
 import hashlib
 import io
+import logging
 import os
 import threading
 import uuid
@@ -11,6 +12,8 @@ from PIL import Image, ImageOps
 
 from . import epub
 from .archive import MAX_PIXELS, ArchiveError, decode, list_pages, read_page
+
+log = logging.getLogger(__name__)
 
 WIDTHS = (400, 800, 1200, 1600, 2400, 3200)
 COVER_WIDTHS = (200, 400, 800)
@@ -138,7 +141,7 @@ class PageCache:
             os.replace(temporary, file)
         except OSError as e:  # a full disk must not stop reading
             temporary.unlink(missing_ok=True)
-            print(f"page not cached: {e}", flush=True)
+            log.warning("page not cached: %s", e)
             return
         with self.lock:
             self.size += len(data)

@@ -1,4 +1,5 @@
 """Background process that finds panels, one comic and one page at a time."""
+import logging
 import multiprocessing
 import os
 import signal
@@ -6,14 +7,17 @@ import sys
 import threading
 import time
 
-from .archive import ArchiveError, decode, list_pages, one_line, read_page, why
+from .archive import ArchiveError, decode, list_pages, read_page, why
 from .combine import combine
 from .detect import Detection
 from .finders import DONE_BY, OWN, PAIR
 from .leftover import complete
 from .libraries import Folders
+from .log import start
 from .model import Mirrored, SecondOpinion, load
 from .order import order
+
+log = logging.getLogger(__name__)
 
 UNREADABLE = "unreadable page"
 IDLE_SECONDS = 60  # keep the models loaded this long when the queue is empty
@@ -69,7 +73,7 @@ def find_page(path, name, direction, detector):
         height, width = rgb.shape[:2]
         found = detector.detect(rgb)
     except ArchiveError as e:
-        print(one_line(f"{path} {name}: {e}"), flush=True)
+        log.warning("%s %s: %s", path, name, e)
         found = Detection(reason=UNREADABLE)
     boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
     page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
@@ -122,8 +126,18 @@ def take(store, library):
     return store.claim([one["id"] for one in store.libraries() if not folders.there(one["folder"])])
 
 
-def run(store, library, finders, device="auto", threads=4):
+def run(store, library, finders, device="auto", threads=4, level=None):
     any_text()
+    if level:
+        start(level)
+    try:
+        _run(store, library, finders, device, threads)
+    except Exception:       # the app starts another one
+        log.exception("the worker failed")
+        sys.exit(1)
+
+
+def _run(store, library, finders, device, threads):
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     app = multiprocessing.parent_process()
@@ -158,18 +172,22 @@ def run(store, library, finders, device="auto", threads=4):
             except Exception as e:
                 store.release(comic["id"])
                 store.set("worker", {"device": None, "warning": str(e)})
-                print(f"cannot load the models: {e}", flush=True)
                 if finders.arriving(finder):        # tried again until the copy is complete, or stays broken
+                    log.warning("cannot load the models yet: %s", e)
                     stop.wait(5)
                 else:
+                    log.error("cannot load the models: %s", e, exc_info=not isinstance(e, FileNotFoundError))
                     store.set_finding(False)
                 continue
             store.set("worker", {"device": detector.device, "warning": "; ".join(dict.fromkeys(detector.warnings)) or None})
-            print(f"device: {detector.device}", *detector.warnings, flush=True)
+            log.info("finding panels on: %s", detector.device)
+            for warning in dict.fromkeys(detector.warnings):
+                log.warning("%s", warning)
         started = time.perf_counter()
         done = process(store, library, comic, detector, stopping)
         seconds = time.perf_counter() - started
         idle_since = time.monotonic()
         if done:
             store.set("speed", round(60 * done / seconds, 1))
-        print(f"{store.comic(comic['id'])['state']}: {comic['path']} ({done} pages in {seconds:.1f} s)", flush=True)
+        state = store.comic(comic["id"])["state"]
+        log.log(logging.WARNING if state == "failed" else logging.INFO, "%s: %s (%s pages in %.1f s)", state, comic["path"], done, seconds)

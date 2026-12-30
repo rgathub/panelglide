@@ -17,10 +17,11 @@ from PIL import Image
 
 from panelglide import archive, contents, fetch, guard, people, store as stored
 from panelglide.access import file_name
-from panelglide.archive import ArchiveError, list_pages, one_line
+from panelglide.archive import ArchiveError, list_pages
 from panelglide.exports import plain
 from panelglide.guard import network
 from panelglide.koreader import comic_of
+from panelglide.log import one_line
 from panelglide.scan import scan
 from panelglide.store import Store
 from panelglide.web import create_app
