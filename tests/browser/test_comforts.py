@@ -395,5 +395,6 @@ def test_the_top_of_the_reader_fits_with_longer_words(page, server):
     page.get_by_role("button", name="Close", exact=True).evaluate("(b) => { b.textContent = 'Schließen'; }")
     box = fix.bounding_box()
     assert box["x"] + box["width"] <= 320 and box["width"] > 100
+    assert fix.evaluate("(b) => getComputedStyle(b).display") == "block"       # else its text is cut at both ends, without the dots
     play = page.get_by_role("button", name="Auto-read", exact=True).bounding_box()
     assert play["width"] >= 38 and play["x"] + play["width"] <= box["x"]
