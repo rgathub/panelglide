@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-30
+
 Added:
 
 - For scripts and AI agents with an admin key, the [API](API.md#managing-the-library) can say that an EPUB is a comic or a book, when it was taken for the other.
