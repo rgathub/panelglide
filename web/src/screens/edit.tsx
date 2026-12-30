@@ -220,7 +220,7 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
       <div hidden={tab !== "match"}>
         {details.matched && <p class="matched"><small>{t("Matched with {{name}} on {{date}}.", { name: details.matched.name, date: DAY.format(details.matched.at * 1000) })}</small></p>}
         <MatchTab id={id} book={details.kind === "book"} draft={draft} cover={now} onTicked={(on) => { setMatching(on); if (!on) setProblem(null); }} onApply={(next, ticked, picture, found) => {
-          const taken = new Set<Field>([...ticked, ...(ticked.includes("authors") ? ["roles" as const] : []), ...(ticked.includes("series_index") ? ["series" as const] : [])]);
+          const taken = new Set<Field>([...ticked, ...(ticked.includes("authors") ? ["roles" as const] : []), ...(ticked.includes("series_index") && found.series ? ["series" as const] : [])]);
           setDraft(next);
           const values = valuesOf(next);
           setSources((all) => [...all, { provider: found.provider, id: found.id, values: Object.fromEntries([...taken].map((f) => [f, values[f]])), cover: picture }]);

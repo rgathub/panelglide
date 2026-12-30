@@ -107,6 +107,16 @@ def test_accept_and_refuse(client, known):
     assert ask(client, "Three", again=True)["added"] == 1 and "Three" in found(client)
 
 
+def test_accepting_what_the_title_has_already_is_no_match(client, known):
+    known.answers = {"One Ann Lee": [result("1", "One")]}
+    ask(client, "One")
+    a, = ids(client, "One")
+    first = {"publisher": "Tor", "matched": {"provider": "metron", "id": "7"}}
+    assert client.put(f"/api/comics/{a}/details", json=first).status_code == 204
+    assert client.post("/api/lookup/accept", json={"titles": [{"id": a, "result": 0, "fields": ["publisher"]}]}).status_code == 200
+    assert client.get(f"/api/comics/{a}/details").json()["matched"]["name"] == "Metron"
+
+
 def test_a_cover_counts_as_a_match_only_when_it_came(client, known, monkeypatch):
     known.answers = {f"{t} Ann Lee": [result(t, t, cover=f"https://covers.test/{t}")] for t in ("One", "Three")}
     ask(client, "One", "Three")

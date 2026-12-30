@@ -687,8 +687,7 @@ class Store:
                 details.change(db, comic_id, changes(i, details.read(db, comic_id)), back)
                 if source and (where := source(i)):
                     _remember(db, comic_id, where)
-                else:
-                    _forget(db, comic_id)
+                _forget(db, comic_id)       # also right away, where what was found is what the file says
             return True
 
     # --- reading ---

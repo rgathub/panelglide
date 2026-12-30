@@ -180,6 +180,8 @@ def test_where_details_were_looked_up_is_remembered(app, store):
     was = c.get(f"/api/comics/{key}/details").json()["values"]["publisher"]
     assert save(publisher="Big House", matched={"provider": "google", "id": "g1"}) == 204 and matched()
     assert save(publisher=was) == 204 and matched() is None       # typed as the file says it
+    assert save(publisher="Typed") == 204 and save(publisher=was, matched={"provider": "google", "id": "g1"}) == 204 and matched() is None      # found, but as the file says it
+    assert save(matched={"provider": "google", "id": "g1"}) == 204 and matched() is None        # nothing is from there
     store.set_own_cover(key, b"picture")
     assert save(matched={"provider": "google", "id": "g1"}) == 204 and save(publisher=was) == 204 and matched()     # the cover is left
     assert save(cover_page=None) == 204 and matched() is None

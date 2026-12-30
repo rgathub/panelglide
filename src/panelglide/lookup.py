@@ -249,7 +249,13 @@ class Lookup:
                 some["series"] = r["series"]
             changes.append(some)
         ids = [c for c, _, _ in chosen]
-        if ids and not self.store.edit(me, ids, lambda i, now: changes[i], source=lambda i: changes[i] and _source(chosen[i][2])):
+        new = set()
+
+        def change(i, now):
+            if any(not details._same(f, now[f], v) for f, v in changes[i].items()):
+                new.add(i)
+            return changes[i]
+        if ids and not self.store.edit(me, ids, change, source=lambda i: _source(chosen[i][2]) if i in new else None):
             return None
         self._mark(ids, "done")
         if saved is not None:
