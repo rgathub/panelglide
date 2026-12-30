@@ -143,6 +143,7 @@ main:has(> .selecting) { display: flex; flex-direction: column; padding-bottom: 
 .ledge h2 a { color: inherit; text-decoration: none; } .ledge h2 a:hover { text-decoration: underline; }
 .rows .columns { flex: 1 1 100%; } .columns summary { cursor: pointer; min-height: 40px; align-content: center; } .columns ul { padding: 0; list-style: none; }
 .columns li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; } .columns li > span { flex: 1 1 200px; overflow-wrap: anywhere; }
+.columns li > label { display: flex; align-items: center; gap: 10px; } .columns label .field { width: auto; } .columns .ignored > span { color: var(--soft); }
 .filters .all { padding: 0; border: 0; } .filters .all button { padding: 0 12px; font-size: inherit; }
 .naming { flex: 1 1 100%; } .naming .field { flex: 1 1 200px; max-width: 420px; }
 /* The menus of filters and orders. What a row leads to is beside it, or in its place on a narrow screen */

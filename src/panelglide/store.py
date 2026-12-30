@@ -679,8 +679,8 @@ class Store:
             r["hidden_at"], r["series_hidden_at"] = hidden.get(("", "", r["id"])), hidden.get((r["library"], series_key(r["series"]), ""))
         return rows
 
-    def library(self, user, library=None, beside=None, only=None):
-        """Every comic the user may see, with their place, its genres, authors and the tags of its file (`labels`), and for the admin the admin's own `tags`. With `beside`, only this comic and its series, and with `only` those with these ids."""
+    def library(self, user, library=None, beside=None, only=None, whole=False):
+        """Every comic the user may see, with their place, its genres, authors and the tags of its file (`labels`), and for the admin the admin's own `tags`. With `beside`, only this comic and its series, and with `only` those with these ids. `whole` is for taking details along: an admin also gets the columns of Calibre that nobody sees."""
         allowed, values = rule(user, library)
         if only is not None:
             allowed, values = f"c.id IN ({','.join('?' * len(only))}) AND {allowed}", [*only, *values]
@@ -708,6 +708,7 @@ class Store:
             views = {(r["library"], r["series"], r["comic_id"]): r["view"] for r in db.execute("SELECT * FROM views WHERE user_id=?", (user["id"],))}
             asked = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
             opened = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='columns:' AND key<'columns;'")}
+            ignored = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='ignored:' AND key<'ignored;'")}
         for r in rows:
             if r["splits"]:
                 least = _asked(asked.get(r["library"]), by(r["finder"]))
@@ -719,6 +720,8 @@ class Store:
             r["sorts"], r["own"] = r["sorts"] and json.loads(r["sorts"]), r["own"] and json.loads(r["own"])
             if r["own"] and not runs(user):
                 r["own"] = {name: value for name, value in r["own"].items() if name in opened.get(r["library"], ())}
+            elif r["own"] and not whole and (unwanted := ignored.get(r["library"])):
+                r["own"] = {name: value for name, value in r["own"].items() if name not in unwanted}
             r["first_finished"] = first.get(r["id"])
             series = series_key(r["series"])
             r["opens"] = views.get((r["library"], series, "") if series else ("", "", r["id"]))
@@ -964,12 +967,16 @@ class Store:
             for r in db.execute("SELECT c.library, j.key AS name, count(*) AS n, total(j.type IN ('true','false')) AS either, total(j.type='true') AS yes "
                                 "FROM comics c, json_each(c.own) j WHERE c.own<>'' AND c.missing=0 GROUP BY c.library, j.key"):
                 found.setdefault(r["library"], []).append({"name": r["name"], "comics": r["n"], "yes": int(r["yes"]) if r["either"] else None})
-        return {key: [{**c, "open": c["name"] in self.get(f"columns:{key}", [])} for c in sorted(some, key=lambda c: c["name"].casefold())] for key, some in found.items()}
+        for key, some in found.items():
+            opened, ignored = self.get(f"columns:{key}", []), self.get(f"ignored:{key}", [])
+            found[key] = [{**c, "seen": "nobody" if c["name"] in ignored else "everyone" if c["name"] in opened else "admins"} for c in sorted(some, key=lambda c: c["name"].casefold())]
+        return found
 
-    def open_column(self, library, name, on):
-        """Whether everyone sees it, and not only the admin."""
-        now = [n for n in self.get(f"columns:{library}", []) if n != name]
-        self.set(f"columns:{library}", [*now, name] if on else now)
+    def show_column(self, library, name, seen):
+        """Who sees it: "admins", "everyone" or "nobody"."""
+        for key, on in ((f"columns:{library}", seen == "everyone"), (f"ignored:{library}", seen == "nobody")):
+            now = [n for n in self.get(key, []) if n != name]
+            self.set(key, [*now, name] if on else now)
 
     def finish_marked(self, user_id, library, name):
         """The titles that are ticked in this column count as finished, where nothing is known of reading them. Returns how many.

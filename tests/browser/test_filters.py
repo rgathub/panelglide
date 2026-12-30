@@ -1,8 +1,9 @@
 """More details to find comics by, filters that are kept, and one's own columns of Calibre."""
 import json
+import re
 
 import pytest
-from screen import again_with, button, chips, edit, expect, row, shelf, show, shows, soon, sort, wait_until
+from screen import again_with, button, chips, edit, expect, row, row_of, shelf, show, shows, soon, sort, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -92,7 +93,7 @@ def test_own_columns(page, server):
     shows(page, ["Plain"])
     page.goto(server.url + "/#/settings/libraries")
     page.get_by_text("Calibre columns").click()
-    page.get_by_role("checkbox", name="Everyone sees Read").check()
+    page.get_by_role("combobox", name="Who sees Read").select_option("Everyone")
     wait_until(lambda: server.store.get("columns:main") == ["Read"])
     button(page, "Mark 1 as finished").click()
     assert not row(server, "Plain")["finished"]        # it asks
@@ -100,6 +101,23 @@ def test_own_columns(page, server):
     expect(page.get_by_text("1 title marked as finished")).to_be_visible()
     assert soon(lambda: row(server, "Plain")["finished"])
     assert not row(server, "East 1")["finished"]
+
+
+@pytest.mark.parametrize("width", [1440, 375])
+def test_a_column_that_nobody_sees(page, server, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    tell(server, "Plain", own={"Read": True, "Shelf": ["Up"]})
+    page.goto(server.url + "/#/settings/libraries")
+    page.get_by_text("Calibre columns").click()
+    expect(button(page, "Mark 1 as finished")).to_be_visible()
+    page.get_by_role("combobox", name="Who sees Read").select_option("Nobody")
+    expect(button(page, "Mark 1 as finished")).to_have_count(0)
+    expect(page.get_by_role("combobox", name="Who sees Read")).to_have_value("nobody")
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    page.goto(server.url + "/#/library")
+    page.get_by_role("button", name=re.compile("^Show: ")).click()
+    expect(row_of(page, "own Shelf")).to_be_visible()
+    expect(row_of(page, "own Read")).to_have_count(0)
 
 
 @pytest.mark.parametrize("width", [1440, 375])

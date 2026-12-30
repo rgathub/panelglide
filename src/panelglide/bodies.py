@@ -260,10 +260,10 @@ class Panels(BaseModel):
 class SeriesDirection(Direction):
     library: str = Field(max_length=100)
     key: str = Field(max_length=1000)
-class Opened(BaseModel):
-    """One's own column of Calibre, and whether everyone sees it."""
+class Seen(BaseModel):
+    """One's own column of Calibre, and who sees it."""
     name: str = Field(max_length=1000)
-    open: bool
+    seen: Literal["admins", "everyone", "nobody"]
 class Column(BaseModel):
     name: str = Field(max_length=1000)
 class OneFilter(BaseModel):
