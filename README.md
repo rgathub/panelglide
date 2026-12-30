@@ -392,7 +392,7 @@ What to know before an update is in the [release notes](https://github.com/rgath
 
 ## Match
 
-On a comic's Edit details, Match looks the comic up online and fills in what you tick. Nothing is saved until you press Save, and what you take stays a correction, as if you had typed it.
+On a comic's Edit details, Match looks the comic up online and fills in what you tick. Nothing is saved until you press Save, and what you take stays a correction, as if you had typed it. Match then says where the details were looked up the last time, and when, until you use everything the file says again.
 
 - **Google Books** needs a free API key, in `PANELGLIDE_GOOGLE_KEY`: in the [Google Cloud console](https://console.cloud.google.com/apis/library/books.googleapis.com), turn on the Books API for a project, then make an API key under Credentials. It knows collected editions and graphic novels best.
 - **Comic Vine** needs a free API key from [comicvine.gamespot.com/api](https://comicvine.gamespot.com/api), in `PANELGLIDE_COMICVINE_KEY`. It knows single issues and series.

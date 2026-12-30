@@ -147,6 +147,18 @@ def test_a_name_that_an_address_does_not_know(agent, client, store):
     assert TestClient(client.app).get("/api/v1/openapi.json", params={"x": 1}).status_code == 200
 
 
+def test_where_details_are_from(agent, good):
+    path = f"comics/{good}/details"
+    assert agent.get(path).json()["match"] is None
+    after = agent.patch(path, json={"year": 2007, "match": {"provider": "comicvine", "id": "111970"}}).json()
+    assert after["year"] == 2007 and {**after["match"], "at": ""} == {"provider": "comicvine", "name": "Comic Vine", "id": "111970", "at": ""} and after["match"]["at"].endswith("Z")
+    assert agent.patch(path, json={"title": "Typed"}).json()["match"] == after["match"]
+    assert agent.patch(path, json={"match": {"provider": "metron", "id": "34760"}}).json()["match"]["name"] == "Metron"       # alone, for what was saved before
+    refused(agent.patch(path, json={"year": 1990, "match": {"provider": "none", "id": "1"}}), 422)
+    assert agent.get(path).json()["year"] == 2007
+    assert agent.patch(path, json={"reset": ["title", "year"]}).json()["match"] is None
+
+
 def test_details(agent, store, good):
     before = agent.get(f"comics/{good}/details").json()
     assert before["title"] == "Good, Vol. 1" and before["corrected"] == [] and before["panels"] == "waiting" and before["cover"] == "found"

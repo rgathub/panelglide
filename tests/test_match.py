@@ -10,6 +10,7 @@ from helpers import person, rows, sign_in
 
 from panelglide.fetch import FetchError
 from panelglide.match import CACHE_MOST, CACHE_SECONDS, MatchError, Providers
+from panelglide.store import Store
 from panelglide.web import Scanner, create_app
 
 GOOGLE = {"items": [{"id": "g1", "volumeInfo": {
@@ -155,6 +156,44 @@ def test_matching_a_comic(app, store):
     assert answer.status_code == 200 and answer.json()[0]["title"] == "The Long Night"
     assert c.get(f"/api/comics/{key}/match", params={"provider": "comicvine", "q": "x"}).status_code == 409
     assert c.get("/api/comics/nothing/match", params={"provider": "google", "q": "x"}).status_code == 404
+
+
+def test_where_details_were_looked_up_is_remembered(app, store):
+    c = app()
+    key = next(iter(rows(store).values()))["id"]
+
+    def save(**body):
+        return c.put(f"/api/comics/{key}/details", json=body).status_code
+
+    def matched():
+        return c.get(f"/api/comics/{key}/details").json()["matched"]
+    assert matched() is None and save(publisher="Typed") == 204 and matched() is None
+    start = time.time()
+    assert save(publisher="Big House", matched={"provider": "google", "id": "g1"}) == 204
+    first = matched()
+    assert first["name"] == "Google Books" and start <= first["at"] <= time.time() and store.matched(key)["id"] == "g1"
+    assert save(year=2001) == 204 and matched() == first          # what is typed later does not change it
+    assert save(year=2002, matched={"provider": "metron", "id": "7"}) == 204 and matched()["name"] == "Metron"      # the last one
+    assert save(matched={"provider": "elsewhere", "id": "1"}) == 422 and save(matched={"provider": "google", "id": ""}) == 422
+    assert save(back=["publisher"]) == 204 and matched()["name"] == "Metron"
+    assert save(back=["year"]) == 204 and matched() is None       # nothing of it is left
+    was = c.get(f"/api/comics/{key}/details").json()["values"]["publisher"]
+    assert save(publisher="Big House", matched={"provider": "google", "id": "g1"}) == 204 and matched()
+    assert save(publisher=was) == 204 and matched() is None       # typed as the file says it
+    assert save(publisher="Typed") == 204 and save(publisher=was, matched={"provider": "google", "id": "g1"}) == 204 and matched() is None      # found, but as the file says it
+    assert save(matched={"provider": "google", "id": "g1"}) == 204 and matched() is None        # nothing is from there
+    store.set_own_cover(key, b"picture")
+    assert save(matched={"provider": "google", "id": "g1"}) == 204 and save(publisher=was) == 204 and matched()     # the cover is left
+    assert save(cover_page=None) == 204 and matched() is None
+    assert c.put("/api/details/rows", json={"rows": [{"id": key, "year": 1999, "matched": {"provider": "google", "id": "g1"}}]}).status_code == 422
+    assert person(c).get(f"/api/comics/{key}/details").status_code == 403
+
+
+def test_a_database_from_before_matches_were_remembered(tmp_path):
+    with Store(tmp_path).db() as db:
+        db.execute("DROP TABLE matched")
+        db.execute("PRAGMA user_version=41")
+    assert Store(tmp_path).matched("x") is None
 
 
 def test_google_needs_a_key():

@@ -1,8 +1,12 @@
 """Looking up the details of many titles: suggestions, which a person accepts or refuses."""
+import io
+
 import pytest
 from fastapi.testclient import TestClient
 from helpers import person, sign_in, with_info
+from PIL import Image
 
+from panelglide.fetch import FetchError
 from panelglide.lookup import Lookup, sure
 from panelglide.match import MatchError, TooMany, _result
 from panelglide.web import Scanner, create_app
@@ -94,11 +98,41 @@ def test_accept_and_refuse(client, known):
     assert (entry["action"], entry["about"], entry["count"]) == ("details", client.get(f"/api/comics/{a}").json()["title"], 1)
     assert one(client, "One")["publisher"] == "Tor" and one(client, "One")["year"] is None
     assert "publisher" in client.get(f"/api/comics/{a}/details").json()["found"]       # a correction, which can be undone
+    matched = [client.get(f"/api/comics/{key}/details").json()["matched"] for key in (a, b)]
+    assert matched[0]["name"] == "Google Books" and matched[1] is None
     assert client.post("/api/lookup/refuse", json={"comics": [b]}).status_code == 204
     assert found(client) == {} and one(client, "Three")["publisher"] == ""
     known.asked.clear()
     assert ask(client, "Three")["added"] == 0 and not known.asked        # it was refused
     assert ask(client, "Three", again=True)["added"] == 1 and "Three" in found(client)
+
+
+def test_accepting_what_the_title_has_already_is_no_match(client, known):
+    known.answers = {"One Ann Lee": [result("1", "One")]}
+    ask(client, "One")
+    a, = ids(client, "One")
+    first = {"publisher": "Tor", "matched": {"provider": "metron", "id": "7"}}
+    assert client.put(f"/api/comics/{a}/details", json=first).status_code == 204
+    assert client.post("/api/lookup/accept", json={"titles": [{"id": a, "result": 0, "fields": ["publisher"]}]}).status_code == 200
+    assert client.get(f"/api/comics/{a}/details").json()["matched"]["name"] == "Metron"
+
+
+def test_a_cover_counts_as_a_match_only_when_it_came(client, known, monkeypatch):
+    known.answers = {f"{t} Ann Lee": [result(t, t, cover=f"https://covers.test/{t}")] for t in ("One", "Three")}
+    ask(client, "One", "Three")
+    a, b = ids(client, "One", "Three")
+    shot = io.BytesIO()
+    Image.new("RGB", (60, 90)).save(shot, "JPEG")
+
+    def fetched(address):
+        if address.endswith("Three"):
+            raise FetchError("it did not come")
+        return shot.getvalue()
+    monkeypatch.setattr("panelglide.fetch.picture", fetched)
+    taken = [{"id": key, "result": 0, "fields": ["cover"]} for key in (a, b)]
+    assert client.post("/api/lookup/accept", json={"titles": taken}).json() == {"no_cover": [b]}
+    matched = [client.get(f"/api/comics/{key}/details").json()["matched"] for key in (a, b)]
+    assert matched[0]["name"] == "Google Books" and matched[1] is None
 
 
 def test_what_is_there_is_not_asked_for(client, known):

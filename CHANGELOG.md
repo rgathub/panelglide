@@ -8,6 +8,7 @@ Added:
 - Auto-read, for comics: press ▶ in the controls, or P, and the panels or pages go on by themselves, large ones slower than small ones. Its speed is under ⋮. A tap pauses it.
 - How dark it is around the panel can be set under ⋮ in the reader, from 0 to 100%.
 - For scripts and AI agents with an admin key, the [API](API.md#managing-the-library) can say how sure the panel finder must be to split a page in a library, and that names which differ only a little are meant to differ.
+- PanelGlide remembers where the details of a title were looked up, and when: Edit details, Match says it, and so does the API. It is not known for titles that were matched before this version.
 - Settings, Activity shows admins who changed what in the last 90 days: titles, users, keys, libraries and settings, also what an app did with a key, and wrong passwords. What people read is not in it.
 - `PANELGLIDE_LOG_LEVEL` chooses how much the container's log says, from `debug` to `error`.
 

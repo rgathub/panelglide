@@ -81,9 +81,9 @@ def add(app, parts):
             raise HTTPException(404, "One of these suggestions is not there any more, so nothing was saved")
         audit.note(request, store.comic(saved[0])["title"] if saved else None, len(saved))
         failed = []
-        for comic_id, address in covers:
+        for comic_id, address, source in covers:
             try:
-                store.set_own_cover(comic_id, picture(fetch.picture(address)))
+                store.set_own_cover(comic_id, picture(fetch.picture(address)), source)
             except (fetch.FetchError, ArchiveError):
                 failed.append(comic_id)
         return {"no_cover": failed}

@@ -63,6 +63,10 @@ def _near(own, r):
     return bare(r["title"]) == bare(own["title"]), bool(own["series"]) and bare(r["series"]) == bare(series_name(own["series"])) and r["series_index"] == own["series_index"]
 
 
+def _source(result):
+    return result["provider"], result["id"]
+
+
 class Lookup:
     def __init__(self, store, providers, pause=PAUSE, gap=GAP):
         self.store, self.providers, self.pause, self.gap = store, providers, pause, gap if pause else 0
@@ -226,7 +230,8 @@ class Lookup:
         return [f for f in lacking(now, json.loads(row["wanted"])) if result[f] not in (None, "", [])]
 
     def accept(self, me, titles=(), every_sure=False, saved=None):
-        """Save these. Returns [comic id, address] of the covers to fetch, or None if one is not suggested to this user. `saved` gets their ids."""
+        """Save these. Returns [comic id, address, (provider, id)] of the covers to fetch, or None if one is not suggested to this user.
+        `saved` gets their ids."""
         with self.store.db() as db:
             asked = {t["id"]: t for t in titles}
             chosen = [(r["comic_id"], self._fields(r, now, results[0]), results[0]) if every_sure else
@@ -244,12 +249,18 @@ class Lookup:
                 some["series"] = r["series"]
             changes.append(some)
         ids = [c for c, _, _ in chosen]
-        if ids and not self.store.edit(me, ids, lambda i, now: changes[i]):
+        new = set()
+
+        def change(i, now):
+            if any(not details._same(f, now[f], v) for f, v in changes[i].items()):
+                new.add(i)
+            return changes[i]
+        if ids and not self.store.edit(me, ids, change, source=lambda i: _source(chosen[i][2]) if i in new else None):
             return None
         self._mark(ids, "done")
         if saved is not None:
             saved.extend(ids)
-        return [(c, r["cover"]) for c, fields, r in chosen if "cover" in fields and r["cover"]]
+        return [(c, r["cover"], _source(r)) for c, fields, r in chosen if "cover" in fields and r["cover"]]
 
     def refuse(self, me, comics):
         with self.store.db() as db:

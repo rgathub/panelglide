@@ -595,6 +595,7 @@
   "Marked as finished, {{count}} pages left._one": "Marqué comme terminé, {{count}} page restante.",
   "Marked as finished, {{count}} pages left._other": "Marqué comme terminé, {{count}} pages restantes.",
   "Match": "Identifier",
+  "Matched with {{name}} on {{date}}.": "Identifié avec {{name}} le {{date}}.",
   "Mature 17+": "Public averti 17+",
   "May download comics they see, as files": "Peut télécharger les BD visibles, sous forme de fichiers",
   "May edit details, for everyone": "Peut modifier les détails, pour tout le monde",

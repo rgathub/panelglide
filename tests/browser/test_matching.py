@@ -67,6 +67,45 @@ def test_a_match_fills_the_form_and_saves_nothing_by_itself(page, server):
     expect(window(page)).to_have_count(0)
     saved = server.store.details(key)[0]
     assert (saved["publisher"], saved["year"], saved["title"]) == ("Big House", 2011, "West 1")
+    assert server.store.matched(key)["provider"] == "google"
+    open_form(page, server, "West 1")
+    window(page).get_by_role("tab", name="Match").click()
+    expect(window(page).get_by_text("Matched with Google Books on")).to_be_visible()
+
+
+def test_a_match_that_was_not_kept_is_not_remembered(page, server):
+    page.route("**/api/pictures", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=blue()))
+    turn_google_on(page, server)
+    key = open_form(page, server, "West 1")
+    edit = window(page)
+    edit.get_by_role("tab", name="Match").click()
+    edit.get_by_role("button", name="Search").click()
+    edit.get_by_role("button", name="Pick The Long Night, 2011").click()
+    for name in ("Title", "Authors", "Description", "Cover", "Year"):
+        edit.get_by_role("checkbox", name=name).uncheck()
+    edit.get_by_role("button", name="Apply").click()
+    box(page, "Publisher").fill("Other")
+    box(page, "Year").fill("1987")
+    edit.get_by_role("button", name="Save", exact=True).click()
+    expect(edit.get_by_text("Saved", exact=True)).to_be_visible()
+    assert server.store.details(key)[0]["year"] == 1987 and server.store.matched(key) is None
+
+
+def test_a_cover_alone_is_a_match_too(page, server):
+    page.route("**/api/pictures", lambda r: r.fulfill(status=200, content_type="image/jpeg", body=blue()))
+    turn_google_on(page, server)
+    key = open_form(page, server, "West 1")
+    edit = window(page)
+    edit.get_by_role("tab", name="Match").click()
+    edit.get_by_role("button", name="Search").click()
+    edit.get_by_role("button", name="Pick The Long Night, 2011").click()
+    expect(edit.get_by_role("checkbox", name="Cover")).to_be_checked()
+    for name in ("Title", "Authors", "Description", "Publisher", "Year"):
+        edit.get_by_role("checkbox", name=name).uncheck()
+    edit.get_by_role("button", name="Apply").click()
+    edit.get_by_role("button", name="Save", exact=True).click()
+    expect(edit.get_by_text("Saved", exact=True)).to_be_visible()
+    assert server.store.matched(key)["id"] == "g1" and server.store.comic(key)["own_cover"]
 
 
 def test_saving_before_apply_does_not_lose_what_is_ticked(page, server):

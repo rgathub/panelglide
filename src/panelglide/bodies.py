@@ -307,6 +307,10 @@ class Shared(BaseModel):
     publisher: Publisher = ""
     year: Year = None
     language: Language = ""
+class Source(BaseModel):
+    """What was found for a title, where."""
+    provider: Literal["google", "comicvine", "metron"]
+    id: str = Field(min_length=1, max_length=200)
 class Details(Shared):
     title: Title = ""
     authors: Names = []
@@ -322,6 +326,7 @@ class Details(Shared):
     cover_page: int | None = None
     version: str = ""       # of the file the cover page was chosen from
     back: list[Literal[FIELDS]] = []        # to what was found
+    matched: Source | None = None       # where these details are from, if they were looked up now
 class Sent(BaseModel):
     """What is known about a comic that is uploaded, for its folder and its details."""
     title: Annotated[str, _line("title", 500, needed=True)]
@@ -337,6 +342,7 @@ class NewUpload(BaseModel):
 class Row(Details):
     id: str
     cover_page: None = None
+    matched: None = None
 class Rows(BaseModel):
     rows: list[Row] = Field(min_length=1, max_length=100_000)
 class Switch(BaseModel):
