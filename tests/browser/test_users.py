@@ -130,7 +130,8 @@ def test_someone_else_signs_in_over_an_open_comic(page, server):
     expect(page.get_by_role("dialog", name="Sign in")).to_be_visible()
     sign_in(page, NEW, "Kid")
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
-    assert "West" not in page.content()
+    shown = []      # the app loads itself again for another user, and cannot be read at that moment
+    assert soon(lambda: shown.append(page.content()) or True) and "West" not in shown[0]
     page.wait_for_timeout(1500)
     with server.store.db() as db:
         assert not db.execute("SELECT 1 FROM progress").fetchone() and not db.execute("SELECT 1 FROM reading").fetchone()
@@ -265,7 +266,7 @@ def test_add_switch_and_remove_a_library(page, server):
     expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")      # the only folder
     page.get_by_label("Name", exact=True).fill("Manga")
     page.get_by_role("button", name="Add library").click()
-    expect(page.get_by_role("status")).to_have_text("Added Manga. Its comics appear as the folder is scanned. Panels are not found in it until you switch that on under Panel finder.")
+    expect(page.locator("form.add-library").get_by_role("status")).to_have_text("Added Manga. Its comics appear as the folder is scanned. Panels are not found in it until you switch that on under Panel finder.")
     expect(page.get_by_role("listitem").filter(has_text="Manga")).to_contain_text("1 comic", timeout=12_000)
     expect(page.get_by_text("Folder comics")).to_have_count(0)      # named as its folder
     switch = page.get_by_role("combobox", name="Library")
@@ -421,7 +422,7 @@ def test_a_library_in_a_new_folder(page, server):
     page.get_by_label("Name", exact=True).fill("For the kids")
     page.get_by_role("button", name="Add library").click()
     expect(page.get_by_text("Folder Kids, 0 comics")).to_be_visible()
-    expect(page.get_by_role("status")).to_have_text("Added For the kids, in the new folder Kids. Put comics in it, or upload them. Panels are not found in it until you switch that on under Panel finder.")
+    expect(page.locator("form.add-library").get_by_role("status")).to_have_text("Added For the kids, in the new folder Kids. Put comics in it, or upload them. Panels are not found in it until you switch that on under Panel finder.")
     assert (server.folders.mount / "Kids").is_dir()
     expect(page.get_by_label("Folder", exact=True)).to_have_value("manga")      # the form starts again
     page.get_by_label("Folder", exact=True).select_option(label="New folder…")
