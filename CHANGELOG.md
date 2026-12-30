@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+Added:
+
+- Panels can go from one PanelGlide to another, with what was corrected by hand: export those of a comic in Edit details, Files, or of a library in Settings, Libraries, and import them on the other one. Comics are recognized by their pages, whatever the files are called, and you see what is imported before anything is saved. The [format](PANELS.md) is described for other programs, and the [API](API.md#managing-the-library) can do it too.
+
 ## [2.1.1] - 2026-12-30
 
 Added:

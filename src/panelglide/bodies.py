@@ -269,6 +269,13 @@ class Panels(BaseModel):
         if (self.mode == "panels") != bool(self.panels):
             raise ValueError("a page in panels needs at least one, and a whole page none")
         return self
+class Confirmed(BaseModel):
+    """A comic whose pages are others, but which the admin says is the same."""
+    entry: int = Field(ge=0, description="Of the file, as the preview has it")
+    comic: str = Field(max_length=100)
+class PanelImport(BaseModel):
+    comic: str | None = Field(None, max_length=100, description="Only for this comic, as in the preview")
+    confirmed: list[Confirmed] = Field([], max_length=20_000, description="Of those that are `unsure`, the ones to import")
 class SeriesDirection(Direction):
     library: str = Field(max_length=100)
     key: str = Field(max_length=1000)

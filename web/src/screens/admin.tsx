@@ -11,6 +11,7 @@ import { replace, to, useScroll } from "../route";
 import { Say } from "../say";
 import { size } from "../time";
 import type { Genres, LeftOut, Libraries, Me, Seen, Tag, User } from "../types";
+import { ImportPanels } from "./panels";
 import { createTag } from "./tags";
 import { Doom, MOST, type Refusal } from "./trash";
 
@@ -415,6 +416,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
                 <button type="button" class={l.error && !l.scanning ? "button main" : "button"} aria-label={t("Rescan {{name}}", { name: l.name })} title={t("Looks for new, changed and moved files, and reads their details again. Where the panel finder is on, it also finds the panels again of comics that another finder did, or one from before version 1.4")} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id); }}>{l.in_line ? t("Waiting") : l.scanning ? t("Scanning") : t("Rescan")}</button>
                 {l.finding && <button type="button" class="button" aria-label={t("Rescan {{name}} without finding panels", { name: l.name })} title={t("Looks for files and details only. The panels of new and changed comics wait until you press Rescan, or Find panels on the page of one")} disabled={l.scanning} onClick={(e) => { e.currentTarget.closest("li")!.focus({ preventScroll: true }); void look(l.id, false); }}>{t("Rescan without panels")}</button>}
                 {!!l.books && <button type="button" class="button" aria-label={l.chapters?.active ? t("Stop finding chapters in {{name}}", { name: l.name }) : t("Find chapters in {{name}}", { name: l.name })} onClick={() => chapters(l.id, !l.chapters?.active)}>{l.chapters?.active ? t("Stop") : t("Find chapters")}</button>}
+                {!!l.comics && <a class="button" href={`/api/libraries/${encodeURIComponent(l.id)}/panels/file`} download aria-label={t("Export the panels of {{name}}", { name: l.name })} title={t("As a file for another PanelGlide with the same comics")}>{t("Export panels")}</a>}
                 <Renamed name={l.name} onName={async (name) => { await api(`libraries/${l.id}`, { method: "PUT", body: { name } }); await update(); }} />
                 <Asking button={t("Remove")} what={t("Remove {{name}}", { name: l.name })} sure={t("Remove {{name}}", { name: l.name })} onYes={async () => { await api(`libraries/${l.id}`, { method: "DELETE" }); await update(); }}>{t("This hides its comics for everyone. The files stay, and so does what was read: adding the folder again brings it back. Who may see it is then to be chosen again.")}</Asking>
               </div>
@@ -432,6 +434,11 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
           </select></label>
       </section>
       <AddLibrary data={data} onAdded={update} />
+      <section>
+        <h2>{t("Panels from another PanelGlide")}</h2>
+        <p>{t("If another PanelGlide has the same comics, its panels and corrections can be used here, so they need not be found again. Comics are recognized by their pages, whatever the files are called. You see what is imported before anything is saved.")}</p>
+        <ImportPanels onDone={() => void update()} />
+      </section>
       <section>
         <h2>{t("EPUB files")}</h2>
         <p>{t("An EPUB can be a comic or a book. PanelGlide looks inside: one that is nearly all pictures is a comic, and gets its panels found like any other. The rest are books, and open as text. If one is taken for the wrong kind, change it in Edit details. Only files that cannot be opened are left out, and an EPUB of a comic that is there as CBZ or CBR too.")}</p>

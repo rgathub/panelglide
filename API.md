@@ -427,6 +427,35 @@ As they were found, again. `version` goes in the address.
 
 Finds them again, before those of other comics. Answers 202.
 
+### `GET /api/v1/comics/{comic_id}/panels/export`
+
+The panels as a file for another PanelGlide. [PANELS.md](PANELS.md) describes it. 409 while there are none.
+
+### `GET /api/v1/libraries/{library_id}/panels/export`
+
+A ZIP with such a file for each comic in the library that has panels.
+
+### `POST /api/v1/panels/imports`
+
+Send one of these files, JSON or ZIP, as the body. Answers 201 with the `id` of the import and `entries`, one for each comic in the file: `entry` (its number), `title`, `series`, `number`, `state` and `comics`, those in your library that it is for. No panels are saved yet. `state` is
+
+- `ready`: the pages are the same,
+- `same`: nothing would change,
+- `unsure`: a comic with this name, but other pages. Only imported if you confirm it,
+- `missing`: not in your library,
+- `double`: another entry in the file is used for the same comic, as it has more of its pages or corrections,
+- `broken`: cannot be used.
+
+Each of the `comics` has `id`, `title`, `pages` (how many get panels), `of` (how many it has), `changes`, `corrected` and `kept` (pages that keep their correction). With `?comic=` it is only for that one, whatever the file calls it. 413 if it is larger than 100 MB.
+
+### `POST /api/v1/panels/imports/{import_id}`
+
+Imports it: `{"confirmed": [{"entry": 3, "comic": "…"}]}`, or `{}` for only those that are `ready`. If you sent `?comic=`, say it here again: `{"comic": "…"}`. Answers with `comics`, how many changed. The file is gone then. One that is never imported goes after a day.
+
+### `DELETE /api/v1/panels/imports/{import_id}`
+
+Throws the file away.
+
 ### `PUT /api/v1/comics/{comic_id}/direction`
 
 `{"direction": "rtl"}` or `ltr`.

@@ -230,7 +230,7 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
           onTab("details");
         }} />
       </div>
-      {tab === "files" && <FilesTab id={id} onDeleted={onDeleted} />}
+      {tab === "files" && <FilesTab id={id} kind={details.kind} onDeleted={onDeleted} />}
       {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
       <Leaving changed={any} />
       <div class="actions saving">

@@ -5589,6 +5589,400 @@
         }
       }
     },
+    "/api/v1/comics/{comic_id}/panels/export": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "The panels as a file for another PanelGlide",
+        "operationId": "exportPanels",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The format is in PANELS.md",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The panels have not been found yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/libraries/{library_id}/panels/export": {
+      "get": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "The panels of all comics in a library, as a ZIP with a file for each",
+        "operationId": "exportLibraryPanels",
+        "parameters": [
+          {
+            "name": "library_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Library Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The format is in PANELS.md",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/panels/imports": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Send a file with panels, and see which comics it is for. No panels are saved",
+        "operationId": "previewPanels",
+        "parameters": [
+          {
+            "name": "comic",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only for this comic",
+              "title": "Comic"
+            },
+            "description": "Only for this comic"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "This file is too large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "This is not a file with panels",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/panels/imports/{import_id}": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Import the panels of a file that was sent. A correction made here is never replaced",
+        "operationId": "importPanels",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PanelImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelsImported"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This file is not here any more",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Throw away a file that was sent",
+        "operationId": "forgetPanels",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This file is not here any more",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comics/{comic_id}/direction": {
       "put": {
         "tags": [
@@ -8212,6 +8606,28 @@
         ],
         "title": "Comics"
       },
+      "Confirmed": {
+        "properties": {
+          "entry": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Entry",
+            "description": "Of the file, as the preview has it"
+          },
+          "comic": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Comic"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entry",
+          "comic"
+        ],
+        "title": "Confirmed",
+        "description": "A comic whose pages are others, but which the admin says is the same."
+      },
       "Contents": {
         "properties": {
           "version": {
@@ -10004,6 +10420,177 @@
         ],
         "title": "Panel",
         "description": "Fractions of the page."
+      },
+      "PanelEntry": {
+        "properties": {
+          "entry": {
+            "type": "integer",
+            "title": "Entry",
+            "description": "Its number in the file"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "series": {
+            "type": "string",
+            "title": "Series"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "same",
+              "unsure",
+              "missing",
+              "double",
+              "broken"
+            ],
+            "title": "State",
+            "description": "`ready`: the pages are the same. `same`: nothing would change. `unsure`: a comic with this name, but other pages, which is only imported if it is confirmed. `missing`: not in the library. `double`: another entry is used for the same comic. `broken`: cannot be used"
+          },
+          "comics": {
+            "items": {
+              "$ref": "#/components/schemas/PanelsFor"
+            },
+            "type": "array",
+            "title": "Comics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entry",
+          "title",
+          "series",
+          "number",
+          "state",
+          "comics"
+        ],
+        "title": "PanelEntry"
+      },
+      "PanelImport": {
+        "properties": {
+          "comic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comic",
+            "description": "Only for this comic, as in the preview"
+          },
+          "confirmed": {
+            "items": {
+              "$ref": "#/components/schemas/Confirmed"
+            },
+            "type": "array",
+            "maxItems": 20000,
+            "title": "Confirmed",
+            "description": "Of those that are `unsure`, the ones to import",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "PanelImport"
+      },
+      "PanelPreview": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Of the file. It is kept for a day"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PanelEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entries"
+        ],
+        "title": "PanelPreview"
+      },
+      "PanelsFor": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages",
+            "description": "How many of its pages the file has panels for"
+          },
+          "of": {
+            "type": "integer",
+            "title": "Of",
+            "description": "How many pages it has"
+          },
+          "changes": {
+            "type": "integer",
+            "title": "Changes",
+            "description": "How many pages would be different after the import"
+          },
+          "corrected": {
+            "type": "integer",
+            "title": "Corrected",
+            "description": "How many of them somebody corrected on the other instance"
+          },
+          "kept": {
+            "type": "integer",
+            "title": "Kept",
+            "description": "How many pages keep the correction that they have here"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "pages",
+          "of",
+          "changes",
+          "corrected",
+          "kept"
+        ],
+        "title": "PanelsFor"
+      },
+      "PanelsImported": {
+        "properties": {
+          "comics": {
+            "type": "integer",
+            "title": "Comics",
+            "description": "How many comics have other panels now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comics"
+        ],
+        "title": "PanelsImported"
       },
       "Part": {
         "properties": {

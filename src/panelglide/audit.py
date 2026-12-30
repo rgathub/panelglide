@@ -32,6 +32,7 @@ WHAT = {
     "POST /api/libraries/{library_id}/contents": "contents", "DELETE /api/libraries/{library_id}/contents": "contents",
     "PUT /api/comics/{comic_id}/kind": "details", "PUT /api/v1/comics/{comic_id}/kind": "details",
     "PUT /api/comics/{comic_id}/direction": "direction", "PUT /api/series/direction": "direction", "PUT /api/v1/comics/{comic_id}/direction": "direction",
+    "POST /api/panels/files/{key}": "panels-import", "POST /api/v1/panels/imports/{import_id}": "panels-import",
     "PUT /api/comics/{comic_id}/pages/{number}/panels": "panels", "DELETE /api/comics/{comic_id}/pages/{number}/panels": "panels",
     "PUT /api/v1/comics/{comic_id}/panels/{page}": "panels", "DELETE /api/v1/comics/{comic_id}/panels/{page}": "panels",
     "POST /api/comics/{comic_id}/process": "find-panels", "POST /api/v1/comics/{comic_id}/panels/find": "find-panels",
@@ -70,13 +71,14 @@ LEFT_OUT = {
     "POST /api/pictures", "POST /api/trash/look", "POST /api/v1/trash/preview", "POST /api/details/export", "POST /api/list", "POST /api/libraries/{library_id}/read",
     "POST /api/uploads", "PUT /api/uploads/{upload_id}", "PUT /api/uploads/{upload_id}/files/{name}", "DELETE /api/uploads/{upload_id}",
     "POST /api/v1/uploads", "PUT /api/v1/uploads/{upload_id}", "DELETE /api/v1/uploads/{upload_id}",
+    "POST /api/panels/files", "DELETE /api/panels/files/{key}", "POST /api/v1/panels/imports", "DELETE /api/v1/panels/imports/{import_id}",
     "POST /api/scan", "POST /api/v1/scan", "POST /api/libraries/{library_id}/scan", "POST /api/v1/libraries/{library_id}/scan",
     "POST /api/lookup", "DELETE /api/lookup", "POST /api/lookup/refuse", "POST /api/authors/lookup", "DELETE /api/authors/lookup",
     "PUT /api/checkup/kept", "PUT /api/checkup/apart", "POST /api/v1/checkup/keep", "POST /api/v1/checkup/apart",
 }
 # What one can look for: the titles, the people, and how the app is set up
 GROUPS = {
-    "titles": ("trash", "trash-back", "trash-empty", "clear", "file-delete", "upload", "details", "cover", "contents", "direction", "panels", "find-panels", "names", "author"),
+    "titles": ("trash", "trash-back", "trash-empty", "clear", "file-delete", "upload", "details", "cover", "contents", "direction", "panels", "panels-import", "find-panels", "names", "author"),
     "people": ("sign-in", FAILED, "own-password", "key-add", "key-delete", "user-add", "user-change", "user-delete", "access"),
     "setup": ("library-add", "library-change", "library-delete", "settings"),
 }
