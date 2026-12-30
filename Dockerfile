@@ -21,10 +21,11 @@ RUN apt-get update \
     $([ "$GPU" = intel ] && echo intel-opencl-icd) \
  && rm -rf /var/lib/apt/lists/*
 # The Intel build of ONNX Runtime has no release for Ubuntu's own Python 3.14
-COPY --from=uv /uv /usr/local/bin/
-RUN uv venv --python 3.13 /venv
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv uv venv --python 3.13 /venv
 COPY requirements/image-$GPU.txt /tmp/requirements.txt
-RUN uv pip install --require-hashes -r /tmp/requirements.txt
+# ONNX Runtime asks for more than it uses to run a model. tools/check_image.sh checks that nothing it needs is missing
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv uv pip install --require-hashes -r /tmp/requirements.txt \
+ && uv pip uninstall $([ "$GPU" = intel ] && echo sympy mpmath || echo nvidia-cufft nvidia-nvjitlink)
 
 # The dictionary for books. Another release: change it in tools/dictionary.py too
 FROM base AS words

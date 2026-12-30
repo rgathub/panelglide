@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+Changed:
+
+- The Docker images are smaller, those for an NVIDIA GPU by about 230 MB to download: parts that PanelGlide never uses are left out.
+
 ## [2.0.2] - 2026-12-29
 
 There is no 2.0.1: a test stopped it before it was published.

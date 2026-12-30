@@ -36,6 +36,13 @@ if sys.argv[1] == "OpenVINOExecutionProvider":      # which also needs its own l
     model = str(Path(onnxruntime.__file__).parent / "datasets" / "sigmoid.onnx")
     used = onnxruntime.InferenceSession(model, providers=[(sys.argv[1], {"device_type": "CPU"})]).get_providers()
     assert used[0] == sys.argv[1], used
+if sys.argv[1] == "CUDAExecutionProvider":      # without a GPU here: at least all it needs is there, but for the driver's own library
+    home = Path(onnxruntime.__file__).parents[1]
+    needs = subprocess.run(["ldd", str(home / "onnxruntime/capi/libonnxruntime_providers_cuda.so")], capture_output=True, text=True, check=True,
+                           env={"LD_LIBRARY_PATH": f"{home}/nvidia/cu13/lib:{home}/nvidia/cudnn/lib", "PATH": "/usr/bin:/bin"}).stdout
+    assert "libcublas.so" in needs, needs
+    lost = [line.split()[0] for line in needs.splitlines() if "not found" in line and "libcuda.so" not in line]
+    assert not lost, f"libraries for the GPU are missing: {lost}"
 assert "Rar5" in subprocess.run(["7z", "i"], capture_output=True, text=True, check=True).stdout, "no RAR support"
 # The worker process notes its state when it starts
 for _ in range(60):
