@@ -62,6 +62,7 @@ def add(app, parts):
         if found := store.key_user(sent(request)):
             if found["key_admin"] and not api.owns(request):        # an e-reader never needs one
                 raise HTTPException(403, "This is an admin key, which only opens the API. Make a user key for this app")
+            request.state.me = found      # for the activity log
             return found
         raise HTTPException(401, "This needs a key. Make one in PanelGlide: Settings, Account", ASK)
 

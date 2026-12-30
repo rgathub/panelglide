@@ -374,6 +374,10 @@ The admin can delete any title: with Delete on its page, or several with Select 
 - The trash is a folder `.panelglide-trash` in the library's own folder, so files are only moved there. Nothing is put back in the place of another file.
 - The app must be able to write to the folder. Mounted with `:ro`, nothing can be deleted.
 
+### Activity
+
+Settings, Activity shows admins who changed what and when, for the last 90 days: titles that were deleted, put back, uploaded or edited, changes to users, keys, libraries and settings, signing in, and wrong passwords with the address they came from. What an app or a script did has the name of its key. What people read is not in it.
+
 ### Check-up
 
 Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, and titles without a cover file, an author, a year, a genre or tag, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. It also shows names that differ only in capitals, accents or punctuation, such as two spellings of a publisher, to make them one. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage.

@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
-from . import api, apps, routes
+from . import api, apps, audit, routes
 from .accounts import ADMIN
 from .answers import received
 from .contents import Finder
@@ -53,8 +53,8 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     trash.tidy()
     finder = Finder(store, folders)
     checks = guard(store, uploads)
-    app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.library, app.state.trash = folders.mount, trash
+    app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(audit.watch)])
+    app.state.library, app.state.trash, app.state.store = folders.mount, trash, store
 
     def may_send_much(request):
         """Whoever is signed in, and an admin key, which can upload."""
@@ -65,6 +65,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.middleware("http")
     async def headers(request, call_next):
         response = await call_next(request)
+        await audit.done(request, response)
         if response.headers.get("Cache-Control", "").startswith("private, max-age"):
             response.headers.add_vary_header("Cookie")      # what one person loaded is not for who signs in next
         response.headers["X-Content-Type-Options"] = "nosniff"

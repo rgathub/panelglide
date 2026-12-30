@@ -10,7 +10,7 @@ from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, model_validator
 
-from . import fetch
+from . import audit, fetch
 from .accounts import runs
 from .answers import matched, received, saved
 from .archive import ArchiveError
@@ -572,8 +572,10 @@ def add(serve, shared, reader, paged, parts):
 
     @do("POST", "/uploads/{upload_id}/finish", "finishUpload", "Check the file, and put it in the library", 404, 409, 422, 503, 507,
         says=broken | {409: "Part of it is still missing", 422: "It does not open as a comic or book"})
-    def finish_upload(upload_id: str, me=Depends(manager)) -> Uploaded:
+    def finish_upload(upload_id: str, request: Request, me=Depends(manager)) -> Uploaded:
+        again = (upload_id, me["id"]) in uploads.done       # the answer did not come, so it is asked twice
         done = uploads.finish(me, upload_id)
+        audit.note(request, done["name"], 0 if again or done["known"] else 1)
         return Uploaded(id=done["id"], name=done["name"], known=done["known"])
 
     @do("DELETE", "/uploads/{upload_id}", "cancelUpload", "Throw away what was sent of it", 404, 422, says=broken, status_code=204)
@@ -794,8 +796,10 @@ def add(serve, shared, reader, paged, parts):
         return paged(response, "/unreadable", [Unreadable(**{k: r[k] for k in ("library", "path", "size", "reason")}) for r in store.left_out(library)], limit, offset, library=library)
 
     @do("POST", "/missing/clear", "clearMissing", "Take titles whose file is gone off the lists", 409, 422, says={409: "The folder of the library is not there now"})
-    def clear(body: SomeComics, me=Depends(manager)) -> Cleared:
-        return Cleared(cleared=store.clear(set(body.comics), gone(folders)))
+    def clear(body: SomeComics, request: Request, me=Depends(manager)) -> Cleared:
+        cleared = store.clear(set(body.comics), gone(folders))
+        audit.some(request, cleared)
+        return Cleared(cleared=cleared)
 
     def looked(body, me):
         """What would go, and a word that stands for just that."""
@@ -810,11 +814,12 @@ def add(serve, shared, reader, paged, parts):
         return TrashPreview(items=found["titles"], total=len(found["titles"]), size=found["size"], confirm=confirm)
 
     @do("POST", "/trash", "moveToTrash", "Move titles to the trash, after a preview. They can be put back for 30 days", 409, 422, says={409: "Other files would go than in the preview, or there was none"})
-    def to_trash(body: ToTrashNow, me=Depends(manager)) -> TrashAnswer:
+    def to_trash(body: ToTrashNow, request: Request, me=Depends(manager)) -> TrashAnswer:
         doomed, _, confirm = looked(body, me)
         if confirm != body.confirm:
             raise HTTPException(409, "This is not what the preview showed. Ask for a new one, and look at it")
         moved, refused = trash.move(doomed.comics, me, [f.model_dump() for f in doomed.left_out])
+        audit.note(request, moved[0]["title"] if moved else None, len(moved))
         return TrashAnswer(moved=moved, refused=refused)
 
     @do("GET", "/trash", "listTrash", "What is in the trash, the newest first")
@@ -824,8 +829,9 @@ def add(serve, shared, reader, paged, parts):
                      total=len(found["titles"]), size=found["size"])
 
     @do("POST", "/trash/restore", "restoreFromTrash", "Put titles back where they were", 409, 422, says={409: "The libraries are being looked through at the moment"})
-    def restore(body: Keys, me=Depends(manager)) -> Restored:
+    def restore(body: Keys, request: Request, me=Depends(manager)) -> Restored:
         found = trash.back(body.keys)
+        audit.some(request, found["back"])
         return Restored(restored=found["back"], refused=found["refused"])
 
     # --- users ---

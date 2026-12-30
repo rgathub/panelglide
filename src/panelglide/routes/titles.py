@@ -4,6 +4,7 @@ from datetime import date
 
 from fastapi import Depends, HTTPException, Request, Response
 
+from .. import audit
 from ..access import rule
 from ..accounts import runs
 from ..answers import listing, page_answer, stop
@@ -111,9 +112,11 @@ def add(app, parts):
         return ids
 
     @app.put("/api/series/direction", status_code=204)
-    def series_direction(body: SeriesDirection, me=Depends(fixer)):
-        for comic_id in volumes(me, body.library, body.key):
+    def series_direction(body: SeriesDirection, request: Request, me=Depends(fixer)):
+        ids = volumes(me, body.library, body.key)
+        for comic_id in ids:
             store.set_direction(comic_id, body.direction)
+        audit.note(request, store.comic(ids[0])["title"], len(ids))
 
     @app.put("/api/series/hidden", status_code=204)
     def hide_series(body: SeriesHidden, me=Depends(user)):

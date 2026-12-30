@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import chapters
+from . import audit, chapters
 from .archive import ArchiveError, why
 from .bodies import Login, Name, Panel
 from .guard import WRONG
@@ -117,8 +117,8 @@ def add(serve, shared, reader, readable, everything, library_of, comic_model, sh
         return SignedIn(key=made["key"])
 
     @serve("DELETE", "/me/key", "signOut", "End the key that this is sent with", status_code=204)
-    def sign_out(me=Depends(reader)) -> None:
-        store.end_key(me["id"], me["key_id"])
+    def sign_out(request: Request, me=Depends(reader)) -> None:
+        audit.note(request, store.end_key(me["id"], me["key_id"]))
 
     # --- comics and books ---
 
