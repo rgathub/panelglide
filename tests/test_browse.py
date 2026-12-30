@@ -94,6 +94,8 @@ def test_the_text_of_a_book_without_the_right_to_download(client, phone, store, 
     picture = html.split('src="')[1].split('"')[0].replace("&amp;", "&")
     assert picture.startswith(f"/api/v1/comics/{book}/pictures?") and child.get(f"http://testserver{picture}").headers["content-type"] == "image/jpeg"
     assert TestClient(client.app).get(picture).status_code == 401
+    agent = TestClient(client.app, headers={"Authorization": f"Bearer {store.add_key('admin', 'Agent', None, admin=True)['key']}"})
+    assert agent.get(picture).headers["content-type"] == "image/jpeg"       # an admin key is told of names that an address does not know
     refused(child.get(f"comics/{book}/parts/2"), 404)
     refused(child.get(f"comics/{book}/pictures", params={"name": "../secret"}), 404)
     refused(child.get(f"comics/{good}/parts/0"), 422)

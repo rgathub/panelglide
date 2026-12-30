@@ -21,6 +21,7 @@ from .shelves import cover_version, put_aside
 V1 = "/api/v1"
 PROBLEM = "application/problem+json"
 IGNORED = "PanelGlide-Ignored"      # the header that names what an address does not know
+VERSION = "v"       # may be on every address, so that a new picture gets one of its own. It does nothing here
 T = TypeVar("T")
 
 
@@ -181,7 +182,7 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
         can be to change them, it is refused. Other apps may always have sent something more, so they go on as before, and a header says it."""
         route = request.scope["route"]
         takes = names.get(route.operation_id) or names.setdefault(route.operation_id, _takes(route.dependant))
-        if not (extra := [name for name in dict.fromkeys(request.query_params) if name not in takes]):
+        if not (extra := [name for name in dict.fromkeys(request.query_params) if name not in takes and name != VERSION]):
             return
         if me["key_admin"]:
             raise RequestValidationError([{"type": "extra_forbidden", "loc": ("query", extra[0][:100]), "input": None,
@@ -299,7 +300,7 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
           responses=sent("image/jpeg", "A JPEG"), response_class=Response)(page)
     serve("GET", "/comics/{comic_id}/file", "getFile", "The file as it is in the library", 403, 404, 422,
           responses=sent("application/octet-stream", "A CBZ, CBR or EPUB. Its name is in Content-Disposition"), response_class=Response)(file)
-    app.head(V1 + "/comics/{comic_id}/file", include_in_schema=False)(file)
+    app.head(V1 + "/comics/{comic_id}/file", include_in_schema=False, dependencies=[Depends(known)])(file)
 
     written = {}
 

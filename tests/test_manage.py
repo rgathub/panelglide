@@ -134,6 +134,10 @@ def test_a_name_that_an_address_does_not_know(agent, client, store):
     refused(agent.post("libraries/main/scan", params={"panel": False}), 422)
     assert store.get("scan") is None or agent.get("state").json()["scanning"] is False
     assert agent.get("comics", params={"q": "Good", "limit": 1}).status_code == 200
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    assert agent.get(f"comics/{comic}/cover", params={"v": "abc", "width": 300}).status_code == 200      # `v` can be everywhere
+    refused(agent.get("author/photo", params={"name": store.comic(comic)["authors"], "v": "abc"}), 404)
+    assert [agent.request(m, f"comics/{comic}/file", params={"x": 1}).status_code for m in ("GET", "HEAD")] == [422, 422]
     reader = with_key(client, store, admin=False)       # as before, for apps that always sent something more
     found = reader.get("comics", params={"search": "Good", "é\r\nX: 1": "x", "limit": 1})
     assert found.status_code == 200 and found.json()["total"] == reader.get("comics").json()["total"]
