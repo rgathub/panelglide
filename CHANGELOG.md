@@ -9,9 +9,12 @@ Added:
 - How dark it is around the panel can be set under ⋮ in the reader, from 0 to 100%.
 - For scripts and AI agents with an admin key, the [API](API.md#managing-the-library) can say how sure the panel finder must be to split a page in a library, and that names which differ only a little are meant to differ.
 - PanelGlide remembers where the details of a title were looked up, and when: Edit details, Match says it, and so does the API. It is not known for titles that were matched before this version.
+- Settings, Activity shows admins who changed what in the last 90 days: titles, users, keys, libraries and settings, also what an app did with a key, and wrong passwords. What people read is not in it.
+- `PANELGLIDE_LOG_LEVEL` chooses how much the container's log says, from `debug` to `error`.
 
 Changed:
 
+- The container's log has a time and a level on every line, says more about errors nobody expected, and shows wrong passwords with the address they came from.
 - The Docker images are smaller, those for an NVIDIA GPU by about 230 MB to download: parts that PanelGlide never uses are left out.
 - The API refuses a name after the `?` that it does not know when it comes with an admin key, such as `search` for `q`. Before, it was ignored, and the answer had the whole library. With other keys it is still ignored, and a header says so.
 

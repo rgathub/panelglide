@@ -1,6 +1,7 @@
 """Keep the index in step with the library folder, which is only ever read."""
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -22,6 +23,8 @@ from .libraries import MAIN, MARKER, Folders, is_text
 from .lists import fill
 from .shelves import composed
 from .xmls import parsed
+
+log = logging.getLogger(__name__)
 
 DC = "{http://purl.org/dc/elements/1.1/}"
 OPF = "{http://www.idpf.org/2007/opf}"
@@ -478,7 +481,7 @@ def _info(store, path, mark):
     try:
         found = comicinfo(read_comicinfo(path))
     except (ArchiveError, OSError) as e:
-        print(f"no ComicInfo.xml read from {path.name}: {e}", flush=True)
+        log.warning("no ComicInfo.xml read from %s: %s", path.name, e)
         with store.db() as db:      # not kept, so it is tried again. Until then its age rating stays, as that decides who sees it
             age = db.execute("SELECT max(age) FROM comics WHERE fingerprint=?", (mark,)).fetchone()[0]
         return {"unread": True} if age is None else {"unread": True, "age": age}
@@ -533,7 +536,7 @@ def ignored(root, folder):
 def _is_text(folder, name):
     if is_text(name):
         return True
-    print(f"skipped {os.path.join(folder, name)!a}: its name is not UTF-8. Rename it", flush=True)
+    log.warning("skipped %a: its name is not UTF-8. Rename it", os.path.join(folder, name))
     return False
 
 
@@ -841,7 +844,7 @@ def scan(store, folders, library=MAIN, panels=True):
                 moved.append(path)
             elif relative in known:
                 found.add(relative)
-            print(f"skipped {relative}: {e}", flush=True)
+            log.warning("skipped %s: %s", relative, e)
             return
         if not size:
             found.add(relative)
@@ -855,7 +858,7 @@ def scan(store, folders, library=MAIN, panels=True):
                 moved.append(path)
                 return
             except (ArchiveError, OSError) as e:
-                print(f"cannot read {relative}: {e}", flush=True)
+                log.warning("cannot read %s: %s", relative, e)
                 kind = "broken"
             if kind == "comic" and twin and mark not in said:      # the CBZ or CBR of it is in the list. A book of that name, whatever it is called later, is not it
                 kind = "twin"

@@ -46,7 +46,7 @@ WHO = {
     "PUT /api/uploads/{upload_id}/files/{name}": UPLOADER,
     "POST /api/uploads/{upload_id}/finish": UPLOADER, "DELETE /api/uploads/{upload_id}": UPLOADER,
     "GET /api/status": WATCHER, "PUT /api/libraries/{library_id}/finding": ADMIN, "PUT /api/libraries/{library_id}/splitting": ADMIN, "PUT /api/finder": ADMIN, "POST /api/libraries/{library_id}/scan": ADMIN, "POST /api/scan": ADMIN, "PUT /api/scan": ADMIN, "POST /api/comics/{comic_id}/process": FIXER,
-    "GET /api/users": ADMIN, "POST /api/users": ADMIN, "PUT /api/users/{user_id}": ADMIN, "DELETE /api/users/{user_id}": ADMIN,
+    "GET /api/activity": ADMIN, "GET /api/users": ADMIN, "POST /api/users": ADMIN, "PUT /api/users/{user_id}": ADMIN, "DELETE /api/users/{user_id}": ADMIN,
     "GET /api/users/{user_id}/comics": ADMIN,
     "GET /api/tags": ADMIN, "POST /api/tags": ADMIN, "PUT /api/tags/{tag_id}": ADMIN, "DELETE /api/tags/{tag_id}": ADMIN,
     "PUT /api/tags/{tag_id}/comics": ADMIN, "PUT /api/ages": ADMIN,

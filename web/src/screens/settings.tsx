@@ -17,6 +17,7 @@ import { forgetAll, sendWaiting } from "../kept";
 import { KeptList } from "./offline";
 import { dayName } from "../time";
 import { LibrariesPage, OneUser, sentence, Tags, Users } from "./admin";
+import { ActivityPage } from "./activity";
 import { CheckUpPage } from "./checkup";
 import { LookupPage } from "./lookup";
 import { NamesPage } from "./names";
@@ -38,6 +39,7 @@ const SECTIONS: Section[] = [
   { id: "names", name: t("Names"), admin: true, page: () => <NamesPage /> },
   { id: "checkup", name: t("Check-up"), admin: true, page: () => <CheckUpPage /> },
   { id: "trash", name: t("Trash"), admin: true, page: () => <TrashPage /> },
+  { id: "activity", name: t("Activity"), admin: true, page: () => <ActivityPage /> },
 ];
 
 const PHONE = matchMedia("(max-width: 720px)");       // as in style.css

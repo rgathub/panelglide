@@ -1,6 +1,7 @@
 """Starting and stopping the app as a program, and settings it cannot use."""
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -48,6 +49,12 @@ def test_a_setting_that_is_not_a_number_is_named(start, name, value, right):
     assert f"PANELGLIDE_{name}" in said and right in said and value in said
 
 
+def test_a_log_level_that_does_not_exist_is_named(start):
+    process = start(LOG_LEVEL="loud")
+    said = process.communicate(timeout=30)[0]
+    assert process.returncode == 1 and "Traceback" not in said and "PANELGLIDE_LOG_LEVEL" in said and "loud" in said
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -63,6 +70,19 @@ def answering(process, port):
         except OSError:
             assert process.poll() is None and time.monotonic() < end
             time.sleep(.1)
+
+
+@pytest.mark.parametrize("level", ["info", "Error"])
+def test_each_line_of_the_log_has_its_time_and_level(start, level):
+    port = free_port()
+    process = start(PORT=port, LOG_LEVEL=level)
+    answering(process, port)
+    time.sleep(1)
+    process.kill()
+    first, *lines = process.communicate(timeout=30)[0].splitlines()
+    assert first.startswith("First start: sign in as admin")      # whatever the level is, else nobody could sign in
+    assert all(re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d[+-]\d{4} (INFO|WARNING|ERROR) +\w+: ", line) for line in lines), lines
+    assert any("INFO    uvicorn: " in line for line in lines) == (level == "info")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such signals")

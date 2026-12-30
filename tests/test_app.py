@@ -668,14 +668,14 @@ def test_older_panels_serve_until_found_again_though_the_date_changed(client, st
     assert store.comic(comic)["state"] == "done"
 
 
-def test_a_name_that_no_text_can_hold_does_not_stop_the_scan(store, library, capsys):
+def test_a_name_that_no_text_can_hold_does_not_stop_the_scan(store, library, caplog):
     """Such as one from an old disk, in another encoding."""
     make_comic(library / "A" / "b\udce9.cbz", colour=3)
     make_comic(library / "A\udce9" / "in.cbz", colour=4)
     make_comic(library / "Z" / "last.cbz", colour=5)
     counts = scan(store, library.parent)
     assert counts["added"] == 3 and {"Good, Vol. 1", "last"} <= set(rows(store))
-    assert "b\\udce9.cbz" in capsys.readouterr().out
+    assert "b\\udce9.cbz" in caplog.text
 
 
 def test_the_files_of_the_web_app_come_packed(store, folders, tmp_path):

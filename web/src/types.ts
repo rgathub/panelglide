@@ -120,6 +120,9 @@ export type Day = { day: string; seconds: number; pages: number };
 /** When one title was read, the last first. `marked`: a column of Calibre said that it was read, but not when. */
 export type TitlePast = { started: string | null; finishes: number[]; marked: boolean; days: Day[] };
 /** Some days of reading, the last first. `next` asks for the days before them. */
+/** What someone changed. `about` is a name, of the first if there are several. */
+export type Entry = { id: number; at: number; action: string; who: string | null; key: string | null; about: string | null; count: number; place: string | null };
+export type Activity = { entries: Entry[]; next: number | null };
 export type Past = { days: { day: string; titles: { id: string; title: string; cover_version: string; /** By the admin. */ deleted: boolean; seconds: number; pages: number; finished: boolean }[] }[]; next: string | null };
 export type Stats = {
   /** With the books. */ comics: number; books: number; pages: number; /** Comics whose pages are known. */ counted: number; bytes: number; series: number; authors: number; today: string; days: Day[];

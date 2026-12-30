@@ -254,7 +254,8 @@ Set these as environment variables of the container:
 | `PANELGLIDE_HOST` | `0.0.0.0` | The address it listens on, such as `127.0.0.1` for this computer only when it runs without Docker |
 | `PANELGLIDE_PROXY` | `127.0.0.1` | The address of your reverse proxy, or several with commas, as the app sees it. Networks such as `172.18.0.0/16` work too. Name only proxies you trust: they say who is asking |
 | `PANELGLIDE_UPDATE_CHECK` | `on` | `off` stops asking GitHub for newer releases |
-| `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on |
+| `PANELGLIDE_LOG_LEVEL` | `info` | What the container's log says: `debug`, `info`, `warning` or `error`. `warning` leaves out what went well, such as each comic that is done |
+| `TZ` | UTC | Time zone, such as `Europe/Paris`. Decides which day reading time is counted on, and the times in the log |
 
 The app speaks plain HTTP. To reach it from outside your home network, put it behind a VPN or a reverse proxy with HTTPS. Behind a reverse proxy, set `PANELGLIDE_PROXY` to its address. Otherwise everyone seems to come from the same place, and someone who guesses passwords can keep all others from signing in.
 
@@ -372,6 +373,10 @@ The admin can delete any title: with Delete on its page, or several with Select 
 - **After 30 days** a title is deleted for good, by itself. Empty the trash does that at once. Until then the files take as much room as before.
 - The trash is a folder `.panelglide-trash` in the library's own folder, so files are only moved there. Nothing is put back in the place of another file.
 - The app must be able to write to the folder. Mounted with `:ro`, nothing can be deleted.
+
+### Activity
+
+Settings, Activity shows admins who changed what and when, for the last 90 days: titles that were deleted, put back, uploaded or edited, changes to users, keys, libraries and settings, signing in, and wrong passwords with the address they came from. What an app or a script did has the name of its key. What people read is not in it.
 
 ### Check-up
 

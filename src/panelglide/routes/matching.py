@@ -5,7 +5,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
-from .. import fetch
+from .. import audit, fetch
 from ..answers import matched, received
 from ..archive import ArchiveError
 from ..bodies import AboutAuthor, Acceptance, Comics, LookUp, Switch
@@ -73,11 +73,13 @@ def add(app, parts):
         return {"titles": lookup.suggestions(me)}
 
     @app.post("/api/lookup/accept")
-    def accept(body: Acceptance, me=Depends(editor)):
+    def accept(body: Acceptance, request: Request, me=Depends(editor)):
         """Save what was found. `no_cover`: the titles whose picture did not come."""
-        covers = matched(lambda: lookup.accept(me, [t.model_dump() for t in body.titles], body.sure))
+        saved = []
+        covers = matched(lambda: lookup.accept(me, [t.model_dump() for t in body.titles], body.sure, saved))
         if covers is None:
             raise HTTPException(404, "One of these suggestions is not there any more, so nothing was saved")
+        audit.note(request, store.comic(saved[0])["title"] if saved else None, len(saved))
         failed = []
         for comic_id, address, source in covers:
             try:

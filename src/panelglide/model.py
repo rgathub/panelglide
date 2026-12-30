@@ -1,11 +1,14 @@
 """Panel detection with a trained ONNX model."""
-import sys
+
+import logging
 
 import cv2
 import numpy as np
 
 from .detect import Detection
 from .order import Box
+
+log = logging.getLogger(__name__)
 
 KEEP = 0.5
 MAYBE = 0.25
@@ -151,7 +154,7 @@ class SecondOpinion:
 PROVIDERS = {"nvidia": "CUDAExecutionProvider", "intel": "OpenVINOExecutionProvider"}
 
 
-def load(path, kind, device="auto", threads=0, warn=lambda text: print("WARNING:", text, file=sys.stderr)):
+def load(path, kind, device="auto", threads=0, warn=log.warning):
     """device: auto, nvidia, intel or cpu. Falls back to the CPU, with a warning, if the GPU is unusable."""
     import onnxruntime
     if device not in ("auto", "nvidia", "intel", "cpu"):
