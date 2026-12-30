@@ -830,7 +830,7 @@ def add(serve, shared, reader, paged, parts):
     @do("POST", "/trash/restore", "restoreFromTrash", "Put titles back where they were", 409, 422, says={409: "The libraries are being looked through at the moment"})
     def restore(body: Keys, request: Request, me=Depends(manager)) -> Restored:
         found = trash.back(body.keys)
-        audit.some(request, len(found["back"]))
+        audit.some(request, found["back"])
         return Restored(restored=found["back"], refused=found["refused"])
 
     # --- users ---

@@ -70,7 +70,13 @@ LEFT_OUT = {
     "POST /api/v1/uploads", "PUT /api/v1/uploads/{upload_id}", "DELETE /api/v1/uploads/{upload_id}",
     "POST /api/scan", "POST /api/v1/scan", "POST /api/libraries/{library_id}/scan", "POST /api/v1/libraries/{library_id}/scan",
     "POST /api/lookup", "DELETE /api/lookup", "POST /api/lookup/refuse", "POST /api/authors/lookup", "DELETE /api/authors/lookup",
-    "PUT /api/checkup/kept", "PUT /api/checkup/apart", "POST /api/v1/checkup/keep",
+    "PUT /api/checkup/kept", "PUT /api/checkup/apart", "POST /api/v1/checkup/keep", "POST /api/v1/checkup/apart",
+}
+# What one can look for: the titles, the people, and how the app is set up
+GROUPS = {
+    "titles": ("trash", "trash-back", "trash-empty", "clear", "file-delete", "upload", "details", "cover", "contents", "direction", "panels", "find-panels", "names", "author"),
+    "people": ("sign-in", FAILED, "own-password", "key-add", "key-delete", "user-add", "user-change", "user-delete", "access"),
+    "setup": ("library-add", "library-change", "library-delete", "settings"),
 }
 # Where the name of what an address is about can be found before it is changed or gone
 TABLES = {"comic_id": ("comics", "title"), "user_id": ("users", "name"), "library_id": ("libraries", "name"), "tag_id": ("tags", "name"), "key_id": ("keys", "name")}

@@ -1,6 +1,9 @@
 """Signing in and out, one's own account, and the users that the admin makes."""
-from fastapi import Depends, HTTPException, Request, Response
+from typing import Literal
 
+from fastapi import Depends, HTTPException, Query, Request, Response
+
+from .. import audit
 from ..accounts import ADMIN, runs
 from ..answers import saved
 from ..bodies import ChangedUser, Login, Look, NewKey, NewUser, OwnPassword, OwnSettings, Preferences
@@ -27,6 +30,12 @@ def add(app, parts):
             db.execute("DELETE FROM sessions WHERE token=?", (session_key(request.cookies[COOKIE]),))
         response.delete_cookie(COOKIE)
         response.headers["Clear-Site-Data"] = '"cache"'
+
+    @app.get("/api/activity", dependencies=admins)
+    def activity(before: int | None = Query(None, ge=1, le=2**62), about: Literal["", "titles", "people", "setup"] = ""):
+        """What was changed, the newest first. `next` is the `before` of the part after this one."""
+        found = audit.entries(store, before, 101, audit.GROUPS.get(about))
+        return {"entries": found[:100], "next": found[99]["id"] if len(found) > 100 else None}
 
     @app.get("/api/me")
     def about_me(me=Depends(signed_in)):
