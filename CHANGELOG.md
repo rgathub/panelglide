@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+Added:
+
+- A column of Calibre that you have no use for can be ignored: in Settings, Libraries, choose Nobody for who sees it, and it is no longer a filter.
+
 Changed:
 
 - The Docker images are smaller, those for an NVIDIA GPU by about 230 MB to download: parts that PanelGlide never uses are left out.

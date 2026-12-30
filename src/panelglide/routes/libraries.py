@@ -8,7 +8,7 @@ from ..access import rule
 from ..accounts import runs
 from ..answers import listing, saved
 from ..archive import ArchiveError
-from ..bodies import Apart, ChosenFinder, Column, Comics, Forget, Kind, Named, NewLibrary, Often, Opened, Running, Splitting
+from ..bodies import Apart, ChosenFinder, Column, Comics, Forget, Kind, Named, NewLibrary, Often, Running, Seen, Splitting
 from ..checkup import checkup, keep, keep_apart
 from ..finders import DONE_BY, FILES, LEAST, MOST
 from ..libraries import NameTooLong
@@ -98,9 +98,9 @@ def add(app, parts):
             raise HTTPException(404, "There is no such column in this library")
 
     @app.put("/api/libraries/{library_id}/columns", status_code=204, dependencies=admins)
-    def open_column(body: Opened, key=Depends(shelf)):
+    def show_column(body: Seen, key=Depends(shelf)):
         column(key, body.name)
-        store.open_column(key, body.name, body.open)
+        store.show_column(key, body.name, body.seen)
 
     @app.post("/api/libraries/{library_id}/read", dependencies=admins)
     def finish_marked(body: Column, key=Depends(shelf), me=Depends(user)):

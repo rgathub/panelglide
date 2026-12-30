@@ -427,7 +427,7 @@ Comics whose files are gone stay in the library, marked as missing. Choose Statu
 
 **Characters, teams, story arcs, language and ISBN** come from the same places, and from Match. Each is a filter in the library, and a link on the comic's page. The full publication date sorts the titles of one year, and authors can go by last name.
 
-**Your own columns of Calibre** are filters too: those with yes or no, text, lists or numbers. Only the admin sees them, until you let everyone in Settings, Libraries. A column such as Read can also mark its titles as finished there, for the admin who asks alone and only when you press it. These titles do not count in your figures, as nobody knows when they were read.
+**Your own columns of Calibre** are filters too: those with yes or no, text, lists or numbers. Only admins see them, until you choose Everyone in Settings, Libraries. Choose Nobody there for a column you have no use for, and it is no filter for anyone. A column such as Read can also mark its titles as finished there, for the admin who asks alone and only when you press it. These titles do not count in your figures, as nobody knows when they were read.
 
 **One name for all:** Settings, Names changes the name of an author, a series or a publisher in all titles, of one library or all. Give two spellings the same name and they become one. The change also holds for titles that are added later. Undo takes it back. The files stay as they are.
 

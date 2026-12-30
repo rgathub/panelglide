@@ -93,7 +93,7 @@ def add(app, parts):
             if look:
                 return Response(status_code=204)
             cover = store.own_cover(comic)
-            name, size, pieces = carry.copy(Path(path), now_of(store.library(me, only=[comic["id"]])[0]), cover if cover and cover.is_file() else None, runs(me))
+            name, size, pieces = carry.copy(Path(path), now_of(store.library(me, only=[comic["id"]], whole=True)[0]), cover if cover and cover.is_file() else None, runs(me))
             return streamed(pieces, Path(file_name(comic, me)).stem + Path(name).suffix, "application/octet-stream", size)
         return FileResponse(path, filename=file_name(comic, me), media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
 
@@ -104,7 +104,7 @@ def add(app, parts):
     @app.post("/api/details/export", dependencies=admins)
     def export_details(body: Comics, me=Depends(user)):
         """A metadata.opf for each of these titles, in the folders of the library, as a ZIP."""
-        rows = {r["id"]: r for r in store.library(me)}
+        rows = {r["id"]: r for r in store.library(me, whole=True)}
         wanted = [rows[key] for key in dict.fromkeys(body.comics) if key in rows]
         names = {one["id"]: re.sub(UNSAFE, "-", one["name"]) for one in store.libraries()}
         several = len({r["library"] for r in wanted}) > 1

@@ -1,11 +1,13 @@
 """Characters, teams, story arcs, language and the other details to find comics by, and saved filters."""
+import io
 import json
 import sqlite3
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 import pytest
-from helpers import NEW, made, make_comic, rows, sign_in, with_info
+from helpers import NEW, made, make_comic, person, rows, sign_in, with_info
 
 from panelglide.accounts import ADMIN
 from panelglide.codes import isbn, language
@@ -178,13 +180,65 @@ def test_own_columns_are_the_admins_until_opened(client, store, library):
     assert "own" not in listed(store, "Good, Vol. 1", kid)
     sign_in(client)
     told = next(one for one in client.get("/api/libraries").json()["libraries"] if one["id"] == "main")["columns"]
-    assert told == [{"name": "Kind", "comics": 1, "yes": None, "open": False}, {"name": "Read", "comics": 1, "yes": 1, "open": False},
-                    {"name": "Shelf", "comics": 1, "yes": None, "open": False}, {"name": "Size", "comics": 1, "yes": None, "open": False}]
-    assert client.put("/api/libraries/main/columns", json={"name": "Kind", "open": True}).status_code == 204
+    assert told == [{"name": "Kind", "comics": 1, "yes": None, "seen": "admins"}, {"name": "Read", "comics": 1, "yes": 1, "seen": "admins"},
+                    {"name": "Shelf", "comics": 1, "yes": None, "seen": "admins"}, {"name": "Size", "comics": 1, "yes": None, "seen": "admins"}]
+    assert client.put("/api/libraries/main/columns", json={"name": "Kind", "seen": "everyone"}).status_code == 204
     assert listed(store, "Good, Vol. 1", kid)["own"] == {"Kind": "Hardcover"}
-    assert client.put("/api/libraries/main/columns", json={"name": "Kind", "open": False}).status_code == 204
+    assert client.put("/api/libraries/main/columns", json={"name": "Kind", "seen": "admins"}).status_code == 204
     assert "own" not in listed(store, "Good, Vol. 1", kid)
-    assert client.put("/api/libraries/main/columns", json={"name": "Nothing", "open": True}).status_code == 404
+    assert client.put("/api/libraries/main/columns", json={"name": "Nothing", "seen": "everyone"}).status_code == 404
+
+
+def test_an_ignored_column_is_no_filter_for_anyone(client, store, library):
+    beside(library, opf())
+    scan(store, library.parent)
+    kid = dict(store.user(store.save_user(None, name="Kid", tag_access="all")))
+    sign_in(client)
+
+    def choose(seen):
+        assert client.put("/api/libraries/main/columns", json={"name": "Kind", "seen": seen}).status_code == 204
+
+    def told():
+        columns = next(one for one in client.get("/api/libraries").json()["libraries"] if one["id"] == "main")["columns"]
+        return {c["name"]: c["seen"] for c in columns}
+    choose("everyone")
+    choose("nobody")
+    assert "own" not in listed(store, "Good, Vol. 1", kid)
+    assert listed(store, "Good, Vol. 1")["own"].keys() == {"Read", "Shelf", "Size"}
+    assert told() == {"Kind": "nobody", "Read": "admins", "Shelf": "admins", "Size": "admins"}      # it can be brought back
+    beside(library, opf(date="2007-01-01T00:00:00+00:00"))
+    scan(store, library.parent)
+    assert listed(store, "Good, Vol. 1")["year"] == 2007 and "Kind" not in listed(store, "Good, Vol. 1")["own"]       # a scan does not bring it back
+    choose("admins")
+    assert listed(store, "Good, Vol. 1")["own"]["Kind"] == "Hardcover" and "own" not in listed(store, "Good, Vol. 1", kid)
+    assert client.put("/api/libraries/main/columns", json={"name": "Kind", "seen": "some"}).status_code == 422
+
+
+def test_choices_at_once_leave_one(store, library):
+    """Else other users could see a column that Settings says nobody sees."""
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda i: store.show_column("main", f"C{i % 3}", ("everyone", "nobody", "admins")[i % 7 % 3]), range(150)))
+    assert not set(store.get("columns:main")) & set(store.get("ignored:main"))
+    for name in ("C0", "C1", "C2"):
+        store.show_column("main", name, "everyone")
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda i: store.show_column("main", f"C{i}", "nobody"), range(3)))
+    assert store.get("columns:main") == [] and sorted(store.get("ignored:main")) == ["C0", "C1", "C2"]      # none got lost
+
+
+def test_details_taken_along_have_ignored_columns(client, store, library, monkeypatch):
+    beside(library, opf())
+    scan(store, library.parent)
+    sign_in(client)
+    key = listed(store, "Good, Vol. 1")["id"]
+    client.put("/api/libraries/main/columns", json={"name": "Kind", "seen": "nobody"})
+    (library / "A/Good (1)/metadata.opf").unlink()        # so that they can only come from the database
+    exported = zipfile.ZipFile(io.BytesIO(client.post("/api/details/export", json={"comics": [key]}).content))
+    assert any(b"Hardcover" in exported.read(name) for name in exported.namelist() if name.endswith(".opf"))
+    monkeypatch.setattr("panelglide.carry._inside", lambda *a: None)       # as for a CBR
+    copy = zipfile.ZipFile(io.BytesIO(client.get(f"/api/comics/{key}/file?details=true").content))
+    assert b"Hardcover" in copy.read("metadata.opf")
+    assert b"Hardcover" not in person(client).get(f"/api/comics/{key}/file?details=true").content       # it was never open to others
 
 
 def test_read_in_calibre_becomes_finished_once(client, store, library):

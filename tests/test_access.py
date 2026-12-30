@@ -110,7 +110,7 @@ BODY = {
     "PUT /api/me/settings": {'shelves': 'wood', 'follow': False, 'day': 'daylight', 'night': 'slate', 'view': 'panels', 'strips': None, 'book': {'font': 'serif', 'align': 'start', 'lines': 'normal', 'margins': 'normal', 'paper': 'dark', 'flow': 'pages'}},
     "POST /api/me/looks": {'name': 'Mine', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/me/looks/{look_id}": {'name': 'Changed', 'background': '#262b34', 'text': '#eeebe3', 'accent': '#8fd0ea', 'shelf': '#3d4654'}, "PUT /api/comics/{comic_id}/view": {"view": "full"},
     "POST /api/filters": {"name": "Mine", "library": "main", "home": True, "view": {"filters": [], "sort": "title", "descending": False, "grouped": False}},
-    "PUT /api/filters/{filter_id}": {"home": False}, "PUT /api/libraries/{library_id}/columns": {"name": "Read", "open": True}, "POST /api/libraries/{library_id}/read": {"name": "Read"},
+    "PUT /api/filters/{filter_id}": {"home": False}, "PUT /api/libraries/{library_id}/columns": {"name": "Read", "seen": "everyone"}, "POST /api/libraries/{library_id}/read": {"name": "Read"},
     "POST /api/me/keys": {"name": "Kobo", "days": None, "password": NEW},
     "PUT /koreader/syncs/progress": {"document": "0" * 32, "progress": "1", "percentage": .5, "device": "x", "device_id": "x"},
     "PUT /api/v1/comics/{comic_id}/progress": {"finished": True},

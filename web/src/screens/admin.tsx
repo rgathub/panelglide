@@ -10,7 +10,7 @@ import { useComics, useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { Say } from "../say";
 import { size } from "../time";
-import type { Genres, LeftOut, Libraries, Me, Tag, User } from "../types";
+import type { Genres, LeftOut, Libraries, Me, Seen, Tag, User } from "../types";
 import { createTag } from "./tags";
 import { Doom, MOST, type Refusal } from "./trash";
 
@@ -451,12 +451,14 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
   );
 }
 
+const SEEN: [Seen, string][] = [["admins", t("Only admins")], ["everyone", t("Everyone")], ["nobody", t("Nobody")]];
+
 /** One's own columns of Calibre, which are filters in the library. */
 function Columns({ library: l, onChange }: { library: Libraries["libraries"][number]; onChange: () => Promise<unknown> }) {
   const [problem, setProblem] = useState(""), [done, setDone] = useState("");
-  const open = async (name: string, on: boolean) => {
+  const show = async (name: string, seen: Seen) => {
     try {
-      await api(`libraries/${l.id}/columns`, { method: "PUT", body: { name, open: on } });
+      await api(`libraries/${l.id}/columns`, { method: "PUT", body: { name, seen } });
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);
@@ -466,13 +468,15 @@ function Columns({ library: l, onChange }: { library: Libraries["libraries"][num
   return (
     <details class="columns">
       <summary>{t("Calibre columns ({{columns}})", { columns: l.columns.length })}</summary>
-      <p><small>{t("These are filters in the library. Only admins see them, until you let everyone.")}</small></p>
+      <p><small>{t("Each is a filter in the library, for those who see it. Choose Nobody to take it out of the filters. It stays in this list.")}</small></p>
       <ul>
         {l.columns.map((c) => (
-          <li key={c.name}>
+          <li key={c.name} class={c.seen === "nobody" ? "ignored" : undefined}>
             <span>{c.name} <small>{c.yes === null ? t("on {{count}} titles", { count: c.comics }) : t("yes on {{yes}} of {{count}} titles", { yes: c.yes, count: c.comics })}</small></span>
-            <label><input type="checkbox" aria-label={t("Everyone sees {{name}}", { name: c.name })} checked={c.open} onChange={(e) => open(c.name, e.currentTarget.checked)} />{" "}{t("Everyone")}</label>
-            {!!c.yes && (
+            <label>{t("Who sees it")}<select class="field" aria-label={t("Who sees {{name}}", { name: c.name })} value={c.seen} onChange={(e) => show(c.name, e.currentTarget.value as Seen)}>
+              {SEEN.map(([seen, name]) => <option key={seen} value={seen}>{name}</option>)}
+            </select></label>
+            {!!c.yes && c.seen !== "nobody" && (
               <Asking button={t("Mark {{count}} as finished", { count: c.yes })} what={t("Mark {{count}} as finished", { count: c.yes })} sure={t("Mark them")} onYes={async () => {
                 const { marked } = await api<{ marked: number }>(`libraries/${l.id}/read`, { method: "POST", body: { name: c.name } });
                 setDone(t("{{count}} titles marked as finished", { count: marked }));
