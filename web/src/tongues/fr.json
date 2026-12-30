@@ -1739,5 +1739,9 @@
   "this EPUB has too many parts": "cet EPUB a trop de parties",
   "this EPUB has too much text for a comic": "cet EPUB a trop de texte pour une BD",
   "too many details": "trop de détails",
-  "{{count}} comics wait until the admin presses Rescan._many": "{{count}} de BD attendent que l’administrateur appuie sur Réanalyser."
+  "{{count}} comics wait until the admin presses Rescan._many": "{{count}} de BD attendent que l’administrateur appuie sur Réanalyser.",
+  "Auto-read": "Lecture automatique",
+  "Auto-read speed": "Vitesse de la lecture automatique",
+  "Dark around the panel": "Obscurité autour de la case",
+  "Start or pause auto-read": "Lancer ou mettre en pause la lecture automatique"
 }

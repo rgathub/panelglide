@@ -1644,5 +1644,9 @@
   "There is a genre and a tag with this name. Both change.": "Es gibt ein Genre und ein Schlagwort mit diesem Namen. Beide ändern sich.",
   "this EPUB has too many parts": "dieses EPUB hat zu viele Teile",
   "this EPUB has too much text for a comic": "dieses EPUB hat zu viel Text für einen Comic",
-  "too many details": "zu viele Angaben"
+  "too many details": "zu viele Angaben",
+  "Auto-read": "Automatisch lesen",
+  "Auto-read speed": "Tempo beim automatischen Lesen",
+  "Dark around the panel": "Dunkel um das Panel",
+  "Start or pause auto-read": "Automatisches Lesen starten oder anhalten"
 }

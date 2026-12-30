@@ -17,6 +17,11 @@ export function useDim() {
   return [dim, (next: number) => { remember({ dim: next }); setDim(next); }] as const;
 }
 
+/** A slider with its name, in the ⋮ menu. */
+export const Slide = ({ name, says, onChange, ...range }: { name: string; says: string; min: number; max: number; step: number; value: number; onChange: (value: number) => void }) => (
+  <label class="bright">{name}<input type="range" {...range} aria-valuetext={says} onInput={(e) => onChange(Number(e.currentTarget.value))} /></label>
+);
+
 /** Over the pages, and under the controls. */
 export const Dimmer = ({ dim }: { dim: number }) => <div class="dimmer" aria-hidden="true" style={{ opacity: dim / 100 }} />;
 
@@ -25,7 +30,7 @@ export function Comforts({ dim, onDim, silent, onSilent, onKeys }: { dim: number
   return (
     <>
       <label class="always"><input type="checkbox" checked={silent} onChange={(e) => onSilent(e.currentTarget.checked)} />{t("Do not save this time")}</label>
-      <label class="bright">{t("Brightness")}<input type="range" min={100 - DARKEST} max={100} step={5} value={100 - dim} aria-valuetext={`${100 - dim}%`} onInput={(e) => onDim(100 - Number(e.currentTarget.value))} /></label>
+      <Slide name={t("Brightness")} says={`${100 - dim}%`} min={100 - DARKEST} max={100} step={5} value={100 - dim} onChange={(light) => onDim(100 - light)} />
       <button class="button mouse" onClick={onKeys}>{t("Keys")}</button>
     </>
   );
@@ -55,7 +60,7 @@ export function Keys({ book, rtl, onClose }: { book: boolean; /** The next page 
   const keys: [string[], string][] = [
     [[on, t("Space"), t("Page Down")], t("Next")], [[off, t("Shift + Space"), t("Page Up")], t("Back")], [["↑", "↓"], t("Scroll, where pages scroll")],
     [["Home", "End"], book ? t("First or last chapter") : t("First or last page")], [["B"], t("Add or remove a bookmark")],
-    ...(book ? [[["/"], t("Search in the book")] as [string[], string]] : []), [["M"], t("Show or hide the controls")], [["?"], t("Show these keys")], [["Esc"], t("Close")],
+    ...(book ? [[["/"], t("Search in the book")] as [string[], string]] : [[["P"], t("Start or pause auto-read")] as [string[], string]]), [["M"], t("Show or hide the controls")], [["?"], t("Show these keys")], [["Esc"], t("Close")],
   ];
   return (
     <Over name={t("Keys")} main={main}>

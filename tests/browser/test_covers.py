@@ -3,7 +3,7 @@ import io
 
 import pytest
 from PIL import Image
-from screen import BESIDE, NEW, answered, button, cover, expect, make_kid, menu, more, point, row, shelf, sign_in, sign_out, soon, wait_until
+from screen import BESIDE, NEW, answered, button, cover, expect, let_in, make_kid, menu, more, point, row, shelf, sign_in, sign_out, soon, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -198,8 +198,8 @@ def test_someone_who_may_not_edit(page, server):
 def test_on_a_phone(browser, server):
     context = browser.new_context(viewport={"width": 375, "height": 667}, has_touch=True, is_mobile=True, reduced_motion="reduce")
     page = context.new_page()
+    let_in(context, server)
     page.goto(server.url)
-    sign_in(page, "secret")
     button(page, "More for Plain").first.tap()
     for name in ("Edit details", "Select"):
         expect(menu(page).get_by_role("button", name=name)).to_be_visible()
@@ -229,8 +229,8 @@ def test_the_first_tap_opens_a_comic_on_a_laptop_with_a_touchscreen(browser, ser
     context = browser.new_context(viewport={"width": 1200, "height": 800}, has_touch=True, reduced_motion="reduce")
     page = context.new_page()
     page.add_init_script("const real = matchMedia; window.matchMedia = (q) => q === '(hover: none)' ? { matches: false } : real(q);")
+    let_in(context, server)
     page.goto(server.url + "/#/library")
-    sign_in(page)
     page.get_by_role("link", name="Plain").tap()
     expect(page.get_by_role("heading", name="Plain")).to_be_visible()
     context.close()

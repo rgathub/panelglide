@@ -5,6 +5,8 @@
 Added:
 
 - A column of Calibre that you have no use for can be ignored: in Settings, Libraries, choose Nobody for who sees it, and it is no longer a filter.
+- Auto-read, for comics: press ▶ in the controls, or P, and the panels or pages go on by themselves, large ones slower than small ones. Its speed is under ⋮. A tap pauses it.
+- How dark it is around the panel can be set under ⋮ in the reader, from 0 to 100%.
 - For scripts and AI agents with an admin key, the [API](API.md#managing-the-library) can say how sure the panel finder must be to split a page in a library, and that names which differ only a little are meant to differ.
 - PanelGlide remembers where the details of a title were looked up, and when: Edit details, Match says it, and so does the API. It is not known for titles that were matched before this version.
 
