@@ -9,6 +9,7 @@ import time
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 
+from . import audit
 from .accounts import matches, runs
 from .devices import device
 from .store import USED_SECONDS
@@ -98,6 +99,7 @@ def guard(store, uploads):
             if found and request.headers.get(WHO, found["id"]) == found["id"]:
                 if request.method not in ("GET", "HEAD") and WHO not in request.headers and foreign(request):
                     raise HTTPException(403, "This request came from another site")
+                request.state.me = found      # for the activity log
                 return found
         raise HTTPException(401, "Please sign in")
 
@@ -187,6 +189,7 @@ def guard(store, uploads):
                 # Not what was typed as an unknown name: it may be a password
                 log.warning("wrong password for %s from %s%s", repr(called) if stored else "a name that cannot sign in", address,
                             ", who has to wait now" if len(recent) + 1 >= ATTEMPTS or in_all + 1 >= ATTEMPTS_IN_ALL else "")
+                audit.record(store, audit.FAILED, about=called if stored else None, place=address)
                 raise HTTPException(401 if problem == WRONG else 403, problem)
             failures.pop(who, None)
             right[who] = often + [now]

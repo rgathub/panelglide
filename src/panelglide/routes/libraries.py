@@ -4,6 +4,7 @@ from collections import Counter
 
 from fastapi import Depends, HTTPException, Query, Request
 
+from .. import audit
 from ..access import rule
 from ..accounts import runs
 from ..answers import listing, saved
@@ -70,9 +71,11 @@ def add(app, parts):
     user, wanted, admins, finders = parts.user, parts.wanted, parts.admins, parts.scanner.finders
 
     @app.post("/api/comics/clear", dependencies=admins)
-    def clear_missing(body: Comics):
+    def clear_missing(body: Comics, request: Request):
         """Take those of these comics off the lists whose files are gone. Never a file."""
-        return {"cleared": store.clear(set(body.comics), gone(folders))}
+        cleared = store.clear(set(body.comics), gone(folders))
+        audit.some(request, cleared)
+        return {"cleared": cleared}
 
     def shelf(library_id: str):
         if not any(one["id"] == library_id for one in store.libraries()):

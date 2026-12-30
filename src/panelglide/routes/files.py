@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
-from .. import carry
+from .. import audit, carry
 from ..access import file_name
 from ..accounts import runs
 from ..answers import UNSAFE, attached, received, streamed
@@ -33,18 +33,23 @@ def add(app, parts):
         return trash.look(body.comics, me, [f.model_dump() for f in body.left_out])
 
     @app.post("/api/trash", dependencies=admins)
-    def to_trash(body: Doomed, me=Depends(user)):
+    def to_trash(body: Doomed, request: Request, me=Depends(user)):
         moved, refused = trash.move(body.comics, me, [f.model_dump() for f in body.left_out])
+        audit.note(request, moved[0]["title"] if moved else None, len(moved))
         return {"moved": moved, "refused": refused}
 
     @app.post("/api/trash/back", dependencies=admins)
-    def from_trash(body: InTrash):
-        return trash.back(body.keys)
+    def from_trash(body: InTrash, request: Request):
+        found = trash.back(body.keys)
+        audit.some(request, len(found["back"]))
+        return found
 
     @app.post("/api/trash/empty", dependencies=admins)
-    def empty_trash(body: InTrash):
+    def empty_trash(body: InTrash, request: Request):
         """Deletes the files of these for good."""
-        return trash.empty(body.keys)
+        found = trash.empty(body.keys)
+        audit.some(request, len(found["deleted"]))
+        return found
 
     @app.get("/api/uploads")
     def about_uploads(library: str, me=Depends(uploader)):
@@ -69,8 +74,10 @@ def add(app, parts):
         return {"received": await run_in_threadpool(uploads.piece, me, upload_id, at, data)}
 
     @app.post("/api/uploads/{upload_id}/finish")
-    def finish_upload(upload_id: str, me=Depends(uploader)):
-        return uploads.finish(me, upload_id)
+    def finish_upload(upload_id: str, request: Request, me=Depends(uploader)):
+        done = uploads.finish(me, upload_id)
+        audit.note(request, done["name"])
+        return done
 
     @app.delete("/api/uploads/{upload_id}", status_code=204)
     def cancel_upload(upload_id: str, me=Depends(uploader)):
