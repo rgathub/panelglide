@@ -669,17 +669,17 @@ class Store:
     def set_direction(self, comic_id, direction):
         """Re-sort the saved panels; the boxes themselves do not depend on the direction."""
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")       # the worker or an import saves its panels before or after all of this
             # A comic being worked on starts again, so its panels are not saved in the old order
             db.execute("UPDATE comics SET direction=?, attempts=CASE state WHEN 'processing' THEN 0 ELSE attempts END, "
                        "state=CASE state WHEN 'processing' THEN 'queued' ELSE state END WHERE id=?",
                        (direction, comic_id))
-        result = self.read_panels(comic_id)
-        if result and result["direction"] != direction:
-            for page in result["pages"]:
-                self._sort(page, direction)
-            self.write_json(self.panels / f"{comic_id}.json", {**result, "direction": direction})
-            with self.db() as db:   # the panel with that number is another one now
-                db.execute("UPDATE progress SET panel=0 WHERE comic_id=?", (comic_id,))
+            result = self.read_panels(comic_id)
+            if result and result["direction"] != direction:
+                for page in result["pages"]:
+                    self._sort(page, direction)
+                self.write_json(self.panels / f"{comic_id}.json", {**result, "direction": direction})
+                db.execute("UPDATE progress SET panel=0 WHERE comic_id=?", (comic_id,))      # the panel with that number is another one now
 
     # --- details ---
 

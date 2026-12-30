@@ -506,4 +506,5 @@ def test_the_worker_and_an_import_never_write_at_once(here, there, monkeypatch):
     monkeypatch.setattr(there.store, "write_json", checked)
     worker.process(there.store, there.mount, there.store.claim(), Detector())
     there.take(here.file())
-    assert len(held) == 2
+    there.store.set_direction(there.one()["id"], "rtl")
+    assert len(held) == 3
