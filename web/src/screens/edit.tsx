@@ -1,5 +1,5 @@
 /** Correcting the details of one comic. Several at once are in grid.tsx. */
-import { t } from "../i18n";
+import { t, locale } from "../i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { api, Refused, refusedWith, useLoad } from "../api";
@@ -79,6 +79,7 @@ const USE_FOUND: Record<Field, string> = {
   year: t("Use the found year"), genres: t("Use the found genres"), labels: t("Use the found tags"), description: t("Use the found description"), roles: t("Use the found roles"), characters: t("Use the found characters"),
   teams: t("Use the found teams"), arcs: t("Use the found story arcs"), language: t("Use the found language"), isbn: t("Use the found isbn"),
 };
+const DAY = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
 const YEAR = { min: 1000, max: 9999, step: 1 }, NUMBER = { min: 0, max: 100_000 };
 const MANGA = t("Adding Manga does not turn the reading direction. That has its own button on the comic’s page.");
 
@@ -107,6 +108,7 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
   const [cover, setCover] = useState<Cover>(details.own_cover ? "own" : details.cover_page), goOn = useGoOn();
   const [making, setMaking] = useState<Making>("");        // a cover that was not used yet
+  const [source, setSource] = useState<{ provider: string; id: string; fields: Field[]; cover: File | null } | null>(null);       // of what was applied
   const [matching, setMatching] = useState(false);     // details that were ticked and not applied yet
   const [now] = useState(() => `/api/comics/${id}/cover?width=200&v=now-${Date.now()}`);
   const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
@@ -143,7 +145,9 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
     try {
       if (cover instanceof File) await api(`comics/${id}/cover`, { method: "PUT", file: cover });      // first, as it is the likeliest to be refused
       const page = cover !== first && !(cover instanceof File) && cover !== "own" && { cover_page: cover, version: details.version };
-      if (Object.keys(changed).length || back.length || page) await api(`comics/${id}/details`, { method: "PUT", body: { ...changed, back, ...page } });
+      // Only when something of it is still in the form
+      const matched = source && (source.fields.some((f) => f in changed) || (!!source.cover && source.cover === cover)) && { matched: { provider: source.provider, id: source.id } };
+      if (Object.keys(changed).length || back.length || page || matched) await api(`comics/${id}/details`, { method: "PUT", body: { ...changed, back, ...page, ...matched } });
       if (closing.current) goOn(from);
       else onSaved();
     } catch (x) {
@@ -213,9 +217,11 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
           onMaking={(next) => { setMaking(next); if (!next) setProblem(null); }} />
       </div>
       <div hidden={tab !== "match"}>
-        <MatchTab id={id} book={details.kind === "book"} draft={draft} cover={now} onTicked={(on) => { setMatching(on); if (!on) setProblem(null); }} onApply={(next, ticked, picture) => {
+        {details.matched && <p class="matched"><small>{t("Matched with {{name}} on {{date}}.", { name: details.matched.name, date: DAY.format(details.matched.at * 1000) })}</small></p>}
+        <MatchTab id={id} book={details.kind === "book"} draft={draft} cover={now} onTicked={(on) => { setMatching(on); if (!on) setProblem(null); }} onApply={(next, ticked, picture, found) => {
           const taken = new Set<Field>([...ticked, ...(ticked.includes("authors") ? ["roles" as const] : []), ...(ticked.includes("series_index") ? ["series" as const] : [])]);
           setDraft(next);
+          setSource({ provider: found.provider, id: found.id, fields: [...taken], cover: picture });
           setBack((b) => b.filter((f) => !taken.has(f)));
           if (picture) setCover(picture);
           setProblem(null);

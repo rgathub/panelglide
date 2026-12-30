@@ -39,12 +39,14 @@ from .bodies import (
     Publisher,
     Sent,
     SeriesName,
+    Source,
     Title,
     Year,
 )
 from .browse import PagePanels, page_of
 from .checkup import bare, checkup, keep, keep_apart
 from .finders import LEAST, MOST
+from .match import NAMES as PROVIDERS
 from .own import moment
 from .pages import picture
 from .routes.details import correct, named, pages_of
@@ -144,6 +146,14 @@ class NewDetails(BaseModel, extra="forbid"):
     cover_page: int | None = Field(None, description="The page of a comic to use as its cover, from 0. Needs the `version`")
     version: str = Field("", max_length=1000, description="Of the comic, as it was when the cover page was chosen")
     reset: list[DETAILS] = Field([], max_length=50, description="Fields to have again as the file says")
+    match: Source | None = Field(None, description="The `provider` and `id` of the match that these details are from, to remember it")
+
+
+class MatchedWith(BaseModel):
+    provider: str
+    name: str = Field(description="Of the provider")
+    id: str = Field(description="Of the match, for `GET /matches/{provider}/{match_id}`")
+    at: datetime = Field(description="When its details were saved")
 
 
 class AllDetails(BaseModel):
@@ -172,6 +182,7 @@ class AllDetails(BaseModel):
     access_tags: list[str] = Field(description="The ids of its access tags")
     panels: str | None = Field(description="Whether its panels are `waiting`, `working`, `done` or `failed`. Null for a book")
     error: str | None = Field(description="Why the panels could not be found")
+    match: MatchedWith | None = Field(description="Where its details were looked up the last time. Null if they were not, or if that is not known")
 
 
 class Age(BaseModel):
@@ -583,7 +594,7 @@ def add(serve, shared, reader, paged, parts):
     # --- details ---
 
     def all_details(key):
-        comic, (values, found) = store.comic(key), store.details(key)
+        comic, (values, found), matched_with = store.comic(key), store.details(key), store.matched(key)
         with store.db() as db:
             tags = [r[0] for r in db.execute("SELECT tag_id FROM tagged WHERE comic_id=? ORDER BY 1", (key,))]
         back = {ours: theirs for theirs, ours in CALLED.items()}
@@ -591,7 +602,8 @@ def add(serve, shared, reader, paged, parts):
         return AllDetails(**{**values, "roles": [Role(name=n, role=r) for n, r in values["roles"]]}, corrected=sorted(back.get(k, k) for k in found), path=comic["path"], version=comic["fingerprint"],
                           pages=pages_of(folders, comic), cover="own" if comic["own_cover"] else "page" if comic["cover_page"] is not None else "found",
                           age=comic["age"] if comic["age_set"] is None else comic["age_set"], age_set=comic["age_set"] is not None, access_tags=tags,
-                          panels=STATES[comic["state"]] if comic["kind"] == "comic" else None, error=comic["error"] or None)
+                          panels=STATES[comic["state"]] if comic["kind"] == "comic" else None, error=comic["error"] or None,
+                          match=matched_with and MatchedWith(**{**matched_with, "name": PROVIDERS[matched_with["provider"]], "at": moment(matched_with["at"])}))
 
     @do("GET", "/comics/{comic_id}/details", "getDetails", "All details, as they can be changed", 404, 422)
     def details(comic=Depends(wanted)) -> AllDetails:
@@ -599,10 +611,10 @@ def add(serve, shared, reader, paged, parts):
 
     @do("PATCH", "/comics/{comic_id}/details", "changeDetails", "Correct details. The file stays as it is", 404, 409, 422, says={409: "The file has changed since the cover page was chosen"})
     def change_details(body: NewDetails, comic=Depends(wanted), me=Depends(manager)) -> AllDetails:
-        changes = {CALLED.get(k, k): v for k, v in body.model_dump(exclude_unset=True, exclude={"roles", "reset"}).items()}
+        changes = {CALLED.get(k, k): v for k, v in body.model_dump(exclude_unset=True, exclude={"roles", "reset", "match"}).items()}
         if "roles" in body.model_fields_set:
             changes["roles"] = [(r.name, r.role) for r in body.roles]
-        correct(store, folders, me, comic, Details(**changes, back=[CALLED.get(k, k) for k in body.reset]))
+        correct(store, folders, me, comic, Details(**changes, back=[CALLED.get(k, k) for k in body.reset], matched=body.match))
         return all_details(comic["id"])
 
     @do("PUT", "/comics/{comic_id}/cover", "putCover", "Use this picture as the cover: a JPEG, PNG or WebP", 404, 413, 422, status_code=204, says={413: "It is larger than 20 MB", 422: "It is no picture that can be read"},

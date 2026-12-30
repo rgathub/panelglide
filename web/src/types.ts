@@ -48,7 +48,7 @@ export type Provider = { id: string; name: string; ready: boolean; needs: string
 /** What a provider found. `full` is false when `match/<provider>/<id>` has more. */
 export type Result = Omit<Values, "roles" | "labels"> & { /** The websites have genres only. */ labels?: string[]; provider: string; id: string; roles: [string, string][]; cover: string | null; full: boolean };
 /** `found` is what the scan found for the fields that were corrected. `version` is of the file. */
-export type Details = { kind: Comic["kind"]; /** Only these can be the other kind. */ epub: boolean; values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string };
+export type Details = { kind: Comic["kind"]; /** Only these can be the other kind. */ epub: boolean; values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string; /** Where the details were looked up the last time. */ matched: { name: string; at: number } | null };
 
 /** `modified` is in milliseconds. Only an `other` file can be deleted. `unknown`: it could be a book. */
 export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "other"; size: number; modified: number; picture: boolean };

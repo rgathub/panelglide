@@ -114,13 +114,14 @@ CREATE TABLE IF NOT EXISTS trash (key TEXT PRIMARY KEY, comic_id TEXT, library T
   deleted REAL NOT NULL, uploaded INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS not_twice (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS looked (comic_id TEXT PRIMARY KEY, mark TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS matched (comic_id TEXT PRIMARY KEY, provider TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL);
 INSERT INTO users (id, name, tag_access) VALUES ('admin', 'admin', 'all');
 INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1);
 """
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 40    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 41    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -136,6 +137,7 @@ VERSION = 40    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 33: what a scan saw of a title, so that it is only read again when that changes
                 # 34: who may see how scans go. 35: which panel finder did a comic
                 # 36: an index. 37: contents that were made, by title, and where a password was right. 38: more admins
+                # 41: where the details of a title were looked up, and when
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -348,6 +350,7 @@ CREATE TABLE IF NOT EXISTS places (name TEXT, place TEXT, at REAL NOT NULL, PRIM
 TO_VERSION_38 = "ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;"
 TO_VERSION_39 = "ALTER TABLE keys ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;"      # manages the library, through the API
 TO_VERSION_40 = "CREATE TABLE IF NOT EXISTS sync_marks (id TEXT PRIMARY KEY, key_id TEXT NOT NULL, at REAL NOT NULL, marks BLOB NOT NULL);"      # what an app knew
+TO_VERSION_41 = "CREATE TABLE IF NOT EXISTS matched (comic_id TEXT PRIMARY KEY, provider TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL);"
 LISTING = threading.Lock()     # several long lists at the same time take far longer than one after the other
 MOST_FILTERS = 50
 MOST_BOOKMARKS, MOST_BOOKMARKS_IN_ALL = 2000, 50_000        # of one user, in one title and in all
@@ -421,7 +424,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40), (41, TO_VERSION_41))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -647,10 +650,17 @@ class Store:
         with self.db() as db:
             return details.read(db, comic_id), details.found(db, comic_id)
 
-    def edit(self, user, comic_ids, changes, back=(), version=None):
+    def matched(self, comic_id):
+        """Where its details were looked up the last time, and when. None if they were not, or before this was kept."""
+        with self.db() as db:
+            row = db.execute("SELECT provider, id, at FROM matched WHERE comic_id=?", (comic_id,)).fetchone()
+        return row and dict(row)
+
+    def edit(self, user, comic_ids, changes, back=(), version=None, source=None):
         """Correct comics: `changes` gives the new values from the position in the list and the values now.
 
-        All of them, or none and False if the user cannot see one. With `version`, only for that file."""
+        All of them, or none and False if the user cannot see one. With `version`, only for that file. `source` gives, from the position, the provider and
+        its id for what was found there, or None."""
         allowed, values = rule(user)
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -662,6 +672,10 @@ class Store:
                     raise Replaced
             for i, comic_id in enumerate(dict.fromkeys(comic_ids)):
                 details.change(db, comic_id, changes(i, details.read(db, comic_id)), back)
+                if source and (where := source(i)):
+                    db.execute("INSERT OR REPLACE INTO matched (comic_id, provider, id, at) VALUES (?,?,?,?)", (comic_id, *where, time.time()))
+                elif back and not db.execute("SELECT 1 FROM corrected WHERE comic_id=?", (comic_id,)).fetchone():
+                    db.execute("DELETE FROM matched WHERE comic_id=?", (comic_id,))     # all is as the file says again
             return True
 
     # --- reading ---

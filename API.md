@@ -329,11 +329,11 @@ Throws away what was sent.
 
 ### `GET /api/v1/comics/{comic_id}/details`
 
-All that can be corrected, and `corrected` (the fields that someone changed), `path`, `version`, `pages`, `cover` (`found`, `page` or `own`), `age`, `age_set`, `access_tags`, `panels` (`waiting`, `working`, `done`, `failed`, or `null` for a book) and `error`.
+All that can be corrected, and `corrected` (the fields that someone changed), `path`, `version`, `pages`, `cover` (`found`, `page` or `own`), `age`, `age_set`, `access_tags`, `panels` (`waiting`, `working`, `done`, `failed`, or `null` for a book), `error`, and `match`: the `provider`, its `name`, the `id` and when (`at`) the details were looked up the last time, or `null` if that is not known.
 
 ### `PATCH /api/v1/comics/{comic_id}/details`
 
-`title`, `series`, `number`, `authors`, `genres`, `tags`, `publisher`, `year`, `language`, `isbn`, `description`, `characters`, `teams`, `arcs`, and `roles`, such as `[{"name": "Fiona Staples", "role": "Penciller"}]`, for names that are among the `authors`. Only what is sent changes. `reset` has the names of fields to have again as the file says. `cover_page` with `version` makes a page the cover. Answers with all details.
+`title`, `series`, `number`, `authors`, `genres`, `tags`, `publisher`, `year`, `language`, `isbn`, `description`, `characters`, `teams`, `arcs`, and `roles`, such as `[{"name": "Fiona Staples", "role": "Penciller"}]`, for names that are among the `authors`. Only what is sent changes. `reset` has the names of fields to have again as the file says. `cover_page` with `version` makes a page the cover. `match`, such as `{"provider": "google", "id": "…"}`, remembers which match the details are from. Answers with all details.
 
 ### `PUT /api/v1/comics/{comic_id}/cover`
 
@@ -353,7 +353,7 @@ Where details can be looked up: `id`, `name`, `ready`, and `needs`, the settings
 
 ### `GET /api/v1/matches`
 
-Looks details up. `provider`, and `q` (the title), `series`, `number` or `isbn`. Finds at most 10, and saves nothing: send what is right to the details. When `full` is false, the next address knows more. 429 asks to wait.
+Looks details up. `provider`, and `q` (the title), `series`, `number` or `isbn`. Finds at most 10, and saves nothing: send what is right to the details, with the `provider` and `id` as `match`. When `full` is false, the next address knows more. 429 asks to wait.
 
 ### `GET /api/v1/matches/{provider}/{match_id}`
 

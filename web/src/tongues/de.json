@@ -578,6 +578,7 @@
   "Marked as finished, {{count}} pages left._one": "Als gelesen markiert, noch {{count}} Seite.",
   "Marked as finished, {{count}} pages left._other": "Als gelesen markiert, noch {{count}} Seiten.",
   "Match": "Abgleich",
+  "Matched with {{name}} on {{date}}.": "Abgeglichen mit {{name}} am {{date}}.",
   "Mature 17+": "Ältere Jugendliche 17+",
   "May download comics they see, as files": "Darf sichtbare Comics als Dateien herunterladen",
   "May edit details, for everyone": "Darf Details bearbeiten, für alle",

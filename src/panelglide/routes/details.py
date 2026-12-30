@@ -12,6 +12,7 @@ from ..answers import received
 from ..archive import ArchiveError
 from ..bodies import Details, Link, Rows, SeveralDetails
 from ..details import NAMED
+from ..match import NAMES as PROVIDERS
 from ..pages import page_names, picture
 from ..shelves import series_name
 from ..store import Replaced
@@ -34,7 +35,7 @@ def named(values):
 
 def correct(store, folders, me, comic, body):
     """What was sent of the `Details`. `version` is of the file that the cover page was chosen from."""
-    changes = body.model_dump(exclude_unset=True, exclude={"version", "back"})
+    changes = body.model_dump(exclude_unset=True, exclude={"version", "back", "matched"})
     if "roles" in changes:
         changes["roles"] = [list(p) for p in dict.fromkeys(changes["roles"])]
     if body.cover_page is not None:
@@ -43,7 +44,8 @@ def correct(store, folders, me, comic, body):
         if not 0 <= body.cover_page < pages_of(folders, comic):
             raise HTTPException(422, "There is no such page")
     try:
-        if not store.edit(me, [comic["id"]], lambda i, now: changes, body.back, body.version if body.cover_page is not None else None):
+        if not store.edit(me, [comic["id"]], lambda i, now: changes, body.back, body.version if body.cover_page is not None else None,
+                          source=lambda i: body.matched and (body.matched.provider, body.matched.id)):
             raise HTTPException(404, "No such comic")
     except Replaced as e:
         raise HTTPException(409, FILE_CHANGED) from e
@@ -57,9 +59,9 @@ def add(app, parts):
 
     @app.get("/api/comics/{comic_id}/details", dependencies=editors)
     def details(comic=Depends(wanted)):
-        values, found = store.details(comic["id"])
+        (values, found), matched = store.details(comic["id"]), store.matched(comic["id"])
         return {"kind": comic["kind"], "epub": comic["path"].lower().endswith(".epub"), "values": named(values), "found": named(found), "cover_page": comic["cover_page"], "own_cover": bool(comic["own_cover"]),
-                "pages": pages_of(folders, comic), "version": comic["fingerprint"]}
+                "pages": pages_of(folders, comic), "version": comic["fingerprint"], "matched": matched and {"name": PROVIDERS[matched["provider"]], "at": matched["at"]}}
 
     @app.put("/api/comics/{comic_id}/details", status_code=204, dependencies=editors)
     def edit(body: Details, comic=Depends(wanted), me=Depends(user)):
@@ -126,7 +128,7 @@ def add(app, parts):
         """Each comic its own changes: all of them, or none."""
         rows = []
         for row in body.rows:
-            changes = row.model_dump(exclude_unset=True, exclude={"id", "version", "back", "cover_page"})
+            changes = row.model_dump(exclude_unset=True, exclude={"id", "version", "back", "cover_page", "matched"})
             if "roles" in changes:
                 changes["roles"] = [list(p) for p in dict.fromkeys(changes["roles"])]
             rows.append(changes)

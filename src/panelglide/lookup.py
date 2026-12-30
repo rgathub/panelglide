@@ -239,7 +239,7 @@ class Lookup:
                 some["series"] = r["series"]
             changes.append(some)
         ids = [c for c, _, _ in chosen]
-        if ids and not self.store.edit(me, ids, lambda i, now: changes[i]):
+        if ids and not self.store.edit(me, ids, lambda i, now: changes[i], source=lambda i: (chosen[i][2]["provider"], chosen[i][2]["id"])):
             return None
         self._mark(ids, "done")
         return [(c, r["cover"]) for c, fields, r in chosen if "cover" in fields and r["cover"]]

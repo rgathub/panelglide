@@ -44,7 +44,7 @@ function Cover({ url, alt }: { url: string | null; alt: string }) {
   return src ? <img src={src} alt={alt} /> : <span class="no-cover" aria-hidden="true" />;
 }
 
-type Props = { id: string; book: boolean; draft: Draft; /** The address of the one it has. */ cover: string; /** Something is ticked that is not applied. */ onTicked: (ticked: boolean) => void; onApply: (draft: Draft, ticked: Field[], cover: File | null) => void };
+type Props = { id: string; book: boolean; draft: Draft; /** The address of the one it has. */ cover: string; /** Something is ticked that is not applied. */ onTicked: (ticked: boolean) => void; onApply: (draft: Draft, ticked: Field[], cover: File | null, from: Result) => void };
 
 export function MatchTab({ id, book, draft, cover, onTicked, onApply }: Props) {
   const { me } = useMe(), { data } = useLoad<Provider[]>("match/providers"), providers = data && providersFor(book, data);
@@ -168,7 +168,7 @@ function Picked({ result, draft, cover, onTicked, onBack, onApply }: { result: R
       )}
       <div class="actions">
         <button type="button" class="button main" disabled={!any}
-          onClick={() => onApply(apply(draft, result, ticked), ticked, takeCover ? picture.file : null)}>{t("Apply")}</button>
+          onClick={() => onApply(apply(draft, result, ticked), ticked, takeCover ? picture.file : null, result)}>{t("Apply")}</button>
       </div>
       <p><small>{t("Apply puts these in the form. Nothing is saved until you save.")}</small></p>
     </div>

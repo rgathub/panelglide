@@ -578,6 +578,7 @@
   "Marked as finished, {{count}} pages left._one": "पूरा पढ़ा मार्क किया गया, {{count}} पृष्ठ बाकी।",
   "Marked as finished, {{count}} pages left._other": "पूरा पढ़ा मार्क किया गया, {{count}} पृष्ठ बाकी।",
   "Match": "मिलान",
+  "Matched with {{name}} on {{date}}.": "{{date}} को {{name}} से मिलान किया गया।",
   "Mature 17+": "परिपक्व 17+",
   "May download comics they see, as files": "दिखने वाली कॉमिक्स को फ़ाइलों के रूप में डाउनलोड कर सकते हैं",
   "May edit details, for everyone": "सबके लिए जानकारी संपादित कर सकते हैं",

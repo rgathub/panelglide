@@ -92,6 +92,8 @@ def test_accept_and_refuse(client, known):
     assert client.post("/api/lookup/accept", json={"titles": [{"id": a, "result": 0, "fields": ["publisher"]}]}).json() == {"no_cover": []}
     assert one(client, "One")["publisher"] == "Tor" and one(client, "One")["year"] is None
     assert "publisher" in client.get(f"/api/comics/{a}/details").json()["found"]       # a correction, which can be undone
+    matched = [client.get(f"/api/comics/{key}/details").json()["matched"] for key in (a, b)]
+    assert matched[0]["name"] == "Google Books" and matched[1] is None
     assert client.post("/api/lookup/refuse", json={"comics": [b]}).status_code == 204
     assert found(client) == {} and one(client, "Three")["publisher"] == ""
     known.asked.clear()

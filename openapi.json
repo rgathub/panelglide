@@ -7212,6 +7212,17 @@
             ],
             "title": "Error",
             "description": "Why the panels could not be found"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchedWith"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where its details were looked up the last time. Null if they were not, or if that is not known"
           }
         },
         "type": "object",
@@ -7240,7 +7251,8 @@
           "age_set",
           "access_tags",
           "panels",
-          "error"
+          "error",
+          "match"
         ],
         "title": "AllDetails"
       },
@@ -8927,6 +8939,38 @@
         "title": "Match",
         "description": "What a provider knows. Nothing is saved: send what is right to the details."
       },
+      "MatchedWith": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Of the provider"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Of the match, for `GET /matches/{provider}/{match_id}`"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When its details were saved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "name",
+          "id",
+          "at"
+        ],
+        "title": "MatchedWith"
+      },
       "Matches": {
         "properties": {
           "items": {
@@ -9298,6 +9342,17 @@
             "title": "Reset",
             "description": "Fields to have again as the file says",
             "default": []
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Source"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `provider` and `id` of the match that these details are from, to remember it"
           }
         },
         "additionalProperties": false,
@@ -10379,6 +10434,32 @@
           "comics"
         ],
         "title": "SomeComics"
+      },
+      "Source": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "google",
+              "comicvine",
+              "metron"
+            ],
+            "title": "Provider"
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "id"
+        ],
+        "title": "Source",
+        "description": "What was found for a title, where."
       },
       "Spelled": {
         "properties": {
