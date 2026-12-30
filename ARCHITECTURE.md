@@ -285,7 +285,8 @@ Each action is pinned to a commit.
   `browser/conftest.py` and `browser/screen.py`.
 - **Web app** (`*.test.ts` in `web/src`): Vitest, for the plain modules.
 - **Both together** (`tests/browser/`): Playwright with Chromium against a real server, at the
-  sizes of a computer and a phone.
+  sizes of a computer and a phone. The next test gets the same server if a test changed nothing on it,
+  and else a new one.
 - **Fuzzing** (`fuzz/`): Atheris, for `archive.py`, `epub.py`, `chapters.py`, `contents.py` and the parsers in `scan.py`.
 
 No test needs a GPU or the panel models. `tools/check_image.sh` runs our own model once, in the built image.

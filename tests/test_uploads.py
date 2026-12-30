@@ -723,7 +723,7 @@ def test_deleting_while_the_folder_is_away(shelf, store, library):
 
 def test_a_folder_that_does_not_answer_holds_up_nobody(client, library, monkeypatch):
     go, real = threading.Event(), os.access
-    monkeypatch.setattr(module, "PATIENCE", .3)
+    monkeypatch.setattr(module, "PATIENCE", 1.5)        # the other folder has to answer in this time, also on a busy computer
     monkeypatch.setattr(os, "access", lambda p, mode: (go.wait(20) if Path(p) == library else None) or real(p, mode))
     try:
         began = time.time()

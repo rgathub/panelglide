@@ -295,7 +295,8 @@ def test_how_dark_it_is_around_the_panel(page, server, width):
 
 
 def playing(page, server):
-    """Auto-read, three times as fast, from the first panel."""
+    """Auto-read, three times as fast, from the first panel. The test can move the clock."""
+    page.clock.install()
     read(page, server, "West 1")
     tick(page, "Auto-read speed").focus()
     page.keyboard.press("End")
@@ -313,7 +314,8 @@ def test_auto_read_goes_on_until_a_tap(page, server, width):
     page.mouse.click(width * .9, 400)
     now = where(page)
     expect(page.get_by_role("button", name="Auto-read", exact=True)).to_be_visible()
-    page.wait_for_timeout(4500)     # the longest that a step takes at this speed
+    page.clock.fast_forward(4500)       # the longest that a step takes at this speed
+    page.wait_for_timeout(300)
     assert where(page) == now
 
 
@@ -324,7 +326,12 @@ def test_auto_read_by_keyboard_ends_with_the_comic(page, server):
     page.keyboard.press("End")
     page.keyboard.press("p")
     expect(page.locator(".reader.hushed")).to_have_count(1)
-    wait_until(lambda: row(server, "West 1")["finished"], 20)
+
+    def ended():
+        page.clock.fast_forward(4500)
+        page.wait_for_timeout(300)
+        return row(server, "West 1")["finished"]
+    assert soon(ended, 20)
     expect(page.get_by_role("button", name="Auto-read", exact=True)).to_have_count(0)
 
 
@@ -333,12 +340,14 @@ def test_zooming_pauses_auto_read(page, server):
     page.mouse.move(700, 400)
     page.mouse.wheel(0, -300)
     now = where(page)
-    page.wait_for_timeout(4500)
+    page.clock.fast_forward(4500)
+    page.wait_for_timeout(300)
     assert where(page) == now
 
 
 def test_auto_read_waits_for_the_page(page, server):
     held = []
+    page.clock.install()
     read(page, server, "West 1")
     tick(page, "Auto-read speed").focus()
     page.keyboard.press("End")
@@ -351,7 +360,8 @@ def test_auto_read_waits_for_the_page(page, server):
     now = where(page)
     page.keyboard.press("p")
     expect(page.locator(".reader.hushed")).to_have_count(1)
-    page.wait_for_timeout(4500)
+    page.clock.fast_forward(4500)
+    page.wait_for_timeout(300)
     assert where(page) == now
     for route in held:
         route.continue_()
@@ -360,6 +370,7 @@ def test_auto_read_waits_for_the_page(page, server):
 
 
 def test_auto_read_stops_at_a_page_that_does_not_load(page, server):
+    page.clock.install()
     read(page, server, "West 1")
     page.keyboard.press("p")
     expect(page.locator(".reader.hushed")).to_have_count(1)
@@ -371,7 +382,8 @@ def test_auto_read_stops_at_a_page_that_does_not_load(page, server):
     page.get_by_role("button", name="Try again").click()
     expect(page.locator(".message")).to_have_count(0)
     now = where(page)
-    page.wait_for_timeout(12_500)       # longer than any step
+    page.clock.fast_forward(12_500)     # longer than any step
+    page.wait_for_timeout(500)
     assert where(page) == now
     page.problems[:] = [p for p in page.problems if "ERR_FAILED" not in p]
 
@@ -382,7 +394,8 @@ def test_auto_read_stops_behind_the_sign_in(page, server):
         db.execute("DELETE FROM sessions")
     expect(page.get_by_role("button", name="Sign in")).to_be_visible(timeout=10_000)       # once a step is saved
     now = where(page)
-    page.wait_for_timeout(4500)
+    page.clock.fast_forward(4500)
+    page.wait_for_timeout(300)
     assert where(page) == now
     page.problems[:] = [p for p in page.problems if "401" not in p]
 

@@ -188,12 +188,14 @@ def test_place_on_a_connection_that_hangs_says_so_and_goes_again(page, server):
 
 
 def test_unprocessed_comic_reads_whole_and_gains_panels(page, server):
+    page.clock.install()
     read(page, server, "Waiting")
     expect(page.locator(".where")).to_have_text("Page 1 of 3")
     page.keyboard.press("ArrowRight")
     expect(page.locator(".where")).to_have_text("Page 2 of 3")
     comic = server.store.claim()
     worker.process(server.store, page_library(server), comic, Detector())
+    page.clock.fast_forward(10_000)
     expect(page.locator(".where")).to_have_text("Page 2 of 3, panel 1 of 4", timeout=12000)
 
 
@@ -489,6 +491,7 @@ def test_fix_panels_keeps_the_focus_on_the_next_page(page, server):
 def test_the_place_of_fix_panels_says_that_they_are_being_found(page, server):
     comic, store = row(server, "West 1")["id"], server.store
     finding = page.locator(".fixing [role=status]")
+    page.clock.install()
     store.set_finding(False)
     store.ask(comic)
     read(page, server, "West 1")
@@ -499,9 +502,11 @@ def test_the_place_of_fix_panels_says_that_they_are_being_found(page, server):
     expect(finding).to_be_in_viewport()
     assert store.claim()["id"] == comic
     store.page_done(comic, 1, 3)
+    page.clock.fast_forward(10_000)
     expect(finding).to_have_text("Finding panels: 1 of 3 pages", timeout=15_000)
     store.release(comic)
     worker.process(store, server.library.parent, store.claim(), Detector())
+    page.clock.fast_forward(10_000)
     expect(finding).to_have_count(0, timeout=15_000)
     page.keyboard.press("m")        # the controls went away meanwhile
     expect(fixer(page)).to_be_visible()
@@ -534,6 +539,7 @@ def test_find_panels_again(page, server):
 
 
 def test_why_the_panels_were_not_found_again(page, server):
+    page.clock.install()
     comic = row(server, "West 1")["id"]
     page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
     again = page.get_by_role("button", name="Find panels again")
@@ -542,14 +548,17 @@ def test_why_the_panels_were_not_found_again(page, server):
     server.store.release(server.store.claim()["id"])            # what the worker does without its models
     server.store.set("worker", {"device": None, "warning": "Model files missing"})
     server.store.set_finding(False)
+    page.clock.fast_forward(5000)
     expect(page.get_by_text("The panel finder did not start: Model files missing")).to_be_visible(timeout=20_000)
     again.click()
     expect(page.get_by_text("Being found again.")).to_be_visible()
     server.store.fail(server.store.claim()["id"], "its pages could not be read")
+    page.clock.fast_forward(5000)
     expect(page.get_by_text("The panels could not be found again: its pages could not be read. The ones from before are kept.")).to_be_visible(timeout=20_000)
 
 
 def test_find_the_panels_of_one_comic(page, server):
+    page.clock.install()
     server.store.set_finding(False)
     comic = row(server, "Plain")["id"]
     with server.store.db() as db:
@@ -562,11 +571,12 @@ def test_find_the_panels_of_one_comic(page, server):
     expect(page.get_by_role("button", name="Find panels", exact=True)).to_have_count(0)
     page.route(f"**/api/comics/{comic}", lambda route: route.fulfill(status=502))
     with page.expect_response(lambda r: r.status == 502, timeout=20_000):
-        pass
+        page.clock.fast_forward(5000)
     expect(page.get_by_role("heading", name="Plain")).to_be_visible()       # one refresh that fails changes nothing
     page.unroute(f"**/api/comics/{comic}")
     page.problems.clear()
     worker.process(server.store, page_library(server), server.store.claim(), Detector())
+    page.clock.fast_forward(5000)
     expect(page.get_by_text("Waiting to be found.")).to_have_count(0, timeout=20_000)      # without loading the page again
     assert server.store.comic(comic)["state"] == "done"
 
@@ -751,12 +761,16 @@ def test_sign_out(page, server):
 
 
 def test_unsaved_place_is_kept_and_never_undoes_newer_reading(page, server):
+    page.clock.install()
     read(page, server, "West 1")
     page.route("**/place", lambda r: r.abort())
     for _ in range(5):
         page.keyboard.press("ArrowRight")
     expect(page.get_by_text("Place not saved yet")).to_be_visible()
-    time.sleep(7)       # past the first retries: the next one is 8 seconds away
+    for seconds in (2, 4):      # past the first retries: the next one is 8 seconds away
+        with page.expect_event("requestfailed"):
+            page.clock.fast_forward(seconds * 1000)
+        page.wait_for_timeout(200)
     page.keyboard.press("Escape")
     expect(page.locator(".reader")).to_have_count(0)
     read(page, server, "West 1")
@@ -765,7 +779,8 @@ def test_unsaved_place_is_kept_and_never_undoes_newer_reading(page, server):
     finish_reading(page)
     wait_until(lambda: row(server, "West 1")["finished"])
     page.keyboard.press("Escape")
-    time.sleep(9)
+    page.clock.fast_forward(9000)
+    page.wait_for_timeout(500)
     assert row(server, "West 1")["finished"]
     page.problems.clear()
 

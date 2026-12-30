@@ -1,6 +1,6 @@
 """A phone on its side: wide, but not high."""
 import pytest
-from screen import expect, row, sign_in, soon
+from screen import expect, let_in, row, soon
 
 pytestmark = pytest.mark.browser
 PLACES = ["Home", "Library", "Series", "Collections", "Authors", "Stats"]
@@ -10,8 +10,8 @@ PLACES = ["Home", "Library", "Series", "Collections", "Authors", "Stats"]
 def phone(browser, server, request):
     context = browser.new_context(viewport={"width": request.param[0], "height": request.param[1]}, has_touch=True, is_mobile=True, reduced_motion="reduce")
     page = context.new_page()
+    let_in(context, server)
     page.goto(server.url)
-    sign_in(page)
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     yield page
     context.close()
