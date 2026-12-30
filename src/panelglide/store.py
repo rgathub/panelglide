@@ -974,9 +974,12 @@ class Store:
 
     def show_column(self, library, name, seen):
         """Who sees it: "admins", "everyone" or "nobody"."""
-        for key, on in ((f"columns:{library}", seen == "everyone"), (f"ignored:{library}", seen == "nobody")):
-            now = [n for n in self.get(key, []) if n != name]
-            self.set(key, [*now, name] if on else now)
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")       # or two choices at once could leave it in both lists
+            for key, on in ((f"columns:{library}", seen == "everyone"), (f"ignored:{library}", seen == "nobody")):
+                row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+                now = [n for n in (json.loads(row[0]) if row else []) if n != name]
+                db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps([*now, name] if on else now)))
 
     def finish_marked(self, user_id, library, name):
         """The titles that are ticked in this column count as finished, where nothing is known of reading them. Returns how many.

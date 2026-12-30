@@ -3,10 +3,11 @@ import io
 import json
 import sqlite3
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 import pytest
-from helpers import NEW, made, make_comic, rows, sign_in, with_info
+from helpers import NEW, made, make_comic, person, rows, sign_in, with_info
 
 from panelglide.accounts import ADMIN
 from panelglide.codes import isbn, language
@@ -213,6 +214,18 @@ def test_an_ignored_column_is_no_filter_for_anyone(client, store, library):
     assert client.put("/api/libraries/main/columns", json={"name": "Kind", "seen": "some"}).status_code == 422
 
 
+def test_choices_at_once_leave_one(store, library):
+    """Else other users could see a column that Settings says nobody sees."""
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda i: store.show_column("main", f"C{i % 3}", ("everyone", "nobody", "admins")[i % 7 % 3]), range(150)))
+    assert not set(store.get("columns:main")) & set(store.get("ignored:main"))
+    for name in ("C0", "C1", "C2"):
+        store.show_column("main", name, "everyone")
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda i: store.show_column("main", f"C{i}", "nobody"), range(3)))
+    assert store.get("columns:main") == [] and sorted(store.get("ignored:main")) == ["C0", "C1", "C2"]      # none got lost
+
+
 def test_details_taken_along_have_ignored_columns(client, store, library, monkeypatch):
     beside(library, opf())
     scan(store, library.parent)
@@ -225,6 +238,7 @@ def test_details_taken_along_have_ignored_columns(client, store, library, monkey
     monkeypatch.setattr("panelglide.carry._inside", lambda *a: None)       # as for a CBR
     copy = zipfile.ZipFile(io.BytesIO(client.get(f"/api/comics/{key}/file?details=true").content))
     assert b"Hardcover" in copy.read("metadata.opf")
+    assert b"Hardcover" not in person(client).get(f"/api/comics/{key}/file?details=true").content       # it was never open to others
 
 
 def test_read_in_calibre_becomes_finished_once(client, store, library):
