@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-## [2.0.1] - 2026-12-29
+## [2.0.2] - 2026-12-29
+
+There is no 2.0.1: a test stopped it before it was published.
 
 Fixed:
 
