@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 from PIL import Image, ImageDraw
-from screen import button, expect, keep, listening, read, row, sign_in, soon, wait_until, where
+from screen import button, expect, keep, let_in, listening, read, row, soon, wait_until, where
 
 from panelglide import worker
 from panelglide.detect import Detection
@@ -245,8 +245,8 @@ def test_an_upright_phone_opens_strips_in_panels(page, server, strips):
 def test_a_double_tap_on_a_phone(browser, server, strips):
     context = browser.new_context(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True, reduced_motion="reduce")
     page = context.new_page()
+    let_in(context, server)
     page.goto(server.url)
-    sign_in(page)
     expect(page.get_by_role("heading", name="Recently added")).to_be_visible()
     read(page, server, "Strips")
     page.touchscreen.tap(700, 250)

@@ -99,7 +99,8 @@ unless they did, every library too when one is added or removed or a change of g
 presses Rescan. Only one scan runs at a time. What is asked for meanwhile is done after it.
 After a Rescan without panels, a setting `later:<id>` keeps each new or changed comic out of the worker's queue, until a Rescan, Find panels or the
 library's switch takes it away. The folders are not watched, as many mounts, such as network shares, do not
-report changes.
+report changes. So the scan at the start is the one that sees what changed while the app was off, and it runs even if the admin
+chose never. When the last scan was is not looked at: the time until the next one counts from the start.
 
 A scan walks each library's folder and compares it with the index. A comic is recognised by a
 fingerprint: a hash of its size and of its first and last 64 KB. A file that was moved or
@@ -110,8 +111,11 @@ goes on, marks nothing as missing, and says to look again. A title whose file is
 
 A scan reads the details of a title only when something they come from is new: its file, name or folder, `metadata.opf` or
 `cover.jpg` beside it (by size and dates), or the version of the app. `looked` has all that as it was when the title was last read
-(`_seen` in `scan.py`). What cannot be read for a moment is not remembered, so the next scan tries again. A change that relies on
-the next scan, such as undoing another name for an author, calls `details.look_again`. Titles are saved 500 at a time.
+(`_seen` in `scan.py`). The version is among them so that a change in how details are read counts for every title, without anyone
+having to remember it. The price is that the first scan after every update reads all of them again. The fingerprint, and what was
+found inside a file (`comic_info`, `epubs`), are kept, so the archives stay closed. What cannot be read for a moment is not remembered, so the
+next scan tries again. A change that relies on the next scan, such as undoing another name for an author, calls
+`details.look_again`. Titles are saved 500 at a time.
 
 Details come from the file name and folder, then what an EPUB says about itself, then Calibre's `metadata.opf`, then the
 `ComicInfo.xml` in the archive, and the later ones win. A correction made in the app wins over
@@ -286,7 +290,8 @@ Each action is pinned to a commit.
   `browser/conftest.py` and `browser/screen.py`.
 - **Web app** (`*.test.ts` in `web/src`): Vitest, for the plain modules.
 - **Both together** (`tests/browser/`): Playwright with Chromium against a real server, at the
-  sizes of a computer and a phone.
+  sizes of a computer and a phone. The next test gets the same server if a test changed nothing on it,
+  and else a new one.
 - **Fuzzing** (`fuzz/`): Atheris, for `archive.py`, `epub.py`, `chapters.py`, `contents.py` and the parsers in `scan.py`.
 
 No test needs a GPU or the panel models. `tools/check_image.sh` runs our own model once, in the built image.

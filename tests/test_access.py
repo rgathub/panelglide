@@ -94,7 +94,7 @@ WHO = {
         "DELETE /api/v1/access-tags/{tag_id}/comics/{comic_id}", "GET /api/v1/genres", "POST /api/v1/genres/rename", "POST /api/v1/genres/undo", "GET /api/v1/names/{kind}",
         "POST /api/v1/names/{kind}/rename", "POST /api/v1/names/{kind}/undo", "PUT /api/v1/comics/{comic_id}/panels/{page}",
         "DELETE /api/v1/comics/{comic_id}/panels/{page}", "POST /api/v1/comics/{comic_id}/panels/find", "PUT /api/v1/comics/{comic_id}/direction", "GET /api/v1/checkup",
-        "POST /api/v1/checkup/keep", "GET /api/v1/incomplete", "GET /api/v1/unreadable", "POST /api/v1/missing/clear", "POST /api/v1/trash/preview", "GET /api/v1/trash",
+        "POST /api/v1/checkup/keep", "POST /api/v1/checkup/apart", "GET /api/v1/incomplete", "GET /api/v1/unreadable", "POST /api/v1/missing/clear", "POST /api/v1/trash/preview", "GET /api/v1/trash",
         "POST /api/v1/trash", "POST /api/v1/trash/restore", "GET /api/v1/users", "POST /api/v1/users", "GET /api/v1/users/{user_id}", "PATCH /api/v1/users/{user_id}"), MANAGE),
     "DELETE /api/v1/me/key": KEY,        # the last, as it ends the key
 }
@@ -122,7 +122,7 @@ BODY = {
     "POST /api/v1/access-tags": {"name": "New"}, "PATCH /api/v1/access-tags/{tag_id}": {"name": "New"}, "POST /api/v1/genres/rename": {"name": "A", "now": "B"}, "POST /api/v1/genres/undo": {"name": "A"},
     "POST /api/v1/names/{kind}/rename": {"name": "A", "now": "B"}, "POST /api/v1/names/{kind}/undo": {"name": "A"},
     "PUT /api/v1/comics/{comic_id}/panels/{page}": {"version": "x", "mode": "full"}, "PUT /api/v1/comics/{comic_id}/direction": {"direction": "rtl"},
-    "POST /api/v1/checkup/keep": {"comics": ["x"]}, "POST /api/v1/missing/clear": {"comics": ["x"]}, "POST /api/v1/trash/preview": {"comics": ["x"]}, "POST /api/v1/trash": {"comics": ["x"], "confirm": "x"},
+    "POST /api/v1/checkup/keep": {"comics": ["x"]}, "POST /api/v1/checkup/apart": {"kind": "authors", "names": ["A", "a"]}, "POST /api/v1/missing/clear": {"comics": ["x"]}, "POST /api/v1/trash/preview": {"comics": ["x"]}, "POST /api/v1/trash": {"comics": ["x"], "confirm": "x"},
     "POST /api/v1/trash/restore": {"keys": ["x"]}, "POST /api/v1/users": {"name": "New", "password": NEW}, "PATCH /api/v1/users/{user_id}": {},
     "PUT /api/scan": {"hours": 6}, "PUT /api/libraries/{library_id}/left-out": {"path": None},
     "PUT /api/stars": {"comics": ["x"], "stars": 4},

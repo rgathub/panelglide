@@ -430,8 +430,10 @@ dt:has(+ dd .choose) { align-self: center; }  dt:has(+ dd .rate) { line-height: 
 .over h2 { font-size: 21px; } .over .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; } .over .actions .button { width: auto; }
 .keys { margin: 12px 0 0; } .keys div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 6px 0; border-top: 1px solid var(--ledge); } .keys dt { display: flex; flex-wrap: wrap; gap: 6px; } .keys dd { margin: 0; }
 kbd { padding: 1px 8px; font: inherit; font-size: 14px; background: var(--field); border: 1px solid var(--ledge); border-radius: 4px; }
-.hole { position: absolute; pointer-events: none; box-shadow: 0 0 0 6000px #0d0f12d9; }
-.hole.off { box-shadow: 0 0 0 6000px #0d0f1200; }
+/* A line shows which panel it is where it is hardly darker around it */
+.hole { position: absolute; pointer-events: none; box-shadow: 0 0 0 0 transparent, 0 0 0 6000px rgb(13 15 18 / var(--around)); }
+.hole.lined { box-shadow: 0 0 0 var(--line) var(--accent), 0 0 0 6000px rgb(13 15 18 / var(--around)); }
+.hole.off { box-shadow: 0 0 0 0 transparent, 0 0 0 6000px #0d0f1200; }
 .message { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; text-align: center; background: #0d0f12; }
 .message .cover { width: 170px; }
 .message.quiet { pointer-events: none; color: var(--soft); background: none; }
@@ -447,6 +449,7 @@ kbd { padding: 1px 8px; font: inherit; font-size: 14px; background: var(--field)
 .controls .button[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .turn svg { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .to-mark svg { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.to-play { margin-left: auto; } .to-play ~ .fixing { margin-left: 0; } .to-play svg { display: block; width: 20px; height: 20px; margin: auto; fill: currentColor; }
 .ribbon { position: absolute; top: 0; right: 22px; z-index: 2; width: 20px; height: 32px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); pointer-events: none; }
 .note { position: absolute; top: calc(72px + env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); z-index: 3; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100% - 36px)); max-height: 40%; overflow-y: auto; padding: 10px 14px; background: #1b1f26f5; border-radius: 4px; }
 .note p { margin: 0; min-width: 0; overflow-wrap: anywhere; } .note .button { flex: none; }
@@ -461,6 +464,8 @@ kbd { padding: 1px 8px; font: inherit; font-size: 14px; background: var(--field)
 .sizes { display: flex; flex: none; } .sizes .button + .button { border-left: 0; border-radius: 0 4px 4px 0; } .sizes .button:first-child { border-radius: 4px 0 0 4px; } .sizes .button:disabled { opacity: .45; }
 .further { flex: none; }
 .fixing { flex: none; margin-left: auto; display: flex; gap: 8px; }
+/* On a narrow phone the title gives way first, then the words of the button */
+@media (max-width: 640px) { .controls.upper h1 { flex-shrink: 100; } .upper .fixing { flex-shrink: 1; min-width: 0; } .upper .fixing .button { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
 .fixing [role=status] { padding: 0 6px; font-size: 14px; color: var(--soft); }
 .further-menu { width: max-content; position: absolute; right: 12px; bottom: calc(100% + 10px); max-width: calc(100% - 24px); max-height: calc(100dvh - 150px); overflow-y: auto; display: grid; gap: 8px; padding: 10px; background: var(--frame); border: 1px solid var(--ledge); border-radius: 6px; box-shadow: 0 8px 24px #000a; } .further-menu.left { right: auto; left: 12px; } .further-menu .choose button { white-space: nowrap; }
 
@@ -816,7 +821,9 @@ body.windowed { overflow: hidden; }
   .controls .button, .controls .choose button { min-height: 38px; padding: 4px 9px; font-size: 14px; } .controls .choose { min-height: 40px; } .controls > span:has(.choose) { flex: none; }
   .controls .slide { order: 0; flex: 1 1 60px; min-width: 60px; height: 40px; }
   .controls .where { display: none; }
-  .fixing { margin-left: 0; }
+  .fixing, .to-play { margin-left: 0; }
+  .further-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; width: min(620px, 100% - 24px); max-height: calc(100dvh - 64px); }
+  .further-menu > :is(.always, .bright) { min-height: 40px; } .further-menu .bright input { min-width: 80px; height: 40px; } .further-menu > :has(> .choose), .further-menu > .choose { grid-column: 1 / -1; }
   .here { display: block; flex: none; margin-left: auto; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
   .editor .tools { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .to-mark svg { display: block; } .to-mark span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

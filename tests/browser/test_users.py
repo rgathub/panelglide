@@ -3,7 +3,7 @@ import re
 
 import pytest
 from helpers import OPF, make_comic
-from screen import BESIDE, NEW, cards, expect, fact, make_kid, quiet, read, row, show, shows, sign_in, sign_out, soon, wait_until
+from screen import BESIDE, NEW, answered, cards, expect, fact, make_kid, quiet, read, row, show, shows, sign_in, sign_out, soon, wait_until
 
 from panelglide.scan import scan
 
@@ -746,8 +746,9 @@ def test_a_way_back_from_an_address_that_is_not_for_them(page, server):
 
 def test_a_short_part_of_settings_does_not_scroll(page, server):
     page.set_viewport_size({"width": 1280, "height": 860})
-    page.goto(server.url + "/#/settings/account")
-    expect(page.locator("main h1")).to_be_visible()
+    page.goto(server.url + "/#/settings/trash")
+    expect(page.locator("main h1")).to_have_text("Trash")
+    answered(page)      # what is still to come makes a page taller
     assert soon(lambda: page.evaluate("document.documentElement.scrollHeight") == 860)
 
 

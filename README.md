@@ -32,6 +32,7 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 | | |
 |---|---|
 | Next or previous panel | Tap or click the sides of the screen, arrow keys, Space, Page Down and Page Up |
+| Start or pause auto-read | ▶ at the top of the controls, or P. A tap or the mouse wheel pauses it too |
 | Show or hide the controls | Tap the middle, or press M |
 | Zoom | Pinch or mouse wheel, then drag; the next step ends it. Not in Scroll |
 | Close | Escape |
@@ -43,6 +44,8 @@ In the controls, View chooses between panels, full pages, two pages and scroll. 
 - **Closing a comic near its end** counts it as finished: in the last tenth, with 5 pages or fewer left. The comic's page then says so, and "Keep my place" undoes it. Only leaving the reader does this, not locking the phone or switching apps, and not without a connection. Each user can switch it off under Settings, Reading.
 - **To see each page whole** after its last panel, switch that on in the same place. Both are kept for each user, on every device.
 
+- **Auto-read** goes on by itself, from panel to panel or page to page. Large panels stay longer than small ones, and a whole page stays about as long as its panels together. It does not know how much text there is, so set Auto-read speed, under ⋮, to what suits you, from half to three times as fast. It waits for a page that is still loading, and pauses when you tap, zoom, open the controls or leave the app. The arrow keys go on without pausing it. While it runs the screen stays on, if the browser allows it: most do so only when PanelGlide is opened over HTTPS. Not in Scroll.
+- **How dark it is around a panel** is under ⋮ too, from 0 to 100%. At 100% you see nothing of the panels to come. At low values the rest of the page shows, and a line marks the panel. Both are kept on the device.
 - **Under ⋮** are also Brightness, "Trim white margins" for whole pages, and "Do not save this time", which lets you look around without moving your place.
 - **After 30 days** away from a comic or a book, the app asks whether to go on or start over. Settings, Reading can switch that off.
 - **Home and End** go to the first and last page, and ? lists the keys.
@@ -195,7 +198,7 @@ Good to know:
 
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
-- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics that another finder did, or one from before version 1.4. Rescan without panels, next to it, takes in only files and details: the panels of the new and changed comics wait until you press Rescan, or Find panels on the page of one. Until then they open as whole pages. On a server whose disks sleep, a scan can wake them.
+- New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics that another finder did, or one from before version 1.4. Rescan without panels, next to it, takes in only files and details: the panels of the new and changed comics wait until you press Rescan, or Find panels on the page of one. Until then they open as whole pages. On a server whose disks sleep, a scan can wake them. Why it scans at every start, and longer after an update, is [below](#when-it-scans).
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid
@@ -440,7 +443,15 @@ Comics whose files are gone stay in the library, marked as missing. Choose Statu
 
 **Star ratings** are each user's own, from 1 to 5: on a title's page, when you finish it, or for several with Select. Press the same star again to take it back. Until you rate a title, it has the rating of its file: Calibre's, or else the CommunityRating in `ComicInfo.xml`. The library can be sorted and filtered by it. Your ratings are never written to the files.
 
-A scan only reads the comic files. It opens a file for its `ComicInfo.xml` only when the file is new or changed, and once more after some updates. A `metadata.opf` is read again when its size or date changes, and all of them once after every update, so the first scan after an update takes longer.
+### When it scans
+
+PanelGlide does not watch the folders, as many network shares do not report changes. It scans all libraries instead:
+
+- **At every start.** It cannot know what was added, changed or deleted while it was off. This is a quick check: it compares the names, sizes and dates of the files with what it knows, and does not open those that are the same. It also happens if you chose never in Settings, Libraries.
+- **Once a day,** or as often as you chose there, counted from the last start.
+- **After an update,** as part of the first start. This scan takes longer, once: it reads the details of every title again, with every `metadata.opf`, so that what a new version understands also counts for the titles you have. After some updates it also opens the files again for their `ComicInfo.xml`, or for what an EPUB says about itself.
+
+None of these finds the panels again of comics that are done and did not change. A scan only reads the comic files. In between, a file is opened only when it is new or changed, and a `metadata.opf` is read again when its size or date changes.
 
 ## Reading direction
 

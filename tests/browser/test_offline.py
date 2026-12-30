@@ -58,12 +58,18 @@ def test_read_without_a_connection_and_send_it_later(page, server):
 
 
 def test_the_app_returns_by_itself(page, server):
+    page.clock.install()
     keep(page, server)
     page.context.set_offline(True)
     page.get_by_role("link", name="PanelGlide, home").click()
     expect(page.get_by_role("heading", name="No connection")).to_be_visible(timeout=15_000)
     page.context.set_offline(False)
-    expect(page.get_by_role("heading", name="Recently added")).to_be_visible(timeout=20_000)
+
+    def back():
+        page.clock.fast_forward(15_000)     # to the next time that it asks. The one before can have been too early
+        page.wait_for_timeout(300)
+        return page.get_by_role("heading", name="Recently added").is_visible()
+    assert any(back() for _ in range(4))
     page.problems.clear()
 
 

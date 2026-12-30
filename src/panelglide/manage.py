@@ -43,12 +43,13 @@ from .bodies import (
     Year,
 )
 from .browse import PagePanels, page_of
-from .checkup import checkup, keep
+from .checkup import bare, checkup, keep, keep_apart
+from .finders import LEAST, MOST
 from .own import moment
 from .pages import picture
 from .routes.details import correct, named, pages_of
 from .routes.labels import change_name, name_genre, undo_genre, undo_name
-from .routes.libraries import gone, new_library
+from .routes.libraries import finder_that_sure, gone, new_library
 from .shelves import entries
 from .uploads import MAX_PIECE
 
@@ -83,6 +84,8 @@ class ChangedLibrary(BaseModel, extra="forbid"):
     """What is left out stays."""
     name: Name | None = None
     find_panels: bool | None = Field(None, description="Whether the panels of its comics are looked for")
+    sureness: int | None = Field(None, ge=min(LEAST.values()), le=MOST, description="How sure the panel finder must be of a page to split it into panels, in percent. "
+                                 "The state has the least and the most. It counts at once, without a scan")
 
 
 class LibraryState(BaseModel):
@@ -90,6 +93,7 @@ class LibraryState(BaseModel):
     name: str
     folder: str
     find_panels: bool
+    sureness: int = Field(description="How sure the panel finder must be of a page to split it into panels, in percent. Other pages are shown whole")
     scanning: bool = Field(description="A scan goes on, or waits for another")
     error: str | None = Field(description="Why the last scan failed")
     comics: int
@@ -105,6 +109,9 @@ class State(BaseModel):
     working_on: str | None = Field(description="The id of the comic whose panels are looked for now")
     pages_per_minute: float | None
     problem: str | None = Field(description="Why the panels are not looked for")
+    finder: Literal["own", "pair"] = Field(description="The panel finder that the admin chose: PanelGlide's own model, or Inkwell and Koharu")
+    least_sureness: int = Field(description="The lowest `sureness` that this panel finder can have in a library")
+    most_sureness: int
 
 
 class Role(BaseModel):
@@ -299,6 +306,12 @@ class Spellings(BaseModel):
     names: list[Spelled]
 
 
+class NamesApart(BaseModel, extra="forbid"):
+    kind: KINDS
+    library: str | None = Field(None, max_length=100, description="Of a series")
+    names: list[Annotated[str, Field(max_length=1000)]] = Field(min_length=2, max_length=100, description="As the check-up has them")
+
+
 class Checkup(BaseModel):
     """As new as the last scan."""
     duplicates: list[list[Copy]] = Field(description="Titles that are there twice or more, each with its copies")
@@ -463,7 +476,7 @@ def _plain(result):
 
 
 def add(serve, shared, reader, paged, parts):
-    store, folders, scanner, uploads, trash, people, providers = shared.store, shared.folders, shared.scanner, shared.uploads, shared.trash, shared.people, shared.providers
+    store, folders, scanner, finders, uploads, trash, people, providers = shared.store, shared.folders, shared.scanner, shared.scanner.finders, shared.uploads, shared.trash, shared.people, shared.providers
     limited, skipped = Query(50, ge=1, le=200), Query(0, ge=0)
 
     def manager(me=Depends(reader)):
@@ -497,12 +510,12 @@ def add(serve, shared, reader, paged, parts):
         return Folders(items=items, total=len(items), writable=folders.writable())
 
     def states(one=None):
-        scan, left = store.get("scan") or {}, store.count_left_out()
+        scan, left, finder = store.get("scan") or {}, store.count_left_out(), finders.chosen(store)
         with store.db() as db:
             counts = {}
             for r in db.execute("SELECT library, state, count(*) FROM comics WHERE kind='comic' AND missing=0 GROUP BY library, state"):
                 counts.setdefault(r[0], {})[STATES[r[1]]] = r[2]
-        return [LibraryState(id=r["id"], name=r["name"], folder=r["folder"], find_panels=bool(r["finding"]), scanning=scanner.waits(r["id"]), error=(scan.get("errors") or {}).get(r["id"]),
+        return [LibraryState(id=r["id"], name=r["name"], folder=r["folder"], find_panels=bool(r["finding"]), sureness=store.sureness(r["id"], finder), scanning=scanner.waits(r["id"]), error=(scan.get("errors") or {}).get(r["id"]),
                              comics=r["comics"], books=r["books"], panels=dict.fromkeys(STATES.values(), 0) | counts.get(r["id"], {}), missing=r["missing"], unreadable=left.get(r["id"], 0))
                 for r in store.libraries() if one in (None, r["id"])]
 
@@ -510,9 +523,9 @@ def add(serve, shared, reader, paged, parts):
     def state(me=Depends(manager)) -> State:
         with store.db() as db:
             now = db.execute("SELECT id FROM comics WHERE state='processing' LIMIT 1").fetchone()
-        libraries = states()
+        libraries, finder = states(), finders.chosen(store)
         return State(libraries=libraries, scanning=any(one.scanning for one in libraries), working_on=now and now[0], pages_per_minute=store.get("speed"),
-                     problem=(store.get("worker") or {}).get("warning"))
+                     problem=(store.get("worker") or {}).get("warning"), finder=finder, least_sureness=LEAST[finder], most_sureness=MOST)
 
     @do("POST", "/scan", "scanAll", "Look for new, changed and missing files in all libraries", status_code=202)
     def scan_all(me=Depends(manager)) -> None:
@@ -522,12 +535,15 @@ def add(serve, shared, reader, paged, parts):
     def add_library(body: AddedLibrary, me=Depends(manager)) -> LibraryState:
         return states(new_library(store, folders, scanner, NewLibrary(**body.model_dump())))[0]
 
-    @do("PATCH", "/libraries/{library_id}", "changeLibrary", "Rename a library, or start or pause finding panels in it", 404, 409, 422, says={409: "There is one with this name"})
+    @do("PATCH", "/libraries/{library_id}", "changeLibrary", "Rename a library, start or pause finding panels in it, or say how sure the panel finder must be", 404, 409, 422, says={409: "There is one with this name"})
     def change_library(body: ChangedLibrary, one=Depends(shelf)) -> LibraryState:
+        finder = body.sureness is not None and finder_that_sure(store, finders, body.sureness)      # first, so that nothing is changed when it cannot be
         if body.name is not None:
             saved(store.name_library(body.name, one["id"]), "library")
         if body.find_panels is not None:
             store.set_finding(body.find_panels, one["id"])
+        if finder:
+            store.set_sureness(one["id"], finder, body.sureness)
         if found := states(one["id"]):
             return found[0]
         raise HTTPException(404, "No such library")     # removed a moment ago
@@ -758,6 +774,14 @@ def add(serve, shared, reader, paged, parts):
     @do("POST", "/checkup/keep", "keepCopies", "Say that these copies of a title are meant to be there", 422, status_code=204)
     def keep_copies(body: SomeComics, me=Depends(manager)) -> None:
         keep(store, body.comics)
+
+    @do("POST", "/checkup/apart", "keepNamesApart", "Say that these names, which differ only a little, are meant to differ", 404, 422, says={404: "No such library"}, status_code=204)
+    def names_apart(body: NamesApart, me=Depends(manager)) -> None:
+        if (body.kind == "series") != bool(body.library):
+            raise HTTPException(422, "Give the library of a series, and only of a series")
+        if len(set(body.names)) < 2 or len(set(map(bare, body.names))) > 1:
+            raise HTTPException(422, "Give two or more names that differ only in capitals, accents, spaces or punctuation")
+        keep_apart(store, body.kind, shelf(body.library, me)["id"] if body.library else "", body.names)
 
     @do("GET", "/incomplete", "listIncomplete", "Titles that lack details, in parts", 404, 422)
     def incomplete(response: Response, library=Depends(only), lacks: Literal["author", "publisher", "year", "genre", "description", "cover", "series", "number"] | None = Query(None, description="Only those without this"),

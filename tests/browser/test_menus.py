@@ -1,6 +1,6 @@
 """The menus over the library: what is shown, and in which order."""
 import pytest
-from screen import button, cards, chips, edit, expect, row, row_of, show, shows, sign_in, soon, sort
+from screen import button, cards, chips, edit, expect, let_in, row, row_of, show, shows, soon, sort
 
 pytestmark = pytest.mark.browser
 
@@ -75,8 +75,8 @@ def test_the_menu_with_the_keyboard(page, server):
 def test_on_a_phone_the_rows_take_the_place_of_the_menu(browser, server):
     context = browser.new_context(viewport={"width": 375, "height": 667}, has_touch=True, is_mobile=True)
     page = context.new_page()
+    let_in(context, server)
     page.goto(server.url)
-    sign_in(page)
     page.goto(server.url + "/#/library")
     button(page, "Show: All comics").tap()
     main = page.get_by_role("menu", name="Show")
@@ -155,6 +155,7 @@ def test_the_panel_finder_tells_finding_panels_from_looking_for_files(page, serv
         route.fulfill(response=answer, json=found)
     page.route("**/api/comics", lambda route: route.fulfill(json=[]))
     page.route("**/api/status", busy)
+    page.clock.install()
     page.goto(server.url + "/#/settings/panels")
     first, second, third = (page.get_by_role("group", name=name, exact=True) for name in (*(one["name"] for one in server.store.libraries()[:2]), "Third"))
     expect(second.get_by_text("3 of 635 comics done. Stray: page 60 of 202.")).to_be_visible()
@@ -165,11 +166,14 @@ def test_the_panel_finder_tells_finding_panels_from_looking_for_files(page, serv
         expect(one.get_by_role("button", name="Rescan")).to_have_text(says)
         expect(one.get_by_role("button", name="Rescan")).to_be_disabled()
     older[0] = 14       # others that only a Rescan takes
+    page.clock.fast_forward(5000)
     expect(third.get_by_role("button", name="Rescan")).to_have_text("Rescan")
     expect(third.get_by_role("button", name="Rescan")).to_be_enabled()
     older[0] = 0
+    page.clock.fast_forward(5000)
     expect(third.get_by_role("button", name="Rescan")).to_have_text("Waiting")
     away[0] = True      # nothing goes on while its folder is not there
+    page.clock.fast_forward(5000)
     expect(third.get_by_role("button", name="Rescan")).to_have_text("Rescan")
     expect(third.get_by_role("button", name="Rescan")).to_be_enabled()
 
