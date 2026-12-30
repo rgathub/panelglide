@@ -34,6 +34,14 @@ def gone(folders):
     return check
 
 
+def finder_that_sure(store, finders, sure):
+    """The finder that the admin chose, if it can be told to be only this sure of a page before it is split."""
+    finder = finders.chosen(store)
+    if sure < LEAST[finder]:
+        raise HTTPException(422, "This panel finder cannot be set that low")
+    return finder
+
+
 def new_library(store, folders, scanner, body):
     made = None
     if body.new:
@@ -124,10 +132,7 @@ def add(app, parts):
     @app.put("/api/libraries/{library_id}/splitting", status_code=204, dependencies=admins)
     def set_sureness(body: Splitting, key=Depends(shelf)):
         """How sure the finder must be of a page in this library to split it, in percent."""
-        finder = finders.chosen(store)
-        if body.sure < LEAST[finder]:
-            raise HTTPException(422, "This panel finder cannot be set that low")
-        store.set_sureness(key, finder, body.sure)
+        store.set_sureness(key, finder_that_sure(store, finders, body.sure), body.sure)
 
     @app.put("/api/finder", status_code=204, dependencies=admins)
     def choose_finder(body: ChosenFinder):
