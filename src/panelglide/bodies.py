@@ -24,9 +24,11 @@ def _whole(text):
     except UnicodeEncodeError:
         raise ValueError("The text has a broken character") from None
     return composed(text)
+# Letters and marks that show nothing, though Unicode does not count them as spaces
+BLANK = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0" + "".join(map(chr, (*range(0x180b, 0x1810), *range(0xfe00, 0xfe10)))))
 def _unseen(letter):
     """Whether it shows nothing by itself, such as a space without width. Some languages and emoji need these between other letters."""
-    return letter == " " or unicodedata.category(letter) in ("Cc", "Cf")
+    return letter == " " or unicodedata.category(letter) in ("Cc", "Cf") or letter in BLANK
 def user_name(name):
     """ValueError for a space in it, or what cannot be seen: two users could seem to have one name."""
     if any(_unseen(c) for c in name):

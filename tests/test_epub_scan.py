@@ -3,7 +3,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from epubs import book, comic, protection
+from epubs import book, comic, epub, protection
 from helpers import make_comic, mount, rows
 from old_databases import TWENTYTHREE
 
@@ -258,3 +258,13 @@ def test_forget_files_that_cannot_be_read(root, store, tmp_path):
     store.forget_left_out("main", None)
     assert reasons(store) == {} and store.count_left_out() == {}
     assert (root / "a.epub").is_file() and (root / "b.epub").is_file()
+
+
+def test_tiny_pictures_are_no_pages(root, store, tmp_path):
+    dot = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+    files = {f"dot{n}.jpg": dot.ljust(900, b"\0") for n in range(400)}
+    epub(root / "b.epub", {"c0.xhtml": "<p>A few words of a book.</p>" + "".join(f'<img src="{name}" alt=""/>' for name in files)}, files,
+         metadata="<dc:title>Novel</dc:title>")
+    comic(root / "c.epub", metadata="<dc:title>Art</dc:title>")
+    scan(store, tmp_path)
+    assert (rows(store)["Novel"]["kind"], rows(store)["Art"]["kind"]) == ("book", "comic")

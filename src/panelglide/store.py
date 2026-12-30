@@ -16,7 +16,7 @@ from .access import rule
 from .accounts import ADMIN, STANDARD, hashed, made_up, runs
 from .finders import DONE_BY, OWN, SURENESS, by
 from .order import order
-from .shelves import composed, folded, series_key
+from .shelves import alike, folded, series_key
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS comics (
@@ -1112,8 +1112,8 @@ class Store:
     @staticmethod
     def _taken(db, table, name, key, where="", values=()):
         # SQLite only compares ASCII letters without regard to case
-        return any(r["name"].casefold() == name.casefold() and r["id"] != key
-                   for r in db.execute(f"SELECT id, name FROM {table}{where}", values))
+        same = {r["id"] for r in db.execute(f"SELECT id, name FROM {table}{where}", values) if alike(r["name"]) == alike(name)}
+        return bool(same) and key not in same       # two from before may be alike already, which must not stop other changes to them
 
     def has_collection(self, user_id, key):
         with self.db() as db:
@@ -1196,8 +1196,9 @@ class Store:
 
     def user_named(self, name):
         with self.db() as db:
-            name = composed(name).strip().casefold()
-            return next((r for r in db.execute("SELECT * FROM users") if composed(r["name"]).casefold() == name), None)
+            found = [r for r in db.execute("SELECT * FROM users") if alike(r["name"]) == alike(name)]
+            # Two from before may have names that look the same. Each signs in with their own
+            return next((r for r in found if r["name"].casefold() == name.strip().casefold()), found[0] if found else None)
 
     def users(self):
         """Everyone with their access, without the passwords."""
@@ -1225,7 +1226,7 @@ class Store:
             if name is not None:
                 before = db.execute("SELECT name FROM users WHERE id=?", (key,)).fetchone()
                 db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
-                if before and (old := before[0].strip().casefold()) != (new := name.strip().casefold()):
+                if before and (old := alike(before[0])) != (new := alike(name)):
                     db.execute("DELETE FROM places WHERE name=?", (new,))
                     db.execute("UPDATE places SET name=? WHERE name=?", (new, old))
             for flag in ("admin", "disabled", "fix", "edit", "upload", "download", "share", "watch", "all_libraries", "tag_access", "unrated"):
@@ -1349,7 +1350,7 @@ class Store:
             for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "keys", "synced", "saved_filters", "own_settings", "looks", "views", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             if gone := db.execute("SELECT name FROM users WHERE id=?", (key,)).fetchone():
-                db.execute("DELETE FROM places WHERE name=?", (gone[0].strip().casefold(),))
+                db.execute("DELETE FROM places WHERE name=?", (alike(gone[0]),))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 
     # --- tags ---

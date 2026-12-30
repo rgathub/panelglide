@@ -12,6 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from . import audit
 from .accounts import matches, runs
 from .devices import device
+from .shelves import alike
 from .store import USED_SECONDS
 
 log = logging.getLogger(__name__)
@@ -168,7 +169,7 @@ def guard(store, uploads):
 
         Passwords are compared one at a time, as that takes memory."""
         address, now = network(request.client.host if request.client else ""), time.time()
-        who = address, (called := name.strip().casefold())
+        who = address, (called := alike(name))
         with failures_lock:
             for some, seconds in ((failures, WINDOW), (right, WINDOW), (by_name, LONG)):
                 for key in [k for k, times in some.items() if times[-1] <= now - seconds]:

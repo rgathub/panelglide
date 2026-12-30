@@ -8,6 +8,7 @@ from ..accounts import ADMIN, runs
 from ..answers import saved
 from ..bodies import ChangedUser, Login, Look, NewKey, NewUser, OwnPassword, OwnSettings, Preferences, user_name
 from ..guard import COOKIE, WRONG
+from ..shelves import composed
 
 MAIN = "Only the main admin can do this"
 
@@ -153,8 +154,8 @@ def add(app, parts):
     @app.put("/api/users/{user_id}", status_code=204, dependencies=admins)
     def change_user(body: ChangedUser, found=Depends(person), me=Depends(user)):
         makes(body, me)
-        if body.name == " ".join(found["name"].split()):
-            body.name = found["name"]       # one from before, which may have spaces
+        if body.name and body.name == " ".join(composed(found["name"]).split()):
+            body.name = None        # not changed. One from before may have spaces
         elif body.name:
             try:
                 user_name(body.name)
