@@ -5,6 +5,8 @@
 Added:
 
 - A column of Calibre that you have no use for can be ignored: in Settings, Libraries, choose Nobody for who sees it, and it is no longer a filter.
+- Auto-read, for comics: press ▶ in the controls, or P, and the panels or pages go on by themselves, large ones slower than small ones. Its speed is under ⋮. A tap pauses it.
+- How dark it is around the panel can be set under ⋮ in the reader, from 0 to 100%.
 
 Changed:
 
