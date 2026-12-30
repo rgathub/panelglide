@@ -398,6 +398,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
         {silent && <span class="unsaving">{t("Not saving")}</span>}
         <span class="here" aria-hidden="true">{position}</span>
         {problem && <p class="problem" role="alert">{problem}</p>}
+        {!ended && !scroll && <button class="button icon to-play" aria-label={t("Auto-read")} title={t("Auto-read")} onClick={play}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg></button>}
         {finding && <span class="fixing"><span role="status">{finding}</span></span>}
         {!!fixing.length && (
           <span class="fixing">
@@ -407,7 +408,6 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
             ))}
           </span>
         )}
-        {!ended && !scroll && <button class="button icon to-play" aria-label={t("Auto-read")} title={t("Auto-read")} onClick={play}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg></button>}
       </div>
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={clicked} style={{ direction: rtl ? "rtl" : "ltr" }}>
         <button class="button turn" onClick={() => { step(false); setMenu(true); }} disabled={!first && (two || scroll || !panel)}><Turn name={t("Back")} left={!rtl} /></button>

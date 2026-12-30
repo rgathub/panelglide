@@ -385,3 +385,15 @@ def test_auto_read_stops_behind_the_sign_in(page, server):
     page.wait_for_timeout(4500)
     assert where(page) == now
     page.problems[:] = [p for p in page.problems if "401" not in p]
+
+
+def test_the_top_of_the_reader_fits_with_longer_words(page, server):
+    page.set_viewport_size({"width": 320, "height": 700})
+    read(page, server, "West 1")
+    fix = page.locator(".fixing .button")
+    fix.evaluate("(b) => { b.textContent = 'Panels korrigieren'; }")        # as in German
+    page.get_by_role("button", name="Close", exact=True).evaluate("(b) => { b.textContent = 'Schließen'; }")
+    box = fix.bounding_box()
+    assert box["x"] + box["width"] <= 320 and box["width"] > 100
+    play = page.get_by_role("button", name="Auto-read", exact=True).bounding_box()
+    assert play["width"] >= 38 and play["x"] + play["width"] <= box["x"]
