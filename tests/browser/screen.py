@@ -178,7 +178,8 @@ def let_in(context, server):
     changed = server.app.changed
     assert context.request.post(server.url + "/api/login", data={"name": "admin", "password": "secret"}).ok
     server.cookies, server.app.changed = context.cookies(), changed
-    server.before[0]["sessions"] = server.state()[0]["sessions"]       # only that is new. A test can end it, too
+    now = server.state()[0]        # only these are new: the session, which a test can end, and that somebody signed in
+    server.before[0].update({table: now[table] for table in ("sessions", "activity", "sqlite_sequence") if table in now})
 
 
 def sign_in(page, password="secret", name="admin"):

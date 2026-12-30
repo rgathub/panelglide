@@ -125,3 +125,19 @@ def test_what_it_writes_about_is_done_also_when_it_cannot_write(client, store):
 @pytest.mark.parametrize("body", [[], "x", {"comics": 5}, {"comics": [None]}])
 def test_odd_bodies_are_refused_as_before(client, body):
     assert client.post("/api/trash", json=body).status_code == 422
+
+
+def test_no_password_is_written_down(client, store):
+    assert client.put("/api/me/password", json={"old": "secret", "password": "another long one"}).status_code == 204
+    with store.db() as db:
+        kept = str([tuple(r) for r in db.execute("SELECT * FROM activity")])
+    assert "secret" not in kept and "another long one" not in kept
+
+
+def test_half_a_character(client, store):
+    before = said(client)
+    audit.record(store, "details", about="\ud800")
+    assert said(client) == before
+    sent = {"content": b'{"name": "\\ud800", "password": "x"}', "headers": {"content-type": "application/json"}}
+    client.cookies.clear()
+    assert client.post("/api/users", **sent).status_code == 401

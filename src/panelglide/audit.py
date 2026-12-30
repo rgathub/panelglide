@@ -12,6 +12,8 @@ log = logging.getLogger(__name__)
 KEPT = 90 * 24 * 3600
 MOST, MOST_FAILED = 50_000, 2000        # wrong passwords are counted apart, so that guessing cannot push out the rest
 NAMED = 300     # letters
+SAID = "series", "name", "genre", "author"       # what a body is about. Never `old`, which is a password when one changes it
+TROUBLE = sqlite3.Error, UnicodeError       # the latter for half a character, which JSON can hold and the database not
 FAILED = "sign-in-failed"
 WHAT = {
     "POST /api/login": "sign-in", "POST /api/v1/sign-in": "sign-in",
@@ -92,7 +94,7 @@ def record(store, action, *, who=None, key=None, about=None, count=1, place=None
             db.execute("DELETE FROM activity WHERE at<?", (now - KEPT,))
             for some, most in (("=", MOST_FAILED), ("<>", MOST)):
                 db.execute(f"DELETE FROM activity WHERE action{some}? AND id<=(SELECT id FROM activity WHERE action{some}? ORDER BY id DESC LIMIT 1 OFFSET ?)", (FAILED, FAILED, most))
-    except sqlite3.Error:
+    except TROUBLE:
         log.exception("cannot write to the activity log")
 
 
@@ -111,7 +113,7 @@ def _about(store, path, body):
         if several:
             first = several[0] if isinstance(several[0], str) else ""
             return name("comics", "title", first) or name("trash", "title", first, "key"), len(several)
-    said = next((body[k] for k in ("series", "name", "genre", "old", "author") if isinstance(body.get(k), str)), None)
+    said = next((body[k] for k in SAID if isinstance(body.get(k), str)), None)
     return said or next((path[k] for k in ("provider", "code", "kind") if k in path), None), 1
 
 
@@ -128,7 +130,7 @@ async def watch(request: Request):
             return
     try:
         about = await run_in_threadpool(_about, request.app.state.store, request.path_params, body)
-    except sqlite3.Error:
+    except TROUBLE:
         log.exception("cannot read what a change is about")
         about = None, 1
     request.state.activity = action, *about
@@ -161,8 +163,11 @@ async def done(request, response):
 def _write(request, action, who, key, about, count):
     store = request.app.state.store
     if key:
-        with store.db() as db:
-            row = db.execute("SELECT name FROM keys WHERE id=?", (key,)).fetchone()
+        try:
+            with store.db() as db:
+                row = db.execute("SELECT name FROM keys WHERE id=?", (key,)).fetchone()
+        except TROUBLE:
+            row = None
         key = row[0] if row else about if action == "key-delete" else ""
     record(store, action, who=who, key=key, about=about, count=count, place=request.client.host if request.client else None)
 
