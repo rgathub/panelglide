@@ -69,7 +69,7 @@ def test_the_app_returns_by_itself(page, server):
         page.clock.fast_forward(15_000)     # to the next time that it asks. The one before can have been too early
         page.wait_for_timeout(300)
         return page.get_by_role("heading", name="Recently added").is_visible()
-    assert soon(back, 20)
+    assert any(back() for _ in range(4))
     page.problems.clear()
 
 

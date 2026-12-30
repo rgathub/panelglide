@@ -16,5 +16,5 @@ const forBox = (b: Box) => LEAST + MORE * Math.sqrt(b.w * b.h);
 export function stay(shown: (Page | undefined)[], panel: number, view: View, speed: number) {
   const panels = stops(shown[0]), all = (page: Page | undefined) => Math.max(forBox(WHOLE), stops(page).reduce((sum, b) => sum + forBox(b), 0));
   const seconds = view === "full" ? shown.reduce((sum, page) => sum + all(page), 0) : !panels.length ? forBox(WHOLE) : panels[panel] ? forBox(panels[panel]) : AGAIN;
-  return seconds / speed;
+  return seconds / Math.min(FASTEST, Math.max(SLOWEST, Number(speed) || 1));        // it comes from the device, where anything can have been written
 }

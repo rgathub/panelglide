@@ -291,12 +291,14 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
     setMenu(playing);
     setPlaying(!playing);
   };
-  useEffect(() => { if (menu || ended || scroll || over || ready === "failed") setPlaying(false); }, [menu, ended, scroll, !over, ready]);
+  useEffect(() => { if (menu || ended || scroll || over || ready === "failed") setPlaying(false); }, [playing, menu, ended, scroll, !over, ready]);
+  // The sign-in, which can come over the reader at any time, makes it inert. After each render, as it is not of the reader
+  const covering = () => !!root.current?.closest("[inert]");
+  useEffect(() => { if (playing && covering()) setPlaying(false); });
   const wait = stay(shown.map((n) => pages[n]), panel, view, speed);
   useEffect(() => {
     if (!playing || ready !== "shown") return;
-    // The sign-in, which can come over the reader at any time, makes it inert
-    const timer = setTimeout(() => (root.current?.closest("[inert]") ? setPlaying(false) : latest.current.playing && latest.current.step(true)), wait * 1000);
+    const timer = setTimeout(() => (covering() ? setPlaying(false) : latest.current.playing && latest.current.step(true)), wait * 1000);
     return () => clearTimeout(timer);
   }, [playing, ready, first, panel, view, wait]);
   useEffect(() => {

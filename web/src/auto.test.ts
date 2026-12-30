@@ -21,4 +21,8 @@ test("a page that is not known yet counts as a whole one", () => {
   expect(of([undefined])).toBe(11.5);
   expect(of([undefined], 0, "full")).toBe(11.5);
 });
+test("a speed that cannot be used never makes it race", () => {
+  for (const wrong of [0, -1, NaN, "fast" as unknown as number]) expect(of([page], 1, "panels", wrong)).toBeGreaterThan(1);
+  expect(of([page], 1, "panels", 1000)).toBeCloseTo(of([page], 1) / 3);
+});
 test("twice the speed is half the time", () => expect(of([page], 1, "panels", 2)).toBeCloseTo(of([page], 1) / 2));
