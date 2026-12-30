@@ -5,9 +5,11 @@
 Added:
 
 - A column of Calibre that you have no use for can be ignored: in Settings, Libraries, choose Nobody for who sees it, and it is no longer a filter.
+- `PANELGLIDE_LOG_LEVEL` chooses how much the container's log says, from `debug` to `error`.
 
 Changed:
 
+- The container's log has a time and a level on every line, says more about errors nobody expected, and shows wrong passwords with the address they came from.
 - The Docker images are smaller, those for an NVIDIA GPU by about 230 MB to download: parts that PanelGlide never uses are left out.
 
 ## [2.0.2] - 2026-12-29

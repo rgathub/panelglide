@@ -1,5 +1,6 @@
 """When the libraries are looked through."""
 import contextlib
+import logging
 import os
 import threading
 import time
@@ -7,8 +8,10 @@ import time
 from .catalog import count_pages
 from .finders import Finders
 from .libraries import Folders
-from .scan import scan
+from .scan import LibraryUnavailable, scan
 from .uploads import Problem
+
+log = logging.getLogger(__name__)
 
 SCAN_HOURS = 24
 
@@ -60,8 +63,8 @@ class Scanner:
                     found = count_pages(self.store, self.folders, some, together=2)
                     self.uncountable.update(c["fingerprint"] for c in some if not found[c["fingerprint"]] and there(c))     # until the app starts anew
                 tried.update(c["fingerprint"] for c in new)
-        except Exception as e:      # the scans go on
-            print(f"the pages of some comics were not counted: {e}", flush=True)
+        except Exception:      # the scans go on
+            log.exception("the pages of some comics were not counted")
         finally:
             self.counting.release()
 
@@ -107,11 +110,12 @@ class Scanner:
                         self.store.find_again(one["id"], finder)
             except Exception as e:
                 errors[one["id"]] = str(e)
+                log.error("scan of %s: %s", one["name"], e, exc_info=not isinstance(e, LibraryUnavailable))
             self.doing = self.doing - {one["id"]}
         error = "; ".join(f"{one['name']}: {errors[one['id']]}" if len(libraries) > 1 else errors[one["id"]]
                           for one in libraries if one["id"] in errors) or None
         self.store.set("scan", {"active": False, "finished": time.time(), "counts": counts, "error": error, "errors": errors})
-        print("scan:", error or counts, flush=True)
+        log.info("scan done: %s", ", ".join(f"{n} {what}" for what, n in counts.items()) or "nothing was read")
 
     def start(self, library=None, panels=True):
         self._want(library, panels)     # at once, so that it shows

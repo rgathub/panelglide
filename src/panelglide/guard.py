@@ -1,6 +1,7 @@
 """Who is asking: signing in, sessions, and what each user may do."""
 import hashlib
 import ipaddress
+import logging
 import secrets
 import threading
 import time
@@ -11,6 +12,8 @@ from fastapi.concurrency import run_in_threadpool
 from .accounts import matches, runs
 from .devices import device
 from .store import USED_SECONDS
+
+log = logging.getLogger(__name__)
 
 COOKIE = "panelglide"
 SESSION_SECONDS = 90 * 24 * 3600
@@ -181,6 +184,9 @@ def guard(store, uploads):
             if not matches(password, stored):
                 failures[who] = recent + [now]
                 by_name[called] = (anywhere + [now])[-FOR_NAME:]
+                # Not what was typed as an unknown name: it may be a password
+                log.warning("wrong password for %s from %s%s", repr(called) if stored else "a name that cannot sign in", address,
+                            ", who has to wait now" if len(recent) + 1 >= ATTEMPTS or in_all + 1 >= ATTEMPTS_IN_ALL else "")
                 raise HTTPException(401 if problem == WRONG else 403, problem)
             failures.pop(who, None)
             right[who] = often + [now]

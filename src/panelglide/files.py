@@ -1,4 +1,5 @@
 """The files of a comic in its folder, and deleting those that only support it. Never a comic, nor what could be a book."""
+import logging
 import os
 import stat
 from pathlib import PurePath
@@ -6,6 +7,8 @@ from pathlib import PurePath
 from .details import hold, look_again
 from .scan import described, without_opf
 from .uploads import Problem
+
+log = logging.getLogger(__name__)
 
 COMICS = (".cbz", ".cbr")
 BOOKS = (".cb7", ".cba", ".cbc", ".cbt", ".pdf", ".epub", ".kepub", ".mobi", ".azw", ".azw1", ".azw3", ".azw4", ".azw8", ".kfx", ".prc", ".pdb",
@@ -118,5 +121,5 @@ def delete(store, folders, comic, name, size, modified):
     except FileNotFoundError as e:
         raise Problem(404, "This file is not there any more") from e
     except OSError as e:
-        print(f"cannot delete {name} beside {comic['path']}: {e}", flush=True)
+        log.error("cannot delete %s beside %s: %s", name, comic["path"], e)
         raise Problem(409, "The file could not be deleted. It may be in use, or the app may only read this folder") from e

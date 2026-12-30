@@ -4,6 +4,7 @@ A look-up sends the author's name. The titles are compared here, and never leave
 import hashlib
 import io
 import json
+import logging
 import re
 import shutil
 import threading
@@ -20,6 +21,8 @@ from .access import limited, rule
 from .accounts import ADMIN
 from .match import Busy, MatchError, NotReady, TooMany, _split
 from .scan import plain
+
+log = logging.getLogger(__name__)
 
 NAMES = {"wikipedia": "Wikipedia", "openlibrary": "Open Library"}
 WIKIPEDIA = "https://en.wikipedia.org/w/api.php?"
@@ -442,6 +445,7 @@ class People:
                 pause = min(2 * pause, LONGEST_PAUSE)
             except Exception as e:      # one answer nobody thought of must not end it
                 self._problem = f"{name} could not be looked up: {type(e).__name__}"
+                log.exception("an author could not be looked up")
                 self._write(name, {}, "check")
 
     def _sure(self, name):

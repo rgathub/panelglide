@@ -36,11 +36,6 @@ def why(error, path):
     return (getattr(error, "strerror", None) or str(error)).replace(str(path), Path(path).name)
 
 
-def one_line(text):
-    """For the log: a name in an archive can have line ends, or codes that a terminal obeys."""
-    return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", lambda m: m[0].encode("unicode_escape").decode(), str(text))
-
-
 class ArchiveError(Exception):
     pass
 

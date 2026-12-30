@@ -1,6 +1,7 @@
 """What people take with them: their highlights and notes as a text file, and a list of titles for a spreadsheet."""
 import csv
 import io
+import logging
 import re
 import time
 
@@ -8,6 +9,8 @@ from .accounts import runs
 from .archive import ArchiveError
 from .contents import whereabouts
 from .shelves import entries
+
+log = logging.getLogger(__name__)
 
 RUNS = "=+-@\t\r\n＝＋－＠"       # a spreadsheet takes what starts with one of these for a formula
 
@@ -34,7 +37,7 @@ def _of_title(store, folders, me, row):
             path = folders.path({**row, "folder": store.comic(row["id"])["folder"]})
             places = whereabouts(path, store.made_contents(row), [(at, panel, panel) for (at, panel, _), _ in every])["places"]
         except (ArchiveError, OSError, IndexError) as e:        # the notes are still worth having
-            print(f"cannot read the chapters of {row['path']}: {e}", flush=True)
+            log.warning("cannot read the chapters of %s: %s", row["path"], e)
     said = [f"# {row['title']}"]
     if row["authors"]:
         said.append(f"by {', '.join(row['authors'])}")
