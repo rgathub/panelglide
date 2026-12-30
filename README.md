@@ -141,7 +141,7 @@ If two PanelGlides have the same comics, only one of them needs to find the pane
 - What you corrected yourself always stays.
 - If only some pages of a comic match, the panel finder does the others. In a library where finding panels is off, they are shown whole.
 - On a rescan, a PanelGlide finds the panels again of comics that another finder did, except for corrections. So choose the same panel finder on both, or turn finding panels off in that library.
-- The files have no pictures, no folders, and nothing about users. The title of each comic is in them, which is the name of its file if it has no other. [PANELS.md](PANELS.md) describes them for other programs.
+- The files have no pictures, no paths, and nothing about users. They have the title, authors and series of each comic, which can come from the names of its file and folders. [PANELS.md](PANELS.md) describes them for other programs.
 
 ## Editing details
 
