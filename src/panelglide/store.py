@@ -1391,9 +1391,10 @@ class Store:
                 db.executemany("DELETE FROM tagged WHERE tag_id=? AND comic_id=?", [(key, c) for c in comic_ids])
 
     def rate(self, comic_ids, age):
-        """The age these comics are for, as the admin says. Without one, as their files say."""
+        """The age these comics are for, as the admin says. Without one, as their files say. Returns their titles."""
         with self.db() as db:
-            db.executemany("UPDATE comics SET age_set=? WHERE id=?", [(age, c) for c in comic_ids])
+            changed = [db.execute("UPDATE comics SET age_set=? WHERE id=? RETURNING title", (age, c)).fetchall() for c in dict.fromkeys(comic_ids)]
+        return [r["title"] for rows in changed for r in rows]
 
     def give_stars(self, user, comic_ids, stars):
         """This user's own rating of these comics, of those they may see. Without `stars`, none."""
@@ -1471,11 +1472,11 @@ class Store:
             return names.undo(db, kind, name, library)
 
     def clear(self, comic_ids, gone):
-        """Take the comics off the lists whose files are missing, if `gone` agrees. What was read stays, as for deleted ones."""
+        """Take the comics off the lists whose files are missing, if `gone` agrees. What was read stays, as for deleted ones. Returns their titles."""
         with self.db() as db:
             found = [r for r in db.execute("SELECT c.*, l.folder FROM comics c JOIN libraries l ON l.id=c.library WHERE c.missing=1 AND l.removed=0")
                      if r["id"] in comic_ids and gone(r)]
-            return sum(db.execute("UPDATE comics SET missing=2 WHERE id=? AND missing=1", (r["id"],)).rowcount for r in found)
+            return [r["title"] for r in found if db.execute("UPDATE comics SET missing=2 WHERE id=? AND missing=1", (r["id"],)).rowcount]
 
     # --- libraries ---
 

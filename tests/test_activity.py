@@ -219,3 +219,36 @@ def test_more_than_was_asked_for_changes_nothing_in_the_log(client, kid, store, 
     assert (entry["action"], entry["who"], entry["about"], entry["count"]) == ("key-add", store.user(kid.id)["name"], "Mine", 1)
     entry = sent(TestClient(client.app), "/api/v1/sign-in", {"name": "admin", "password": "secret", "app": "Kobo"})
     assert (entry["action"], entry["who"], entry["about"]) == ("sign-in", "admin", None)
+
+
+def test_spaces_do_not_hide_a_name(client, kid):
+    assert kid.post("/api/me/keys", json={"name": " " * 400 + "Mine", "password": NEW}).status_code < 300
+    assert said(client)[0][2] == "Mine"
+
+
+@pytest.mark.parametrize("way", ["back", "empty"])
+def test_a_broken_key_keeps_nothing_out_of_the_log(client, way):
+    one = client.get("/api/comics").json()[0]["id"]
+    key = client.post("/api/trash", json={"comics": [one]}).json()["moved"][0]["key"]
+    before = said(client)
+    sent = {"content": json.dumps({"keys": [key, "\ud800"]}), "headers": {"content-type": "application/json"}}
+    assert client.post(f"/api/trash/{way}", **sent).status_code == 422
+    assert said(client) == before and client.get("/api/trash").json()["titles"][0]["key"] == key
+
+
+def test_only_what_was_changed_is_named_and_counted(client, store, library):
+    first, second = client.get("/api/comics").json()[:2]
+    assert client.put("/api/ages", json={"comics": ["none", second["id"], second["id"], "other"], "age": 13}).status_code == 204
+    assert said(client)[0][2:] == (second["title"], 1)
+    before = said(client)
+    assert client.put("/api/ages", json={"comics": ["none"], "age": 13}).status_code == 204
+    assert said(client) == before
+    key = client.post("/api/trash", json={"comics": [second["id"]]}).json()["moved"][0]["key"]
+    found = client.post("/api/trash/back", json={"keys": ["none", key]}).json()
+    assert set(found) == {"back", "refused"} and said(client)[0] == ("trash-back", "admin", second["title"], 1)
+    with store.db() as db:
+        path = db.execute("SELECT path FROM comics WHERE id=?", (second["id"],)).fetchone()[0]
+        db.execute("UPDATE comics SET missing=1 WHERE id=?", (second["id"],))
+    next(library.parent.rglob(path)).unlink()
+    assert client.post("/api/comics/clear", json={"comics": [first["id"], second["id"]]}).json() == {"cleared": 1}
+    assert said(client)[0] == ("clear", "admin", second["title"], 1)

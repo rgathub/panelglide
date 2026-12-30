@@ -85,8 +85,7 @@ GROUPS = {
 READS = {
     "POST /api/me/keys": "name", "POST /api/users": "name", "POST /api/v1/users": "name", "POST /api/tags": "name", "POST /api/v1/access-tags": "name",
     "POST /api/libraries": "name", "POST /api/v1/libraries": "name",
-    "POST /api/trash/back": "keys", "POST /api/trash/empty": "keys", "POST /api/v1/trash/restore": "keys",
-    "POST /api/comics/clear": "comics", "POST /api/v1/missing/clear": "comics", "PUT /api/details": "comics", "PUT /api/details/rows": "rows", "PUT /api/ages": "comics",
+    "PUT /api/details": "comics", "PUT /api/details/rows": "rows",        # all of them are changed, or none
     "PUT /api/genres": "genre", "POST /api/genres/undo": "genre", "POST /api/v1/genres/rename": "name", "POST /api/v1/genres/undo": "name",
     "PUT /api/names/{kind}": "name", "POST /api/names/{kind}/undo": "name", "POST /api/v1/names/{kind}/rename": "name", "POST /api/v1/names/{kind}/undo": "name",
 }
@@ -123,8 +122,9 @@ def _about(store, path, field, body):
                 return found, 1
         if isinstance(said, list) and said:
             ids = [i for i in (one.get("id") if isinstance(one, dict) else one for one in said) if isinstance(i, str)] or [""]
-            return name("comics", "title", ids[0]) or name("trash", "title", ids[0], "key"), len(set(ids))
-    return said if said and isinstance(said, str) else next((path[k] for k in ("provider", "code", "kind") if k in path), None), 1
+            return name("comics", "title", ids[0]), len(set(ids))
+    said = " ".join(said.split()) if isinstance(said, str) else None        # as the app keeps a name: only spaces would show nothing
+    return said or next((path[k] for k in ("provider", "code", "kind") if k in path), None), 1
 
 
 async def watch(request: Request):
@@ -155,10 +155,9 @@ def note(request, about, count=1):
         request.state.activity = noted[0], about, count
 
 
-def some(request, count):
-    """How many of those that were asked for."""
-    if noted := getattr(request.state, "activity", None):
-        note(request, noted[1], count)
+def several(request, titles):
+    """The titles that it was done to, which can be fewer than were asked for."""
+    note(request, titles[0] if titles else None, len(titles))
 
 
 async def done(request, response):

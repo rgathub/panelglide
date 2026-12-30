@@ -82,8 +82,8 @@ def add(app, parts):
     def clear_missing(body: Comics, request: Request):
         """Take those of these comics off the lists whose files are gone. Never a file."""
         cleared = store.clear(set(body.comics), gone(folders))
-        audit.some(request, cleared)
-        return {"cleared": cleared}
+        audit.several(request, cleared)
+        return {"cleared": len(cleared)}
 
     def shelf(library_id: str):
         if not any(one["id"] == library_id for one in store.libraries()):

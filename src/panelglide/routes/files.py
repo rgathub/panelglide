@@ -41,14 +41,14 @@ def add(app, parts):
     @app.post("/api/trash/back", dependencies=admins)
     def from_trash(body: InTrash, request: Request):
         found = trash.back(body.keys)
-        audit.some(request, found["back"])
+        audit.several(request, found.pop("titles"))
         return found
 
     @app.post("/api/trash/empty", dependencies=admins)
     def empty_trash(body: InTrash, request: Request):
         """Deletes the files of these for good."""
         found = trash.empty(body.keys)
-        audit.some(request, found["deleted"])
+        audit.several(request, found.pop("titles"))
         return found
 
     @app.get("/api/uploads")

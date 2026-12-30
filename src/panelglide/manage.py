@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 from . import audit, fetch
 from .accounts import runs
@@ -42,6 +42,7 @@ from .bodies import (
     Source,
     Title,
     Year,
+    _whole,
 )
 from .browse import PagePanels, page_of
 from .checkup import bare, checkup, keep, keep_apart
@@ -58,7 +59,7 @@ from .uploads import MAX_PIECE
 STATES = {"queued": "waiting", "processing": "working", "done": "done", "failed": "failed"}
 KINDS = Literal["authors", "series", "publishers"]
 MANY = 10_000
-Id = Annotated[str, Field(max_length=100)]
+Id = Annotated[str, Field(max_length=100), AfterValidator(_whole)]
 # What the API calls the fields of `Details`
 CALLED = {"number": "series_index", "tags": "labels"}
 DETAILS = Literal["title", "series", "number", "authors", "genres", "tags", "publisher", "year", "language", "isbn", "description", "characters", "teams", "arcs", "roles"]
@@ -810,8 +811,8 @@ def add(serve, shared, reader, paged, parts):
     @do("POST", "/missing/clear", "clearMissing", "Take titles whose file is gone off the lists", 409, 422, says={409: "The folder of the library is not there now"})
     def clear(body: SomeComics, request: Request, me=Depends(manager)) -> Cleared:
         cleared = store.clear(set(body.comics), gone(folders))
-        audit.some(request, cleared)
-        return Cleared(cleared=cleared)
+        audit.several(request, cleared)
+        return Cleared(cleared=len(cleared))
 
     def looked(body, me):
         """What would go, and a word that stands for just that."""
@@ -843,7 +844,7 @@ def add(serve, shared, reader, paged, parts):
     @do("POST", "/trash/restore", "restoreFromTrash", "Put titles back where they were", 409, 422, says={409: "The libraries are being looked through at the moment"})
     def restore(body: Keys, request: Request, me=Depends(manager)) -> Restored:
         found = trash.back(body.keys)
-        audit.some(request, found["back"])
+        audit.several(request, found["titles"])
         return Restored(restored=found["back"], refused=found["refused"])
 
     # --- users ---
