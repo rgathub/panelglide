@@ -81,6 +81,68 @@ def test_libraries(agent, store, library):
     assert [one["id"] for one in state["libraries"]] == ["main", key] and state["libraries"][0]["panels"] == {"waiting": 2, "working": 0, "done": 0, "failed": 0}
 
 
+def test_how_sure_the_panel_finder_must_be(agent, client, store):
+    def state():
+        return agent.get("state").json()
+    store.set("finder", "own")
+    assert [state()[k] for k in ("finder", "least_sureness", "most_sureness")] == ["own", 50, 90] and state()["libraries"][0]["sureness"] == 60
+    assert agent.patch("libraries/main", json={"sureness": 75}).json()["sureness"] == 75
+    assert client.get("/api/status").json()["libraries"][0]["sure"] == 75        # the same number as in the web app
+    assert agent.patch("libraries/main", json={"find_panels": False}).json()["sureness"] == 75
+    store.set("finder", "pair")
+    assert state()["least_sureness"] == 70 and state()["libraries"][0]["sureness"] == 85        # each finder has its own
+    for wrong in (60, 49, 91, "high"):
+        refused(agent.patch("libraries/main", json={"name": "New", "sureness": wrong}), 422)
+    assert state()["libraries"][0]["name"] == "Comics" and state()["libraries"][0]["sureness"] == 85     # all of it or nothing
+    store.set("finder", "own")
+    assert state()["libraries"][0]["sureness"] == 75
+    refused(with_key(client, store, admin=False).patch("libraries/main", json={"sureness": 75}), 403)
+
+
+def test_names_that_are_meant_to_differ(agent, client, store, library):
+    for name, more in (("Night World 1", "<Series>Night World</Series><Publisher>M&amp;C</Publisher>"), ("Nightworld 1", "<Series>Nightworld</Series><Publisher>m&amp;c</Publisher>")):
+        with_info(library / f"{name}.cbz", f"<ComicInfo>{more}</ComicInfo>")
+    scan(store, library.parent)
+
+    def spelled():
+        return {one["kind"]: one for one in agent.get("checkup").json()["spellings"]}
+
+    def apart(**body):
+        return agent.post("checkup/apart", json=body)
+    series, publishers = (spelled()[kind] for kind in ("series", "publishers"))
+    assert series["library"] == "main" and publishers["library"] is None
+    names = [n["name"] for n in series["names"]]
+    refused(apart(kind="series", names=names), 422)
+    refused(apart(kind="series", library="none", names=names), 404)
+    refused(apart(kind="publishers", library="main", names=["M&C", "m&c"]), 422)
+    refused(apart(kind="series", library="main", names=["Night World", "Saga"]), 422)
+    refused(apart(kind="series", library="main", names=["Night World", "Night World"]), 422)
+    refused(with_key(client, store, admin=False).post("checkup/apart", json={"kind": "series", "library": "main", "names": names}), 403)
+    assert spelled().keys() == {"series", "publishers"}
+    # What the check-up says can be sent back
+    assert apart(kind="series", library=series["library"], names=names).status_code == 204 and spelled().keys() == {"publishers"}
+    assert apart(kind="publishers", library=None, names=[n["name"] for n in publishers["names"]]).status_code == 204 and not spelled()
+    with_info(library / "NIGHTWORLD 2.cbz", "<ComicInfo><Series>NIGHTWORLD</Series></ComicInfo>")
+    scan(store, library.parent)
+    assert len(spelled()["series"]["names"]) == 3       # there is another one
+
+
+def test_a_name_that_an_address_does_not_know(agent, client, store):
+    wrong = agent.get("comics", params={"search": "Good"})
+    assert "It takes: q, library," in refused(wrong, 422) and wrong.json()["field"] == "search"
+    refused(agent.get("state", params={"x": 1}), 422)
+    refused(agent.post("libraries/main/scan", params={"panel": False}), 422)
+    assert store.get("scan") is None or agent.get("state").json()["scanning"] is False
+    assert agent.get("comics", params={"q": "Good", "limit": 1}).status_code == 200
+    reader = with_key(client, store, admin=False)       # as before, for apps that always sent something more
+    found = reader.get("comics", params={"search": "Good", "é\r\nX: 1": "x", "limit": 1})
+    assert found.status_code == 200 and found.json()["total"] == reader.get("comics").json()["total"]
+    assert found.headers["PanelGlide-Ignored"] == "search, %C3%A9%0D%0AX%3A%201" and "x" not in found.headers
+    assert "PanelGlide-Ignored" not in reader.get("comics", params={"q": "Good"}).headers
+    refused(TestClient(client.app).get("/api/v1/comics", params={"search": "x"}), 401)
+    assert TestClient(client.app).get("/api/v1/openapi.json", params={"x": 1}).status_code == 200
+
+
 def test_details(agent, store, good):
     before = agent.get(f"comics/{good}/details").json()
     assert before["title"] == "Good, Vol. 1" and before["corrected"] == [] and before["panels"] == "waiting" and before["cover"] == "found"

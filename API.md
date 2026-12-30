@@ -32,6 +32,8 @@ A problem is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) JSON, `applicati
 | 413 | What was sent is too large |
 | 422 | A value is not right, or the file cannot be read |
 
+Check the names of what you send after the `?`. With an admin key, a name that the address does not know is 422, so that a mistake never gives the whole library in place of a few titles. With other keys it is ignored, and answers in JSON name it in the header `PanelGlide-Ignored`.
+
 ## A comic or book
 
 | Field | |
@@ -287,7 +289,7 @@ What stays with you, in the web app: emptying the trash, removing a library, adm
 
 ### `GET /api/v1/state`
 
-`scanning`, `working_on` (the id of the comic whose panels are looked for), `pages_per_minute`, `problem` (why no panels are looked for), and `libraries`, each with `id`, `name`, `folder`, `find_panels`, `scanning`, `error` (of the last scan), `comics`, `books`, `panels` (how many comics are `waiting`, `working`, `done` and `failed`), `missing` and `unreadable`.
+`scanning`, `working_on` (the id of the comic whose panels are looked for), `pages_per_minute`, `problem` (why no panels are looked for), `finder` (the panel finder in use: `own` is PanelGlide's own model, `pair` is Inkwell and Koharu), `least_sureness` and `most_sureness` (what `sureness` can be with it), and `libraries`, each with `id`, `name`, `folder`, `find_panels`, `sureness`, `scanning`, `error` (of the last scan), `comics`, `books`, `panels` (how many comics are `waiting`, `working`, `done` and `failed`), `missing` and `unreadable`.
 
 ### `POST /api/v1/scan`
 
@@ -303,7 +305,7 @@ The folders that could be a library, each with its `name`. `writable` tells whet
 
 ### `PATCH /api/v1/libraries/{library_id}`
 
-`name`, and `find_panels`: whether the panels of its comics are looked for.
+`name`, `find_panels`: whether the panels of its comics are looked for, and `sureness`: how sure the panel finder must be of a page to split it into panels, in percent. Pages of which it is less sure are shown whole. It counts at once, without a scan, for the panel finder in use. Only what is sent changes. Answers with the state of the library.
 
 ### `POST /api/v1/libraries/{library_id}/scan`
 
@@ -432,6 +434,10 @@ What needs a look, in all libraries or in one `library`: `duplicates` (groups of
 ### `POST /api/v1/checkup/keep`
 
 `{"comics": ["…", "…"]}`: these copies are meant to be there, and are not listed again.
+
+### `POST /api/v1/checkup/apart`
+
+`{"kind": "series", "library": "main", "names": ["Night World", "Nightworld"]}`: these names are meant to differ, and are not listed again in `spellings` until there is another one like them. `kind` is `authors`, `series` or `publishers`, and only a series has a `library`. Answers 204.
 
 ### `GET /api/v1/incomplete`
 
