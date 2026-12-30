@@ -43,6 +43,15 @@ def finder_that_sure(store, finders, sure):
     return finder
 
 
+def turn_into(store, folders, comic, kind):
+    if not comic["path"].lower().endswith(".epub"):
+        raise HTTPException(409, "Only an EPUB can be a comic or a book")
+    try:
+        reclassify(store, folders, comic, kind)
+    except (ArchiveError, OSError) as e:
+        raise HTTPException(409, f"Cannot read this file: {e}") from e
+
+
 def new_library(store, folders, scanner, body):
     made = None
     if body.new:
@@ -158,12 +167,7 @@ def add(app, parts):
 
     @app.put("/api/comics/{comic_id}/kind", status_code=204, dependencies=admins)
     def set_kind(body: Kind, comic=Depends(wanted)):
-        if not comic["path"].lower().endswith(".epub"):
-            raise HTTPException(409, "Only an EPUB can be a comic or a book")
-        try:
-            reclassify(store, folders, comic, body.kind)
-        except (ArchiveError, OSError) as e:
-            raise HTTPException(409, f"Cannot read this file: {e}") from e
+        turn_into(store, folders, comic, body.kind)
 
     @app.post("/api/libraries/{library_id}/scan", status_code=202, dependencies=admins)
     def scan_library(panels: bool = True, key=Depends(shelf)):

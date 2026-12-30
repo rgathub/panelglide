@@ -249,3 +249,37 @@ def test_a_large_request_needs_someone_signed_in(store, tmp_path):
         assert c.post("/api/login", json={"name": "admin", "password": "secret"}).status_code == 200
         assert c.put("/api/me/settings", content=body(1_000_000)).status_code == 422       # looked at
         assert c.put("/api/me/settings", content=body(50_000_000)).status_code == 413
+
+
+@pytest.mark.parametrize("name", ["Two words", "Two\u00a0words", "a\tb", "Bob\u200b", "\u200bBob", "B\u00adob"])
+def test_a_user_name_has_no_spaces_or_what_cannot_be_seen(client, name):
+    sign_in(client)
+    more = {"password": "a longer one"}
+    asked = client.post("/api/users", json={"name": name, **more})
+    assert asked.status_code == 422 and asked.json()["detail"] == "A user name cannot have spaces or invisible characters"
+    zoe = client.post("/api/users", json={"name": "  Zoe ", **more}).json()["id"]
+    assert client.put(f"/api/users/{zoe}", json={"name": name}).status_code == 422
+    assert client.put(f"/api/users/{zoe}", json={"name": "Zo\u00e9"}).status_code == 204
+    assert sign_in(TestClient(client.app), "a longer one", "ZOE\u0301") == 200
+
+
+def test_a_user_from_before_keeps_the_spaces(client, store):
+    sign_in(client)
+    key = store.save_user(name="Two   words", password="a longer one")
+    assert client.put(f"/api/users/{key}", json={"name": "Two   words", "upload": True}).status_code == 204
+    assert store.user(key)["name"] == "Two   words" and store.user(key)["upload"]
+    assert sign_in(TestClient(client.app), "a longer one", "two   words") == 200
+    assert client.put(f"/api/users/{key}", json={"name": "Three words"}).status_code == 422
+    assert client.put(f"/api/users/{key}", json={"name": "Words"}).status_code == 204
+
+
+def test_other_names_look_as_they_are(client):
+    sign_in(client)
+    for name in ("", "   ", "\u200b", " \u200d "):
+        asked = client.post("/api/tags", json={"name": name})
+        assert asked.status_code == 422 and asked.json()["detail"] == "The name cannot be empty"
+    assert client.post("/api/tags", json={"name": "x" * 101}).json()["detail"] == "The name can have at most 100 characters"
+    assert client.post("/api/tags", json={"name": " Two \t words "}).status_code == 200
+    assert client.post("/api/tags", json={"name": "two words"}).status_code == 409
+    assert client.post("/api/tags", json={"name": "می\u200cخواهم"}).status_code == 200
+    assert {t["name"] for t in client.get("/api/tags").json()} == {"Two words", "می\u200cخواهم"}

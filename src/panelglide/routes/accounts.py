@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException, Query, Request, Response
 from .. import audit
 from ..accounts import ADMIN, runs
 from ..answers import saved
-from ..bodies import ChangedUser, Login, Look, NewKey, NewUser, OwnPassword, OwnSettings, Preferences
+from ..bodies import ChangedUser, Login, Look, NewKey, NewUser, OwnPassword, OwnSettings, Preferences, user_name
 from ..guard import COOKIE, WRONG
 
 MAIN = "Only the main admin can do this"
@@ -153,6 +153,13 @@ def add(app, parts):
     @app.put("/api/users/{user_id}", status_code=204, dependencies=admins)
     def change_user(body: ChangedUser, found=Depends(person), me=Depends(user)):
         makes(body, me)
+        if body.name == " ".join(found["name"].split()):
+            body.name = found["name"]       # one from before, which may have spaces
+        elif body.name:
+            try:
+                user_name(body.name)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from None
         saved(store.save_user(found["id"], **body.model_dump()), "user")
 
     @app.delete("/api/users/{user_id}", status_code=204, dependencies=admins)

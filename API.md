@@ -359,6 +359,10 @@ Looks details up. `provider`, and `q` (the title), `series`, `number` or `isbn`.
 
 All about one of them.
 
+### `PUT /api/v1/comics/{comic_id}/kind`
+
+`{"kind": "comic"}` or `{"kind": "book"}`: what an EPUB is, when it was taken for the other. It keeps its `id`, and what was said stays after later scans. A comic waits for its panels then, and a book opens as text. Places, bookmarks and highlights in it are lost, of all users, as they count something else. Answers 204, and 409 for a file that is no EPUB or cannot be read.
+
 ### `PUT /api/v1/comics/{comic_id}/age`
 
 `{"age": 13}`: 0, 10, 13, 17 or 18. Users with an age limit see what is within it.
@@ -477,7 +481,7 @@ One of them.
 
 ### `POST /api/v1/users`
 
-Adds one, with `name`, a `password` that they have to change when they sign in, and any of these:
+Adds one, with a `name` without spaces, a `password` that they have to change when they sign in, and any of these:
 
 | Field | |
 | --- | --- |

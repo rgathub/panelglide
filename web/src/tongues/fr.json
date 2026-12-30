@@ -46,6 +46,7 @@
   "A reading list of another app (.cbl)": "Une liste de lecture d’une autre application (.cbl)",
   "A scan finds new, changed and moved files, and reads changed details. Every library is also scanned when PanelGlide starts, and when you press Rescan.": "Une analyse trouve les fichiers nouveaux, modifiés et déplacés, et relit les détails qui ont changé. Toutes les bibliothèques sont aussi analysées au démarrage de PanelGlide et quand vous appuyez sur Réanalyser.",
   "A series is one of a library": "Une série appartient à une seule bibliothèque",
+  "A user name cannot have spaces or invisible characters": "Un nom d’utilisateur ne peut pas contenir d’espaces ni de caractères invisibles",
   "Aa": "Aa",
   "About the author": "À propos de l’auteur",
   "Accept": "Accepter",

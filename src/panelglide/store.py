@@ -16,7 +16,7 @@ from .access import rule
 from .accounts import ADMIN, STANDARD, hashed, made_up, runs
 from .finders import DONE_BY, OWN, SURENESS, by
 from .order import order
-from .shelves import folded, series_key
+from .shelves import composed, folded, series_key
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS comics (
@@ -1196,7 +1196,8 @@ class Store:
 
     def user_named(self, name):
         with self.db() as db:
-            return next((r for r in db.execute("SELECT * FROM users") if r["name"].casefold() == name.strip().casefold()), None)
+            name = composed(name).strip().casefold()
+            return next((r for r in db.execute("SELECT * FROM users") if composed(r["name"]).casefold() == name), None)
 
     def users(self):
         """Everyone with their access, without the passwords."""

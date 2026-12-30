@@ -1,9 +1,10 @@
 """What requests send, and what of it is refused."""
+import unicodedata
 from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import Path as PathParameter
-from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints, WithJsonSchema, model_validator
 
 from . import lists
 from .accounts import STANDARD
@@ -23,11 +24,19 @@ def _whole(text):
     except UnicodeEncodeError:
         raise ValueError("The text has a broken character") from None
     return composed(text)
+def _unseen(letter):
+    """Whether it shows nothing by itself, such as a space without width. Some languages and emoji need these between other letters."""
+    return letter == " " or unicodedata.category(letter) in ("Cc", "Cf")
+def user_name(name):
+    """ValueError for a space in it, or what cannot be seen: two users could seem to have one name."""
+    if any(_unseen(c) for c in name):
+        raise ValueError("A user name cannot have spaces or invisible characters")
+    return name
 def _line(what, longest, needed=False):
     """One line of text, without needless spaces."""
     def check(text):
         text = " ".join(_whole(text).split())
-        if needed and not text:
+        if needed and all(_unseen(c) for c in text):
             raise ValueError(f"The {what} cannot be empty")
         if len(text) > longest:
             raise ValueError(f"The {what} can have at most {longest} characters")
@@ -150,7 +159,8 @@ class Highlight(Bookmark):
         if self.end <= self.start:
             raise ValueError("a highlight ends after it starts")
         return self
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Name = Annotated[str, _line("name", 100, needed=True), WithJsonSchema({"type": "string", "minLength": 1, "maxLength": 100})]
+UserName = Annotated[Name, AfterValidator(user_name)]
 class Collection(BaseModel):
     name: Name | None = None
     shared: bool | None = None
@@ -217,7 +227,7 @@ class NewLibrary(Named):
     folder: str = Field(max_length=1000)
     new: bool = False       # make the folder first
 class ChangedUser(BaseModel):
-    name: Name | None = None
+    name: Name | None = None        # one from before may keep its spaces
     password: Password | None = None
     admin: bool | None = None          # only the main admin can say
     disabled: bool | None = None
@@ -234,7 +244,7 @@ class ChangedUser(BaseModel):
     age_limit: Literal["none", 0, 10, 13, 17] | None = None
     unrated: bool | None = None        # comics without a rating too
 class NewUser(ChangedUser):
-    name: Name
+    name: UserName
     password: Password
 class Panel(BaseModel):
     """Fractions of the page."""

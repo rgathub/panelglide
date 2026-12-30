@@ -22,6 +22,7 @@ from .bodies import (
     Doomed,
     GenreNow,
     Isbn,
+    Kind,
     Language,
     LeftOutFile,
     Link,
@@ -41,6 +42,7 @@ from .bodies import (
     SeriesName,
     Source,
     Title,
+    UserName,
     Year,
     _whole,
 )
@@ -52,7 +54,7 @@ from .own import moment
 from .pages import picture
 from .routes.details import correct, named, pages_of
 from .routes.labels import change_name, name_genre, undo_genre, undo_name
-from .routes.libraries import finder_that_sure, gone, new_library
+from .routes.libraries import finder_that_sure, gone, new_library, turn_into
 from .shelves import entries
 from .uploads import MAX_PIECE
 
@@ -466,7 +468,7 @@ class Access(BaseModel, extra="forbid"):
 
 
 class NewUser(Access):
-    name: Name
+    name: UserName = Field(description="Without spaces")
     password: Password = Field(description="To sign in with once. They have to choose another one then")
 
 
@@ -658,6 +660,11 @@ def add(serve, shared, reader, paged, parts):
     @do("GET", "/matches/{provider}/{match_id}", "getMatch", "All that is known about one match", 409, 422, 429, 502, says=asked)
     def match(provider: str, match_id: str, me=Depends(manager)) -> Match:
         return _plain(matched(lambda: providers.one(store, provider, match_id)))
+
+    @do("PUT", "/comics/{comic_id}/kind", "putKind", "Say that an EPUB is a comic, or a book, when it was taken for the other", 404, 409, 422, status_code=204,
+        says={409: "It is no EPUB, or it cannot be read"})
+    def put_kind(body: Kind, comic=Depends(wanted)) -> None:
+        turn_into(store, folders, comic, body.kind)
 
     # --- ages, access tags, genres and names ---
 

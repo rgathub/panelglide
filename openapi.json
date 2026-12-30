@@ -4273,6 +4273,91 @@
         }
       }
     },
+    "/api/v1/comics/{comic_id}/kind": {
+      "put": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Say that an EPUB is a comic, or a book, when it was taken for the other",
+        "operationId": "putKind",
+        "parameters": [
+          {
+            "name": "comic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comic Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Kind"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is no EPUB, or it cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comics/{comic_id}/age": {
       "put": {
         "tags": [
@@ -8630,6 +8715,23 @@
         ],
         "title": "Keys"
       },
+      "Kind": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "comic",
+              "book"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "Kind"
+      },
       "LeftOutFile": {
         "properties": {
           "library": {
@@ -9753,7 +9855,8 @@
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
-            "title": "Name"
+            "title": "Name",
+            "description": "Without spaces"
           },
           "password": {
             "type": "string",

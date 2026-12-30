@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+Added:
+
+- For scripts and AI agents with an admin key, the [API](API.md#managing-the-library) can say that an EPUB is a comic or a book, when it was taken for the other.
+
+Changed:
+
+- The name of a new user cannot have spaces. Who has one in their name keeps it, and signs in as before.
+- Names of tags, collections, libraries, saved filters and keys have one space between words, so that no two look the same, and cannot be empty or invisible.
+
 ## [2.1.0] - 2026-12-30
 
 The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v42.db` in `/data`. The first scan after the update reads every title once, so it takes longer in a large library.

@@ -2,6 +2,7 @@
 import hashlib
 import io
 
+import epubs
 import pytest
 from fastapi.testclient import TestClient
 from helpers import NEW, comic, make_comic, rows, sign_in, with_info, work
@@ -332,3 +333,20 @@ def test_users(agent, client, store, kid):
     refused(agent.patch("users/admin", json={"disabled": True}), 403)
     refused(agent.delete(f"users/{ann['id']}"), 405)
     assert "password" not in agent.get("users").text and agent.get("users").json()["total"] == 3
+
+
+def test_a_comic_or_a_book(agent, client, store, library, good):
+    epubs.book(library / "Novel.epub", metadata="<dc:title>Novel</dc:title>")
+    scan(store, library.parent)
+    novel = rows(store)["Novel"]["id"]
+    assert agent.get(f"comics/{novel}").json()["kind"] == "book"
+    for kind, panels in (("comic", "waiting"), ("book", None)):
+        assert agent.put(f"comics/{novel}/kind", json={"kind": kind}).status_code == 204
+        assert agent.get(f"comics/{novel}").json()["kind"] == kind and agent.get(f"comics/{novel}/details").json()["panels"] == panels
+        scan(store, library.parent)
+        assert rows(store)["Novel"]["kind"] == kind and rows(store)["Novel"]["id"] == novel
+    entry = client.get("/api/activity").json()["entries"][0]
+    assert (entry["action"], entry["about"]) == ("details", "Novel")
+    refused(agent.put(f"comics/{good}/kind", json={"kind": "book"}), 409)
+    refused(agent.put(f"comics/{novel}/kind", json={"kind": "poem"}), 422)
+    refused(agent.put("comics/none/kind", json={"kind": "book"}), 404)

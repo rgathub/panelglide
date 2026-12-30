@@ -45,6 +45,7 @@
   "A reading list of another app (.cbl)": "किसी दूसरे ऐप की पठन सूची (.cbl)",
   "A scan finds new, changed and moved files, and reads changed details. Every library is also scanned when PanelGlide starts, and when you press Rescan.": "स्कैन नई, बदली और दूसरी जगह ले जाई गई फ़ाइलें ढूँढता है और बदली हुई जानकारी पढ़ता है। PanelGlide शुरू होने पर और “फिर से स्कैन करें” दबाने पर भी हर लाइब्रेरी स्कैन होती है।",
   "A series is one of a library": "शृंखला किसी एक लाइब्रेरी की होती है",
+  "A user name cannot have spaces or invisible characters": "उपयोगकर्ता नाम में खाली जगह या न दिखने वाले वर्ण नहीं हो सकते",
   "Aa": "Aa",
   "About the author": "लेखक के बारे में",
   "Accept": "स्वीकार करें",
