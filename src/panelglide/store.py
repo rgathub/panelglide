@@ -396,6 +396,17 @@ class Replaced(Exception):
     """The comic has another file now."""
 
 
+def _remember(db, comic_id, source):
+    """The provider that something of this title is from now, and its id there."""
+    db.execute("INSERT OR REPLACE INTO matched (comic_id, provider, id, at) VALUES (?,?,?,?)", (comic_id, *source, time.time()))
+
+
+def _forget(db, comic_id):
+    """Where it was looked up, once nothing can be from there: no detail is corrected, and it has no cover of its own."""
+    db.execute("DELETE FROM matched WHERE comic_id=? AND NOT EXISTS (SELECT 1 FROM corrected c WHERE c.comic_id=matched.comic_id) "
+               "AND NOT EXISTS (SELECT 1 FROM comics c WHERE c.id=matched.comic_id AND c.own_cover<>'')", (comic_id,))
+
+
 class Store:
     """Opens a short connection per operation, so threads and processes can share it."""
 
@@ -673,9 +684,9 @@ class Store:
             for i, comic_id in enumerate(dict.fromkeys(comic_ids)):
                 details.change(db, comic_id, changes(i, details.read(db, comic_id)), back)
                 if source and (where := source(i)):
-                    db.execute("INSERT OR REPLACE INTO matched (comic_id, provider, id, at) VALUES (?,?,?,?)", (comic_id, *where, time.time()))
-                elif back and not db.execute("SELECT 1 FROM corrected WHERE comic_id=?", (comic_id,)).fetchone():
-                    db.execute("DELETE FROM matched WHERE comic_id=?", (comic_id,))     # all is as the file says again
+                    _remember(db, comic_id, where)
+                else:
+                    _forget(db, comic_id)
             return True
 
     # --- reading ---
@@ -1506,10 +1517,15 @@ class Store:
         """The file of a comic's own cover picture, or None."""
         return self.covers / f"{comic['id']}-{comic['own_cover']}.jpg" if comic["own_cover"] else None
 
-    def set_own_cover(self, comic_id, data=None):
+    def set_own_cover(self, comic_id, data=None, source=None):
         """Keep this picture as the cover, or go back to the others without one."""
         with COVERING:      # else one request could remove the picture that another just saved
             self._set_own_cover(comic_id, data)
+            with self.db() as db:
+                if source:
+                    _remember(db, comic_id, source)
+                elif data is None:
+                    _forget(db, comic_id)
 
     def _set_own_cover(self, comic_id, data):
         mark = hashlib.sha256(data).hexdigest()[:16] if data else ""

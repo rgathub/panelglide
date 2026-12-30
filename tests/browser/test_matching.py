@@ -84,7 +84,7 @@ def test_a_match_that_was_not_kept_is_not_remembered(page, server):
     for name in ("Title", "Authors", "Description", "Cover", "Year"):
         edit.get_by_role("checkbox", name=name).uncheck()
     edit.get_by_role("button", name="Apply").click()
-    box(page, "Publisher").fill("Press")
+    box(page, "Publisher").fill("Other")
     box(page, "Year").fill("1987")
     edit.get_by_role("button", name="Save", exact=True).click()
     expect(edit.get_by_text("Saved", exact=True)).to_be_visible()

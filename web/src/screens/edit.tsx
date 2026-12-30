@@ -12,7 +12,7 @@ import { compare, countNames } from "../library";
 import { languages, named } from "../languages";
 import { useMe } from "../me";
 import { goTo, leaveGuarded, useGuard } from "../route";
-import type { Comic, Details, Field } from "../types";
+import type { Comic, Details, Field, Values } from "../types";
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort(compare);
 
@@ -108,7 +108,7 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
   const [draft, setDraft] = useState(() => draftOf(before)), [back, setBack] = useState<Field[]>([]);
   const [cover, setCover] = useState<Cover>(details.own_cover ? "own" : details.cover_page), goOn = useGoOn();
   const [making, setMaking] = useState<Making>("");        // a cover that was not used yet
-  const [source, setSource] = useState<{ provider: string; id: string; fields: Field[]; cover: File | null } | null>(null);       // of what was applied
+  const [sources, setSources] = useState<{ provider: string; id: string; values: Partial<Values>; cover: File | null }[]>([]);       // of what was applied
   const [matching, setMatching] = useState(false);     // details that were ticked and not applied yet
   const [now] = useState(() => `/api/comics/${id}/cover?width=200&v=now-${Date.now()}`);
   const [problem, setProblem] = useState<Problem>(null), [saving, setSaving] = useState(false);
@@ -145,8 +145,9 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
     try {
       if (cover instanceof File) await api(`comics/${id}/cover`, { method: "PUT", file: cover });      // first, as it is the likeliest to be refused
       const page = cover !== first && !(cover instanceof File) && cover !== "own" && { cover_page: cover, version: details.version };
-      // Only when something of it is still in the form
-      const matched = source && (source.fields.some((f) => f in changed) || (!!source.cover && source.cover === cover)) && { matched: { provider: source.provider, id: source.id } };
+      // The last one of which something is still in the form
+      const now = valuesOf(draft), source = sources.findLast((s) => (!!s.cover && s.cover === cover) || (Object.keys(s.values) as Field[]).some((f) => f in changed && JSON.stringify(now[f]) === JSON.stringify(s.values[f])));
+      const matched = source && { matched: { provider: source.provider, id: source.id } };
       if (Object.keys(changed).length || back.length || page || matched) await api(`comics/${id}/details`, { method: "PUT", body: { ...changed, back, ...page, ...matched } });
       if (closing.current) goOn(from);
       else onSaved();
@@ -221,7 +222,8 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
         <MatchTab id={id} book={details.kind === "book"} draft={draft} cover={now} onTicked={(on) => { setMatching(on); if (!on) setProblem(null); }} onApply={(next, ticked, picture, found) => {
           const taken = new Set<Field>([...ticked, ...(ticked.includes("authors") ? ["roles" as const] : []), ...(ticked.includes("series_index") ? ["series" as const] : [])]);
           setDraft(next);
-          setSource({ provider: found.provider, id: found.id, fields: [...taken], cover: picture });
+          const values = valuesOf(next);
+          setSources((all) => [...all, { provider: found.provider, id: found.id, values: Object.fromEntries([...taken].map((f) => [f, values[f]])), cover: picture }]);
           setBack((b) => b.filter((f) => !taken.has(f)));
           if (picture) setCover(picture);
           setProblem(null);

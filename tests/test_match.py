@@ -177,6 +177,12 @@ def test_where_details_were_looked_up_is_remembered(app, store):
     assert save(matched={"provider": "elsewhere", "id": "1"}) == 422 and save(matched={"provider": "google", "id": ""}) == 422
     assert save(back=["publisher"]) == 204 and matched()["name"] == "Metron"
     assert save(back=["year"]) == 204 and matched() is None       # nothing of it is left
+    was = c.get(f"/api/comics/{key}/details").json()["values"]["publisher"]
+    assert save(publisher="Big House", matched={"provider": "google", "id": "g1"}) == 204 and matched()
+    assert save(publisher=was) == 204 and matched() is None       # typed as the file says it
+    store.set_own_cover(key, b"picture")
+    assert save(matched={"provider": "google", "id": "g1"}) == 204 and save(publisher=was) == 204 and matched()     # the cover is left
+    assert save(cover_page=None) == 204 and matched() is None
     assert c.put("/api/details/rows", json={"rows": [{"id": key, "year": 1999, "matched": {"provider": "google", "id": "g1"}}]}).status_code == 422
     assert person(c).get(f"/api/comics/{key}/details").status_code == 403
 
