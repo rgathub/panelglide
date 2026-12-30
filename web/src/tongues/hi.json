@@ -1643,5 +1643,9 @@
   "There is a genre and a tag with this name. Both change.": "इस नाम की एक विधा और एक टैग दोनों हैं। दोनों बदलेंगे।",
   "this EPUB has too many parts": "इस EPUB में बहुत ज़्यादा भाग हैं",
   "this EPUB has too much text for a comic": "इस EPUB में कॉमिक के लिए बहुत ज़्यादा टेक्स्ट है",
-  "too many details": "बहुत ज़्यादा विवरण"
+  "too many details": "बहुत ज़्यादा विवरण",
+  "Auto-read": "अपने-आप पढ़ना",
+  "Auto-read speed": "अपने-आप पढ़ने की गति",
+  "Dark around the panel": "पैनल के आसपास अँधेरा",
+  "Start or pause auto-read": "अपने-आप पढ़ना शुरू करें या रोकें"
 }

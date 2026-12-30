@@ -5,12 +5,16 @@
 Added:
 
 - A column of Calibre that you have no use for can be ignored: in Settings, Libraries, choose Nobody for who sees it, and it is no longer a filter.
+- Auto-read, for comics: press ▶ in the controls, or P, and the panels or pages go on by themselves, large ones slower than small ones. Its speed is under ⋮. A tap pauses it.
+- How dark it is around the panel can be set under ⋮ in the reader, from 0 to 100%.
+- For scripts and AI agents with an admin key, the [API](API.md#managing-the-library) can say how sure the panel finder must be to split a page in a library, and that names which differ only a little are meant to differ.
 - `PANELGLIDE_LOG_LEVEL` chooses how much the container's log says, from `debug` to `error`.
 
 Changed:
 
 - The container's log has a time and a level on every line, says more about errors nobody expected, and shows wrong passwords with the address they came from.
 - The Docker images are smaller, those for an NVIDIA GPU by about 230 MB to download: parts that PanelGlide never uses are left out.
+- The API refuses a name after the `?` that it does not know when it comes with an admin key, such as `search` for `q`. Before, it was ignored, and the answer had the whole library. With other keys it is still ignored, and a header says so.
 
 ## [2.0.2] - 2026-12-29
 

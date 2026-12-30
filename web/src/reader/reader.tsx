@@ -2,6 +2,7 @@ import { t } from "../i18n";
 import { heard } from "../heard";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { stale } from "../again";
+import { FASTEST, SLOWEST, stay } from "../auto";
 import { api, isAnswering, pageUrl, Refused, settled } from "../api";
 import { Choose, Direction, Notice } from "../cards";
 import { isAway, mark, openComic } from "../kept";
@@ -18,12 +19,12 @@ import { sorted } from "../queue";
 import { NoteForm } from "../screens/bookmarks";
 import type { Box, Direction as Reads, OpenComic, Spot } from "../types";
 import { BookReading } from "./book";
-import { Comforts, Dimmer, Keys, StartOver, Turn, useDim } from "./comforts";
+import { Comforts, Dimmer, Keys, Slide, StartOver, Turn, useDim } from "./comforts";
 import { Editor } from "./editor";
 import { End } from "./end";
 import { useKeeper } from "./keeping";
 import { Roll, type Rolling } from "./roll";
-import { Stage } from "./stage";
+import { type Ready, Stage } from "./stage";
 import { widthFor } from "./width";
 
 const AHEAD = 2;
@@ -91,7 +92,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   /** The pages shown together with this one. */
   const around = (page: number) => pairs?.[spreadOf(pairs, page)] ?? [page];
   const noteSize = useCallback((number: number, size: Size) => setSeen((all) => (all[number] ? all : { ...all, [number]: size })), []);
-  const [silent, setSilent] = useState(unsaving), [dim, setDim] = useDim();
+  const [silent, setSilent] = useState(unsaving), [dim, setDim] = useDim(), [dark, setDark] = useState(settings.around), [speed, setSpeed] = useState(settings.speed);
   const [asking, setAsking] = useState(() => settings.ask && !anew && !marked && !unsaved(comic.id) && stale(comic)), [keys, setKeys] = useState(false);
   const [trim, setTrim] = useState(settings.trim), [cuts, setCuts] = useState<Record<number, Box | null>>({});
   const noteCut = useCallback((number: number, cut: Box | null) => setCuts((all) => ({ ...all, [number]: cut })), []);
@@ -105,6 +106,8 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const [menu, setMenu] = useState(true);
   const [more, setMore] = useState(false), opener = useRef<HTMLButtonElement>(null);
   const [ended, setEnded] = useState(false);
+  /** Auto-read goes on. It never does while the controls show. */
+  const [playing, setPlaying] = useState(false), [ready, setReady] = useState<Ready>("loading"), stopped = useRef(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [marks, setMarks] = useState(comic.bookmarks), [writingAt, setWritingAt] = useState("");
   const [saved, setSaved] = useState(true);
@@ -281,9 +284,35 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   /** Closes what is over the pages. */
   const over = asking ? () => setAsking(false) : keys ? () => setKeys(false) : null, covered = useRef(!!over);
   useEffect(() => { if (covered.current && !over) root.current?.focus(); covered.current = !!over; }, [!over]);
+  const play = () => {
+    if (ended || scroll) return;
+    used();
+    settle();
+    setMenu(playing);
+    setPlaying(!playing);
+  };
+  useEffect(() => { if (menu || ended || scroll || over || ready === "failed") setPlaying(false); }, [playing, menu, ended, scroll, !over, ready]);
+  // The sign-in, which can come over the reader at any time, makes it inert. After each render, as it is not of the reader
+  const covering = () => !!root.current?.closest("[inert]");
+  useEffect(() => { if (playing && covering()) setPlaying(false); });
+  const wait = stay(shown.map((n) => pages[n]), panel, view, speed);
+  useEffect(() => {
+    if (!playing || ready !== "shown") return;
+    const timer = setTimeout(() => (covering() ? setPlaying(false) : latest.current.playing && latest.current.step(true)), wait * 1000);
+    return () => clearTimeout(timer);
+  }, [playing, ready, first, panel, view, wait]);
+  useEffect(() => {
+    if (!playing) return;
+    // Nobody touches the screen meanwhile. Browsers allow this only over HTTPS, and end it when the page is hidden
+    let lock: WakeLockSentinel | undefined, over = false;
+    navigator.wakeLock?.request("screen").then((got) => { if (over) void got.release(); else lock = got; }, () => {});
+    const hidden = () => { if (document.hidden) setPlaying(false); };
+    document.addEventListener("visibilitychange", hidden);
+    return () => { over = true; void lock?.release(); document.removeEventListener("visibilitychange", hidden); };
+  }, [playing]);
   const closeMore = more && (() => { setMore(false); opener.current?.focus(); });
-  const latest = useRef({ silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last });
-  latest.current = { silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last };
+  const latest = useRef({ silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play });
+  latest.current = { silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play };
   useEffect(() => () => clearTimeout(waited.current), []);
   /** Waits for a second tap before it takes one for a single one. */
   const tapped = useCallback((once: () => void, twice: () => void) => {
@@ -294,11 +323,17 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   }, []);
   const toggle = () => { clearTimeout(timer.current); setMenu((shown) => !shown); };
   const tap = useCallback((x: number) => {
+    if (stopped.current) return setMenu(true);      // this tap paused auto-read, and does no more
     const { step, rtl } = latest.current;
     if (x > 0.32 && x < 0.68) return scrolling.current ? tapped(toggle, () => { setMenu(false); latest.current.change("scroll"); }) : setMenu((shown) => !shown);
     step(x >= 0.68 !== rtl);
   }, []);
-  const active = useCallback(() => keeper.current?.active(), []);
+  /** Any touch or turn of the wheel. It pauses auto-read. */
+  const active = useCallback(() => {
+    keeper.current?.active();
+    stopped.current = latest.current.playing;
+    setPlaying(false);
+  }, []);
   useLayoutEffect(() => {       // before the page shows, or a key pressed at once is lost
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey || root.current?.closest("[inert]") || latest.current.editing !== null) return;
@@ -313,6 +348,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       const forward = { ArrowRight: !rtl, ArrowLeft: rtl, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
       if (e.key === "Escape") return closeMore ? closeMore() : close();
       if (e.key === "m") { clearTimeout(timer.current); return setMenu((shown) => !shown); }
+      if (e.key === "p" && !e.repeat) return latest.current.play();
       if (e.key === "?") return latest.current.setKeys(true);
       if ((e.key === "Home" || e.key === "End") && !target.matches("input")) { e.preventDefault(); return far(e.key === "Home" ? 0 : latest.current.count - 1); }
       if (e.key === "b" && !e.repeat) {
@@ -346,7 +382,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       {scroll ? <Roll comic={comic} pages={leftPages} sizes={left} cut={cutOf} onCut={noteCut} at={spot} handle={roll} onSize={noteSize} onInput={active} onTap={toggle} tapped={tapped}
         onMove={(to) => { hush(); move(to, true, Math.max(1, to.page - at.page)); }} onEnd={() => { if (!ended) end(); }}
         onTwice={(to) => { move(to); change("panels"); setMenu(false); }} />
-      : <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} onCut={noteCut} box={whole ? null : panels[panel]!} full={view === "full"} bars={menu && !ended}
+      : <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} onCut={noteCut} box={whole ? null : panels[panel]!} full={view === "full"} bars={menu && !ended} around={dark} onReady={setReady}
         onTap={tap} onInput={active} onSkip={skip} onBack={() => step(false)} onClose={close} />}
       <Dimmer dim={dim} />
       {ended && <End comic={comic} onRate={onRate} onNext={() => carry(silent)} onBack={() => step(false)} onClose={close} />}
@@ -364,6 +400,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
         {silent && <span class="unsaving">{t("Not saving")}</span>}
         <span class="here" aria-hidden="true">{position}</span>
         {problem && <p class="problem" role="alert">{problem}</p>}
+        {!ended && !scroll && <button class="button icon to-play" aria-label={t("Auto-read")} title={t("Auto-read")} onClick={play}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg></button>}
         {finding && <span class="fixing"><span role="status">{finding}</span></span>}
         {!!fixing.length && (
           <span class="fixing">
@@ -402,6 +439,8 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
                 rememberShifted(comic.id, starts);
               }}>{t("Shift pages by one")}</button>}
               {viewed !== "panels" && <label class="always"><input type="checkbox" checked={trim} onChange={(e) => { remember({ trim: e.currentTarget.checked }); setTrim(e.currentTarget.checked); }} />{t("Trim white margins")}</label>}
+              {!scroll && <Slide name={t("Auto-read speed")} says={`${speed}×`} min={SLOWEST} max={FASTEST} step={.25} value={speed} onChange={(next) => { remember({ speed: next }); setSpeed(next); }} />}
+              {viewed === "panels" && <Slide name={t("Dark around the panel")} says={`${dark}%`} min={0} max={100} step={5} value={dark} onChange={(next) => { remember({ around: next }); setDark(next); }} />}
               <Comforts dim={dim} onDim={setDim} silent={silent} onSilent={setSilent} onKeys={() => { setMore(false); setKeys(true); }} />
               {me.fix && <Direction value={comic.direction} onChange={turn} />}
             </span>

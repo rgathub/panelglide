@@ -1,6 +1,6 @@
 """Rating comics by age, and the limit of a user."""
 import pytest
-from screen import NEW, button, expect, menu, row, show, shows, sign_in, sign_out, wait_until
+from screen import NEW, button, expect, let_in, menu, row, show, shows, sign_in, sign_out, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -91,8 +91,8 @@ def test_go_back_to_what_the_file_says(page, server):
 def test_rate_from_a_cover_on_a_phone(browser, server):
     context = browser.new_context(viewport={"width": 375, "height": 667}, has_touch=True, is_mobile=True)
     page = context.new_page()
+    let_in(context, server)
     page.goto(server.url)
-    sign_in(page)
     button(page, "More for Plain").first.tap()
     menu(page).get_by_role("button", name="Age rating").tap()
     everyone = menu(page).get_by_role("button", name="Everyone", exact=True)

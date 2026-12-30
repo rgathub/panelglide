@@ -6,11 +6,15 @@ import { type Frame, frame, imageWidth, MAX_SCALE, type Size } from "../steps";
 import { screenSize, widthFor } from "./width";
 import type { Box, Comic, Page } from "../types";
 
+export type Ready = "loading" | "shown" | "failed";
+/** Darker than this, one sees which panel it is without a line around it. */
+const PLAIN = 40;
 type Free = { x: number; y: number; scale: number };
 /** `cut` is what is shown of it: all with null, and undefined until its margins are known. */
 export type Sheet = { page: Page | undefined; number: number; cut?: Box | null };
 type Props = {
   comic: Comic; /** The pages from left to right: one, or two side by side. */ sheets: Sheet[]; box: Box | null; full: boolean; /** Whether the controls show, which a whole page is not to be behind. */ bars: boolean;
+  /** How dark it is around the box, in percent. */ around: number; /** Whether all that is to be seen has loaded, or cannot be. */ onReady: (ready: Ready) => void;
   /** The size of a page that came without one. */ onSize: (number: number, size: Size) => void;
   /** What is left of a page without its margins. */ onCut: (number: number, cut: Box | null) => void;
   onTap: (x: number) => void; onInput: () => void; onSkip: () => void; onBack: () => void; onClose: () => void;
@@ -80,13 +84,15 @@ export function useSharp(comic: Comic, { sheet, width, setWidth, setSource, stat
 }
 
 /** One page, or two side by side: glides to the box, and can be zoomed and moved by hand. Give it a new key for other pages. */
-export function Stage({ comic, sheets, box, full, bars, onSize, onCut, onTap, onInput, onSkip, onBack, onClose }: Props) {
+export function Stage({ comic, sheets, box, full, bars, around, onReady, onSize, onCut, onTap, onInput, onSkip, onBack, onClose }: Props) {
   const [screen, setScreen] = useState(screenSize);
   const pair = sheets.length > 1;
   const one = usePicture(comic, sheets[0], full, pair, onSize), other = usePicture(comic, sheets[1], full, pair, onSize);
   const pictures = pair ? [one, other] : [one];
   useCut(one, onCut);
   useCut(other, onCut);
+  const ready = pictures.find((p) => p.state === "failed")?.state ?? pictures.find((p) => p.state === "loading")?.state ?? "shown";
+  useEffect(() => onReady(ready), [ready]);
   const left = ({ size, sheet }: typeof one) => size && { w: size.w * (sheet?.cut?.w ?? 1), h: size.h * (sheet?.cut?.h ?? 1) };
   // Two pages are as high as each other. Until both are known, one is taken to be like the other
   const known = left(one) ?? left(other), shapes = known ? pictures.map((p) => { const size = left(p) ?? known; return size.w / size.h; }) : [];
@@ -204,7 +210,8 @@ export function Stage({ comic, sheets, box, full, bars, onSize, onCut, onTap, on
           {pictures.map((p, i) => (
             <Picture key={i} of={p} sync style={pair && broad ? { width: `${(100 * shapes[i]!) / broad}%` } : undefined} />
           ))}
-          <div class={box && !free ? "hole" : "hole off"} style={{
+          <div class={!box || free ? "hole off" : around < PLAIN ? "hole lined" : "hole"} style={{
+            "--around": `${around}%`, "--line": `${2 / (view?.scale ?? 1)}px`,
             left: `${hole.x * 100}%`, top: `${hole.y * 100}%`, width: `${hole.w * 100}%`, height: `${hole.h * 100}%`,
           }} />
         </div>

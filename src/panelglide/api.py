@@ -2,10 +2,11 @@
 from datetime import datetime, timezone
 from http import HTTPStatus
 from typing import Generic, Literal, TypeVar
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field, create_model, model_validator
@@ -19,6 +20,8 @@ from .shelves import cover_version, put_aside
 
 V1 = "/api/v1"
 PROBLEM = "application/problem+json"
+IGNORED = "PanelGlide-Ignored"      # the header that names what an address does not know
+VERSION = "v"       # may be on every address, so that a new picture gets one of its own. It does nothing here
 T = TypeVar("T")
 
 
@@ -151,6 +154,11 @@ def _links(path, limit, offset, total, **values):
     return ", ".join(f'<{path}?{urlencode({**given, "limit": limit, "offset": at})}>; rel="{rel}"' for rel, at in parts.items() if at is not None)
 
 
+def _takes(needs):
+    """The names that an address knows after the `?`, also those of what it depends on."""
+    return list(dict.fromkeys([*(p.alias for p in needs.query_params), *(name for one in needs.dependencies for name in _takes(one))]))
+
+
 def add(app, shared, reader, readable, keep_place, cover, page, file):
     """The arguments from `reader` on are what the other addresses for apps use too."""
     store, folders = shared.store, shared.folders
@@ -169,10 +177,26 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
     def everything(me=Depends(reader)):
         return Catalog(store, folders, me, books=True)
 
+    def known(request: Request, response: Response, me=Depends(reader)):
+        """A wrong name in the address, such as `search` for `q`, would give all titles as if they were found. With an admin key, whose next step
+        can be to change them, it is refused. Other apps may always have sent something more, so they go on as before, and a header says it."""
+        route = request.scope["route"]
+        takes = names.get(route.operation_id) or names.setdefault(route.operation_id, _takes(route.dependant))
+        if not (extra := [name for name in dict.fromkeys(request.query_params) if name not in takes and name != VERSION]):
+            return
+        if me["key_admin"]:
+            raise RequestValidationError([{"type": "extra_forbidden", "loc": ("query", extra[0][:100]), "input": None,
+                                           "msg": f"This address does not know this. It takes: {', '.join(takes)}" if takes else "This address takes nothing after a ?"}])
+        response.headers[IGNORED] = ", ".join(quote(name[:100]) for name in extra[:10])
+
+    names = {}
+
     def serve(method, path, name, summary, *statuses, says=None, **more):
         """An address, with what it can refuse beside a missing key. `says` is why, where that is something else than usual."""
         said = {401: "The key is missing, or does not work", 403: "This user may not download", 404: "There is none, or this user may not see it", 422: "A value is not right, or the file cannot be read"} | (says or {})
-        responses = {status: {"model": Problem, "description": said[status]} for status in (401, *statuses)} | more.pop("responses", {})
+        responses = {status: {"model": Problem, "description": said[status]} for status in (401, *statuses, 422)} | more.pop("responses", {})
+        if more.get("openapi_extra", {}).get("security") != []:      # signing in has no key yet
+            more["dependencies"] = [Depends(known)]
         return app.api_route(V1 + path, methods=[method], operation_id=name, summary=summary, responses=responses, **more)
 
     def library_of(library, found):
@@ -276,7 +300,7 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
           responses=sent("image/jpeg", "A JPEG"), response_class=Response)(page)
     serve("GET", "/comics/{comic_id}/file", "getFile", "The file as it is in the library", 403, 404, 422,
           responses=sent("application/octet-stream", "A CBZ, CBR or EPUB. Its name is in Content-Disposition"), response_class=Response)(file)
-    app.head(V1 + "/comics/{comic_id}/file", include_in_schema=False)(file)
+    app.head(V1 + "/comics/{comic_id}/file", include_in_schema=False, dependencies=[Depends(known)])(file)
 
     written = {}
 

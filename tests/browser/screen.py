@@ -167,7 +167,18 @@ class Detector:
 
 
 def sums(root):
-    return {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()}
+    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def let_in(context, server):
+    """Signs the admin in without the form. Once for each server, as signing in changes it."""
+    if server.cookies:
+        context.add_cookies(server.cookies)
+        return
+    changed = server.app.changed
+    assert context.request.post(server.url + "/api/login", data={"name": "admin", "password": "secret"}).ok
+    server.cookies, server.app.changed = context.cookies(), changed
+    server.before[0]["sessions"] = server.state()[0]["sessions"]       # only that is new. A test can end it, too
 
 
 def sign_in(page, password="secret", name="admin"):

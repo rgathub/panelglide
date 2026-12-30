@@ -36,6 +36,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -57,6 +67,16 @@
           },
           "401": {
             "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -199,7 +219,7 @@
         "tags": [
           "Admin keys"
         ],
-        "summary": "Rename a library, or start or pause finding panels in it",
+        "summary": "Rename a library, start or pause finding panels in it, or say how sure the panel finder must be",
         "operationId": "changeLibrary",
         "parameters": [
           {
@@ -1948,6 +1968,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2151,6 +2181,16 @@
           },
           "401": {
             "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2911,6 +2951,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2952,6 +3002,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2984,6 +3044,16 @@
           },
           "403": {
             "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3947,6 +4017,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4368,6 +4448,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -4709,6 +4799,16 @@
           },
           "403": {
             "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5614,6 +5714,70 @@
         }
       }
     },
+    "/api/v1/checkup/apart": {
+      "post": {
+        "tags": [
+          "Admin keys"
+        ],
+        "summary": "Say that these names, which differ only a little, are meant to differ",
+        "operationId": "keepNamesApart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NamesApart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "The key is missing, or does not work",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/incomplete": {
       "get": {
         "tags": [
@@ -6019,6 +6183,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       },
@@ -6193,6 +6367,16 @@
           },
           "403": {
             "description": "This is no admin key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value is not right, or the file cannot be read",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7284,6 +7468,20 @@
             ],
             "title": "Find Panels",
             "description": "Whether the panels of its comics are looked for"
+          },
+          "sureness": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 90.0,
+                "minimum": 50.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sureness",
+            "description": "How sure the panel finder must be of a page to split it into panels, in percent. The state has the least and the most. It counts at once, without a scan"
           }
         },
         "additionalProperties": false,
@@ -8509,6 +8707,11 @@
             "type": "boolean",
             "title": "Find Panels"
           },
+          "sureness": {
+            "type": "integer",
+            "title": "Sureness",
+            "description": "How sure the panel finder must be of a page to split it into panels, in percent. Other pages are shown whole"
+          },
           "scanning": {
             "type": "boolean",
             "title": "Scanning",
@@ -8559,6 +8762,7 @@
           "name",
           "folder",
           "find_panels",
+          "sureness",
           "scanning",
           "error",
           "comics",
@@ -8826,6 +9030,50 @@
           "title"
         ],
         "title": "Moved"
+      },
+      "NamesApart": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "authors",
+              "series",
+              "publishers"
+            ],
+            "title": "Kind"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library",
+            "description": "Of a series"
+          },
+          "names": {
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 2,
+            "title": "Names",
+            "description": "As the check-up has them"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "names"
+        ],
+        "title": "NamesApart"
       },
       "NamesInUse": {
         "properties": {
@@ -10269,6 +10517,24 @@
             ],
             "title": "Problem",
             "description": "Why the panels are not looked for"
+          },
+          "finder": {
+            "type": "string",
+            "enum": [
+              "own",
+              "pair"
+            ],
+            "title": "Finder",
+            "description": "The panel finder that the admin chose: PanelGlide's own model, or Inkwell and Koharu"
+          },
+          "least_sureness": {
+            "type": "integer",
+            "title": "Least Sureness",
+            "description": "The lowest `sureness` that this panel finder can have in a library"
+          },
+          "most_sureness": {
+            "type": "integer",
+            "title": "Most Sureness"
           }
         },
         "type": "object",
@@ -10277,7 +10543,10 @@
           "scanning",
           "working_on",
           "pages_per_minute",
-          "problem"
+          "problem",
+          "finder",
+          "least_sureness",
+          "most_sureness"
         ],
         "title": "State"
       },
