@@ -1,7 +1,9 @@
 """Panels that go from one PanelGlide to another."""
 import io
 import json
+import sqlite3
 import zipfile
+from contextlib import closing
 
 import pytest
 from fastapi.testclient import TestClient
@@ -445,3 +447,63 @@ def test_damaged_files_count_for_the_limit(here, monkeypatch):
     here.look(bytes(whole), 413)
     monkeypatch.setattr(exchange, "MAX_BOXES", 1)
     here.look(here.file(), 422)
+
+
+def other_panels(here):
+    """A file in which a page that nobody corrected has panels that are never found here."""
+    data = json.loads(here.file())
+    data["pages"][0].update(mode="panels", panels=[LEFT, RIGHT])
+    return json.dumps(data)
+
+
+def waiting_again(here, there):
+    """A comic with panels that is in line to be found again, and gets an import for some of its pages."""
+    repacked(good(here), there.comics / "x.cbz", more=[("00 credits.png", picture())])
+    there.scan()
+    there.store.set_finding(False)
+    there.store.ask(there.one()["id"])
+    _, changed = there.take(other_panels(here))
+    assert changed == 1 and there.one()["state"] == "queued" and list(there.store.given.glob("*"))
+
+
+def test_an_import_counts_when_finding_again_is_called_off(here, there):
+    waiting_again(here, there)
+    there.store.set_finding(False)
+    assert there.one()["state"] == "done" and there.pages()[1]["panels"] == [LEFT, RIGHT] and not list(there.store.given.glob("*"))
+
+
+def test_an_import_counts_when_finding_again_fails(here, there):
+    waiting_again(here, there)
+    there.store.fail(there.store.claim()["id"], "broken")
+    assert there.one()["state"] == "done" and there.one()["error"] == "broken"
+    assert there.pages()[1]["panels"] == [LEFT, RIGHT] and not list(there.store.given.glob("*"))
+
+
+def test_try_again_uses_the_import(here, there):
+    repacked(good(here), there.comics / "x.cbz", more=[("00 credits.png", picture())])
+    there.scan(None)
+    there.store.set_finding(True)
+    there.take(other_panels(here))
+    there.store.fail(there.store.claim()["id"], "broken")
+    assert there.one()["state"] == "failed"
+    there.store.retry(there.one()["id"])
+    there.scan()
+    assert there.one()["state"] == "done" and there.pages()[1]["panels"] == [LEFT, RIGHT]
+
+
+def test_the_worker_and_an_import_never_write_at_once(here, there, monkeypatch):
+    (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
+    there.scan(None)
+    there.store.set_finding(True)
+    write, held = there.store.write_json, []
+
+    def checked(path, value):
+        if path.parent == there.store.panels:
+            with closing(sqlite3.connect(there.store.file, timeout=0)) as db, pytest.raises(sqlite3.OperationalError):
+                db.execute("BEGIN IMMEDIATE")
+            held.append(path)
+        write(path, value)
+    monkeypatch.setattr(there.store, "write_json", checked)
+    worker.process(there.store, there.mount, there.store.claim(), Detector())
+    there.take(here.file())
+    assert len(held) == 2
