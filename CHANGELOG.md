@@ -10,11 +10,11 @@ Changed:
 
 - The name of a new user cannot have spaces. Who has one in their name keeps it, and signs in as before.
 - A user name with an accent counts as the same name however it is typed: for signing in, for wrong passwords, and when a name is taken.
-- Names of tags, collections, libraries, saved filters and keys have one space between words, so that no two look the same, and cannot be empty or invisible.
+- Names of tags, collections, libraries, saved filters and keys have one space between words, and cannot be empty or invisible.
 
 Fixed:
 
-- A book with many tiny pictures, such as lines and dots in its text, was taken for a comic. This helps with files added from now on; for one that is there already, press "This is a book" in Edit details.
+- A book with many tiny pictures, such as lines and dots in its text, was taken for a comic. This helps with files added or changed from now on; for one that is there already, press "This is a book" in Edit details.
 
 ## [2.1.0] - 2026-12-30
 

@@ -1112,8 +1112,11 @@ class Store:
     @staticmethod
     def _taken(db, table, name, key, where="", values=()):
         # SQLite only compares ASCII letters without regard to case
-        same = {r["id"] for r in db.execute(f"SELECT id, name FROM {table}{where}", values) if alike(r["name"]) == alike(name)}
-        return bool(same) and key not in same       # two from before may be alike already, which must not stop other changes to them
+        same = {r["id"]: r["name"].casefold() for r in db.execute(f"SELECT id, name FROM {table}{where}", values) if alike(r["name"]) == alike(name)}
+        if key not in same:
+            return bool(same)
+        # Two from before may be alike already, which must not stop other changes to them. But they never get one name
+        return any(other == name.casefold() for k, other in same.items() if k != key)
 
     def has_collection(self, user_id, key):
         with self.db() as db:
@@ -1226,7 +1229,7 @@ class Store:
             if name is not None:
                 before = db.execute("SELECT name FROM users WHERE id=?", (key,)).fetchone()
                 db.execute("UPDATE users SET name=? WHERE id=?", (name, key))
-                if before and (old := alike(before[0])) != (new := alike(name)):
+                if before and (old := before[0].strip().casefold()) != (new := name.strip().casefold()):
                     db.execute("DELETE FROM places WHERE name=?", (new,))
                     db.execute("UPDATE places SET name=? WHERE name=?", (new, old))
             for flag in ("admin", "disabled", "fix", "edit", "upload", "download", "share", "watch", "all_libraries", "tag_access", "unrated"):
@@ -1350,7 +1353,7 @@ class Store:
             for table in ("collections", "progress", "reading", "finishes", "hidden", "bookmarks", "highlights", "ratings", "unread", "counted", "sessions", "keys", "synced", "saved_filters", "own_settings", "looks", "views", "user_tags", "user_libraries"):
                 db.execute(f"DELETE FROM {table} WHERE user_id=?", (key,))
             if gone := db.execute("SELECT name FROM users WHERE id=?", (key,)).fetchone():
-                db.execute("DELETE FROM places WHERE name=?", (alike(gone[0]),))
+                db.execute("DELETE FROM places WHERE name=?", (gone[0].strip().casefold(),))
             db.execute("DELETE FROM users WHERE id=?", (key,))
 
     # --- tags ---

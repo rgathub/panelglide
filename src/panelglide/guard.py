@@ -12,7 +12,6 @@ from fastapi.concurrency import run_in_threadpool
 from . import audit
 from .accounts import matches, runs
 from .devices import device
-from .shelves import alike
 from .store import USED_SECONDS
 
 log = logging.getLogger(__name__)
@@ -165,11 +164,12 @@ def guard(store, uploads):
             return bool(db.execute("SELECT 1 FROM places WHERE name=? AND place=?", (called, session_key(address))).fetchone())
 
     def check_password(request, name, password, stored, problem):
-        """Counts wrong ones by name, so that signing in as oneself does not allow more guesses for others.
+        """Counts wrong ones by name, so that signing in as oneself does not allow more guesses for others. `name` is that of
+        the user who was found, so all ways to type it count as one.
 
         Passwords are compared one at a time, as that takes memory."""
         address, now = network(request.client.host if request.client else ""), time.time()
-        who = address, (called := alike(name))
+        who = address, (called := name.strip().casefold())
         with failures_lock:
             for some, seconds in ((failures, WINDOW), (right, WINDOW), (by_name, LONG)):
                 for key in [k for k, times in some.items() if times[-1] <= now - seconds]:

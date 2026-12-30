@@ -251,7 +251,7 @@ def test_a_large_request_needs_someone_signed_in(store, tmp_path):
         assert c.put("/api/me/settings", content=body(50_000_000)).status_code == 413
 
 
-@pytest.mark.parametrize("name", ["Two words", "Two\u00a0words", "a\tb", "Bob\u200b", "\u200bBob", "B\u00adob", "Bob\u3164", "Bob\ufe0f", "B\u034fob"])
+@pytest.mark.parametrize("name", ["Two words", "Two\u00a0words", "a\tb", "Bob\u200b", "\u200bBob", "B\u00adob", "Bob\u3164", "Bob\ufe0f", "B\u034fob", "Bob\U000e0100"])
 def test_a_user_name_has_no_spaces_or_what_cannot_be_seen(client, name):
     sign_in(client)
     more = {"password": "a longer one"}
@@ -303,6 +303,14 @@ def test_two_users_from_before_with_names_that_look_the_same(client, store):
     assert sign_in(TestClient(client.app), "the second one", "Jos\u00e9") == 200
     assert client.put(f"/api/users/{one}", json={"name": "Jose\u0301", "upload": True}).status_code == 204
     assert store.user(one)["upload"]
+    assert client.put(f"/api/users/{one}", json={"name": "JOS\u00e9"}).status_code == 409        # it would be the name of the other
+    assert sign_in(TestClient(client.app), "the second one", "Jos\u00e9") == 200
+    mine = TestClient(client.app)
+    asked = []
+    for _ in range(6):      # to sign in as oneself does not allow more guesses for the other
+        asked.append(sign_in(mine, "wrong", "Jos\u00e9"))
+        sign_in(mine, "the first one", "Jose\u0301")
+    assert asked == [401] * 5 + [429]
     assert client.post("/api/users", json={"name": "JOS\u00c9", "password": "a longer one"}).status_code == 409
 
 

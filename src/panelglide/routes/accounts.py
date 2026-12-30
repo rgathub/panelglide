@@ -8,7 +8,7 @@ from ..accounts import ADMIN, runs
 from ..answers import saved
 from ..bodies import ChangedUser, Login, Look, NewKey, NewUser, OwnPassword, OwnSettings, Preferences, user_name
 from ..guard import COOKIE, WRONG
-from ..shelves import composed
+from ..shelves import alike, composed
 
 MAIN = "Only the main admin can do this"
 
@@ -20,7 +20,7 @@ def add(app, parts):
     @app.post("/api/login")
     def login(body: Login, request: Request, response: Response):
         found = store.user_named(body.name)
-        check_password(request, body.name, body.password, found["password"] if found and not found["disabled"] else None, WRONG)
+        check_password(request, found["name"] if found else alike(body.name), body.password, found["password"] if found and not found["disabled"] else None, WRONG)
         if not start_session(found["id"], found["password"], request, response):     # changed while it was compared
             raise HTTPException(401, WRONG)
         audit.note(request, found["name"])
