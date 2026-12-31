@@ -5,7 +5,7 @@
 Added:
 
 - Importing panels can take over the reading direction as well. The preview shows each comic that is read in another direction on the other PanelGlide, with a tick box. It is ticked, unless the comic has another direction here than its own files say, as when somebody chose it. In the API: `direction` and `chosen` in the preview, and `directions` when importing.
-- The container can run locked down: with a read-only system, no system rights and no way to get more. The compose files and the commands in the README do so now. To do the same with a container that you have, add the options in the README under Run and create it again. Its data stays.
+- The container can run locked down: with a read-only system, no system rights and no way to get more. The compose files and the commands in the README do so now. To do the same with a container that you have, add the options in the README under Run and create it again. Its data stays. If it runs as `root`, set `--user` to the owner of its data and comics folders, because `root` no longer gets past their permissions.
 
 Fixed:
 

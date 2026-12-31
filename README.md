@@ -194,7 +194,7 @@ docker run -d --name panelglide --gpus all -p 8080:8080 \
 
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`. `stat -c %g /dev/dri/renderD128` tells the id.
 - CPU only: use the `latest` image, and leave out `--gpus all`.
-- The second line locks the container down: it can write only to `/data`, to the comics folder if that is not `:ro`, and to a `/tmp` in memory, and it has no system rights. A container from before can get the same options; its data stays in `/data`.
+- The second line locks the container down: its own system is read-only, and it has no system rights. It keeps things only in `/data`, and in the comics folder if that is not `:ro`. A container from before can get the same options; its data stays in `/data`.
 - With [panel models](#panel-models) that you downloaded: add `-v /path/to/models:/data/models:ro`.
 
 Or with Docker Compose. Both files are in the top folder of this repository, and one of them is all you need: download it and put your folders in.
@@ -213,7 +213,7 @@ Then open `http://<your server>:8080`:
 Good to know:
 
 - Unraid: see [below](#unraid).
-- If `/data` is a host folder, it must be writable by the container user; set one with `--user`. Locked down as above, even `root` can only write to folders that belong to it.
+- If `/data` is a host folder, it must be writable by the container user; set one with `--user`. Locked down as above, `root` too needs folders that it may write to: use `--user` with their owner instead.
 - New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics that another finder did, or one from before version 1.4. Rescan without panels, next to it, takes in only files and details: the panels of the new and changed comics wait until you press Rescan, or Find panels on the page of one. Until then they open as whole pages. On a server whose disks sleep, a scan can wake them. Why it scans at every start, and longer after an update, is [below](#when-it-scans).
 - `/data` must be on a local disk, because it holds a SQLite database.
 
@@ -358,7 +358,7 @@ Mounted with `:ro`, as above, a folder can only be read, and the Upload page say
 - In Edit details, the Files tab lists what is in the comic's folder, with small versions of the pictures. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
-The app writes nowhere outside `/comics` and `/data`.
+The app writes nowhere outside `/comics` and `/data`, apart from temporary files in `/tmp`.
 
 - CBZ, CBR and EPUB files up to 4 GB each. At least 1 GB always stays free.
 - An upload shows up once it is complete and opens as a comic or a book. One you already have is not added again.
