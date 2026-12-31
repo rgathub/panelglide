@@ -10,7 +10,8 @@ from fastapi.concurrency import run_in_threadpool
 
 log = logging.getLogger(__name__)
 KEPT = 90 * 24 * 3600
-MOST, MOST_OWN, MOST_FAILED = 50_000, 10_000, 2000
+MOST, MOST_OWN, MOST_FAILED = 50_000, 50_000, 10_000
+BY_ONE = 5       # how many it takes to fill that: each user, or each place that passwords are tried from, has no more than its share
 NAMED = 300     # letters
 TROUBLE = sqlite3.Error, UnicodeError       # the latter for half a character, which JSON can hold and the database not
 FAILED = "sign-in-failed"
@@ -104,10 +105,12 @@ def record(store, action, *, who=None, key=None, about=None, count=1, place=None
             db.execute("INSERT INTO activity (at, action, who, key, about, count, place) VALUES (?,?,?,?,?,?,?)",
                        (now, action, who, key, about, count, place))
             db.execute("DELETE FROM activity WHERE at<?", (now - KEPT,))
-            # Each kind is counted apart, so that nobody who is not an admin can push out what the others did
+            # Each kind is counted apart, and each user in it, so that nobody can push out what the others did
             own = ",".join(f"'{a}'" for a in OWN)
-            for some, most in ((f"='{FAILED}'", MOST_FAILED), (f" IN ({own})", MOST_OWN), (f" NOT IN ('{FAILED}',{own})", MOST)):
-                db.execute(f"DELETE FROM activity WHERE action{some} AND id<=(SELECT id FROM activity WHERE action{some} ORDER BY id DESC LIMIT 1 OFFSET ?)", (most,))
+            some, most = (f"='{FAILED}'", MOST_FAILED) if action == FAILED else (f" IN ({own})", MOST_OWN) if action in OWN else (f" NOT IN ('{FAILED}',{own})", MOST)
+            for one, value, many in ((f" AND {'place' if action == FAILED else 'who'} IS ?", (place if action == FAILED else who,), most // BY_ONE), ("", (), most)):
+                which = f"action{some}{one}"
+                db.execute(f"DELETE FROM activity WHERE {which} AND id<=(SELECT id FROM activity WHERE {which} ORDER BY id DESC LIMIT 1 OFFSET ?)", (*value, *value, many))
     except TROUBLE:
         log.exception("cannot write to the activity log")
 

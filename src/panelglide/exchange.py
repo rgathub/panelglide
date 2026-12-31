@@ -40,9 +40,12 @@ MAX_FILES = 20_000
 MAX_DIRECTORY = 16 * MB     # of the list of them
 MAX_PAGES = 10_000
 MAX_BOXES = 250_000         # of one comic
+MAX_PARTS = 10 * MAX_BOXES      # objects, lists and values in it
+LONG, LONG_FAILED = 300, 60     # seconds for the shapes of the pages of one comic, and how much of it for pages that cannot be read
 KEPT = 24 * 3600            # seconds that a file waits for its import
 SAMPLES = 5                 # pages whose shape is compared before a comic with other pages is suggested
 TRIES = 3
+REMEMBERED = 20             # comics whose pages were looked at
 READERS = 8                 # archives read at once
 KEY = re.compile("[0-9a-f]{32}")
 NOT_ONE = "This is not a file with panels from PanelGlide"
@@ -69,9 +72,9 @@ class SharedPage(BaseModel):
     width: int = Field(ge=0, le=100_000_000)
     height: int = Field(ge=0, le=100_000_000)
     mode: Literal["panels", "full"]
-    panels: list[Box] = Field([], max_length=500)
+    panels: list[Box] = Field([], max_length=500, fail_fast=True)
     corrected: bool = False
-    maybe: list[Box] = Field([], max_length=500)
+    maybe: list[Box] = Field([], max_length=500, fail_fast=True)
     sure: float | None = Field(None, ge=0, le=1, allow_inf_nan=False)
     unsure: bool = False
 
@@ -84,7 +87,7 @@ class SharedPage(BaseModel):
 
 class About(BaseModel):
     title: str = Field("", max_length=1000)
-    authors: list[Annotated[str, Field(max_length=1000)]] = Field([], max_length=1000)
+    authors: list[Annotated[str, Field(max_length=1000)]] = Field([], max_length=1000, fail_fast=True)
     series: str = Field("", max_length=1000)
     number: float | None = Field(None, allow_inf_nan=False)
     language: str | None = Field(None, max_length=100)
@@ -102,7 +105,7 @@ class Shared(BaseModel):
     hashes: Hashes = Hashes()
     direction: Literal["ltr", "rtl"] = "ltr"
     finder: str = Field("", max_length=100)
-    pages: list[SharedPage] = Field(min_length=1, max_length=MAX_PAGES)
+    pages: list[SharedPage] = Field(min_length=1, max_length=MAX_PAGES, fail_fast=True)
 
 
 class Version(BaseModel):
@@ -206,7 +209,7 @@ def _number(checksum):
 
 
 def _read(data):
-    if data.count(b'"x"') > MAX_BOXES:       # each takes far more memory than it is long
+    if data.count(b'"x"') > MAX_BOXES or sum(map(data.count, (b"{", b"[", b","))) > MAX_PARTS:       # each takes far more memory than it is long
         raise Problem(422, NOT_ONE)
     try:
         if Version.model_validate_json(data).version > VERSION:
@@ -232,6 +235,7 @@ class Exchange:
         self.store, self.folders, self.folder = store, folders, store.data / "imports"
         self.tidy()
         self.sums = {}      # by fingerprint, as an archive that did not change says the same again
+        self.sizes = {}     # of pages that were looked at, for the last few comics, by fingerprint
 
     # The files
 
@@ -379,14 +383,31 @@ class Exchange:
         """Width and height of these pages, from when the panels were found, or from the pages themselves. Without `read`, only those that are known."""
         kept = self.store.kept_panels(comic)
         known = {p["name"]: (p["width"], p["height"]) for p in kept[0]["pages"]} if kept else {}
+        looked = self.sizes.pop(comic["fingerprint"], {})
+        self.sizes[comic["fingerprint"]] = looked
+        for old in list(self.sizes)[:-REMEMBERED]:
+            self.sizes.pop(old, None)
+        began, failed = time.monotonic(), 0
 
         def size(name):
+            nonlocal failed
             if name in known:
                 return known[name]
-            try:
-                return shape(read_page(self.folders.path(comic), name))
-            except (ArchiveError, OSError):
+            if name in looked:
+                return looked[name]
+            now = time.monotonic()
+            if now - began > LONG or failed > LONG_FAILED:      # not kept: another try can go on from here
                 return 0, 0
+            try:
+                looked[name] = shape(read_page(self.folders.path(comic), name))
+            except ArchiveError:
+                looked[name] = 0, 0
+            except OSError:
+                return 0, 0
+            finally:
+                if looked.get(name, (0, 0)) == (0, 0):
+                    failed += time.monotonic() - now
+            return looked[name]
         return {name: size(name) for name in names if read or name in known}
 
     def plan(self, comic, one, how, look=False, was=None):

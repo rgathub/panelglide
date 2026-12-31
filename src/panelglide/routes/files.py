@@ -13,7 +13,7 @@ from ..accounts import runs
 from ..answers import UNSAFE, attached, received, streamed
 from ..archive import ArchiveError, why
 from ..bodies import Comics, Doomed, InTrash, NewUpload
-from ..busy import BOOKS, EXPORTS
+from ..busy import BOOKS, COPIES, EXPORTS
 from ..epub import opened
 from ..exports import catalog, notes
 from ..pages import page_names
@@ -67,11 +67,13 @@ def add(app, parts):
     async def upload_beside(upload_id: str, name: str, request: Request, me=Depends(uploader)):
         """A cover.jpg or metadata.opf for the folder of this comic."""
         data = await received(request, BESIDE[name][1] if name in BESIDE else 1024, "This file is too large")
+        me = await run_in_threadpool(parts.still, request, uploader)       # it can have taken long to arrive
         await run_in_threadpool(uploads.beside, me, upload_id, name, data)
 
     @app.put("/api/uploads/{upload_id}")
     async def upload_piece(upload_id: str, at: int, request: Request, me=Depends(uploader)):
         data = await received(request, MAX_PIECE, "This piece is too large")
+        me = await run_in_threadpool(parts.still, request, uploader)
         return {"received": await run_in_threadpool(uploads.piece, me, upload_id, at, data)}
 
     @app.post("/api/uploads/{upload_id}/finish")
@@ -91,19 +93,21 @@ def add(app, parts):
         if not (path := folders.real(comic)):
             raise HTTPException(404, "The comic's file is missing from the library")
         if details:
-            try:
-                if comic["kind"] == "book":
-                    with opened(path):
-                        pass
-                else:
-                    now = Path(path).stat()        # the file may be another one since the last scan
-                    page_names(path, {"size": now.st_size, "mtime": int(now.st_mtime)})
-            except (ArchiveError, OSError) as e:
-                raise HTTPException(422, f"Cannot read this file: {why(e, path)}") from e
-            if look:
-                return Response(status_code=204)
-            cover = store.own_cover(comic)
-            name, size, pieces = carry.copy(Path(path), now_of(store.library(me, only=[comic["id"]], whole=True)[0]), cover if cover and cover.is_file() else None, runs(me))
+            with COPIES.turn():
+                try:
+                    if comic["kind"] == "book":
+                        with opened(path):
+                            pass
+                    else:
+                        now = Path(path).stat()        # the file may be another one since the last scan
+                        page_names(path, {"size": now.st_size, "mtime": int(now.st_mtime)})
+                except (ArchiveError, OSError) as e:
+                    raise HTTPException(422, f"Cannot read this file: {why(e, path)}") from e
+                if look:
+                    return Response(status_code=204)
+                cover = store.own_cover(comic)
+                name, size, pieces = carry.copy(Path(path), now_of(store.library(me, only=[comic["id"]], whole=True)[0]), cover if cover and cover.is_file() else None, runs(me),
+                                                file_name(comic, me))
             return streamed(pieces, Path(file_name(comic, me)).stem + Path(name).suffix, "application/octet-stream", size)
         return FileResponse(path, filename=file_name(comic, me), media_type="application/octet-stream", headers={"Cache-Control": "private, no-store"})
 

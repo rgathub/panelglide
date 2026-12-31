@@ -12,6 +12,7 @@ import time
 import unicodedata
 import uuid
 from collections import Counter, deque
+from contextlib import contextmanager
 from urllib.parse import quote, urlencode
 
 from PIL import Image
@@ -105,8 +106,8 @@ def _named_for(me):
     if limited(me) and me["edit"]:
         condition += (" AND (NOT EXISTS (SELECT 1 FROM corrected o WHERE o.comic_id=c.id AND o.field='authors') OR EXISTS "
                       "(SELECT 1 FROM corrected o, json_each(o.found) n WHERE o.comic_id=c.id AND o.field='authors' AND n.value=a.name))")
-        if me["upload"]:
-            condition += " AND c.uploaded=0"
+    if limited(me) and me["upload"]:       # they say who a title that they send is by
+        condition += " AND c.uploaded=0"
     return condition, values
 
 
@@ -211,9 +212,9 @@ class People:
         """A person's own photo."""
         self._write(name, {"credit": None}, "person", data)
 
-    def save(self, name, text, years, words, found, photo):
+    def save(self, name, text, years, words, found, photo, again=lambda: None):
         """What a person wrote or chose. `words`: provider and id of who the text is from, if it was looked up now. `found`: the same for the
-        photo. `photo`: "keep", "none" or "found"."""
+        photo. `photo`: "keep", "none" or "found". `again` checks, after what was asked for came, that they still may."""
         values, picture = {"text": text, "years": years}, None
         if found and photo == "found" and (who := self._again(*found))["photo"]:
             picture = self._fetched(who["photo"])
@@ -225,6 +226,7 @@ class People:
             values["edited"] = True
         if photo == "none":
             values["photo"] = ""
+        again()
         self._write(name, values, "person", picture)
 
     def _fetched(self, photo):
@@ -295,7 +297,7 @@ class People:
             years = {kind: year for c in page.get("categories") or [] if (m := re.fullmatch(r"Category:(\d{4}) (births|deaths)", c["title"])) for year, kind in [m.groups()]}
             if not years and not any(c["title"] == "Category:Living people" for c in page.get("categories") or []):
                 continue        # a book, a list or a place
-            names = [re.sub(r"\s*\([^)]*\)$", "", t) for t in (page["title"], *(r["title"] for r in page.get("redirects") or []))]
+            names = [re.sub(r"\s*\([^()]*\)$", "", t[:500]) for t in (page["title"], *(r["title"] for r in page.get("redirects") or []))]
             people.append({"provider": "wikipedia", "id": str(page["pageid"]), "name": page["title"], "description": page.get("description") or "",
                            "years": _life(years.get("births"), years.get("deaths")), "text": short(page.get("extract")),
                            "link": _https(page.get("fullurl"), "https://en.wikipedia.org/"), "photo": page.get("pageimage"), "names": None,
@@ -358,15 +360,20 @@ class People:
             people = self._library(titles, asked) + people
         return people
 
-    def search(self, me, name, asked=""):
-        """The people it could be, the likeliest first."""
-        self._ready()
+    @contextmanager
+    def _search(self):
         if not self._asking.acquire(blocking=False):
             raise Busy("Too many searches at once. Try again in a moment")
         try:
-            found = self._look(asked or name, self._titles(name, me))
+            yield
         finally:
             self._asking.release()
+
+    def search(self, me, name, asked=""):
+        """The people it could be, the likeliest first."""
+        self._ready()
+        with self._search():
+            found = self._look(asked or name, self._titles(name, me))
         people = sorted(found, key=lambda p: (p["names"] is None, not p["exact"]))
         with self._lock:
             now = time.monotonic()
@@ -381,7 +388,8 @@ class People:
         if hit and hit[0] > time.monotonic():
             return hit[1]
         self._ready()
-        found = self._wikipedia([], key=key) if provider == "wikipedia" else self._library([], key=key)
+        with self._search():
+            found = self._wikipedia([], key=key) if provider == "wikipedia" else self._library([], key=key)
         if not found:
             raise MatchError(f"{NAMES[provider]} does not have this person any more")
         return found[0]

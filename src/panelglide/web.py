@@ -134,6 +134,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     @app.put("/api/tongues/{code}", status_code=204, dependencies=[Depends(checks["admin"])])
     async def add_language(code: str, request: Request):
         data = await received(request, TONGUE_SIZE, "This language file is too large")
+        await run_in_threadpool(checks["still"], request, checks["admin"])
         try:
             saved = await run_in_threadpool(tongues.save, code, data)
         except ValueError as e:

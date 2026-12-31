@@ -5,7 +5,7 @@ import zipfile
 
 import pytest
 from epubs import book, epub
-from helpers import Detector, make_comic, sign_in
+from helpers import Detector, held, make_comic, sign_in
 from pydantic import ValidationError
 
 from panelglide import archive, busy, carry, catalog, chapters, contents, epub as module, exports, fetch, lists, match, pages, worker, xmls
@@ -21,26 +21,6 @@ from panelglide.xmls import TooMuch, parsed
 
 SAID = {"title": "A", "authors": [], "roles": [], "series": "", "series_index": None, "publisher": "", "year": None, "description": "", "language": "", "isbn": "",
         "genres": [], "labels": [], "characters": [], "teams": [], "arcs": [], "stars": None}
-
-
-def held(turns, most):
-    """All turns taken, until the returned function is called."""
-    go, there, threads = threading.Event(), threading.Barrier(most + 1), []
-
-    def hold():
-        with turns.turn():
-            there.wait(10)
-            go.wait(20)
-    for _ in range(most):
-        threads.append(threading.Thread(target=hold))
-        threads[-1].start()
-    there.wait(10)
-
-    def end():
-        go.set()
-        for t in threads:
-            t.join(10)
-    return end
 
 
 # --- what a file can hold ---

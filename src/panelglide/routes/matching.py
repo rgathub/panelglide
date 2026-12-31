@@ -1,4 +1,5 @@
 """Details from the internet: Match, looking up many titles, and authors."""
+from functools import partial
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Query, Request
@@ -77,7 +78,7 @@ def add(app, parts):
     def accept(body: Acceptance, request: Request, me=Depends(editor)):
         """Save what was found. `no_cover`: the titles whose picture did not come."""
         saved = []
-        covers = matched(lambda: lookup.accept(me, [t.model_dump() for t in body.titles], body.sure, saved))
+        covers = matched(lambda: lookup.accept(me, [t.model_dump() for t in body.titles], body.sure, saved, partial(still, request)))
         if covers is None:
             raise HTTPException(404, "One of these suggestions is not there any more, so nothing was saved")
         audit.note(request, store.comic(saved[0])["title"] if saved else None, len(saved))
@@ -86,8 +87,10 @@ def add(app, parts):
             try:
                 with FETCHING.turn():
                     data = fetch.picture(address)
-                store.set_own_cover(comic_id, picture(data), source)
-            except (fetch.FetchError, ArchiveError, Busy):
+                data = picture(data)
+                wanted(comic_id, still(request))        # many take long, in which they can lose the right to it
+                store.set_own_cover(comic_id, data, source)
+            except (fetch.FetchError, ArchiveError, Busy, HTTPException):
                 failed.append(comic_id)
         return {"no_cover": failed}
 
@@ -142,9 +145,12 @@ def add(app, parts):
         return matched(lambda: people.search(me, name, q.strip()))
 
     @app.put("/api/author", status_code=204, dependencies=editors)
-    def write_author(body: AboutAuthor, name=Depends(sure)):
+    def write_author(body: AboutAuthor, request: Request, name=Depends(sure)):
+        def again():
+            me = still(request)
+            sure(known(name, me), me)
         words, found = ((who.provider, who.id) if who else None for who in (body.words, body.found))
-        matched(lambda: people.save(name, body.text.strip(), body.years.strip(), words, found, body.photo))
+        matched(lambda: people.save(name, body.text.strip(), body.years.strip(), words, found, body.photo, again))
 
     @app.put("/api/author/photo", status_code=204, dependencies=editors)
     async def own_photo(request: Request, name=Depends(sure)):

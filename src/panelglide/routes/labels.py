@@ -157,6 +157,7 @@ def add(app, parts):
     async def read_list(request: Request, me=Depends(user)):
         """What is in this .cbl file, and which titles that is. Nothing is saved."""
         data = await received(request, lists.MAX_FILE, "This file is larger than 5 MB")
+        me = await run_in_threadpool(parts.still, request, user)       # it can have taken long to arrive
 
         def found():
             name, entries = lists.read(data)

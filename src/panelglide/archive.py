@@ -61,12 +61,12 @@ def _seven_zip():
     raise ArchiveError("7-Zip is needed to read RAR files")
 
 
-def _run_7z(*args, most=MAX_PAGE_BYTES):
+def _run_7z(*args, most=MAX_PAGE_BYTES, seconds=120):
     """Runs 7-Zip with a limit on its time and memory, reading no more than `most` of its output."""
     limited = ["sh", "-c", 'ulimit -v "$0" 2>/dev/null; exec "$@"', str(MEMORY)] if os.name == "posix" else []
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
             [*limited, _seven_zip(), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors) as process:
-        timer = threading.Timer(120, process.kill)
+        timer = threading.Timer(seconds, process.kill)
         timer.start()
         try:
             out = process.stdout.read(most + 1)
@@ -205,6 +205,9 @@ def read_page(path, name):
     return _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name)
 
 
+STRIP = 256     # rows
+
+
 def decode(data):
     """Decode the first frame to RGB, with transparency shown on white."""
     try:
@@ -213,13 +216,21 @@ def decode(data):
                 raise ArchiveError("page has too many pixels")
             if im.mode in ("RGB", "L", "1") and "transparency" not in im.info:
                 return np.asarray(im.convert("RGB"))
-            rgba = im.convert("RGBA")
+            return _on_white(im)
     except ArchiveError:
         raise
     except Exception as e:
         raise ArchiveError(f"cannot decode page: {e}") from e
-    white = Image.new("RGBA", rgba.size, "white")
-    return np.asarray(Image.alpha_composite(white, rgba).convert("RGB"))
+
+
+def _on_white(im):
+    """A strip at a time: all of it at once would take several copies of a picture that can have some hundred MB."""
+    im.load()
+    out = np.empty((im.height, im.width, 3), np.uint8)
+    for top in range(0, im.height, STRIP):
+        strip = im.crop((0, top, im.width, min(top + STRIP, im.height))).convert("RGBA")
+        out[top:top + STRIP] = np.asarray(Image.alpha_composite(Image.new("RGBA", strip.size, "white"), strip).convert("RGB"))
+    return out
 
 
 def shape(data):
@@ -232,6 +243,7 @@ def shape(data):
 
 
 MAX_INFO_BYTES = 1024 * 1024
+INFO_SECONDS = 60       # for taking out this one small file
 
 
 def read_comicinfo(path):
@@ -249,6 +261,6 @@ def read_comicinfo(path):
         if name.lower() == "comicinfo.xml":
             if not size.isdigit() or int(size) > MAX_INFO_BYTES:
                 return None
-            data = _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name)
+            data = _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name, seconds=INFO_SECONDS)
             return data if len(data) <= MAX_INFO_BYTES else None
     return None

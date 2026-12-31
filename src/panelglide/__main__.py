@@ -16,6 +16,7 @@ from .finders import Finders
 from .libraries import Folders
 from .log import LEVELS, start
 from .match import Providers
+from .patience import MOST, Patient
 from .store import Store
 from .updates import Updates
 from .web import Scanner, create_app
@@ -105,7 +106,7 @@ def main():
         scanner.repeat()
         app.state.trash.repeat()
         uvicorn.run(app, host=setting("HOST", "0.0.0.0"), port=port, access_log=False, log_config=None, forwarded_allow_ips=setting("PROXY"),
-                    timeout_graceful_shutdown=2)
+                    timeout_graceful_shutdown=2, http=Patient, limit_concurrency=MOST)
     finally:
         stopping.set()
         if keeper.ident:

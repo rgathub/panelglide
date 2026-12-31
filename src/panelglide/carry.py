@@ -331,8 +331,9 @@ def _opf(data, now):
         return with_package(None, now)
 
 
-def copy(path, now, cover=None, own=False):
-    """A copy of this file with the details: its name, its size if that is known, and its pieces. `own`: for the admin, whose metadata.opf may be used."""
+def copy(path, now, cover=None, own=False, name=None):
+    """A copy of this file with the details: its name, its size if that is known, and its pieces. `own`: for the admin, whose metadata.opf may be used.
+    `name`: what this user knows the file as."""
     if parts := _inside(path, _shown(now)):
         head, tail = parts
 
@@ -344,7 +345,7 @@ def copy(path, now, cover=None, own=False):
                     yield piece
             yield tail
         return path.name, head + len(tail), pieces()
-    files = [(path.name, path), ("metadata.opf", _opf(_beside(path) if own else None, _shown(now)))]
+    files = [(name or path.name, path), ("metadata.opf", _opf(_beside(path) if own else None, _shown(now)))]
     if cover:
         files.append(("cover.jpg", cover))
     return f"{path.stem}.zip", None, zipped(files)

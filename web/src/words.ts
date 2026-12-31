@@ -3,6 +3,7 @@ const LONGEST = 60;
 
 /** The word that was selected, or nothing if it is not just one. */
 export function oneWord(text: string) {
+  if (text.length > 10 * LONGEST) return "";     // a whole chapter can be selected, and looking for its ends takes long
   const word = text.trim().replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "");
   return word.length <= LONGEST && /^\p{L}[\p{L}\p{M}'’\u00ad-]*$/u.test(word) ? word : "";
 }

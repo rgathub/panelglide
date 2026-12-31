@@ -537,6 +537,10 @@ def add(serve, shared, reader, paged, parts):
             return comic
         raise HTTPException(404, "No such comic")
 
+    def still(request):
+        """Checks the key again, as what came with it can have taken long."""
+        return manager(reader(request))
+
     def shelf(library_id: str, me=Depends(manager)):
         if one := next((one for one in store.libraries() if one["id"] == library_id), None):
             return one
@@ -615,6 +619,7 @@ def add(serve, shared, reader, paged, parts):
         openapi_extra={"requestBody": {"required": True, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}})
     async def send_piece(upload_id: str, request: Request, at: int = Query(ge=0, description="Where in the file it begins"), me=Depends(manager)) -> Piece:
         data = await received(request, MAX_PIECE, "This piece is too large")
+        me = await run_in_threadpool(still, request)
         return Piece(received=await run_in_threadpool(uploads.piece, me, upload_id, at, data))
 
     @do("POST", "/uploads/{upload_id}/finish", "finishUpload", "Check the file, and put it in the library", 404, 409, 422, 503, 507,
@@ -657,20 +662,20 @@ def add(serve, shared, reader, paged, parts):
 
     @do("PUT", "/comics/{comic_id}/cover", "putCover", "Use this picture as the cover: a JPEG, PNG or WebP", 404, 413, 422, status_code=204, says={413: "It is larger than 20 MB", 422: "It is no picture that can be read"},
         openapi_extra={"requestBody": {"required": True, "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}})
-    async def put_cover(request: Request, comic=Depends(wanted)) -> None:
+    async def put_cover(request: Request, comic_id: str, comic=Depends(wanted)) -> None:
         data = await received(request, 20 * 1024 ** 2, "This picture is larger than 20 MB")
         try:
             data = await run_in_threadpool(picture, data)
         except ArchiveError as e:
             raise HTTPException(422, str(e)) from e
-        await run_in_threadpool(store.set_own_cover, comic["id"], data)
+        await run_in_threadpool(lambda: store.set_own_cover(wanted(comic_id, still(request))["id"], data))
 
     @do("POST", "/comics/{comic_id}/cover", "fetchCover", "Use a picture from the internet as the cover, such as that of a match", 404, 422, status_code=204, says={422: "It could not be fetched"})
-    def fetch_cover(body: Link, comic=Depends(wanted)) -> None:
+    def fetch_cover(body: Link, request: Request, comic=Depends(wanted)) -> None:
         try:
             with FETCHING.turn():
                 data = fetch.picture(body.url)
-            store.set_own_cover(comic["id"], data)
+            store.set_own_cover(wanted(comic["id"], still(request))["id"], data)
         except fetch.FetchError as e:
             raise HTTPException(422, str(e)) from e
 
@@ -835,6 +840,7 @@ def add(serve, shared, reader, paged, parts):
     async def preview_panels(request: Request, comic: str | None = Query(None, max_length=100, description="Only for this comic"), me=Depends(manager)) -> PanelPreview:
         key = await shared.exchange.receive(request.stream())
         try:
+            me = await run_in_threadpool(still, request)
             return await run_in_threadpool(shared.exchange.look, me, key, comic)
         except Exception:
             shared.exchange.forget(key)

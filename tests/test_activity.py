@@ -106,6 +106,7 @@ def test_in_parts_and_by_what_it_is_about(client, store):
 def test_it_does_not_grow_without_end(store, monkeypatch):
     monkeypatch.setattr(audit, "MOST", 5)
     monkeypatch.setattr(audit, "MOST_OWN", 4)
+    monkeypatch.setattr(audit, "BY_ONE", 1)
     monkeypatch.setattr(audit, "MOST_FAILED", 3)
     with store.db() as db:
         db.execute("INSERT INTO activity (at, action) VALUES (?, 'trash')", (time.time() - audit.KEPT - 5,))

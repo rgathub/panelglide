@@ -5,7 +5,7 @@ import re
 import threading
 from collections import Counter
 
-from .access import file_name, rule
+from .access import file_name, limited, rule
 from .archive import ArchiveError
 from .busy import READING, Busy
 from .chapters import EMPTY, MAX_DOCUMENT, _Cleaner
@@ -74,7 +74,8 @@ def comic_of(store, user, document):
         found = db.execute(f"{look} AND c.fingerprint IN (SELECT fingerprint FROM files WHERE sum=?){last}", (user["id"], *values, document)).fetchone()
         if not found:       # a setting there: by the file's name
             every = db.execute(look + last, (user["id"], *values)).fetchall()
-            for name in (lambda r: r["path"].rsplit("/", 1)[-1], lambda r: file_name(r, user)):       # as it is there, or as it was downloaded
+            # As it was downloaded, or as it is there. Not that for who sees only some titles: "Name (2)" would tell them that there is another
+            for name in (lambda r: file_name(r, user), *(() if limited(user) else (lambda r: r["path"].rsplit("/", 1)[-1],))):
                 found = found or next((r for r in every if hashlib.md5(name(r).encode(), usedforsecurity=False).hexdigest() == document), None)
     return found and store.seen(user, found["id"])
 

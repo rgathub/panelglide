@@ -78,7 +78,7 @@ class Catalog:
 
     def titles(self, library=None):
         """The ids and titles, in the order of the titles."""
-        with LISTING:
+        with LISTING.turn():
             return sorted(((r["id"], r["title"]) for r in self._rows("c.id, c.title", library)), key=lambda t: (_place(t[1]), t[0]))
 
     def recent(self, library=None):
@@ -123,7 +123,7 @@ class Catalog:
 
     def marks(self):
         """A mark for each title, which changes with anything that `details` has of it."""
-        with LISTING:
+        with LISTING.turn():
             rows = self._rows(
                 "c.id, c.kind, c.library, c.title, c.series, c.series_index, c.authors, c.publisher, c.year, c.direction, c.size, c.added, c.fingerprint, c.cover, c.cover_page, c.own_cover, "
                 "c.description, c.state='done', c.processed, p.page, p.panel, p.share, p.updated, p.finished, s.stars, h.since", join="LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? "
@@ -148,7 +148,7 @@ class Catalog:
         """Titles with all these words in their title, series or authors."""
         words = list(dict.fromkeys(folded(words).split()))[:MOST_WORDS]
         names = "(SELECT group_concat(a.name, ' ') FROM comic_authors a WHERE a.comic_id=c.id)" if words else "NULL"     # which take half of the time
-        with LISTING:
+        with LISTING.turn():
             rows = self._rows(f"c.id, c.title, c.series, c.kind, c.added, {names} AS names", library)
 
         def has(r):

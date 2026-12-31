@@ -5,9 +5,10 @@ import math
 import re
 import threading
 import time
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from html.parser import HTMLParser
+from itertools import accumulate
 from typing import NamedTuple
 
 from .archive import ArchiveError
@@ -135,6 +136,15 @@ class _Spots(HTMLParser):
             self.waiting = []
 
 
+def _ends(some, named):
+    """For finding the last of these entries of a chapter at a place: those that begin at a paragraph, and those at a letter.
+
+    For each kind the places in order, and for each number of them the last entry, -1 for none. `named`: the letter where each name is, None if the chapter was not read."""
+    panels = sorted((e["panel"], i) for i, e in some if e.get("panel"))
+    letters = sorted((named.get(e["to"], 0) if named is not None else 0, i) for i, e in some if not e.get("panel") and (named is not None or not e["to"]))
+    return [([at for at, _ in found], [-1, *accumulate((i for _, i in found), max)]) for found in (panels, letters)]
+
+
 def whereabouts(path, made, spots, most=None):
     """The entry of the contents, and how far in the book, for each of these (chapter, paragraph, last paragraph on the screen).
 
@@ -142,7 +152,8 @@ def whereabouts(path, made, spots, most=None):
     `read` is how many bytes of text were read for this, which is no more than `most` and one chapter."""
     table = contents(path, made)
     entries, sizes, places, read, starts, before, total = table["contents"], table["sizes"], [], {}, {}, {}, 0
-    here = {}
+    ends = {}
+    here, below, whole = {}, [0, *accumulate(sizes)], sum(sizes) or 1
     for i, e in enumerate(entries):
         here.setdefault(e["chapter"], []).append((i, e))
     with opened(path) as book:
@@ -167,17 +178,16 @@ def whereabouts(path, made, spots, most=None):
                 after = [first := min(first, read[chapter].paragraphs[p][0]) for p in reversed(numbers)][::-1]
                 starts[chapter] = numbers, after
                 before[chapter] = max((i for at, some in here.items() if at < chapter for i, _ in some[-1:]), default=-1)
+                ends[chapter] = _ends(here.get(chapter, ()), read[chapter].named if chapter in read_too else None)
             text = read[chapter]
             numbers, firsts = starts[chapter]
             next_one = bisect_right(numbers, upto)
             after = firsts[next_one] if next_one < len(numbers) else text.seen + 1
-            entry = before[chapter]
-            for i, e in here.get(chapter, ()):
-                if e["panel"] <= upto if e.get("panel") else text.named.get(e["to"], 0) < after if chapter in read_too else not e["to"]:
-                    entry = max(entry, i)
+            (panels, by_panel), (letters, by_letter) = ends[chapter]
+            entry = max(before[chapter], by_panel[bisect_right(panels, upto)], by_letter[bisect_left(letters, after)])
             part = text.paragraphs.get(panel, (0, 0))[1] / text.letters if text.letters else 0
             places.append({"entry": entry, "title": entries[entry]["title"] if entry >= 0 else "",
-                           "share": (sum(sizes[:chapter]) + sizes[chapter] * part) / (sum(sizes) or 1)})
+                           "share": (below[chapter] + sizes[chapter] * part) / whole})
     return {"entries": len(entries), "places": places, "read": total}
 
 

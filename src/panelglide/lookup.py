@@ -9,7 +9,8 @@ import time
 from collections import Counter
 
 from . import details
-from .access import rule
+from .access import limited, rule
+from .busy import BUSY, Busy, Turns
 from .checkup import bare
 from .match import MatchError, NotReady, TooMany, _split
 from .shelves import series_name
@@ -22,6 +23,7 @@ FACTS = ("publisher", "year", "language", "isbn")       # those that editions di
 KEPT, TRIES = 5, 3
 GAP, PAUSE, LONGEST = 1.0, 60, 3600       # seconds between two titles, and after a provider had enough
 PAGE = 100
+MOST_ASKED = 20     # results that are asked for in full when suggestions are accepted. The other titles stay suggested
 
 
 def _fits(own, r):
@@ -71,6 +73,7 @@ class Lookup:
     def __init__(self, store, providers, pause=PAUSE, gap=GAP):
         self.store, self.providers, self.pause, self.gap = store, providers, pause, gap if pause else 0
         self.hold = False       # for tests: adds, but does not begin
+        self._asking = Turns(2)
         self._lock, self._thread, self._stop, self._problem, self._until = threading.Lock(), None, threading.Event(), "", None
 
     def _usable(self, kind=None):
@@ -204,7 +207,8 @@ class Lookup:
         with self.store.db() as db:
             count = Counter(dict(db.execute(f"SELECT l.state, count(*) FROM lookups l JOIN comics c ON c.id=l.comic_id WHERE {allowed} "
                                             "AND (c.missing=0 OR l.state NOT IN ('sure', 'unsure')) GROUP BY 1", values).fetchall()))
-        running = bool(self._thread and self._thread.is_alive() and not self._stop.is_set())
+        # That it works on titles they do not see would tell them that there are such
+        running = bool(self._thread and self._thread.is_alive() and not self._stop.is_set()) and bool(count["waiting"] or not limited(me))
         return {"running": running, **{state: count[state] for state in ("waiting", "sure", "unsure", "none", "failed")},
                 "problem": self._problem if running else "", "until": self._until if running else None}
 
@@ -229,9 +233,9 @@ class Lookup:
     def _fields(row, now, result):
         return [f for f in lacking(now, json.loads(row["wanted"])) if result[f] not in (None, "", [])]
 
-    def accept(self, me, titles=(), every_sure=False, saved=None):
+    def accept(self, me, titles=(), every_sure=False, saved=None, still=None):
         """Save these. Returns [comic id, address, (provider, id)] of the covers to fetch, or None if one is not suggested to this user.
-        `saved` gets their ids."""
+        `saved` gets their ids. `still` gives the user again, who can have lost the right while the providers were asked."""
         with self.store.db() as db:
             asked = {t["id"]: t for t in titles}
             chosen = [(r["comic_id"], self._fields(r, now, results[0]), results[0]) if every_sure else
@@ -239,7 +243,16 @@ class Lookup:
                       for r, now, results in self._suggested(db, me, None if every_sure else asked, every_sure)]
         if not every_sure and len(chosen) != len(asked) or any(r is None for _, _, r in chosen):
             return None
-        chosen = [(c, f, r if r["full"] else self.providers.one(self.store, r["provider"], r["id"])) for c, f, r in chosen]
+        short = [i for i, (_, _, r) in enumerate(chosen) if not r["full"]]
+        if len(short) > MOST_ASKED:
+            if not every_sure:
+                raise Busy(BUSY)
+            later = set(short[MOST_ASKED:])
+            chosen = [one for i, one in enumerate(chosen) if i not in later]
+        if short:
+            with self._asking.turn():
+                chosen = [(c, f, r if r["full"] else self.providers.one(self.store, r["provider"], r["id"])) for c, f, r in chosen]
+            me = still() if still else me
         changes = []
         for _, fields, r in chosen:
             some = {f: r[f] for f in fields if f in TAKEN}

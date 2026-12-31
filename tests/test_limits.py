@@ -129,12 +129,14 @@ def test_guesses_for_one_name_from_everywhere(client, monkeypatch):
     home = TestClient(client.app, client=("10.0.0.1", 1))
     assert sign_in(home) == 200
     others = [TestClient(client.app, client=(f"203.0.113.{n}", 1)) for n in range(6)]
-    assert [sign_in(o, "wrong") for o in others] == [401] * 4 + [429] * 2
+    monkeypatch.setattr(guard, "FOR_NAME_AT_ALL", 5)
+    assert [sign_in(o, "wrong") for o in others] == [401] * 5 + [429]
     assert sign_in(others[5]) == 429 and sign_in(home) == 200       # who signed in there before still can
 
 
 def test_where_a_password_was_right_is_known_after_a_restart(client, store, library, monkeypatch):
     monkeypatch.setattr(guard, "FOR_NAME", 2)
+    monkeypatch.setattr(guard, "FOR_NAME_AT_ALL", 2)
     assert sign_in(client) == 200
     again = create_app(store, library.parent, "secret")
     home, *others = [TestClient(again, client=(name, 1)) for name in ("testclient", "203.0.113.1", "203.0.113.2", "203.0.113.3")]
@@ -249,8 +251,9 @@ def test_koreader_finds_a_file_by_the_name_it_was_downloaded_with(uploads_client
     assert admin.put("/api/ages", json={"comics": [c["id"] for c in admin.get("/api/comics").json()], "age": 18}).status_code == 204
     key = send(ann, "Night.cbz", comic(6)).json()["id"]
     me = next(u for u in store.users() if u["id"] == ann.id)
-    for name in ("Night.cbz", "Night (2).cbz"):
-        assert comic_of(store, me, hashlib.md5(name.encode()).hexdigest())["id"] == key
+    of = lambda user, name: comic_of(store, user, hashlib.md5(name.encode()).hexdigest())
+    assert of(me, "Night.cbz")["id"] == key and of(me, "Night (2).cbz") is None      # which would tell that there is another
+    assert of(next(u for u in store.users() if u["id"] == "admin"), "Night (2).cbz")["id"] == key
 
 
 def test_an_epub_beside_a_comic_that_is_a_title_of_its_own(client, store, library):

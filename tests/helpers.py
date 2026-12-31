@@ -4,6 +4,7 @@ import io
 import json
 import os
 import struct
+import threading
 import zipfile
 import zlib
 from functools import lru_cache
@@ -267,3 +268,23 @@ def release(path):
                 word: {pos: {"sense": [{"id": f"{word}{s}", "synset": s} for s in senses], **({"form": forms} if forms else {})} for pos, (forms, senses) in entries.items()}
                 for word, entries in WORDS.items() if word[0].lower() == letter}))
     return path
+
+
+def held(turns, most):
+    """All turns taken, until the returned function is called."""
+    go, there, threads = threading.Event(), threading.Barrier(most + 1), []
+
+    def hold():
+        with turns.turn():
+            there.wait(10)
+            go.wait(20)
+    for _ in range(most):
+        threads.append(threading.Thread(target=hold))
+        threads[-1].start()
+    there.wait(10)
+
+    def end():
+        go.set()
+        for t in threads:
+            t.join(10)
+    return end

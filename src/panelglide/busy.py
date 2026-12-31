@@ -87,5 +87,6 @@ class Room:
 BOOKS = Room(4, 20)         # reading the text of books
 EXPORTS = Room(1, 60)       # reading many books, for the notes in them. Those who read a book do not wait for it
 READING = Turns(4, 3, 4)    # as BOOKS, where it is only a part of what is asked
+COPIES = Turns(4, 20, 8)       # copies of a file with its details in it
 FETCHING = Turns(4, 10, 4)      # pictures from the internet
 PICTURES = Room(8, 60)      # pages and covers

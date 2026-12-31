@@ -5,12 +5,15 @@ import logging
 import secrets
 import threading
 import time
+from collections import Counter
 
+import anyio
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 
 from . import audit
 from .accounts import matches, runs
+from .busy import BUSY, Turns
 from .devices import device
 from .store import USED_SECONDS
 
@@ -21,6 +24,9 @@ SESSION_SECONDS = 90 * 24 * 3600
 ATTEMPTS, ATTEMPTS_IN_ALL, WINDOW = 5, 30, 60      # wrong passwords for one name, for all names, and the seconds
 OFTEN = 30                  # right passwords for one name, in the same time
 FOR_NAME, LONG = 100, 3600      # wrong passwords for one name from everywhere, and the seconds. Not for where it was right before
+FEW, FOR_NAME_AT_ALL = 2, 1000     # after those, how many each other place still has, so that one that guesses does not lock out everybody, and where that ends
+IN_LINE, FROM_ONE = 20, 10      # passwords that wait to be compared, and those from one place
+PATIENCE = 60               # seconds for the next piece of what is sent, and for all of it from who is not known
 KNOWN = 50                  # how many of those places are remembered for each name
 MOST_SESSIONS = 50          # of one user. The one used longest ago ends
 WHO = "PanelGlide-User"      # the user a request is meant for
@@ -37,13 +43,20 @@ class Measured:
         self.app, self.signed_in = app, signed_in
 
     async def __call__(self, scope, receive, send):
-        size, known, path = 0, False, scope.get("path")
+        size, known, path, more, began = 0, False, scope.get("path"), True, time.monotonic()
         most = self.LARGER.get(path) or (self.TEXT if path not in self.LONG and any(
             name.lower() == b"content-type" and b"json" in value.lower() for name, value in scope.get("headers", ())) else self.MOST)
 
         async def measured():
-            nonlocal size, known
-            message = await receive()
+            nonlocal size, known, more
+            if not more:        # only to hear that they are gone, which can take as long as it wants
+                return await receive()
+            try:
+                with anyio.fail_after(PATIENCE if known else max(0, began + PATIENCE - time.monotonic())):
+                    message = await receive()
+            except TimeoutError:
+                raise HTTPException(408, "This took too long to arrive") from None
+            more = message.get("more_body", False)
             size += len(message.get("body", b""))
             if size > self.ANYONE and not known:
                 await run_in_threadpool(self.signed_in, Request(scope))
@@ -84,6 +97,7 @@ def network(address):
 def guard(store, uploads):
     """The checks that routes depend on, by name."""
     failures, right, by_name, failures_lock = {}, {}, {}, threading.Lock()
+    comparing, waiting = Turns(1, 30, IN_LINE), Counter()
 
     def session_key(token):
         return hashlib.sha256(token.encode()).hexdigest()
@@ -132,9 +146,9 @@ def guard(store, uploads):
             raise HTTPException(403, "Only the admin can do this")
         return found
 
-    def still(request):
-        """Checks again, after a long wait, that an editor asks."""
-        return editor(user(signed_in(request)))
+    def still(request, check=editor):
+        """Checks again, after a long wait, who asks. They can have been signed out, or have lost the right, meanwhile."""
+        return check(user(signed_in(request)))
 
     def uploader(found=Depends(user)):
         if not uploads.may(found):
@@ -167,40 +181,61 @@ def guard(store, uploads):
         with store.db() as db:
             return bool(db.execute("SELECT 1 FROM places WHERE name=? AND place=?", (called, session_key(address))).fetchone())
 
+    def tried(who, now):
+        """The wrong passwords for this name from there, how many for all names, and the right ones. Refuses one more if that is too many."""
+        address, called = who
+        for some, seconds in ((failures, WINDOW), (right, WINDOW), (by_name, LONG)):
+            for key in [k for k, times in some.items() if (times[-1][0] if some is by_name else times[-1]) <= now - seconds]:
+                del some[key]
+        recent = [t for t in failures.get(who, []) if t > now - WINDOW]
+        in_all = sum(t > now - WINDOW for (a, _), times in failures.items() if a == address for t in times)
+        often = [t for t in right.get(who, []) if t > now - WINDOW]
+        if len(recent) >= ATTEMPTS or in_all >= ATTEMPTS_IN_ALL or len(often) >= OFTEN:
+            raise HTTPException(429, "Too many attempts. Wait a minute.")
+        anywhere = [a for t, a in by_name.get(called, []) if t > now - LONG]
+        if len(anywhere) >= FOR_NAME and (anywhere.count(address) >= FEW or len(anywhere) >= FOR_NAME_AT_ALL) and not been(*who):
+            raise HTTPException(429, "Too many wrong passwords for this name. Try again in an hour, or from where you signed in before")
+        return recent, in_all, often
+
     def check_password(request, name, password, stored, problem):
         """Counts wrong ones by name, so that signing in as oneself does not allow more guesses for others. `name` is that of
         the user who was found, so all ways to type it count as one.
 
-        Passwords are compared one at a time, as that takes memory."""
-        address, now = network(request.client.host if request.client else ""), time.time()
+        Passwords are compared one at a time, as that takes memory, and so that each is counted before the next. Only a few wait for that."""
+        address = network(request.client.host if request.client else "")
         who = address, (called := name.strip().casefold())
         with failures_lock:
-            for some, seconds in ((failures, WINDOW), (right, WINDOW), (by_name, LONG)):
-                for key in [k for k, times in some.items() if times[-1] <= now - seconds]:
-                    del some[key]
-            recent = [t for t in failures.get(who, []) if t > now - WINDOW]
-            in_all = sum(t > now - WINDOW for (a, _), times in failures.items() if a == address for t in times)
-            if len(recent) >= ATTEMPTS or in_all >= ATTEMPTS_IN_ALL:
-                raise HTTPException(429, "Too many attempts. Wait a minute.")
-            often = [t for t in right.get(who, []) if t > now - WINDOW]
-            if len(often) >= OFTEN:
-                raise HTTPException(429, "Too many attempts. Wait a minute.")
-            anywhere = [t for t in by_name.get(called, []) if t > now - LONG]
-            if len(anywhere) >= FOR_NAME and not been(*who):
-                raise HTTPException(429, "Too many wrong passwords for this name. Try again in an hour, or from where you signed in before")
-            if not matches(password, stored):
-                failures[who] = recent + [now]
-                by_name[called] = (anywhere + [now])[-FOR_NAME:]
-                # Not what was typed as an unknown name: it may be a password
-                log.warning("wrong password for %s from %s%s", repr(called) if stored else "a name that cannot sign in", address,
-                            ", who has to wait now" if len(recent) + 1 >= ATTEMPTS or in_all + 1 >= ATTEMPTS_IN_ALL else "")
-                audit.record(store, audit.FAILED, about=called if stored else None, place=address)
-                raise HTTPException(401 if problem == WRONG else 403, problem)
-            failures.pop(who, None)
-            right[who] = often + [now]
-            with store.db() as db:
-                db.execute("INSERT OR REPLACE INTO places VALUES (?,?,?)", (called, session_key(address), now))
-                db.execute("DELETE FROM places WHERE name=? AND place NOT IN (SELECT place FROM places WHERE name=? ORDER BY at DESC LIMIT ?)", (called, called, KNOWN))
+            tried(who, time.time())
+            if waiting[address] >= FROM_ONE:
+                raise HTTPException(429, BUSY)
+            waiting[address] += 1
+        try:
+            with comparing.turn():
+                now = time.time()
+                with failures_lock:
+                    recent, in_all, often = tried(who, now)
+                good = matches(password, stored)
+                with failures_lock:
+                    if good:
+                        failures.pop(who, None)
+                        right[who] = often + [now]
+                    else:
+                        failures[who] = recent + [now]
+                        by_name[called] = [*(one for one in by_name.get(called, []) if one[0] > now - LONG), (now, address)][-FOR_NAME_AT_ALL:]
+        finally:
+            with failures_lock:
+                waiting[address] -= 1
+                if not waiting[address]:
+                    del waiting[address]
+        if not good:
+            # Not what was typed as an unknown name: it may be a password
+            log.warning("wrong password for %s from %s%s", repr(called) if stored else "a name that cannot sign in", address,
+                        ", who has to wait now" if len(recent) + 1 >= ATTEMPTS or in_all + 1 >= ATTEMPTS_IN_ALL else "")
+            audit.record(store, audit.FAILED, about=called if stored else None, place=address)
+            raise HTTPException(401 if problem == WRONG else 403, problem)
+        with store.db() as db:
+            db.execute("INSERT OR REPLACE INTO places VALUES (?,?,?)", (called, session_key(address), now))
+            db.execute("DELETE FROM places WHERE name=? AND place NOT IN (SELECT place FROM places WHERE name=? ORDER BY at DESC LIMIT ?)", (called, called, KNOWN))
 
     def wanted(comic_id: str, me=Depends(user)):
         comic = store.seen(me, comic_id)

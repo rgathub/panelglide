@@ -29,6 +29,7 @@ def add(app, parts):
         """Take a file with panels, and say what it is for. No panels are saved."""
         key = await files.receive(request.stream())
         try:
+            me = await run_in_threadpool(parts.still, request, admin)       # it can have taken long to arrive
             return await run_in_threadpool(partial(files.look, me, key, comic))
         except Exception:
             files.forget(key)
