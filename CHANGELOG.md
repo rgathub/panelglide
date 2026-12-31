@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-12-31
+
 Added:
 
 - Importing panels can take over the reading direction as well. The preview shows each comic that is read in another direction on the other PanelGlide, with a tick box. It is ticked, unless the comic has another direction here than its own files say, as when somebody chose it. In the API: `direction` and `chosen` in the preview, and `directions` when importing.
@@ -18,10 +20,10 @@ Security:
 - Names, descriptions and EPUB files that are made to keep the server busy or to use up its memory are cut or refused. Titles, series, publishers and names from files have at most 500 letters, as in Edit details. The next scan does this for new and changed files.
 - One user, or one file, can no longer keep the server busy for everyone. There is a limit on how many books, pages, pictures from the internet and searches are worked on at the same time. The others wait a moment, and are then told that the server is busy (429 in the API).
 - ZIP and EPUB files with very long lists of files, and XML with very many elements, are refused before they take up memory.
-- Comics and pages that cannot be read are tried again after up to ten minutes, not each time that someone looks. A comic whose pages take too long to be read is given up, so that those after it get their panels.
+- Comics and pages that cannot be read are tried again after up to ten minutes, not each time that someone looks. A comic whose pages take too long to be read is given up, so that those after it get their panels. One whose damaged pages take more than a minute is left out of an import of panels, which the container's log says. A damaged file is asked for its details again after six hours or a restart, not by each scan.
 - One place that tries many wrong passwords no longer stops others from signing in with that name. Each other place still has two tries, up to 1000 wrong passwords for the name in an hour.
 - Who is signed out, or loses a right, while an upload, a picture or a look-up still goes on can no longer finish it.
-- Who sees only some titles learns less of the others: not from KOReader, from a copy of a file with its details, from an age rating that an upload took over, or from the progress of looking up details. Who may upload can no longer change what is known about an author by sending a title with that name.
+- Who sees only some titles learns less of the others: not from KOReader, from a copy of a file with its details, from an age rating that an upload took over, or from the progress of looking up details. Who may upload can no longer change what is known about an author by sending a title with that name. For an uploaded file such as `Name (2).cbz`, KOReader finds the place of such a user by the name it is downloaded with, `Name.cbz`.
 - Settings, Activity keeps what others did when one user, or one place that tries passwords, does very much.
 - Connections that never finish what they ask for are closed after 30 seconds, and what is sent must go on at least once a minute.
 - Transparent pages, files with panels, reading lists and books with very many entries take less memory and time. Texts from Google Books, Comic Vine and Metron have at most 500 letters for a title or a name.
