@@ -40,7 +40,7 @@ def turn_google_on(page, server):
     page.goto(server.url + "/#/settings/match")
     match = page.get_by_role("heading", name="Match").locator("..")
     expect(match.get_by_text("Needs PANELGLIDE_COMICVINE_KEY")).to_be_visible()
-    match.get_by_label("Use Google Books").check()
+    match.get_by_label("Use Google Books").click()      # not `check`, which looks at once whether it is ticked
     expect(match.get_by_text("On", exact=True)).to_be_visible()        # the server has it
     assert server.store.get("match_google") is True
 
