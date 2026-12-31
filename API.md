@@ -446,11 +446,11 @@ Send one of these files, JSON or ZIP, as the body. Answers 201 with the `id` of 
 - `double`: another entry in the file is used for the same comic, as it has more of its pages or corrections,
 - `broken`: cannot be used.
 
-Each of the `comics` has `id`, `title`, `pages` (how many get panels), `of` (how many it has), `changes`, `corrected` and `kept` (pages that keep their correction). With `?comic=` it is only for that one, whatever the file calls it. 413 if it is larger than 100 MB.
+Each of the `comics` has `id`, `title`, `pages` (how many get panels), `of` (how many it has), `changes`, `corrected`, `kept` (pages that keep their correction), `direction` (`ltr` or `rtl` if the file has another reading direction than your comic, else `null`) and `chosen` (whether the direction that it has with you is not the one that its own files say, as when somebody chose it). A comic can be `same` and still have a `direction`. With `?comic=` it is only for that one, whatever the file calls it. 413 if it is larger than 100 MB.
 
 ### `POST /api/v1/panels/imports/{import_id}`
 
-Imports it: `{"confirmed": [{"entry": 3, "comic": "…"}]}`, or `{}` for only those that are `ready`. If you sent `?comic=`, say it here again: `{"comic": "…"}`. Answers with `comics`, how many changed. The file is gone then. One that is never imported goes after a day.
+Imports it: `{"confirmed": [{"entry": 3, "comic": "…"}]}`, or `{}` for only those that are `ready`. If you sent `?comic=`, say it here again: `{"comic": "…"}`. Comics keep their reading direction, unless you list their ids: `{"directions": ["…"]}`. Answers with `comics`, how many changed. The file is gone then. One that is never imported goes after a day.
 
 ### `DELETE /api/v1/panels/imports/{import_id}`
 

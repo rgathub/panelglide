@@ -1822,5 +1822,9 @@
   "Import {{count}} comics_one": "Importer {{count}} BD",
   "Import {{count}} comics_other": "Importer {{count}} BD",
   "Import {{count}} comics_many": "Importer {{count}} de BD",
-  "Twice in this file": "En double dans ce fichier"
+  "Twice in this file": "En double dans ce fichier",
+  "The panels are the same": "Les cases sont les mêmes",
+  "Read from right to left, as on the other PanelGlide": "Lire de droite à gauche, comme dans l’autre PanelGlide",
+  "Read from left to right, as on the other PanelGlide": "Lire de gauche à droite, comme dans l’autre PanelGlide",
+  "Here it has another direction than its own files say.": "Ici, son sens n’est pas celui qu’indiquent ses propres fichiers."
 }

@@ -57,4 +57,4 @@ PanelGlide compares the checksums of the pages, which stay the same when a file 
 2. If not, a comic with the same title, authors, series and number is suggested, but only if it has as many pages, of the same shape. It can be another edition, so an admin has to confirm it.
 3. Else the comic is not in the library.
 
-An import never replaces a page that was corrected on the PanelGlide that imports it. Panels are sorted for the direction that the comic has there.
+An import never replaces a page that was corrected on the PanelGlide that imports it. Panels are sorted for the direction that the comic has there. If the file has another one, the preview says so, and the admin decides whether the comic takes it over.

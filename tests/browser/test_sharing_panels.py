@@ -64,6 +64,31 @@ def test_another_scan_is_ticked_first(page, server):
     assert server.store.pages(row(server, "Plain")["id"])[0]["mode"] == "full"
 
 
+@pytest.mark.parametrize("width", [1100, 375])
+def test_the_reading_direction(page, server, width):
+    page.set_viewport_size({"width": width, "height": 760})
+    data = exported(page, server, "Plain")
+    data["direction"] = "rtl"
+    page.goto(server.url + "/#/settings/libraries")
+    part = page.locator(".from-another")
+    choose(part, data)
+    ready, box = part.get_by_role("region", name="Ready to import"), part.get_by_label("Read from right to left")
+    expect(ready).to_contain_text("The panels are the same")
+    expect(box).to_be_checked()
+    page.screenshot(path=f"run/panels-direction-{width}.png", full_page=True)
+    assert soon(lambda: apart(part, "li small", "li label") and page.evaluate("document.documentElement.scrollWidth") <= width)
+    assert soon(lambda: box.bounding_box()["y"] < part.locator("li label span").bounding_box()["y"] + 24)      # the text is beside the box
+    box.uncheck()
+    expect(button(part, "Import 0 comics")).to_be_disabled()
+    box.check()
+    button(part, "Import 1 comic").click()
+    expect(part.get_by_role("status")).to_have_text("Imported the panels of 1 comic.")
+    assert server.store.comic(row(server, "Plain")["id"])["direction"] == "rtl"
+    choose(part, {**data, "direction": "ltr"})
+    expect(ready).to_contain_text("Here it has another direction than its own files say.")
+    expect(part.get_by_label("Read from left to right")).not_to_be_checked()
+
+
 def test_a_wrong_file_says_so(page, server):
     page.goto(server.url + "/#/settings/libraries")
     part = page.locator(".from-another")

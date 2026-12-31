@@ -296,6 +296,8 @@ class PanelsFor(BaseModel):
     changes: int = Field(description="How many pages would be different after the import")
     corrected: int = Field(description="How many of them somebody corrected on the other instance")
     kept: int = Field(description="How many pages keep the correction that they have here")
+    direction: Literal["ltr", "rtl"] | None = Field(description="The direction that it has in the file, if it is another one here. Only taken over if you ask for it")
+    chosen: bool = Field(description="Whether the direction that it has here is not the one that its own files say, as when somebody chose it")
 
 
 class PanelEntry(BaseModel):
@@ -314,7 +316,7 @@ class PanelPreview(BaseModel):
 
 
 class PanelsImported(BaseModel):
-    comics: int = Field(description="How many comics have other panels now")
+    comics: int = Field(description="How many comics have other panels or another direction now")
 
 
 class Copy(BaseModel):
@@ -838,7 +840,7 @@ def add(serve, shared, reader, paged, parts):
     @do("POST", "/panels/imports/{import_id}", "importPanels", "Import the panels of a file that was sent. A correction made here is never replaced", 404, 422,
         says={404: "This file is not here any more"})
     def import_panels(import_id: str, body: PanelImport, request: Request, me=Depends(manager)) -> PanelsImported:
-        changed = shared.exchange.save(me, import_id, [(c.entry, c.comic) for c in body.confirmed], body.comic)
+        changed = shared.exchange.save(me, import_id, [(c.entry, c.comic) for c in body.confirmed], body.comic, body.directions)
         audit.several(request, [c["title"] for c in changed])
         return PanelsImported(comics=len(changed))
 

@@ -1674,7 +1674,7 @@ class Store:
             fixed = self._corrections(key)
             sizes = {n: (p["width"], p["height"]) for n, p in plan["pages"].items()}
             for name, fix in plan["fixes"].items():
-                if name not in fixed or (fixed[name]["width"], fixed[name]["height"]) != sizes[name]:
+                if name not in fixed or fixed[name] == plan["again"].get(name) or (fixed[name]["width"], fixed[name]["height"]) != sizes[name]:
                     fixed[name] = fix
             if plan["fixes"]:
                 self.corrections.mkdir(exist_ok=True)

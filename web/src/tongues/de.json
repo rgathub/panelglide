@@ -1722,5 +1722,9 @@
   "Imported the panels of {{count}} comics._other": "Panels von {{count}} Comics importiert.",
   "Import {{count}} comics_one": "{{count}} Comic importieren",
   "Import {{count}} comics_other": "{{count}} Comics importieren",
-  "Twice in this file": "Doppelt in dieser Datei"
+  "Twice in this file": "Doppelt in dieser Datei",
+  "The panels are the same": "Die Panels sind dieselben",
+  "Read from right to left, as on the other PanelGlide": "Von rechts nach links lesen, wie im anderen PanelGlide",
+  "Read from left to right, as on the other PanelGlide": "Von links nach rechts lesen, wie im anderen PanelGlide",
+  "Here it has another direction than its own files say.": "Hier hat er eine andere Richtung, als seine eigenen Dateien sagen."
 }

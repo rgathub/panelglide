@@ -276,6 +276,7 @@ class Confirmed(BaseModel):
 class PanelImport(BaseModel):
     comic: str | None = Field(None, max_length=100, description="Only for this comic, as in the preview")
     confirmed: list[Confirmed] = Field([], max_length=20_000, description="Of those that are `unsure`, the ones to import")
+    directions: list[Annotated[str, Field(max_length=100)]] = Field([], max_length=20_000, description="The ids of the comics that get the direction of the file")
 class SeriesDirection(Direction):
     library: str = Field(max_length=100)
     key: str = Field(max_length=1000)

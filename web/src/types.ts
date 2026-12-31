@@ -118,7 +118,8 @@ export type Collection = { id: string; name: string; comics: string[]; shared: b
 export type ReadList = { name: string; entries: { series: string; number: string; volume: string; year: string; state: "sure" | "unsure" | "missing"; comics: string[] }[] };
 /** What a file with panels of another PanelGlide is for. */
 export type PanelFile = { id: string; entries: { entry: number; title: string; series: string; number: number | null; state: "ready" | "same" | "unsure" | "missing" | "double" | "broken";
-  comics: { id: string; title: string; pages: number; of: number; changes: number; corrected: number; kept: number }[] }[] };
+  comics: { id: string; title: string; pages: number; of: number; changes: number; corrected: number; kept: number;
+    /** In the file, if it is another one here. */ direction: "ltr" | "rtl" | null; /** Whether the one here is not what its own files say, as when somebody chose it. */ chosen: boolean }[] }[] };
 export type Day = { day: string; seconds: number; pages: number };
 /** When one title was read, the last first. `marked`: a column of Calibre said that it was read, but not when. */
 export type TitlePast = { started: string | null; finishes: number[]; marked: boolean; days: Day[] };

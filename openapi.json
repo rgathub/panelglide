@@ -10503,6 +10503,17 @@
             "title": "Confirmed",
             "description": "Of those that are `unsure`, the ones to import",
             "default": []
+          },
+          "directions": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 20000,
+            "title": "Directions",
+            "description": "The ids of the comics that get the direction of the file",
+            "default": []
           }
         },
         "type": "object",
@@ -10564,6 +10575,27 @@
             "type": "integer",
             "title": "Kept",
             "description": "How many pages keep the correction that they have here"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ltr",
+                  "rtl"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction",
+            "description": "The direction that it has in the file, if it is another one here. Only taken over if you ask for it"
+          },
+          "chosen": {
+            "type": "boolean",
+            "title": "Chosen",
+            "description": "Whether the direction that it has here is not the one that its own files say, as when somebody chose it"
           }
         },
         "type": "object",
@@ -10574,7 +10606,9 @@
           "of",
           "changes",
           "corrected",
-          "kept"
+          "kept",
+          "direction",
+          "chosen"
         ],
         "title": "PanelsFor"
       },
@@ -10583,7 +10617,7 @@
           "comics": {
             "type": "integer",
             "title": "Comics",
-            "description": "How many comics have other panels now"
+            "description": "How many comics have other panels or another direction now"
           }
         },
         "type": "object",
