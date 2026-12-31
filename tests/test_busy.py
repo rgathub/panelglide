@@ -353,8 +353,7 @@ def test_a_search_with_very_many_words(client, store, monkeypatch):
 
 # --- what is made and listed once ---
 
-def in_threads(count, call):
-    said = []
+def in_threads(count, call, said):
 
     def one():
         try:
@@ -370,21 +369,39 @@ def in_threads(count, call):
 
 
 def test_many_ask_for_the_pages_of_one_file(tmp_path, monkeypatch):
-    tried, comic = [], {"size": 1, "mtime": 1}
+    tried, comic, refused = [], {"size": 1, "mtime": 1}, []
 
     def slow(path):
         tried.append(path)
-        time.sleep(.2)
         if "bad" in str(path):
+            until = time.monotonic() + 10
+            while len(refused) < 6 and time.monotonic() < until:      # one reads, five wait
+                time.sleep(.01)
             raise ArchiveError("damaged")
         return ["0.jpg"]
     monkeypatch.setattr(pages, "list_pages", slow)
     monkeypatch.setattr(pages, "WAITING", 5)
-    said = in_threads(12, lambda: page_names(tmp_path / "bad.cbz", comic))
+    said = in_threads(12, lambda: page_names(tmp_path / "bad.cbz", comic), refused)
     assert len(tried) == 1 and said.count(ArchiveError) == 6 and said.count(Busy) == 6
-    said = in_threads(12, lambda: page_names(tmp_path / "good.cbz", comic, patient=True))      # work in the background is not refused
+    said = in_threads(12, lambda: page_names(tmp_path / "good.cbz", comic, patient=True), [])      # work in the background is not refused
     assert len(tried) == 2 and said == [("0.jpg",)] * 12
     assert not pages._lists.doing and not pages._lists.waiting
+
+
+def test_who_waits_for_a_file_gets_it_also_when_all_places_are_taken_again(tmp_path):
+    lists, a = pages._Lists(), ("a", 1, 1)
+    lists.doing = {a, *range(pages.LISTS - 1)}
+    said = []
+    waits = threading.Thread(target=lambda: said.append(lists.get(a, False)))
+    waits.start()
+    while not lists.waiting:
+        time.sleep(.01)
+    with lists.turn:
+        lists.known[a] = ("0.jpg",)
+        lists.doing = set(range(pages.LISTS))       # another one was faster
+        lists.turn.notify_all()
+    waits.join(5)
+    assert said == [("0.jpg",)]
 
 
 def test_a_failure_that_came_at_once_is_soon_tried_again(tmp_path, monkeypatch):
@@ -407,12 +424,14 @@ def test_a_failure_that_came_at_once_is_soon_tried_again(tmp_path, monkeypatch):
 def test_a_picture_in_the_cache_does_not_wait(client, library, monkeypatch):
     sign_in(client)
     key = client.get("/api/comics").json()[0]["id"]
-    assert client.get(f"/api/comics/{key}/pages/0").status_code == 200
+    assert client.get(f"/api/comics/{key}/pages/0").status_code == client.get(f"/api/comics/{key}/cover").status_code == 200
     monkeypatch.setattr(PICTURES, "wait", .05)
     monkeypatch.setattr(PICTURES, "most", 0)
     PICTURES.limits.clear()
+    monkeypatch.setattr(pages, "_lists", pages._Lists())        # as after a restart
+    monkeypatch.setattr(pages, "list_pages", lambda path: pytest.fail("the file was opened"))
     try:
-        assert client.get(f"/api/comics/{key}/pages/0").status_code == 200
+        assert client.get(f"/api/comics/{key}/pages/0").status_code == client.get(f"/api/comics/{key}/cover").status_code == 200
         assert client.get(f"/api/comics/{key}/pages/1").status_code == 429
     finally:
         PICTURES.limits.clear()

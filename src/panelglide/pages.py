@@ -27,7 +27,7 @@ TOO_LARGE = f"This picture has more than {MAX_PIXELS // 1_000_000} megapixels. C
 
 DECODING = Turns(2, 20, 4)       # a large one takes some hundred MB
 AGAIN, AT_LEAST = 600, 30       # seconds until what could not be read is tried again: twenty times as long as it took, within these
-LISTS, WAITING = 8, 6       # comics whose files are listed at the same time, and how many wait for that
+LISTS, WAITING = 12, 6       # comics whose files are listed at the same time, and how many wait for that
 SLOTS, FOR_ONE, PATIENCE = 4, 3, 20      # pages made at the same time, those of one comic, and how many seconds others wait
 
 
@@ -93,6 +93,8 @@ class _Lists:
         with self.turn:
             if (found := self._found(key)) is not None:
                 return found
+            if ONLY_KEPT.get():
+                raise NotKept
             if key in self.doing or len(self.doing) >= LISTS:
                 self._wait(key, patient)
                 if (found := self._found(key)) is not None:
@@ -114,12 +116,15 @@ class _Lists:
                 self.turn.notify_all()
         return found
 
+    def _ready(self, key):
+        return key not in self.doing and (len(self.doing) < LISTS or key in self.known or key in self.failed.known)
+
     def _wait(self, key, patient):
         if not patient and self.waiting >= WAITING:
             raise Busy(BUSY)
         self.waiting += not patient
         try:
-            if not self.turn.wait_for(lambda: key not in self.doing and len(self.doing) < LISTS, None if patient else PATIENCE):
+            if not self.turn.wait_for(lambda: self._ready(key), None if patient else PATIENCE):
                 raise Busy(BUSY)
         finally:
             self.waiting -= not patient
@@ -129,7 +134,7 @@ _lists = _Lists()
 
 
 def page_names(path, comic, patient=False):
-    """`patient` is for work in the background, which waits as long as it takes."""
+    """`patient` is for counting the pages of many, which waits as long as it takes."""
     return _lists.get((str(path), comic["size"], comic["mtime"]), patient)
 
 
@@ -148,11 +153,16 @@ class PageCache:
 
     def get(self, path, comic, number, width):
         """JPEG bytes for a page number, at the nearest offered width at or above the one asked for."""
+        return self._page(f"{comic['id']}-{comic['fingerprint'][:32]}-{number}", WIDTHS, width, path, comic, number)
+
+    def _page(self, name, widths, width, path, comic, number):
+        """The file is opened only if this one is not in the cache."""
+        if number >= 0 and (data := self._kept(name, widths, width)):
+            return data
         names = page_names(path, comic)
         if not 0 <= number < len(names):
             raise IndexError(number)
-        return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-{number}", WIDTHS, width,
-                            lambda: read_page(path, names[number]), path)
+        return self._cached(name, widths, width, lambda: read_page(path, names[number]), path)
 
     def cover(self, path, comic, width, found=False, own=None):
         """The own picture in the file `own`, or the page chosen as the cover. Without one, or with `found`, the cover.jpg beside the comic or its first page."""
@@ -163,9 +173,7 @@ class PageCache:
                 pass
         if comic["cover_page"] is not None and comic["kind"] == "comic" and not found:
             try:
-                name = page_names(path, comic)[comic["cover_page"]]
-                return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-cover-{comic['cover_page']}", COVER_WIDTHS, width,
-                                    lambda: read_page(path, name), path)
+                return self._page(f"{comic['id']}-{comic['fingerprint'][:32]}-cover-{comic['cover_page']}", COVER_WIDTHS, width, path, comic, comic["cover_page"])
             except (ArchiveError, OSError, IndexError):
                 pass
         file = Path(path).with_name("cover.jpg")
@@ -178,11 +186,10 @@ class PageCache:
             pass
         if comic["kind"] == "book":
             return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda: epub.cover(path), path)
-        names = page_names(path, comic)
-        if not names:
-            raise ArchiveError("no pages")
-        return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-cover", COVER_WIDTHS, width,
-                            lambda: read_page(path, names[0]), path)
+        try:
+            return self._page(f"{comic['id']}-{comic['fingerprint'][:32]}-cover", COVER_WIDTHS, width, path, comic, 0)
+        except IndexError:
+            raise ArchiveError("no pages") from None
 
     def beside(self, path, comic, file):
         """A small one of a picture in the folder of the comic, as `files` lists it."""
@@ -206,15 +213,23 @@ class PageCache:
                 self.doing += Counter()     # without those at 0
                 self.turn.notify_all()
 
-    def _cached(self, name, widths, width, read, path=""):
+    def _file(self, name, widths, width):
         width = next((w for w in widths if w >= width), widths[-1])
-        file = self.folder / f"{name}-{width}.jpg"
+        return self.folder / f"{name}-{width}.jpg", width
+
+    def _kept(self, name, widths, width):
+        file, _ = self._file(name, widths, width)
         try:
             data = file.read_bytes()
             os.utime(file)
             return data
         except OSError:
-            pass
+            return None
+
+    def _cached(self, name, widths, width, read, path=""):
+        if data := self._kept(name, widths, width):
+            return data
+        file, width = self._file(name, widths, width)
         self.failed.check(name)
         if ONLY_KEPT.get():
             raise NotKept

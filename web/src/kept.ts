@@ -120,8 +120,16 @@ export async function keep(id: string, me: Me) {
   if (!doing.has(id)) await whileKeeping(id, () => download(id, me));
 }
 
+/** Ends at once when it is stopped. */
+export const pause = (ms: number, stop: AbortSignal) => new Promise<void>((done) => {
+  const end = () => { clearTimeout(timer); stop.removeEventListener("abort", end); done(); };
+  const timer = setTimeout(end, ms);
+  stop.addEventListener("abort", end);
+  if (stop.aborted) end();
+});
+
 /** Asks again while the server is busy, for some minutes. `left` throws if it is not wanted any more. */
-export async function patiently(ask: () => Promise<Response>, left: () => void, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
+export async function patiently(ask: () => Promise<Response>, left: () => void, wait: (ms: number) => Promise<void>) {
   for (let i = 0; ; i++) {
     const response = await ask();
     if (response.status !== 429 || i >= 10) return response;
@@ -152,7 +160,7 @@ async function download(id: string, me: Me) {
     const load = async () => {
       for (let next = files.shift(); next; next = files.shift()) {
         left();
-        const [url, what] = next, response = await patiently(() => fetch(url, { signal: abort.signal, headers: { "PanelGlide-User": me.id } }), left);
+        const [url, what] = next, response = await patiently(() => fetch(url, { signal: abort.signal, headers: { "PanelGlide-User": me.id } }), left, (ms) => pause(ms, abort.signal));
         if (response.ok) {
           bytes += (await response.clone().blob()).size;
           if (what.startsWith("chapters/")) for (const [address, name] of picturesIn((await response.clone().json() as { html: string }).html)) pictures.set(address, name);

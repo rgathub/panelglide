@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 let closing = () => {};
 vi.stubGlobal("addEventListener", (name: string, act: () => void) => { if (name === "pagehide") closing = act; });
-const { mark, patiently, setLight } = await import("./kept");
+const { mark, patiently, pause, setLight } = await import("./kept");
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const tick = () => new Promise((r) => setTimeout(r));
@@ -71,4 +71,11 @@ test("a download waits while the server is busy", async () => {
   expect(n).toBe(11);
   n = 0;
   await expect(patiently(answer(1), () => { throw new Error("stopped"); }, wait)).rejects.toThrow("stopped");
+});
+test("a pause ends when the download is stopped", async () => {
+  const stop = new AbortController(), began = Date.now(), waiting = pause(60_000, stop.signal);
+  stop.abort();
+  await waiting;
+  await pause(60_000, stop.signal);
+  expect(Date.now() - began).toBeLessThan(5000);
 });
