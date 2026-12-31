@@ -53,6 +53,27 @@ test("goes on after a proxy did not find the server", async () => {
   expect(calls).toEqual(["start a.cbz", "piece 0 0 10", "piece 0 0 10", "piece 0 0 10", "finish 0"]);
   expect(queue.items[0]!.state).toBe("done");
 });
+test("goes on when the server is busy, and keeps what is there if it stays so", async () => {
+  const busy = new Refused("The server is busy. Try again in a moment", 429);
+  const one = fake({ 2: busy, 3: busy }), first = run(one.send, file("a.cbz"));
+  await first.done();
+  expect(one.calls).toEqual(["start a.cbz", "piece 0 0 10", "finish 0", "finish 0", "finish 0"]);
+  expect(first.queue.items[0]!.state).toBe("done");
+  const two = fake({ 2: busy, 3: busy, 4: busy, 5: busy, 6: busy, 7: busy }), second = run(two.send, file("a.cbz"));
+  await second.done();
+  expect(second.queue.items[0]).toMatchObject({ state: "failed", again: true });
+  expect(two.calls.filter((c) => c.startsWith("cancel"))).toEqual([]);
+  second.queue.retry(0);
+  await second.done();
+  expect(two.calls.slice(8)).toEqual(["finish 0"]);
+  expect(second.queue.items[0]!.state).toBe("done");
+});
+test("too many uploads at once are said at once", async () => {
+  const { send, calls } = fake({ 0: new Refused("Too many uploads at once", 429) }), { queue, done } = run(send, file("a.cbz"));
+  await done();
+  expect(calls).toEqual(["start a.cbz"]);
+  expect(queue.items[0]).toMatchObject({ state: "failed", again: true });
+});
 test("a file that is too large for the proxy is not sent again", async () => {
   const { send, calls } = fake({ 1: new Refused("The server answered 413", 413, undefined, undefined, true) }), { queue, done } = run(send, file("a.cbz"));
   await done();

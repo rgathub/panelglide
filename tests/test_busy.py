@@ -8,9 +8,9 @@ from epubs import book, epub
 from helpers import Detector, make_comic, sign_in
 from pydantic import ValidationError
 
-from panelglide import archive, carry, catalog, chapters, contents, epub as module, exports, fetch, lists, match, pages, worker, xmls
+from panelglide import archive, busy, carry, catalog, chapters, contents, epub as module, exports, fetch, lists, match, pages, worker, xmls
 from panelglide.archive import ArchiveError, list_pages, read_comicinfo
-from panelglide.busy import FETCHING, READING, Busy, Room, Turns
+from panelglide.busy import FETCHING, PICTURES, READING, Busy, NotKept, Room, Turns
 from panelglide.catalog import Catalog
 from panelglide.epub import opened
 from panelglide.exchange import About
@@ -167,7 +167,7 @@ def test_a_file_that_cannot_be_opened_is_not_tried_again_at_once(tmp_path, monke
         with pytest.raises(ArchiveError):
             page_names(path, comic)
     assert len(tried) == 1
-    monkeypatch.setattr(pages.time, "monotonic", lambda now=time.monotonic(): now + pages.AGAIN + 5)
+    monkeypatch.setattr(pages.time, "monotonic", lambda now=time.monotonic(): now + pages.AT_LEAST + 5)
     with pytest.raises(ArchiveError):
         page_names(path, comic)
     assert len(tried) == 2
@@ -349,3 +349,89 @@ def test_a_search_with_very_many_words(client, store, monkeypatch):
     monkeypatch.setattr(catalog, "folded", lambda text: done.append(text) or real(text))
     found = Catalog(store, None, store.user_named("admin"))
     assert found.search("good " * 500) and len(done) <= 1 + 2 + 2      # the words, each title, and its place in the order
+
+
+# --- what is made and listed once ---
+
+def in_threads(count, call):
+    said = []
+
+    def one():
+        try:
+            said.append(call())
+        except Exception as e:
+            said.append(type(e))
+    threads = [threading.Thread(target=one) for _ in range(count)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    return said
+
+
+def test_many_ask_for_the_pages_of_one_file(tmp_path, monkeypatch):
+    tried, comic = [], {"size": 1, "mtime": 1}
+
+    def slow(path):
+        tried.append(path)
+        time.sleep(.2)
+        if "bad" in str(path):
+            raise ArchiveError("damaged")
+        return ["0.jpg"]
+    monkeypatch.setattr(pages, "list_pages", slow)
+    monkeypatch.setattr(pages, "WAITING", 5)
+    said = in_threads(12, lambda: page_names(tmp_path / "bad.cbz", comic))
+    assert len(tried) == 1 and said.count(ArchiveError) == 6 and said.count(Busy) == 6
+    said = in_threads(12, lambda: page_names(tmp_path / "good.cbz", comic, patient=True))      # work in the background is not refused
+    assert len(tried) == 2 and said == [("0.jpg",)] * 12
+    assert not pages._lists.doing and not pages._lists.waiting
+
+
+def test_a_failure_that_came_at_once_is_soon_tried_again(tmp_path, monkeypatch):
+    failed, path = pages._Failed(), tmp_path / "folder" / "x.cbr"
+    now = time.monotonic()
+    monkeypatch.setattr(pages.time, "monotonic", lambda: now)
+    failed.add("quick", ArchiveError(f"cannot open {path}"), path, now - .1)
+    failed.add("slow", ArchiveError("7-Zip took too long"), path, now - 120)
+    with pytest.raises(ArchiveError) as e:
+        failed.check("quick")
+    assert str(e.value) == "cannot open x.cbr"     # not the folders of the server
+    now += pages.AT_LEAST + 1
+    failed.check("quick")
+    with pytest.raises(ArchiveError):
+        failed.check("slow")
+    now += pages.AGAIN
+    failed.check("slow")
+
+
+def test_a_picture_in_the_cache_does_not_wait(client, library, monkeypatch):
+    sign_in(client)
+    key = client.get("/api/comics").json()[0]["id"]
+    assert client.get(f"/api/comics/{key}/pages/0").status_code == 200
+    monkeypatch.setattr(PICTURES, "wait", .05)
+    monkeypatch.setattr(PICTURES, "most", 0)
+    PICTURES.limits.clear()
+    try:
+        assert client.get(f"/api/comics/{key}/pages/0").status_code == 200
+        assert client.get(f"/api/comics/{key}/pages/1").status_code == 429
+    finally:
+        PICTURES.limits.clear()
+
+
+def test_what_is_not_kept_is_made_afterwards():
+    import asyncio
+    asked = []
+
+    def cover():
+        asked.append(busy.ONLY_KEPT.get())
+        if busy.ONLY_KEPT.get():
+            raise NotKept
+        return "made"
+    assert asyncio.run(Room(1, 1).pictures(cover)()) == "made" and asked == [True, False] and not busy.ONLY_KEPT.get()
+
+
+def test_pictures_beside_a_comic_have_the_same_limit(client):
+    ends = {r.path: r.endpoint for r in client.app.routes if hasattr(r, "endpoint")}
+    import inspect
+    for path in ("/api/comics/{comic_id}/pages/{number}", "/api/comics/{comic_id}/cover", "/api/comics/{comic_id}/files/{name}/picture"):
+        assert inspect.iscoroutinefunction(ends[path]), path

@@ -35,7 +35,7 @@ def count_pages(store, folders, comics, together=8):
     """How many pages each of these has, by fingerprint. It is kept, unless the file cannot be read, which has 0."""
     def count(c):
         try:
-            return len(page_names(folders.path(c), c))
+            return len(page_names(folders.path(c), c, patient=True))
         except (ArchiveError, OSError):
             return 0
     found = {}

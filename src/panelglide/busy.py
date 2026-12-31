@@ -1,4 +1,5 @@
 """How much hard work goes on at the same time. The rest waits a little, and is then refused, so that the server stays free for all else."""
+import contextvars
 import functools
 import threading
 import weakref
@@ -13,6 +14,13 @@ BUSY = "The server is busy. Try again in a moment"
 
 class Busy(Exception):
     """Too much is going on already."""
+
+
+class NotKept(Exception):
+    """This picture has to be made first."""
+
+
+ONLY_KEPT = contextvars.ContextVar("only_kept", default=False)      # whether a picture may not be made now
 
 
 class Turns:
@@ -60,8 +68,24 @@ class Room:
                 limit.release_on_behalf_of(me)
         return waits
 
+    def pictures(self, call):
+        """The same, but what is in the cache does not wait for what is not."""
+        def kept(*args, **values):
+            ONLY_KEPT.set(True)     # in a context of its own, which each call in a thread gets
+            return call(*args, **values)
+        make = self.work(call)
+
+        @functools.wraps(call)
+        async def first(*args, **values):
+            try:
+                return await run_in_threadpool(kept, *args, **values)
+            except NotKept:
+                return await make(*args, **values)
+        return first
+
 
 BOOKS = Room(4, 20)         # reading the text of books
-READING = Turns(4, 3, 8)    # the same, where it is only a part of what is asked
-FETCHING = Turns(4, 10, 8)      # pictures from the internet
-PICTURES = Room(8, 30)      # pages and covers
+EXPORTS = Room(1, 60)       # reading many books, for the notes in them. Those who read a book do not wait for it
+READING = Turns(4, 3, 4)    # as BOOKS, where it is only a part of what is asked
+FETCHING = Turns(4, 10, 4)      # pictures from the internet
+PICTURES = Room(8, 60)      # pages and covers

@@ -20,7 +20,7 @@ from .order import order
 log = logging.getLogger(__name__)
 
 UNREADABLE = "unreadable page"
-IN_VAIN, READING = 600, 3 * 3600     # seconds that one comic gets for pages that cannot be read, and for reading all of them
+IN_VAIN, READING = 600, 24 * 3600     # seconds that one comic gets for pages that cannot be read, and for reading all of them
 IDLE_SECONDS = 60  # keep the models loaded this long when the queue is empty
 KINDS = {OWN: ("own",), PAIR: ("yolo", "rfdetr")}
 

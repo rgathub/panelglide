@@ -120,6 +120,16 @@ export async function keep(id: string, me: Me) {
   if (!doing.has(id)) await whileKeeping(id, () => download(id, me));
 }
 
+/** Asks again while the server is busy, for some minutes. `left` throws if it is not wanted any more. */
+export async function patiently(ask: () => Promise<Response>, left: () => void, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
+  for (let i = 0; ; i++) {
+    const response = await ask();
+    if (response.status !== 429 || i >= 10) return response;
+    await wait(Math.min(30_000, 2000 * 2 ** i));
+    left();
+  }
+}
+
 async function download(id: string, me: Me) {
   if (doing.has(id)) return;
   const abort = new AbortController(), had = isKept(id), state: Doing = { done: 0, of: 0, stop: () => abort.abort() };
@@ -142,7 +152,7 @@ async function download(id: string, me: Me) {
     const load = async () => {
       for (let next = files.shift(); next; next = files.shift()) {
         left();
-        const [url, what] = next, response = await fetch(url, { signal: abort.signal, headers: { "PanelGlide-User": me.id } });
+        const [url, what] = next, response = await patiently(() => fetch(url, { signal: abort.signal, headers: { "PanelGlide-User": me.id } }), left);
         if (response.ok) {
           bytes += (await response.clone().blob()).size;
           if (what.startsWith("chapters/")) for (const [address, name] of picturesIn((await response.clone().json() as { html: string }).html)) pictures.set(address, name);

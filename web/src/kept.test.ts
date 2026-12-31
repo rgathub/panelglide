@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 let closing = () => {};
 vi.stubGlobal("addEventListener", (name: string, act: () => void) => { if (name === "pagehide") closing = act; });
-const { mark, setLight } = await import("./kept");
+const { mark, patiently, setLight } = await import("./kept");
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const tick = () => new Promise((r) => setTimeout(r));
@@ -59,4 +59,16 @@ test("a note that waits is sent when the page closes", async () => {
   for (const [, , answer] of sent) answer(204);
   await Promise.all(both);
   expect(sent.length).toBe(2);
+});
+test("a download waits while the server is busy", async () => {
+  const waited: number[] = [], wait = async (ms: number) => { waited.push(ms); };
+  let n = 0;
+  const answer = (busy: number) => async () => new Response("", { status: n++ < busy ? 429 : 200 });
+  expect((await patiently(answer(2), () => {}, wait)).status).toBe(200);
+  expect(waited).toEqual([2000, 4000]);
+  n = 0;
+  expect((await patiently(answer(99), () => {}, wait)).status).toBe(429);
+  expect(n).toBe(11);
+  n = 0;
+  await expect(patiently(answer(1), () => { throw new Error("stopped"); }, wait)).rejects.toThrow("stopped");
 });

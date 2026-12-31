@@ -1,4 +1,5 @@
 """KOReader's sync: what it calls a file, and its positions in a book."""
+import contextlib
 import hashlib
 import re
 import threading
@@ -331,7 +332,7 @@ def pull(store, folders, user, document):
     def page_at(page):
         return to_page_pointer(path, page) if _has_positions(path) else str(page + 1)
     try:
-        with READING.turn():
+        with READING.turn() if book or _has_positions(path) else contextlib.nullcontext():
             pages = 0 if book else len(page_names(path, comic))
             if place["finished"]:
                 progress, percentage = to_pointer(path, -1, -1) if book else page_at(pages - 1), 1

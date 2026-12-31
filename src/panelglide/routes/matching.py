@@ -9,7 +9,7 @@ from .. import audit, fetch
 from ..answers import matched, received
 from ..archive import ArchiveError
 from ..bodies import AboutAuthor, Acceptance, Comics, LookUp, Switch
-from ..busy import Busy
+from ..busy import FETCHING, Busy
 from ..match import NAMES as PROVIDERS
 from ..pages import picture
 from ..people import EMPTY
@@ -84,7 +84,9 @@ def add(app, parts):
         failed = []
         for comic_id, address, source in covers:
             try:
-                store.set_own_cover(comic_id, picture(fetch.picture(address)), source)
+                with FETCHING.turn():
+                    data = fetch.picture(address)
+                store.set_own_cover(comic_id, picture(data), source)
             except (fetch.FetchError, ArchiveError, Busy):
                 failed.append(comic_id)
         return {"no_cover": failed}

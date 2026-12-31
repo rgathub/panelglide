@@ -13,7 +13,7 @@ from ..accounts import runs
 from ..answers import UNSAFE, attached, received, streamed
 from ..archive import ArchiveError, why
 from ..bodies import Comics, Doomed, InTrash, NewUpload
-from ..busy import BOOKS
+from ..busy import BOOKS, EXPORTS
 from ..epub import opened
 from ..exports import catalog, notes
 from ..pages import page_names
@@ -122,7 +122,7 @@ def add(app, parts):
         return streamed(carry.library(titles), "Details.zip", "application/zip")
 
     @app.get("/api/notes")
-    @BOOKS.work
+    @EXPORTS.work
     def all_notes(library: str | None = None, me=Depends(user)):
         """This user's highlights and notes, as a file."""
         return attached(notes(store, folders, me, library), "Highlights and notes.md", "text/markdown")

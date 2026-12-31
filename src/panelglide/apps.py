@@ -89,7 +89,7 @@ def add(app, parts):
 
     # --- pictures and files, for the catalog and the API ---
 
-    @PICTURES.work
+    @PICTURES.pictures
     def cover(width: int = 400, comic=Depends(readable)):
         try:
             data = cache.cover(folders.path(comic), comic, width, False, store.own_cover(comic))
@@ -97,7 +97,7 @@ def add(app, parts):
             raise HTTPException(422, f"Cannot read this cover: {why(e, folders.path(comic))}") from e
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
-    @PICTURES.work
+    @PICTURES.pictures
     def page(number: int, width: int = 1600, comic=Depends(readable)):
         return page_answer(cache, folders, comic, number, width)
 

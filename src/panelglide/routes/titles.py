@@ -71,12 +71,12 @@ def add(app, parts):
                 "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
-    @PICTURES.work
+    @PICTURES.pictures
     def page(number: int, width: int = 1600, comic=Depends(readable)):
         return page_answer(cache, folders, comic, number, width)
 
     @app.get("/api/comics/{comic_id}/cover", dependencies=private)
-    @PICTURES.work
+    @PICTURES.pictures
     def cover(width: int = 400, found: bool = False, comic=Depends(readable)):
         try:
             data = cache.cover(folders.path(comic), comic, width, found, store.own_cover(comic))

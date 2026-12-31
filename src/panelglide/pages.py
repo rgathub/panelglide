@@ -8,14 +8,13 @@ import time
 import uuid
 from collections import Counter
 from contextlib import contextmanager
-from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
 from . import epub
-from .archive import MAX_PIXELS, ArchiveError, decode, list_pages, read_page
-from .busy import BUSY, Busy, Turns
+from .archive import MAX_PIXELS, ArchiveError, decode, list_pages, read_page, why
+from .busy import BUSY, ONLY_KEPT, Busy, NotKept, Turns
 
 log = logging.getLogger(__name__)
 
@@ -26,9 +25,9 @@ PICTURE_WIDTH = 1600
 TOO_LARGE = f"This picture has more than {MAX_PIXELS // 1_000_000} megapixels. Choose a smaller one"
 
 
-DECODING = Turns(2, 20, 6)       # a large one takes some hundred MB
-OPENING = threading.Semaphore(12)       # comics whose files are listed
-AGAIN = 600             # seconds until what could not be read is tried again
+DECODING = Turns(2, 20, 4)       # a large one takes some hundred MB
+AGAIN, AT_LEAST = 600, 30       # seconds until what could not be read is tried again: twenty times as long as it took, within these
+LISTS, WAITING = 8, 6       # comics whose files are listed at the same time, and how many wait for that
 SLOTS, FOR_ONE, PATIENCE = 4, 3, 20      # pages made at the same time, those of one comic, and how many seconds others wait
 
 
@@ -56,14 +55,8 @@ def _picture(data):
     return out.getvalue()
 
 
-@lru_cache(maxsize=256)
-def _names(path, size, mtime):
-    with OPENING:
-        return tuple(list_pages(path))
-
-
 class _Failed:
-    """What could not be read lately, and why. Each try can take minutes."""
+    """What could not be read lately, and why. A try can take minutes. One that failed at once, such as on a share with a hiccup, is soon tried again."""
 
     def __init__(self, most=10_000):
         self.most, self.known, self.lock = most, {}, threading.Lock()
@@ -73,25 +66,71 @@ class _Failed:
         if found and found[0] > time.monotonic():
             raise ArchiveError(found[1])
 
-    def add(self, key, error):
+    def add(self, key, error, path, began):
+        now = time.monotonic()
         with self.lock:
             self.known.pop(key, None)
-            self.known[key] = time.monotonic() + AGAIN, str(error)
+            self.known[key] = now + min(AGAIN, max(AT_LEAST, 20 * (now - began))), why(error, path)      # the file can be elsewhere by then
             while len(self.known) > self.most:
                 del self.known[next(iter(self.known))]
 
 
-_unlisted = _Failed()
+class _Lists:
+    """The pages of comics. Each comic is opened by one at a time: the others get what that one found."""
+
+    def __init__(self, most=256):
+        self.most, self.known, self.failed = most, {}, _Failed()
+        self.turn, self.doing, self.waiting = threading.Condition(), set(), 0
+
+    def _found(self, key):
+        if (found := self.known.pop(key, None)) is not None:
+            self.known[key] = found     # the last one used goes last
+        else:
+            self.failed.check(key)
+        return found
+
+    def get(self, key, patient):
+        with self.turn:
+            if (found := self._found(key)) is not None:
+                return found
+            if key in self.doing or len(self.doing) >= LISTS:
+                self._wait(key, patient)
+                if (found := self._found(key)) is not None:
+                    return found
+            self.doing.add(key)
+        began, found = time.monotonic(), None
+        try:
+            found = tuple(list_pages(key[0]))
+        except ArchiveError as e:
+            self.failed.add(key, e, key[0], began)
+            raise
+        finally:
+            with self.turn:
+                if found is not None:
+                    self.known[key] = found
+                    while len(self.known) > self.most:
+                        del self.known[next(iter(self.known))]
+                self.doing.discard(key)
+                self.turn.notify_all()
+        return found
+
+    def _wait(self, key, patient):
+        if not patient and self.waiting >= WAITING:
+            raise Busy(BUSY)
+        self.waiting += not patient
+        try:
+            if not self.turn.wait_for(lambda: key not in self.doing and len(self.doing) < LISTS, None if patient else PATIENCE):
+                raise Busy(BUSY)
+        finally:
+            self.waiting -= not patient
 
 
-def page_names(path, comic):
-    key = str(path), comic["size"], comic["mtime"]
-    _unlisted.check(key)
-    try:
-        return _names(*key)
-    except ArchiveError as e:
-        _unlisted.add(key, e)
-        raise
+_lists = _Lists()
+
+
+def page_names(path, comic, patient=False):
+    """`patient` is for work in the background, which waits as long as it takes."""
+    return _lists.get((str(path), comic["size"], comic["mtime"]), patient)
 
 
 class PageCache:
@@ -113,7 +152,7 @@ class PageCache:
         if not 0 <= number < len(names):
             raise IndexError(number)
         return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-{number}", WIDTHS, width,
-                            lambda: read_page(path, names[number]))
+                            lambda: read_page(path, names[number]), path)
 
     def cover(self, path, comic, width, found=False, own=None):
         """The own picture in the file `own`, or the page chosen as the cover. Without one, or with `found`, the cover.jpg beside the comic or its first page."""
@@ -126,7 +165,7 @@ class PageCache:
             try:
                 name = page_names(path, comic)[comic["cover_page"]]
                 return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-cover-{comic['cover_page']}", COVER_WIDTHS, width,
-                                    lambda: read_page(path, name))
+                                    lambda: read_page(path, name), path)
             except (ArchiveError, OSError, IndexError):
                 pass
         file = Path(path).with_name("cover.jpg")
@@ -138,12 +177,12 @@ class PageCache:
         except (ArchiveError, OSError):
             pass
         if comic["kind"] == "book":
-            return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda: epub.cover(path))
+            return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda: epub.cover(path), path)
         names = page_names(path, comic)
         if not names:
             raise ArchiveError("no pages")
         return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-cover", COVER_WIDTHS, width,
-                            lambda: read_page(path, names[0]))
+                            lambda: read_page(path, names[0]), path)
 
     def beside(self, path, comic, file):
         """A small one of a picture in the folder of the comic, as `files` lists it."""
@@ -167,7 +206,7 @@ class PageCache:
                 self.doing += Counter()     # without those at 0
                 self.turn.notify_all()
 
-    def _cached(self, name, widths, width, read):
+    def _cached(self, name, widths, width, read, path=""):
         width = next((w for w in widths if w >= width), widths[-1])
         file = self.folder / f"{name}-{width}.jpg"
         try:
@@ -177,12 +216,15 @@ class PageCache:
         except OSError:
             pass
         self.failed.check(name)
+        if ONLY_KEPT.get():
+            raise NotKept
         with self._slot(name.partition("-")[0]):
             self.failed.check(name)
+            began = time.monotonic()
             try:
                 im = Image.fromarray(decode(read()))
             except ArchiveError as e:
-                self.failed.add(name, e)
+                self.failed.add(name, e, path, began)
                 raise
             if im.width > width:
                 im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
