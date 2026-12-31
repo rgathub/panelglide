@@ -159,6 +159,7 @@ so the text is not touched. Searching is done in the web app, on the same chapte
 A deleted title is moved, never copied, to `.panelglide-trash` in its own library, so it stays on the same disk. Each has a folder
 there with a note of where its files were, written before the first one moves. If the app stops halfway, the next start undoes it. The
 comic stays in the index with `missing=2`, which hides it from everyone, so all that was known about it is there when it comes back.
+If it went to another library meanwhile, with the same file, a new one comes back, with the tags and the rating that the note has.
 Emptying happens once a day too. If the app was off, or the library not there, for more than two days, what is due waits one day more.
 
 ## Finding panels
