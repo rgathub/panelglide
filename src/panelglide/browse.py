@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from . import audit, chapters
 from .archive import ArchiveError, why
 from .bodies import Login, Name, Panel
+from .busy import BOOKS
 from .guard import WRONG
 from .shelves import alike, filled, home, outline
 
@@ -147,6 +148,7 @@ def add(serve, shared, reader, readable, everything, library_of, comic_model, sh
             raise HTTPException(422, f"Cannot read this book: {why(e, folders.path(comic))}") from e
 
     @serve("GET", "/comics/{comic_id}/contents", "getContents", "The table of contents of a book", 404, 422)
+    @BOOKS.work
     def contents(comic=Depends(book)) -> Contents:
         with reading(comic) as path:
             found = chapters.contents(path, store.made_contents(comic))
@@ -154,12 +156,14 @@ def add(serve, shared, reader, readable, everything, library_of, comic_model, sh
         return Contents(version=comic["fingerprint"], items=items, total=len(items), sizes=found["sizes"])
 
     @serve("GET", "/comics/{comic_id}/parts/{number}", "getPart", "The text of one part of a book, as HTML", 404, 422)
+    @BOOKS.work
     def part(number: Annotated[int, Path(ge=0, le=100_000)], comic=Depends(book)) -> Part:
         with reading(comic) as path:
             return Part(version=comic["fingerprint"], html=chapters.chapter(path, number, f"/api/v1/comics/{comic['id']}/pictures?v={comic['fingerprint'][:8]}&name="))
 
     @serve("GET", "/comics/{comic_id}/pictures", "getPicture", "A picture in a book, at the address that its text has", 404, 422, response_class=Response,
            responses={200: {"description": "A picture", "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}}}})
+    @BOOKS.work
     def book_picture(name: str = Query(max_length=1000), comic=Depends(book)):
         with reading(comic) as path:
             data, kind = chapters.picture(path, name)

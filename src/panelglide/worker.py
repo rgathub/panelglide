@@ -20,6 +20,7 @@ from .order import order
 log = logging.getLogger(__name__)
 
 UNREADABLE = "unreadable page"
+IN_VAIN, READING = 600, 24 * 3600     # seconds that one comic gets for pages that cannot be read, and for reading all of them
 IDLE_SECONDS = 60  # keep the models loaded this long when the queue is empty
 KINDS = {OWN: ("own",), PAIR: ("yolo", "rfdetr")}
 
@@ -65,15 +66,22 @@ class Pair:
         return both or complete(rgb, found)
 
 
-def find_page(path, name, direction, detector):
-    """A damaged page is shown whole; it never stops the comic."""
+def find_page(path, name, direction, detector, spent=None):
+    """A damaged page is shown whole; it never stops the comic. The seconds that reading took are added to `spent`."""
     width = height = 0
     try:
-        rgb = decode(read_page(path, name))
+        began = time.monotonic()
+        try:
+            rgb = decode(read_page(path, name))
+        finally:
+            if spent is not None:
+                spent["all"] += (took := time.monotonic() - began)
         height, width = rgb.shape[:2]
         found = detector.detect(rgb)
     except ArchiveError as e:
         log.warning("%s %s: %s", path, name, e)
+        if spent is not None:
+            spent["in vain"] += took
         found = Detection(reason=UNREADABLE)
     boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
     page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
@@ -91,12 +99,14 @@ def process(store, library, comic, detector, stopping=lambda: False):
         names = list_pages(path)
         if not names:
             raise ArchiveError("no pages found")
-        given = store.given_pages(comic, detector.name)
+        given, spent = store.given_pages(comic, detector.name), {"all": 0, "in vain": 0}
         for name in names:
             if stopping() or not store.finds(comic):
                 store.release(comic["id"])
                 return len(pages)
-            pages.append(given.get(name) or find_page(path, name, comic["direction"], detector))
+            pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent))
+            if spent["in vain"] > IN_VAIN or spent["all"] > READING:       # the comics after it wait
+                raise ArchiveError("its pages take too long to be read")
             if not store.page_done(comic["id"], len(pages), len(names)):
                 return len(pages)
         unreadable = sum(p["reason"] == UNREADABLE for p in pages)

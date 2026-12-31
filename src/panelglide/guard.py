@@ -30,13 +30,16 @@ WRONG = "Wrong name or password"
 class Measured:
     """Refuses a request that is too large while it comes in, before all of it is in memory."""
     ANYONE, MOST = 64 * 1024, 32 * 1024 ** 2
+    TEXT, LONG = 5 * 1024 ** 2, {"/api/details/rows"}      # of JSON, which takes many times that in memory. The table for many titles can be longer
     LARGER = {"/api/panels/files": 101 * 1024 ** 2, "/api/v1/panels/imports": 101 * 1024 ** 2}       # these go to the disk piece by piece, and say themselves what is too much
 
     def __init__(self, app, signed_in):
         self.app, self.signed_in = app, signed_in
 
     async def __call__(self, scope, receive, send):
-        size, known, most = 0, False, self.LARGER.get(scope.get("path"), self.MOST)
+        size, known, path = 0, False, scope.get("path")
+        most = self.LARGER.get(path) or (self.TEXT if path not in self.LONG and any(
+            name.lower() == b"content-type" and b"json" in value.lower() for name, value in scope.get("headers", ())) else self.MOST)
 
         async def measured():
             nonlocal size, known

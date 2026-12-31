@@ -4,7 +4,12 @@ from xml.parsers import expat
 
 MAX_NAMESPACE = 100
 MAX_DOCTYPE, MOST_ATTRIBUTES = 10_000, 100      # bytes of what a DOCTYPE defines, and how many attributes: each element is compared with all of them
+MOST_PARTS = 300_000       # elements and attributes, each of which takes far more memory than the file has for it
 DEEPEST = 200       # elements in each other. What reads them calls itself for each
+
+
+class TooMuch(ValueError):
+    """Sound, but with more in it than is read."""
 
 
 def legal(text):
@@ -12,9 +17,9 @@ def legal(text):
     return "".join(c for c in text if c in "\t\n\r" or c >= " " and not 0xd800 <= ord(c) <= 0xdfff and ord(c) not in (0xfffe, 0xffff))
 
 
-def parsed(data, doctype=False):
-    """The root of this XML. ValueError if it is broken, or has a DOCTYPE
-    or a long namespace: with these a small file can use up the memory.
+def parsed(data, doctype=False, most=MOST_PARTS):
+    """The root of this XML. ValueError if it is broken, or has a DOCTYPE, a long namespace
+    or more than `most` elements and attributes: with these a small file can use up the memory.
 
     With `doctype` it can have one, as those in an EPUB do, but it can define no entities and no defaults: they are what does the harm."""
     def refuse(*_):
@@ -36,10 +41,13 @@ def parsed(data, doctype=False):
     def namespace(_, uri):
         if len(uri or "") > MAX_NAMESPACE:       # repeated in the name of every element
             raise ValueError("a namespace is too long")
-    depth = 0
-    def enter(*_):
-        nonlocal depth
+    depth = parts = 0
+    def enter(_, given):
+        nonlocal depth, parts
         depth += 1
+        parts += 1 + len(given)
+        if parts > most:
+            raise TooMuch("too many elements")
         if depth > DEEPEST:
             raise ValueError("too many elements in each other")
     def leave(_):

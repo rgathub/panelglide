@@ -9,6 +9,7 @@ from .. import audit, fetch
 from ..answers import matched, received
 from ..archive import ArchiveError
 from ..bodies import AboutAuthor, Acceptance, Comics, LookUp, Switch
+from ..busy import FETCHING, Busy
 from ..match import NAMES as PROVIDERS
 from ..pages import picture
 from ..people import EMPTY
@@ -33,20 +34,20 @@ def add(app, parts):
     @app.get("/api/comics/{comic_id}/match", dependencies=editors)
     def match_comic(provider: str, q: str = Query("", max_length=500), series: str = Query("", max_length=500),
                     number: str = Query("", max_length=20), isbn: str = Query("", max_length=20), comic=Depends(wanted)):
-        return matched(lambda: providers.search(store, provider, q, series, number, isbn))
+        return matched(lambda: providers.ask(providers.search, store, provider, q, series, number, isbn))
 
     @app.get("/api/comics/{comic_id}/match/{provider}/{key}", dependencies=editors)
     def match_one(provider: str, key: str, comic=Depends(wanted)):
-        return matched(lambda: providers.one(store, provider, key))
+        return matched(lambda: providers.ask(providers.one, store, provider, key))
 
     @app.get("/api/match/search", dependencies=editors)
     def match_new(provider: str, q: str = Query("", max_length=500), series: str = Query("", max_length=500), number: str = Query("", max_length=20)):
         """For a comic that is not uploaded yet."""
-        return matched(lambda: providers.search(store, provider, q, series, number))
+        return matched(lambda: providers.ask(providers.search, store, provider, q, series, number))
 
     @app.get("/api/match/results/{provider}/{key}", dependencies=editors)
     def match_new_one(provider: str, key: str):
-        return matched(lambda: providers.one(store, provider, key))
+        return matched(lambda: providers.ask(providers.one, store, provider, key))
 
     @app.get("/api/lookup")
     def lookup_status(me=Depends(editor)):
@@ -83,8 +84,10 @@ def add(app, parts):
         failed = []
         for comic_id, address, source in covers:
             try:
-                store.set_own_cover(comic_id, picture(fetch.picture(address)), source)
-            except (fetch.FetchError, ArchiveError):
+                with FETCHING.turn():
+                    data = fetch.picture(address)
+                store.set_own_cover(comic_id, picture(data), source)
+            except (fetch.FetchError, ArchiveError, Busy):
                 failed.append(comic_id)
         return {"no_cover": failed}
 

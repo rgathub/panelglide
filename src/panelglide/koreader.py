@@ -1,4 +1,5 @@
 """KOReader's sync: what it calls a file, and its positions in a book."""
+import contextlib
 import hashlib
 import re
 import threading
@@ -6,6 +7,7 @@ from collections import Counter
 
 from .access import file_name, rule
 from .archive import ArchiveError
+from .busy import READING, Busy
 from .chapters import EMPTY, MAX_DOCUMENT, _Cleaner
 from .contents import whereabouts
 from .epub import OPF, _Seen, is_one, markup, opened, within
@@ -296,14 +298,17 @@ def push(store, folders, user, document, progress, percentage, device, device_id
                 store.set_finished(user["id"], comic["id"], True)
         elif comic["kind"] == "book":
             try:
-                number, panel, share = to_place(folders.path(comic), progress, percentage)
+                with READING.turn():
+                    number, panel, share = to_place(folders.path(comic), progress, percentage)
                 store.save_place(user["id"], comic["id"], number, panel, 0, share, panel)
-            except (ArchiveError, OSError, IndexError):
+            except (ArchiveError, OSError, IndexError, Busy):
                 pass
         elif _has_positions(folders.path(comic)):
             try:
-                store.save_place(user["id"], comic["id"], to_page(folders.path(comic), progress, percentage), 0)
-            except (ArchiveError, OSError):
+                with READING.turn():
+                    page = to_page(folders.path(comic), progress, percentage)
+                store.save_place(user["id"], comic["id"], page, 0)
+            except (ArchiveError, OSError, Busy):
                 pass
         elif progress.isdecimal() and 1 <= int(progress[:7]) <= 100_000:
             store.save_place(user["id"], comic["id"], int(progress[:7]) - 1, 0)
@@ -327,15 +332,16 @@ def pull(store, folders, user, document):
     def page_at(page):
         return to_page_pointer(path, page) if _has_positions(path) else str(page + 1)
     try:
-        pages = 0 if book else len(page_names(path, comic))
-        if place["finished"]:
-            progress, percentage = to_pointer(path, -1, -1) if book else page_at(pages - 1), 1
-        elif book:
-            progress, percentage = to_pointer(path, place["page"], place["panel"]), place["share"]
-            if percentage is None:
-                percentage = whereabouts(path, None, [(place["page"], place["panel"], place["panel"])])["places"][0]["share"]
-        else:
-            progress, percentage = page_at(place["page"]), min(1, (place["page"] + 1) / pages)
+        with READING.turn() if book or _has_positions(path) else contextlib.nullcontext():
+            pages = 0 if book else len(page_names(path, comic))
+            if place["finished"]:
+                progress, percentage = to_pointer(path, -1, -1) if book else page_at(pages - 1), 1
+            elif book:
+                progress, percentage = to_pointer(path, place["page"], place["panel"]), place["share"]
+                if percentage is None:
+                    percentage = whereabouts(path, None, [(place["page"], place["panel"], place["panel"])])["places"][0]["share"]
+            else:
+                progress, percentage = page_at(place["page"]), min(1, (place["page"] + 1) / pages)
     except (ArchiveError, OSError, ValueError, IndexError, TypeError, ZeroDivisionError):      # the file is another one by now
         return {}, True
     return {"document": document, "progress": progress, "percentage": percentage, "device": HERE, "device_id": HERE, "at": place["updated"]}, True

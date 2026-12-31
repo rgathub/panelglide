@@ -11,6 +11,7 @@ from ..accounts import runs
 from ..answers import received
 from ..archive import ArchiveError
 from ..bodies import Details, Link, Rows, SeveralDetails
+from ..busy import FETCHING, PICTURES
 from ..details import NAMED
 from ..match import NAMES as PROVIDERS
 from ..pages import page_names, picture
@@ -82,7 +83,8 @@ def add(app, parts):
     def internet_picture(body: Link):
         """A picture from the internet, for the browser to show and maybe upload as a cover."""
         try:
-            return Response(fetch.picture(body.url), media_type="image/jpeg")
+            with FETCHING.turn():
+                return Response(fetch.picture(body.url), media_type="image/jpeg")
         except fetch.FetchError as e:
             raise HTTPException(422, str(e)) from e
 
@@ -97,6 +99,7 @@ def add(app, parts):
                 "files": [{**f, "name": file_name(comic, me)} if f["name"] == own else f for f in found["files"]]}
 
     @app.get("/api/comics/{comic_id}/files/{name}/picture", dependencies=editors)
+    @PICTURES.pictures
     def picture_beside(name: str, comic=Depends(wanted)):
         path, file = files.picture(store, folders, comic, name)
         try:

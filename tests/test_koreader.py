@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from helpers import give, rows, sign_in
 
 from panelglide import koreader
+from panelglide.busy import READING
 from panelglide.scan import scan
 
 ONE = "<h1>One</h1><p>First of all.</p><div><p>Second.</p><p>Third <i>words</i>.</p></div>"
@@ -331,3 +332,21 @@ def test_there_is_a_limit_to_what_is_kept(kobo, store, monkeypatch):
     for n in range(5):
         kobo.push(str(n), "1", .5)
     assert [bool(kobo.pull(str(n))) for n in range(5)] == [False, False, True, True, True]
+
+
+def test_when_too_many_books_are_read_the_place_is_kept_for_the_next_time(kobo, signed, store, book, monkeypatch):
+    comic, document = book
+    monkeypatch.setattr(READING, "wait", .05)
+    for _ in range(4):
+        READING.free.acquire()
+    try:
+        kobo.push(document, "/body/DocFragment[2]/body/p.0", .5)
+        assert kobo.pull(document)["percentage"] == .5 and place(signed, comic) is None
+        store.save_place("admin", comic, 1, 1)
+        assert kobo.http.get(f"/koreader/syncs/progress/{document}").status_code == 429
+    finally:
+        for _ in range(4):
+            READING.free.release()
+    assert kobo.pull(document)["percentage"] > 0
+    kobo.push(document, "/body/DocFragment[2]/body/p.0", .5)
+    assert place(signed, comic)["page"] == 1

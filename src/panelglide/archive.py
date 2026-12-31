@@ -24,6 +24,7 @@ MAX_PAGE_BYTES = 200 * 1024 * 1024
 MAX_DICTIONARY = 128 * 1024 ** 2       # what unpacking LZMA may take. 7-Zip uses 64 MB at its strongest
 MAX_PIXELS = 100_000_000
 MAX_LIST = 16 * 1024 ** 2       # of what 7-Zip says about the files in an archive, some hundred bytes for each
+MAX_DIRECTORY = 4 * 1024 ** 2      # of the list of files in a ZIP, about a hundred bytes for each. In memory it is many times that
 MOST_PAGES = 10_000             # of a comic
 MEMORY = 1024 ** 2              # for 7-Zip, in KB. A RAR says itself how much it needs, up to many GB
 Image.init()
@@ -93,11 +94,25 @@ def _is_page(name):
     return not hidden and Path(parts[-1]).suffix.lower() in IMAGE_EXTENSIONS
 
 
+class _Opening(io.BufferedReader):
+    """A ZIP that does not give zipfile a list of files that is too long. What the file says about it can be wrong, so what is read counts."""
+    most = None
+
+    def read(self, size=-1):
+        if self.most is not None and size > self.most:
+            raise ArchiveError("too many files in it")
+        return super().read(size)
+
+
 @contextmanager
-def _zip(path):
+def _zip(path, most=None):
+    """An open ZIP, whose list of files has at most `most` bytes."""
     try:
-        with zipfile.ZipFile(path) as z:
-            yield z
+        with _Opening(io.FileIO(path)) as f:
+            f.most = most or MAX_DIRECTORY
+            with zipfile.ZipFile(f) as z:
+                f.most = None
+                yield z
     except (zipfile.BadZipFile, KeyError, RuntimeError, ValueError, struct.error, zlib.error, lzma.LZMAError, EOFError) as e:
         raise ArchiveError(str(e)) from e
     except OSError as e:

@@ -13,6 +13,7 @@ from ..accounts import runs
 from ..answers import UNSAFE, attached, received, streamed
 from ..archive import ArchiveError, why
 from ..bodies import Comics, Doomed, InTrash, NewUpload
+from ..busy import BOOKS, EXPORTS
 from ..epub import opened
 from ..exports import catalog, notes
 from ..pages import page_names
@@ -95,7 +96,8 @@ def add(app, parts):
                     with opened(path):
                         pass
                 else:
-                    page_names(path, comic)
+                    now = Path(path).stat()        # the file may be another one since the last scan
+                    page_names(path, {"size": now.st_size, "mtime": int(now.st_mtime)})
             except (ArchiveError, OSError) as e:
                 raise HTTPException(422, f"Cannot read this file: {why(e, path)}") from e
             if look:
@@ -120,11 +122,13 @@ def add(app, parts):
         return streamed(carry.library(titles), "Details.zip", "application/zip")
 
     @app.get("/api/notes")
+    @EXPORTS.work
     def all_notes(library: str | None = None, me=Depends(user)):
         """This user's highlights and notes, as a file."""
         return attached(notes(store, folders, me, library), "Highlights and notes.md", "text/markdown")
 
     @app.get("/api/comics/{comic_id}/notes")
+    @BOOKS.work
     def notes_of(comic=Depends(wanted), me=Depends(user)):
         return attached(notes(store, folders, me, comic=comic), f"{comic['title']}.md", "text/markdown")
 

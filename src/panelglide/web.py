@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from . import api, apps, audit, routes
 from .accounts import ADMIN
 from .answers import received
+from .busy import Busy
 from .contents import Finder
 from .exchange import Exchange
 from .guard import Ended, Measured, guard
@@ -94,6 +95,12 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         if api.owns(request):
             return api.problem(problem.status, str(problem))
         return JSONResponse({"detail": str(problem)}, problem.status)
+
+    @app.exception_handler(Busy)
+    async def busy(request, error):
+        if api.owns(request):
+            return api.problem(429, str(error))
+        return JSONResponse({"detail": str(error)}, 429)
 
     built = {}
 

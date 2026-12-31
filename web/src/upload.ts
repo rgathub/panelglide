@@ -31,9 +31,9 @@ export const server: Send = {
 };
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const GONE = 404;
+const GONE = 404, BUSY = 429;
 /** The server said no, and would say so again. A proxy that does not find the server says 404 too, but its other answers, such as 413, stay. */
-const final = (e: unknown) => e instanceof Refused && e.status < 500 && !(e.foreign && e.status === GONE);
+const final = (e: unknown) => e instanceof Refused && e.status < 500 && e.status !== BUSY && !(e.foreign && e.status === GONE);
 
 export class Queue {
   items: Item[] = [];
@@ -114,7 +114,7 @@ export class Queue {
     } catch (e) {
       const problem = e instanceof TypeError ? t("The connection was lost") : (e as Error).message;
       if (final(e) || (e as Refused).status === 507) this.forget(key);      // else it can go on from here
-      this.set(key, { state: "failed", problem, again: !final(e) || (e as Refused).status === 429 });
+      this.set(key, { state: "failed", problem, again: !final(e) });
     }
   }
 
@@ -157,8 +157,8 @@ export class Queue {
       try {
         return await send();
       } catch (e) {
-        // 507: no space left, which a moment does not change
-        if (final(e) || (e as Refused).status === 507 || i >= WAITS.length || !this.wanted(key)) throw e;
+        // 507: no space left, which a moment does not change. Nor are the other uploads done by then, if there are too many to start one
+        if (final(e) || (refusedWith(e, BUSY) && !this.open.has(key)) || (e as Refused).status === 507 || i >= WAITS.length || !this.wanted(key)) throw e;
         await this.wait(WAITS[i]!);
         if (!this.wanted(key)) throw e;
       }

@@ -31,6 +31,7 @@ A problem is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) JSON, `applicati
 | 409 | There is already one with this name, there are too many, or it cannot be done now |
 | 413 | What was sent is too large |
 | 422 | A value is not right, or the file cannot be read |
+| 429 | Too much is going on at once. Try again in a moment |
 
 Check the names of what you send after the `?`. With an admin key, a name that the address does not know is 422, so that a mistake never gives the whole library in place of a few titles. With other keys it is ignored, and when all went well, answers in JSON name it in the header `PanelGlide-Ignored`. `v` can be on every address and does nothing: with a `version` or `cover_version` in it, a new picture gets an address of its own.
 

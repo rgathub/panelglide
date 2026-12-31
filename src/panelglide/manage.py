@@ -48,6 +48,7 @@ from .bodies import (
     _whole,
 )
 from .browse import PagePanels, page_of
+from .busy import FETCHING
 from .checkup import bare, checkup, keep, keep_apart
 from .finders import LEAST, MOST
 from .match import NAMES as PROVIDERS
@@ -667,7 +668,9 @@ def add(serve, shared, reader, paged, parts):
     @do("POST", "/comics/{comic_id}/cover", "fetchCover", "Use a picture from the internet as the cover, such as that of a match", 404, 422, status_code=204, says={422: "It could not be fetched"})
     def fetch_cover(body: Link, comic=Depends(wanted)) -> None:
         try:
-            store.set_own_cover(comic["id"], fetch.picture(body.url))
+            with FETCHING.turn():
+                data = fetch.picture(body.url)
+            store.set_own_cover(comic["id"], data)
         except fetch.FetchError as e:
             raise HTTPException(422, str(e)) from e
 
@@ -686,12 +689,12 @@ def add(serve, shared, reader, paged, parts):
     @do("GET", "/matches", "findMatches", "Look details up on the internet. At most 10 are found", 409, 422, 429, 502, says=asked)
     def matches(provider: str = Query(max_length=50, description="The id of a provider"), q: str = Query("", max_length=500, description="The title"), series: str = Query("", max_length=500),
                 number: str = Query("", max_length=20), isbn: str = Query("", max_length=20), me=Depends(manager)) -> Matches:
-        items = [_plain(r) for r in matched(lambda: providers.search(store, provider, q, series, number, isbn))]
+        items = [_plain(r) for r in matched(lambda: providers.ask(providers.search, store, provider, q, series, number, isbn))]
         return Matches(items=items, total=len(items))
 
     @do("GET", "/matches/{provider}/{match_id}", "getMatch", "All that is known about one match", 409, 422, 429, 502, says=asked)
     def match(provider: str, match_id: str, me=Depends(manager)) -> Match:
-        return _plain(matched(lambda: providers.one(store, provider, match_id)))
+        return _plain(matched(lambda: providers.ask(providers.one, store, provider, match_id)))
 
     @do("PUT", "/comics/{comic_id}/kind", "putKind", "Say that an EPUB is a comic, or a book, when it was taken for the other", 404, 409, 422, status_code=204,
         says={409: "It is no EPUB, or it cannot be read"})

@@ -16,6 +16,9 @@ Fixed:
 Security:
 
 - Names, descriptions and EPUB files that are made to keep the server busy or to use up its memory are cut or refused. Titles, series, publishers and names from files have at most 500 letters, as in Edit details. The next scan does this for new and changed files.
+- One user, or one file, can no longer keep the server busy for everyone. There is a limit on how many books, pages, pictures from the internet and searches are worked on at the same time. The others wait a moment, and are then told that the server is busy (429 in the API).
+- ZIP and EPUB files with very long lists of files, and XML with very many elements, are refused before they take up memory.
+- Comics and pages that cannot be read are tried again after up to ten minutes, not each time that someone looks. A comic whose pages take too long to be read is given up, so that those after it get their panels.
 
 ## [2.1.2] - 2026-12-30
 
