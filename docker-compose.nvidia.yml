@@ -9,6 +9,14 @@ services:
       args:
         GPU: nvidia
     restart: unless-stopped
+    # PanelGlide needs no rights of its own on this computer, and writes only to its folders
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     logging:                         # so that the log cannot fill the disk
       driver: json-file
       options:
