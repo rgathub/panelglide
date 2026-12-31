@@ -10595,7 +10595,7 @@
           "chosen": {
             "type": "boolean",
             "title": "Chosen",
-            "description": "Whether somebody chose the direction that it has here, as its own files say another"
+            "description": "Whether the direction that it has here is not the one that its own files say, as when somebody chose it"
           }
         },
         "type": "object",

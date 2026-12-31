@@ -300,6 +300,19 @@ def test_the_direction_alone_can_be_taken_over(here, there):
     assert there.look(here.file())["entries"][0]["state"] == "same"
 
 
+def test_corrections_from_an_import_follow_the_direction_later(here, there):
+    (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
+    there.scan(None)
+    here.store.set_direction(here.one()["id"], "rtl")
+    here.fix(0, RIGHT, LEFT)
+    here.fix(2, RIGHT, LEFT)
+    there.take(here.file())
+    assert there.pages()[0]["panels"] == [LEFT, RIGHT]
+    there.fix(2, LEFT)        # this one is a correction of one's own
+    assert turned(there, here.file(), there.one()["id"]) == 1
+    assert there.pages()[0]["panels"] == [RIGHT, LEFT] and there.pages()[2]["panels"] == [LEFT]
+
+
 @pytest.mark.parametrize("manga", [False, True])
 def test_a_direction_chosen_here_is_told(here, there, manga):
     (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
@@ -424,7 +437,7 @@ def test_the_worker_finishes_while_an_import_goes_on(here, there, monkeypatch):
 
     def slow(self, comic, *more, **asked):
         made = plan(self, comic, *more, **asked)
-        if late and not asked:
+        if late and not asked.get("look"):
             late.pop()
             there.scan()
         return made

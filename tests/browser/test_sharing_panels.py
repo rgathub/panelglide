@@ -85,7 +85,7 @@ def test_the_reading_direction(page, server, width):
     expect(part.get_by_role("status")).to_have_text("Imported the panels of 1 comic.")
     assert server.store.comic(row(server, "Plain")["id"])["direction"] == "rtl"
     choose(part, {**data, "direction": "ltr"})
-    expect(ready).to_contain_text("Someone chose another direction for it here.")
+    expect(ready).to_contain_text("Here it has another direction than its own files say.")
     expect(part.get_by_label("Read from left to right")).not_to_be_checked()
 
 

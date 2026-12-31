@@ -27,7 +27,7 @@ export function ImportPanels({ comic, onDone }: { comic?: string; onDone?: () =>
   const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), [done, setDone] = useState(""), file = useRef<HTMLInputElement>(null);
   const rows = ORDER.flatMap((state) => (found?.entries ?? []).filter((e) => partOf(e) === state)), { some, end } = useMore(rows, "panels");
   const ready = rows.filter((e) => partOf(e) === "ready").flatMap((e) => e.comics.filter((c) => c.changes || turned.includes(c.id)).map((c) => c.id));
-  const chosen = rows.filter((e) => e.state === "unsure").flatMap((e) => e.comics.filter((c) => ticked.includes(keyOf(e.entry, c.id))).map((c) => ({ entry: e.entry, comic: c.id })));
+  const chosen = rows.filter((e) => e.state === "unsure").flatMap((e) => e.comics.filter((c) => ticked.includes(keyOf(e.entry, c.id)) && (c.changes || turned.includes(c.id))).map((c) => ({ entry: e.entry, comic: c.id })));
   const used = new Set([...ready, ...chosen.map((c) => c.comic)]), count = used.size;
   const attempt = async (what: () => Promise<unknown>) => {
     setBusy(true);
@@ -61,7 +61,7 @@ export function ImportPanels({ comic, onDone }: { comic?: string; onDone?: () =>
       const on = box.currentTarget.checked;
       setTurned((now) => (on ? [...now, c.id] : now.filter((id) => id !== c.id)));
     }} /><span>{c.direction === "rtl" ? t("Read from right to left, as on the other PanelGlide") : t("Read from left to right, as on the other PanelGlide")}</span>
-      {c.chosen && <small>{t("Someone chose another direction for it here.")}</small>}</label>
+      {c.chosen && <small>{t("Here it has another direction than its own files say.")}</small>}</label>
   );
   return (
     <div class="importing from-another">

@@ -388,10 +388,11 @@ class Exchange:
                 return 0, 0
         return {name: size(name) for name in names if read or name in known}
 
-    def plan(self, comic, one, how, look=False):
+    def plan(self, comic, one, how, look=False, was=None):
         """What would change in this comic. Nothing is saved. With `look`, pages whose shape is not known yet count as fitting, as reading them all takes long.
 
-        `pages` are those found, by name, `fixes` the corrections, `whole` whether nothing is left to find, `kept` how many corrections of this instance stay."""
+        `pages` are those found, by name, `fixes` the corrections, `whole` whether nothing is left to find, `kept` how many corrections of this instance stay.
+        `was` is the direction that the comic had until now: corrections that an import sorted for it are sorted again."""
         names, sums = self.pages(comic)
         if how == "pages":
             theirs = {}
@@ -412,17 +413,19 @@ class Exchange:
         finder = one.finder if one.finder in DONE_BY.values() else "other"
         whole = bool(names) and len(got) == len(names)
         now = finder if whole else kept[0].get("detector") if done else None
-        pages, fixes, held = {}, {}, 0
+        pages, fixes, again, held = {}, {}, {}, 0
 
-        def sorted_as_here(boxes, wide):
+        def sorted_as_here(boxes, wide, direction=comic["direction"]):
             boxes = [tuple(round(v, 4) for v in (b.x, b.y, b.w, b.h)) for b in boxes]
-            if one.direction != comic["direction"] and boxes:
-                boxes = order(boxes, comic["direction"], wide)
+            if one.direction != direction and boxes:
+                boxes = order(boxes, direction, wide)
             return [dict(zip("xywh", b)) for b in boxes]
 
         for name, (page, (width, height)) in got.items():
             put = partial(sorted_as_here, wide=width > height)
             mine = own.get(name)
+            if mine and was and page.corrected and mine == {"width": width, "height": height, "mode": page.mode, "panels": put(page.panels, direction=was)}:
+                again[name], mine = mine, None
             if mine and (mine["width"], mine["height"]) == (width, height):
                 held += 1
             elif page.corrected:
@@ -446,13 +449,14 @@ class Exchange:
                 pages[name] = {"name": name, "width": width, "height": height, "mode": "full", "reason": "not looked for", "confidence": 0.0, "panels": []}
             whole = True
         changed = [n for n in pages if n in got and seen(pages[n]) != seen(before.get(n))] if done else list(got)
-        return {"names": names, "pages": pages, "fixes": fixes, "whole": whole, "done": bool(done), "finder": now or finder, "kept": held,
+        return {"names": names, "pages": pages, "fixes": fixes, "whole": whole, "done": bool(done), "finder": now or finder, "kept": held, "again": again,
                 "matched": matched, "of": len(names), "changes": len({*changed, *fixes})}
 
     def chosen(self, comic):
-        """Whether somebody chose the direction of this comic here: its files say another. Also if they cannot be read, as a choice must not get lost."""
+        """Whether the direction of this comic is not the one that its files say, so somebody may have chosen it. Also if they cannot be read now."""
         try:
-            return described(self.store, self.folders.path(comic), comic["path"], comic["fingerprint"])["direction"] != comic["direction"]
+            found = described(self.store, self.folders.path(comic), comic["path"], comic["fingerprint"])
+            return bool(found.get("unread")) or found["direction"] != comic["direction"]
         except (ArchiveError, OSError):
             return True
 
@@ -486,16 +490,17 @@ class Exchange:
             for comic in comics if one else ():
                 if comic["id"] in changed or how == "name" and (number, comic["id"]) not in confirmed:
                     continue
+                was = None
                 for _ in range(TRIES):      # the worker can finish it at this moment, or a scan find another file
                     now = self.store.comic(comic["id"])
                     if not now or now["missing"] or now["fingerprint"] != comic["fingerprint"]:
                         break
-                    plan = self.plan(now, one, how)
+                    plan = self.plan(now, one, how, was=was)
                     if comic["id"] in directions and one.direction != now["direction"] and plan["matched"]:
                         self.store.set_direction(comic["id"], one.direction)
-                        changed[comic["id"]] = now
+                        changed[comic["id"]], was = now, now["direction"]
                         now = self.store.comic(comic["id"])
-                        plan = self.plan(now, one, how)
+                        plan = self.plan(now, one, how, was=was)
                     if not plan["changes"]:
                         break
                     if self.store.take_panels(now, plan):
