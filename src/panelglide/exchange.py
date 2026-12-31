@@ -26,6 +26,7 @@ from .archive import ArchiveError, _member, _zip, checksums, read_page, shape
 from .checkup import bare
 from .finders import DONE_BY
 from .order import order
+from .scan import described
 from .uploads import Problem
 
 log = logging.getLogger(__name__)
@@ -448,6 +449,13 @@ class Exchange:
         return {"names": names, "pages": pages, "fixes": fixes, "whole": whole, "done": bool(done), "finder": now or finder, "kept": held,
                 "matched": matched, "of": len(names), "changes": len({*changed, *fixes})}
 
+    def chosen(self, comic):
+        """Whether somebody chose the direction of this comic here: its files say another. Also if they cannot be read, as a choice must not get lost."""
+        try:
+            return described(self.store, self.folders.path(comic), comic["path"], comic["fingerprint"])["direction"] != comic["direction"]
+        except (ArchiveError, OSError):
+            return True
+
     def look(self, user, key, only=None):
         """What an import would do, for the admin to see first."""
         matched, rows = {n: (how, comics) for n, _, how, comics in self.match(user, key, only)}, []
@@ -460,15 +468,19 @@ class Exchange:
             for comic in comics:
                 plan = self.plan(comic, one, how, look=True)
                 if plan["matched"]:
+                    other = one.direction != comic["direction"]
                     plans.append({"id": comic["id"], "title": comic["title"], "pages": plan["matched"], "of": plan["of"], "changes": plan["changes"],
-                                  "corrected": len(plan["fixes"]), "kept": plan["kept"]})
-            state = "double" if how == "double" else "missing" if not plans else "same" if not any(p["changes"] for p in plans) else "unsure" if how == "name" else "ready"
+                                  "corrected": len(plan["fixes"]), "kept": plan["kept"], "direction": one.direction if other else None, "chosen": other and self.chosen(comic)})
+            new = any(p["changes"] or how == "name" and p["direction"] for p in plans)      # a guess is always confirmed first, also for the direction alone
+            state = "double" if how == "double" else "missing" if not plans else "same" if not new else "unsure" if how == "name" else "ready"
             rows.append({"entry": number, "title": one.comic.title or name, "series": one.comic.series, "number": one.comic.number, "state": state, "comics": plans})
         return {"id": key, "entries": rows}
 
-    def save(self, user, key, confirmed=(), only=None):
-        """Import it: all that has the same pages, and of the others what the admin confirmed, as (number, comic). Returns the comics that changed."""
-        matched, confirmed, changed = {n: (how, comics) for n, _, how, comics in self.match(user, key, only)}, set(confirmed), {}
+    def save(self, user, key, confirmed=(), only=None, directions=()):
+        """Import it: all that has the same pages, and of the others what the admin confirmed, as (number, comic). Returns the comics that changed.
+
+        Those in `directions` are read in the direction of the file from now on."""
+        matched, confirmed, directions, changed = {n: (how, comics) for n, _, how, comics in self.match(user, key, only)}, set(confirmed), set(directions), {}
         for number, _, one in self.read(key):
             how, comics = matched[number]
             for comic in comics if one else ():
@@ -479,6 +491,11 @@ class Exchange:
                     if not now or now["missing"] or now["fingerprint"] != comic["fingerprint"]:
                         break
                     plan = self.plan(now, one, how)
+                    if comic["id"] in directions and one.direction != now["direction"] and plan["matched"]:
+                        self.store.set_direction(comic["id"], one.direction)
+                        changed[comic["id"]] = now
+                        now = self.store.comic(comic["id"])
+                        plan = self.plan(now, one, how)
                     if not plan["changes"]:
                         break
                     if self.store.take_panels(now, plan):

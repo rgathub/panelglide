@@ -36,7 +36,7 @@ def add(app, parts):
 
     @app.post("/api/panels/files/{key}")
     def save(key: str, body: PanelImport, request: Request, me=Depends(admin)):
-        changed = files.save(me, key, [(c.entry, c.comic) for c in body.confirmed], body.comic)
+        changed = files.save(me, key, [(c.entry, c.comic) for c in body.confirmed], body.comic, body.directions)
         audit.several(request, [c["title"] for c in changed])
         return {"comics": len(changed)}
 

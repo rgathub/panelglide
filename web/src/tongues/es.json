@@ -1822,5 +1822,9 @@
   "Import {{count}} comics_one": "Importar {{count}} cómic",
   "Import {{count}} comics_other": "Importar {{count}} cómics",
   "Import {{count}} comics_many": "Importar {{count}} de cómics",
-  "Twice in this file": "Repetidos en este archivo"
+  "Twice in this file": "Repetidos en este archivo",
+  "The panels are the same": "Las viñetas son las mismas",
+  "Read from right to left, as on the other PanelGlide": "Leer de derecha a izquierda, como en el otro PanelGlide",
+  "Read from left to right, as on the other PanelGlide": "Leer de izquierda a derecha, como en el otro PanelGlide",
+  "Someone chose another direction for it here.": "Aquí alguien eligió otra dirección para él."
 }

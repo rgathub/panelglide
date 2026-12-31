@@ -267,6 +267,60 @@ def test_panels_are_sorted_for_the_direction_here(here, there):
     assert there.pages()[0]["panels"] == [RIGHT, LEFT] and there.one()["direction"] == "rtl"
 
 
+def turned(place, data, *ids, confirmed=()):
+    found = place.look(data)
+    answer = place.client.post(f"/api/panels/files/{found['id']}", json={"directions": list(ids), "confirmed": list(confirmed)})
+    assert answer.status_code == 200, answer.text
+    return answer.json()["comics"]
+
+
+def test_the_direction_can_be_taken_over(here, there):
+    (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
+    there.scan(None)
+    here.store.set_direction(here.one()["id"], "rtl")
+    here.fix(0, RIGHT, LEFT)
+    theirs, one = here.pages(), there.one()["id"]
+    comic, = there.look(here.file())["entries"][0]["comics"]
+    assert (comic["direction"], comic["chosen"]) == ("rtl", False)
+    assert turned(there, here.file(), one) == 1
+    assert there.one()["direction"] == "rtl" and [p["panels"] for p in there.pages()] == [p["panels"] for p in theirs]
+    comic, = there.look(here.file())["entries"][0]["comics"]
+    assert (comic["direction"], comic["chosen"], comic["changes"]) == (None, False, 0)
+
+
+def test_the_direction_alone_can_be_taken_over(here, there):
+    (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
+    there.scan(None)
+    there.take(here.file())
+    here.store.set_direction(here.one()["id"], "rtl")
+    entry, = there.look(here.file())["entries"]
+    assert entry["state"] == "same" and entry["comics"][0]["direction"] == "rtl"
+    assert turned(there, here.file()) == 0 and there.one()["direction"] == "ltr"
+    assert turned(there, here.file(), there.one()["id"]) == 1 and there.one()["direction"] == "rtl"
+    assert there.look(here.file())["entries"][0]["state"] == "same"
+
+
+@pytest.mark.parametrize("manga", [False, True])
+def test_a_direction_chosen_here_is_told(here, there, manga):
+    (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
+    if manga:       # its own files say so
+        with zipfile.ZipFile(there.comics / "x.cbz", "a") as z:
+            z.writestr("ComicInfo.xml", "<ComicInfo><Manga>YesAndRightToLeft</Manga></ComicInfo>")
+    there.scan(None)
+    there.store.set_direction(there.one()["id"], "rtl")
+    comic, = there.look(here.file())["entries"][0]["comics"]
+    assert (comic["direction"], comic["chosen"]) == ("ltr", not manga)
+
+
+def test_a_direction_is_not_taken_from_a_comic_that_was_not_confirmed(here, there):
+    another_scan(there)
+    there.scan(None)
+    here.store.set_direction(here.one()["id"], "rtl")
+    one = there.one()["id"]
+    assert turned(there, here.file(), one) == 0 and there.one()["direction"] == "ltr"
+    assert turned(there, here.file(), one, confirmed=[{"entry": 0, "comic": one}]) == 1 and there.one()["direction"] == "rtl"
+
+
 def test_unsure_pages_follow_the_sureness_of_the_library_here(here, there):
     (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
     there.scan(None)
