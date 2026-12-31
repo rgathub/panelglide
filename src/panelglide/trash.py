@@ -429,6 +429,8 @@ class Trash:
         db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, added, kind, state, age, age_set, uploaded) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (new, row["library"], path, about.st_size, int(about.st_mtime), fingerprint(file, about.st_size), row["title"], time.time(),
                     "book" if book else "comic", "done" if book else "queued", access.get("age"), access.get("age_set"), row["uploaded"]))
+        # The stricter of that and what the admin said about the same file since
+        db.execute("UPDATE comics SET age_set=(SELECT max(o.age_set) FROM comics o WHERE o.size=comics.size AND o.fingerprint=comics.fingerprint) WHERE id=?", (new,))
         db.executemany("INSERT OR IGNORE INTO tagged (tag_id, comic_id) SELECT id, ? FROM tags WHERE id=?", [(new, tag) for tag in access.get("tags", ())])
         _wait(db, new)
 
@@ -456,7 +458,7 @@ class Trash:
                     if os.path.lexists(path) and _size(path) != f["size"]:
                         raise Problem(409, f"{path.name} has changed in the trash, so it was not deleted. It is in {TRASH}, {row['key']}")
                 self._say(folder, {"version": 1, "state": "deleting", "comic": row["comic_id"], "title": row["title"], "deleted": row["deleted"],
-                                   "uploaded": row["uploaded"], "files": row["files"]}, "deleting")
+                                   "uploaded": row["uploaded"], "files": row["files"], "access": (self._read(folder) or {}).get("access")}, "deleting")
                 for _, path in files:
                     path.unlink(missing_ok=True)
                 self._drop(root, folder)

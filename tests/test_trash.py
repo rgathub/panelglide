@@ -698,6 +698,35 @@ def test_what_the_other_title_got_meanwhile_is_not_about_this_file(app, store, k
     assert app.get(f"/api/comics/{row['id']}").json()["tags"] == [old]
 
 
+def test_the_tags_come_back_after_deleting_for_good_failed(app, store, key, at, library, other, monkeypatch):
+    old = tagged(app, "Adults", key)
+    file = (at / "Title - Someone.cbz").read_bytes()
+    move(app, key)
+    send(app, "Again.cbz", file, library=other)
+    for f in (library.parent / "other").glob("**/Again.cbz"):
+        make_comic(f, pages=5)
+    scan(store, library.parent, other)
+    real = os.unlink
+
+    def used(path, *more, **named):
+        if str(path).endswith(".cbz"):
+            raise PermissionError("in use")
+        return real(path, *more, **named)
+    with monkeypatch.context() as m:
+        m.setattr(module.Path, "unlink", lambda path, missing_ok=False: used(path))
+        assert app.post("/api/trash/empty", json={"keys": [left(app)[0]["key"]]}).json()["deleted"] == 0
+    assert put_back(app, store)[1] == [old]
+
+
+def test_a_rating_that_the_same_file_got_meanwhile_counts(app, store, key, at, library, other):
+    file = (at / "Title - Someone.cbz").read_bytes()
+    move(app, key)
+    send(app, "Again.cbz", file, library=other)
+    with store.db() as db:
+        db.execute("UPDATE comics SET age_set=18 WHERE id=?", (key,))
+    assert put_back(app, store)[0]["age_set"] == 18
+
+
 def test_an_upload_stays_one_when_its_file_was_sent_to_another_library_meanwhile(app, store, at, library, other):
     """Else it would get an author from its folder."""
     shutil.rmtree(at)
