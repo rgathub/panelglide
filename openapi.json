@@ -10574,7 +10574,7 @@
           "kept": {
             "type": "integer",
             "title": "Kept",
-            "description": "How many pages keep the correction that they have here"
+            "description": "How many pages keep the correction that they have here, which is not the one in the file"
           },
           "direction": {
             "anyOf": [
@@ -10595,7 +10595,7 @@
           "chosen": {
             "type": "boolean",
             "title": "Chosen",
-            "description": "Whether the direction that it has here is not the one that its own files say, as when somebody chose it"
+            "description": "If there is a `direction`: whether the one here is not what its own files say, as when somebody chose it, or they cannot be read now"
           }
         },
         "type": "object",

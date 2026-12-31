@@ -423,13 +423,15 @@ class Exchange:
 
         for name, (page, (width, height)) in got.items():
             put = partial(sorted_as_here, wide=width > height)
-            mine = own.get(name)
-            if mine and was and page.corrected and mine == {"width": width, "height": height, "mode": page.mode, "panels": put(page.panels, direction=was)}:
-                again[name], mine = mine, None
-            if mine and (mine["width"], mine["height"]) == (width, height):
+            mine, theirs = own.get(name), {"width": width, "height": height, "mode": page.mode, "panels": put(page.panels)} if page.corrected else None
+            if mine and mine == theirs:       # from this file, by an earlier import
+                pass
+            elif mine and theirs and was and mine == self.store.turned({**theirs, "panels": put(page.panels, direction=was)}, was, comic["direction"]):
+                again[name], fixes[name] = mine, theirs
+            elif mine and (mine["width"], mine["height"]) == (width, height):
                 held += 1
-            elif page.corrected:
-                fixes[name] = {"width": width, "height": height, "mode": page.mode, "panels": put(page.panels)}
+            elif theirs:
+                fixes[name] = theirs
             if page.corrected and name in before:       # what was found is not in the file
                 pages[name] = before[name]
                 continue

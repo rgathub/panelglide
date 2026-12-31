@@ -313,6 +313,42 @@ def test_corrections_from_an_import_follow_the_direction_later(here, there):
     assert there.pages()[0]["panels"] == [RIGHT, LEFT] and there.pages()[2]["panels"] == [LEFT]
 
 
+def test_corrections_follow_a_direction_that_is_changed_by_hand(here):
+    one = here.one()["id"]
+    before = here.one()["direction"]
+    usual, other = ([RIGHT, LEFT], [LEFT, RIGHT]) if before == "rtl" else ([LEFT, RIGHT], [RIGHT, LEFT])
+    here.fix(0, *usual)
+    here.fix(2, *other)         # an order of one's own
+    here.store.set_direction(one, "ltr" if before == "rtl" else "rtl")
+    assert here.pages()[0]["panels"] == other and here.pages()[2]["panels"] == other
+    assert here.pages()[1]["panels"] == [TOP, BOTTOM]
+    here.store.set_direction(one, before)
+    assert here.pages()[0]["panels"] == usual
+
+
+def test_the_preview_knows_corrections_of_an_earlier_import(here, there):
+    (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
+    there.scan(None)
+    here.store.set_direction(here.one()["id"], "rtl")
+    here.fix(0, RIGHT, LEFT)
+    there.take(here.file())
+    comic, = there.look(here.file())["entries"][0]["comics"]
+    assert (comic["changes"], comic["kept"], comic["direction"]) == (0, 0, "rtl")
+    there.fix(0, TOP)
+    comic, = there.look(here.file())["entries"][0]["comics"]
+    assert (comic["changes"], comic["kept"]) == (0, 1)
+
+
+def test_an_order_chosen_there_is_taken_over_with_the_direction(here, there):
+    (there.comics / "x.cbz").write_bytes(good(here).read_bytes())
+    there.scan(None)
+    here.store.set_direction(here.one()["id"], "rtl")
+    here.fix(0, LEFT, RIGHT)        # not the usual order
+    there.take(here.file())
+    assert turned(there, here.file(), there.one()["id"]) == 1
+    assert there.pages()[0]["panels"] == [LEFT, RIGHT] and there.pages()[1]["panels"] == here.pages()[1]["panels"]
+
+
 @pytest.mark.parametrize("manga", [False, True])
 def test_a_direction_chosen_here_is_told(here, there, manga):
     (there.comics / "x.cbz").write_bytes(good(here).read_bytes())

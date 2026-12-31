@@ -473,7 +473,7 @@ None of these finds the panels again of comics that are done and did not change.
 
 ## Reading direction
 
-Comics with "YesAndRightToLeft" as Manga in their `ComicInfo.xml`, or a "Manga" subject in Calibre, start as right-to-left, and so do EPUB comics that say they read that way. The rest start as left-to-right. The tag is often wrong, so check a new manga series. Change it for one comic on its page or in the reader, or for a whole series on the series page. This re-sorts the saved panels without finding them again.
+Comics with "YesAndRightToLeft" as Manga in their `ComicInfo.xml`, or a "Manga" subject in Calibre, start as right-to-left, and so do EPUB comics that say they read that way. The rest start as left-to-right. The tag is often wrong, so check a new manga series. Change it for one comic on its page or in the reader, or for a whole series on the series page. This re-sorts the saved panels without finding them again, also on pages you corrected. A page where you chose an order of your own keeps it.
 
 ## Develop
 
