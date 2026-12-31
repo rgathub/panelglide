@@ -60,7 +60,7 @@ export function ImportPanels({ comic, onDone }: { comic?: string; onDone?: () =>
     <label class="tick"><input type="checkbox" checked={turned.includes(c.id)} onChange={(box) => {
       const on = box.currentTarget.checked;
       setTurned((now) => (on ? [...now, c.id] : now.filter((id) => id !== c.id)));
-    }} />{c.direction === "rtl" ? t("Read from right to left, as on the other PanelGlide") : t("Read from left to right, as on the other PanelGlide")}
+    }} /><span>{c.direction === "rtl" ? t("Read from right to left, as on the other PanelGlide") : t("Read from left to right, as on the other PanelGlide")}</span>
       {c.chosen && <small>{t("Someone chose another direction for it here.")}</small>}</label>
   );
   return (

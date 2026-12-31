@@ -77,6 +77,7 @@ def test_the_reading_direction(page, server, width):
     expect(box).to_be_checked()
     page.screenshot(path=f"run/panels-direction-{width}.png", full_page=True)
     assert soon(lambda: apart(part, "li small", "li label") and page.evaluate("document.documentElement.scrollWidth") <= width)
+    assert soon(lambda: box.bounding_box()["y"] < part.locator("li label span").bounding_box()["y"] + 24)      # the text is beside the box
     box.uncheck()
     expect(button(part, "Import 0 comics")).to_be_disabled()
     box.check()
