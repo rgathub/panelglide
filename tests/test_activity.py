@@ -117,7 +117,7 @@ def test_it_does_not_grow_without_end(store, monkeypatch):
     kept = audit.entries(store)
     assert [e["about"] for e in kept if e["action"] == "trash"] == list("87654")
     assert [e["about"] for e in kept if e["action"] == audit.FAILED] == list("876")
-    assert [e["about"] for e in kept if e["action"] in audit.OWN] == list("8765")
+    assert [e["about"] for e in kept if e["action"] in audit.OWN] == [*"876", None]       # what another user did stays
 
 
 def test_what_it_writes_about_is_done_also_when_it_cannot_write(client, store):

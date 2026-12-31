@@ -611,3 +611,17 @@ def test_the_worker_and_an_import_never_write_at_once(here, there, monkeypatch):
     there.take(here.file())
     there.store.set_direction(there.one()["id"], "rtl")
     assert len(held) == 3
+
+
+def test_a_comic_whose_pages_take_too_long_is_left_out(here, there, monkeypatch):
+    another_scan(there)
+    one, found = there.one()["id"], there.look(here.file())
+
+    def never(self, comic, names, read=True):
+        raise exchange.Damaged("damaged")
+    with monkeypatch.context() as m:
+        m.setattr(exchange.Exchange, "fits", lambda *_: True)
+        m.setattr(exchange.Exchange, "shapes", never)
+        answer = there.client.post(f"/api/panels/files/{found['id']}", json={"confirmed": [{"entry": 0, "comic": one}]})
+    assert answer.status_code == 200 and answer.json() == {"comics": 0} and there.pages() is None
+    assert there.take(here.file(), [{"entry": 0, "comic": one}])[1] == 1 and there.pages()

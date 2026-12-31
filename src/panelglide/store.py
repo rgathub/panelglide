@@ -12,8 +12,9 @@ from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
 from . import details, keys, names
-from .access import rule
+from .access import limited, rule
 from .accounts import ADMIN, STANDARD, hashed, made_up, runs
+from .busy import Turns
 from .finders import DONE_BY, OWN, SURENESS, by
 from .order import order
 from .shelves import alike, folded, series_key
@@ -353,7 +354,7 @@ TO_VERSION_39 = "ALTER TABLE keys ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;" 
 TO_VERSION_40 = "CREATE TABLE IF NOT EXISTS sync_marks (id TEXT PRIMARY KEY, key_id TEXT NOT NULL, at REAL NOT NULL, marks BLOB NOT NULL);"      # what an app knew
 TO_VERSION_41 = "CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, action TEXT NOT NULL, who TEXT, key TEXT, about TEXT, count INTEGER NOT NULL DEFAULT 1, place TEXT);"      # what admins can look up, see audit.py
 TO_VERSION_42 = "CREATE TABLE IF NOT EXISTS matched (comic_id TEXT PRIMARY KEY, provider TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL);"
-LISTING = threading.Lock()     # several long lists at the same time take far longer than one after the other
+LISTING = Turns(1, 30, 20)     # several long lists at the same time take far longer than one after the other. Only some wait, as the threads they wait in are needed by all others
 MOST_FILTERS = 50
 MOST_BOOKMARKS, MOST_BOOKMARKS_IN_ALL = 2000, 50_000        # of one user, in one title and in all
 MOST_COLLECTIONS, MOST_GAPS = 500, 50_000       # of one user
@@ -420,6 +421,7 @@ class Store:
         self.panels.mkdir(parents=True, exist_ok=True)
         self.given = self.data / "given"
         self.file = self.data / "panelglide.db"
+        self.unreadable = {}        # fingerprints of files whose ComicInfo.xml cannot be read, and until when they are left alone
         self.arriving = set()       # uploads that are being added, as (library, path). Scans leave them alone
         self._prepare()
 
@@ -725,7 +727,7 @@ class Store:
     def outline(self, user, library=None):
         """Every comic the user may see, in the order of `library`, with only what `shelves.outline` needs: in a large library all the rest takes long to read."""
         allowed, values = rule(user, library)
-        with LISTING, self.db() as db:
+        with LISTING.turn(), self.db() as db:
             rows = [dict(r) for r in db.execute(
                 "SELECT c.id, c.library, c.title, c.series, c.series_index, c.added, c.missing, p.page, p.updated, p.started, p.finished FROM comics c "
                 f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? WHERE {allowed} ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], *values))]
@@ -740,7 +742,7 @@ class Store:
         allowed, values = rule(user, library)
         if only is not None:
             allowed, values = f"c.id IN ({','.join('?' * len(only))}) AND {allowed}", [*only, *values]
-        with nullcontext() if beside or only is not None else LISTING, self.db() as db:
+        with nullcontext() if beside or only is not None else LISTING.turn(), self.db() as db:
             if beside:
                 key = series_key(beside["series"])
                 spelled = [r[0] for r in db.execute("SELECT DISTINCT series FROM comics WHERE library=?", (beside["library"],)) if key and series_key(r[0]) == key]
@@ -765,7 +767,10 @@ class Store:
             asked = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='splitting:' AND key<'splitting;'")}
             opened = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='columns:' AND key<'columns;'")}
             ignored = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='ignored:' AND key<'ignored;'")}
+        some = limited(user)
         for r in rows:
+            if some and r["uploaded"]:      # it counts for who sees it, but can be from a copy that they do not see
+                r["age_set"] = None
             if r["splits"]:
                 least = _asked(asked.get(r["library"]), by(r["finder"]))
                 r["unsure_pages"] -= sum(_split(sure, least) for sure in json.loads(r["splits"]))

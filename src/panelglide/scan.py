@@ -15,7 +15,7 @@ from pathlib import Path
 from . import __version__
 from .access import rule
 from .accounts import runs
-from .archive import ArchiveError, read_comicinfo
+from .archive import ArchiveError, read_comicinfo, there
 from .codes import isbn, language
 from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, look_again, no_author, write
 from .epub import closed, is_one, look
@@ -477,16 +477,25 @@ def _set_kind(db, comic_id, entry, before):
         db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0, splits=NULL, finder=NULL WHERE id=?", (entry["chapters"], comic_id))
 
 
+AGAIN = 6 * 3600       # seconds until a file whose details could not be read is opened again, as the computer can only have been busy
+
+
 def _info(store, path, mark):
     """The ComicInfo.xml details of this file. The archive is only opened for a file not seen before, or changed."""
     with store.db() as db:
         row = db.execute("SELECT found FROM comic_info WHERE fingerprint=?", (mark,)).fetchone()
     if row:
         return json.loads(row[0])
+    left = time.monotonic() < store.unreadable.get(mark, 0)
     try:
+        if left:
+            raise ArchiveError
         found = comicinfo(read_comicinfo(path))
     except (ArchiveError, OSError) as e:
-        log.warning("no ComicInfo.xml read from %s: %s", path.name, e)
+        if not left:
+            log.warning("no ComicInfo.xml read from %s: %s", path.name, str(e) or type(e.__cause__ or e).__name__)
+            if isinstance(e, ArchiveError) and there(path):     # damaged, which can take a minute to find out. A share that is away is tried again by the next scan
+                store.unreadable[mark] = time.monotonic() + AGAIN
         with store.db() as db:      # not kept, so it is tried again. Until then its age rating stays, as that decides who sees it
             age = db.execute("SELECT max(age) FROM comics WHERE fingerprint=?", (mark,)).fetchone()[0]
         return {"unread": True} if age is None else {"unread": True, "age": age}

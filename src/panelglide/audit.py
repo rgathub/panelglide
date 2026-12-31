@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 
 log = logging.getLogger(__name__)
 KEPT = 90 * 24 * 3600
-MOST, MOST_OWN, MOST_FAILED = 50_000, 10_000, 2000
+MOST, MOST_OWN, MOST_FAILED = 50_000, 50_000, 10_000
 NAMED = 300     # letters
 TROUBLE = sqlite3.Error, UnicodeError       # the latter for half a character, which JSON can hold and the database not
 FAILED = "sign-in-failed"
@@ -104,10 +104,13 @@ def record(store, action, *, who=None, key=None, about=None, count=1, place=None
             db.execute("INSERT INTO activity (at, action, who, key, about, count, place) VALUES (?,?,?,?,?,?,?)",
                        (now, action, who, key, about, count, place))
             db.execute("DELETE FROM activity WHERE at<?", (now - KEPT,))
-            # Each kind is counted apart, so that nobody who is not an admin can push out what the others did
+            # Each kind is counted apart. Where there is too much, what goes is the oldest of who has the most, so that nobody can push out what the others did
             own = ",".join(f"'{a}'" for a in OWN)
-            for some, most in ((f"='{FAILED}'", MOST_FAILED), (f" IN ({own})", MOST_OWN), (f" NOT IN ('{FAILED}',{own})", MOST)):
-                db.execute(f"DELETE FROM activity WHERE action{some} AND id<=(SELECT id FROM activity WHERE action{some} ORDER BY id DESC LIMIT 1 OFFSET ?)", (most,))
+            some, most = (f"='{FAILED}'", MOST_FAILED) if action == FAILED else (f" IN ({own})", MOST_OWN) if action in OWN else (f" NOT IN ('{FAILED}',{own})", MOST)
+            by = "place" if action == FAILED else "who"
+            for _ in range(db.execute(f"SELECT count(*) FROM activity WHERE action{some}").fetchone()[0] - most):
+                full = db.execute(f"SELECT {by} FROM activity WHERE action{some} GROUP BY {by} ORDER BY count(*) DESC, min(id) LIMIT 1").fetchone()[0]
+                db.execute(f"DELETE FROM activity WHERE id=(SELECT min(id) FROM activity WHERE action{some} AND {by} IS ?)", (full,))
     except TROUBLE:
         log.exception("cannot write to the activity log")
 

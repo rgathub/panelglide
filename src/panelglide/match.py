@@ -11,7 +11,7 @@ from urllib.parse import quote, urlencode
 from . import fetch
 from .codes import isbn, language
 from .details import CREATORS
-from .scan import plain
+from .scan import MOST_LETTERS, MOST_NAMES, plain
 
 ROLES = {"writer": "Writer", "script": "Writer", "story": "Writer", "plot": "Writer", "penciller": "Penciller",
          "penciler": "Penciller", "artist": "Penciller", "inker": "Inker", "inks": "Inker", "colorist": "Colorist",
@@ -86,12 +86,23 @@ def _named(credits):
     return list(dict.fromkeys(name for c in credits or [] if (name := " ".join(str(c.get("name") or "").split()))))
 
 
+def _said(value):
+    """A text or a number of theirs, as long as Edit details takes it, and without halves of letters, which nothing can store."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return ""
+    return " ".join(str(value)[:MOST_LETTERS].encode("utf-8", "replace").decode().split())
+
+
+def _all_said(values):
+    return list(filter(None, map(_said, list(values)[:MOST_NAMES])))
+
+
 def _result(provider, key, *, title="", series="", number=None, year=None, publisher="", description="", authors=(),
             roles=(), genres=(), cover=None, full=True, characters=(), teams=(), arcs=(), spoken="", number13=""):
-    return {"provider": provider, "id": str(key), "title": title or "", "series": series or "", "series_index": number,
-            "year": year, "publisher": publisher or "", "description": plain(description or ""), "authors": list(authors),
-            "roles": list(roles), "genres": list(genres), "characters": list(characters), "teams": list(teams), "arcs": list(arcs),
-            "language": language(spoken), "isbn": isbn(number13), "cover": _https(cover), "full": full}
+    return {"provider": provider, "id": str(key), "title": _said(title), "series": _said(series), "series_index": number,
+            "year": year, "publisher": _said(publisher), "description": plain(description if isinstance(description, str) else "").encode("utf-8", "replace").decode(), "authors": _all_said(authors),
+            "roles": [[said, role] for name, role in list(roles)[:MOST_NAMES] if (said := _said(name))], "genres": _all_said(genres), "characters": _all_said(characters), "teams": _all_said(teams),
+            "arcs": _all_said(arcs), "language": language(spoken), "isbn": isbn(number13), "cover": _https(cover), "full": full}
 
 
 class Providers:

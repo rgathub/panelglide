@@ -45,7 +45,9 @@ def _public(address):
 
 
 def _near(address):
-    """Whether this IPv6 address is in the network that the server itself is in. At home, what is there has addresses of the internet too."""
+    """Whether this IPv6 address is in the network that the server itself is in. At home, what is there has addresses of the internet too.
+
+    None if nobody can tell, as in a container that has only an address of its own network."""
     if ":" not in address:
         return False
     try:
@@ -54,6 +56,8 @@ def _near(address):
             own = s.getsockname()[0].split("%")[0]
     except OSError:
         return False
+    if not ipaddress.ip_address(own).is_global:
+        return None
     return ipaddress.ip_address(address.split("%")[0]) in ipaddress.ip_network((own, HOME), strict=False)
 
 
@@ -65,10 +69,16 @@ def _addresses(host, port, resolve, allow):
     addresses = list(dict.fromkeys(info[4][0] for info in found))
     if not addresses:
         raise FetchError(f"{host} could not be found")
+    sure = []
     for address in addresses:
-        if address not in allow and (not _public(address) or _near(address)):
+        near = address not in allow and (not _public(address) or _near(address))
+        if near:
             raise FetchError(f"{host} is not on the internet, so it is not fetched")
-    return addresses
+        if near is not None:
+            sure.append(address)
+    if not sure:
+        raise FetchError(f"{host} has only an IPv6 address, and whether that is on the internet cannot be told from here, so it is not fetched")
+    return sure
 
 
 class _Pinned(http.client.HTTPSConnection):

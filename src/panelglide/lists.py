@@ -71,6 +71,7 @@ class Titles:
     def __init__(self, db, user):
         allowed, values = rule(user)
         self.issues, self.alone, keys = defaultdict(list), defaultdict(list), {}
+        self.known = {}     # a list can name the same one thousands of times
         for r in db.execute(f"SELECT c.id, c.title, c.series, c.series_index, c.year FROM comics c WHERE c.missing=0 AND {allowed} ORDER BY c.path", values):
             if not r["series"]:
                 self.alone[_key(r["title"])].append(r["id"])
@@ -84,6 +85,12 @@ class Titles:
 
     def find(self, entry):
         """`sure`, `unsure` or `missing`, and the titles it can be, the most likely first."""
+        which = tuple(entry[part] for part in PARTS)
+        if which not in self.known:
+            self.known[which] = self._find(entry)
+        return self.known[which]
+
+    def _find(self, entry):
         key, number, year, volume = _key(entry["series"]), _number(entry["number"]), _year(entry["year"]), _year(entry["volume"])
         found = self.issues.get((key, number), []) if number is not None or not entry["number"] else []
         if not entry["number"] and (alone := self.alone.get(key)):
