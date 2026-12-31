@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from .access import rule
 from .answers import UNSAFE
-from .archive import ArchiveError, _member, _zip, checksums, read_page, shape
+from .archive import ArchiveError, _member, _zip, checksums, read_page, shape, there
 from .checkup import bare
 from .finders import DONE_BY
 from .order import order
@@ -41,7 +41,7 @@ MAX_DIRECTORY = 16 * MB     # of the list of them
 MAX_PAGES = 10_000
 MAX_BOXES = 250_000         # of one comic
 MAX_PARTS = 10 * MAX_BOXES      # objects, lists and values in it
-LONG, LONG_FAILED = 300, 60     # seconds for the shapes of the pages of one comic, and how much of it for pages that cannot be read
+LONG = 60                   # seconds for the pages of one comic that cannot be read. After that it is left out
 KEPT = 24 * 3600            # seconds that a file waits for its import
 SAMPLES = 5                 # pages whose shape is compared before a comic with other pages is suggested
 TRIES = 3
@@ -228,6 +228,10 @@ def _called(title, authors, series, number):
     return bare(title), frozenset(map(bare, authors)), bare(series), number
 
 
+class Damaged(Exception):
+    """The pages of a comic that cannot be read take too long. Only for the log."""
+
+
 class Exchange:
     """Files with panels that were sent here, and what they are for."""
 
@@ -376,18 +380,23 @@ class Exchange:
         if len(names) != len(pages):
             return False
         at = sorted({round(i * (len(pages) - 1) / (SAMPLES - 1)) for i in range(SAMPLES)})
-        shapes = self.shapes(comic, [names[i] for i in at])
+        try:
+            shapes = self.shapes(comic, [names[i] for i in at])
+        except Damaged:
+            return False
         return all(_alike(shapes[names[i]], (pages[i].width, pages[i].height)) for i in at)
 
     def shapes(self, comic, names, read=True):
-        """Width and height of these pages, from when the panels were found, or from the pages themselves. Without `read`, only those that are known."""
+        """Width and height of these pages, from when the panels were found, or from the pages themselves. Without `read`, only those that are known.
+
+        Raises Damaged if pages that cannot be read take too long."""
         kept = self.store.kept_panels(comic)
         known = {p["name"]: (p["width"], p["height"]) for p in kept[0]["pages"]} if kept else {}
         looked = self.sizes.pop(comic["fingerprint"], {})
         self.sizes[comic["fingerprint"]] = looked
         for old in list(self.sizes)[:-REMEMBERED]:
             self.sizes.pop(old, None)
-        began, failed = time.monotonic(), 0
+        failed = 0
 
         def size(name):
             nonlocal failed
@@ -395,19 +404,17 @@ class Exchange:
                 return known[name]
             if name in looked:
                 return looked[name]
-            now = time.monotonic()
-            if now - began > LONG or failed > LONG_FAILED:      # not kept: another try can go on from here
-                return 0, 0
+            if failed > LONG:
+                raise Damaged("too many pages cannot be read")
+            now, path = time.monotonic(), self.folders.path(comic)
             try:
-                looked[name] = shape(read_page(self.folders.path(comic), name))
-            except ArchiveError:
-                looked[name] = 0, 0
-            except OSError:
+                looked[name] = shape(read_page(path, name))
+                return looked[name]
+            except (ArchiveError, OSError) as e:
+                failed += time.monotonic() - now
+                if isinstance(e, ArchiveError) and there(path):      # else a share that is away, which can come back
+                    looked[name] = 0, 0
                 return 0, 0
-            finally:
-                if looked.get(name, (0, 0)) == (0, 0):
-                    failed += time.monotonic() - now
-            return looked[name]
         return {name: size(name) for name in names if read or name in known}
 
     def plan(self, comic, one, how, look=False, was=None):
@@ -514,23 +521,30 @@ class Exchange:
             for comic in comics if one else ():
                 if comic["id"] in changed or how == "name" and (number, comic["id"]) not in confirmed:
                     continue
-                was = None
-                for _ in range(TRIES):      # the worker can finish it at this moment, or a scan find another file
-                    now = self.store.comic(comic["id"])
-                    if not now or now["missing"] or now["fingerprint"] != comic["fingerprint"]:
-                        break
-                    plan = self.plan(now, one, how, was=was)
-                    if comic["id"] in directions and one.direction != now["direction"] and plan["matched"]:
-                        self.store.set_direction(comic["id"], one.direction)
-                        changed[comic["id"]], was = now, now["direction"]
-                        now = self.store.comic(comic["id"])
-                        plan = self.plan(now, one, how, was=was)
-                    if not plan["changes"]:
-                        break
-                    if self.store.take_panels(now, plan):
-                        changed[comic["id"]] = now
-                        break
-                else:
-                    log.warning("cannot import the panels of %s, as it keeps changing", comic["path"])
+                try:
+                    self._save(comic, one, how, comic["id"] in directions, changed)
+                except Damaged as e:
+                    log.warning("cannot import the panels of %s: %s", comic["path"], e)
         self.forget(key)
         return list(changed.values())
+
+    def _save(self, comic, one, how, turn, changed):
+        """Import the panels of this one, and note it in `changed`."""
+        was = None
+        for _ in range(TRIES):      # the worker can finish it at this moment, or a scan find another file
+            now = self.store.comic(comic["id"])
+            if not now or now["missing"] or now["fingerprint"] != comic["fingerprint"]:
+                break
+            plan = self.plan(now, one, how, was=was)
+            if turn and one.direction != now["direction"] and plan["matched"]:
+                self.store.set_direction(comic["id"], one.direction)
+                changed[comic["id"]], was = now, now["direction"]
+                now = self.store.comic(comic["id"])
+                plan = self.plan(now, one, how, was=was)
+            if not plan["changes"]:
+                break
+            if self.store.take_panels(now, plan):
+                changed[comic["id"]] = now
+                break
+        else:
+            log.warning("cannot import the panels of %s, as it keeps changing", comic["path"])

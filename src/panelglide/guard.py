@@ -43,7 +43,9 @@ class Measured:
         self.app, self.signed_in = app, signed_in
 
     async def __call__(self, scope, receive, send):
-        size, known, path, more, began = 0, False, scope.get("path"), True, time.monotonic()
+        size, known, path, began = 0, False, scope.get("path"), time.monotonic()
+        # Without either of these nothing comes, and an answer that takes long to begin must not end here
+        more = any(name.lower() == b"transfer-encoding" or name.lower() == b"content-length" and value.strip() != b"0" for name, value in scope.get("headers", ()))
         most = self.LARGER.get(path) or (self.TEXT if path not in self.LONG and any(
             name.lower() == b"content-type" and b"json" in value.lower() for name, value in scope.get("headers", ())) else self.MOST)
 

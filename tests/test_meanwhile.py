@@ -238,7 +238,7 @@ def test_one_user_cannot_push_out_what_others_did(store, monkeypatch):
         audit.record(store, audit.FAILED, about="ann", place="192.0.2.2")
     kept = audit.entries(store)
     assert [e["about"] for e in kept if e["action"] == "trash"] == ["Good"]
-    assert sum(e["action"] == "details" for e in kept) == 4
+    assert [e["about"] for e in kept if e["action"] == "details"] == [str(n) for n in range(39, 20, -1)]      # all that there is room for
     assert sum(e["action"] == audit.FAILED and e["place"] == "192.0.2.1" for e in kept) == 1
 
 
@@ -360,7 +360,7 @@ def test_a_body_that_never_comes_is_given_up_on(monkeypatch):
     async def gone():
         await asyncio.sleep(.6)
         return {"type": "http.disconnect"}
-    scope = {"type": "http", "path": "/api/login", "headers": []}
+    scope = {"type": "http", "path": "/api/login", "headers": [(b"content-length", b"9")]}
     with pytest.raises(HTTPException) as e:
         asyncio.run(Measured(app, lambda request: None)(scope, receive, None))
     assert e.value.status_code == 408
@@ -368,6 +368,13 @@ def test_a_body_that_never_comes_is_given_up_on(monkeypatch):
     async def whole(scope, receive, send):
         await receive()
         heard.append(await receive())       # that they are gone may take longer
+    slow = {**scope, "path": "/api/comics/x/file"}
+
+    async def file(scope, receive, send):       # it takes long to make, and sends nothing until then
+        await asyncio.sleep(.5)
+        heard.append(await receive())
+    asyncio.run(Measured(file, lambda request: None)({**slow, "headers": []}, gone, None))
+    assert heard.pop() == {"type": "http.disconnect"}
     parts = iter([{"type": "http.request", "body": b"", "more_body": False}])
 
     async def then():

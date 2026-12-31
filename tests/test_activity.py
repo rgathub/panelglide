@@ -106,7 +106,6 @@ def test_in_parts_and_by_what_it_is_about(client, store):
 def test_it_does_not_grow_without_end(store, monkeypatch):
     monkeypatch.setattr(audit, "MOST", 5)
     monkeypatch.setattr(audit, "MOST_OWN", 4)
-    monkeypatch.setattr(audit, "BY_ONE", 1)
     monkeypatch.setattr(audit, "MOST_FAILED", 3)
     with store.db() as db:
         db.execute("INSERT INTO activity (at, action) VALUES (?, 'trash')", (time.time() - audit.KEPT - 5,))
@@ -118,7 +117,7 @@ def test_it_does_not_grow_without_end(store, monkeypatch):
     kept = audit.entries(store)
     assert [e["about"] for e in kept if e["action"] == "trash"] == list("87654")
     assert [e["about"] for e in kept if e["action"] == audit.FAILED] == list("876")
-    assert [e["about"] for e in kept if e["action"] in audit.OWN] == list("8765")
+    assert [e["about"] for e in kept if e["action"] in audit.OWN] == [*"876", None]       # what another user did stays
 
 
 def test_what_it_writes_about_is_done_also_when_it_cannot_write(client, store):

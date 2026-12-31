@@ -421,7 +421,7 @@ class Store:
         self.panels.mkdir(parents=True, exist_ok=True)
         self.given = self.data / "given"
         self.file = self.data / "panelglide.db"
-        self.unreadable = set()     # fingerprints of files whose ComicInfo.xml cannot be read, until the app starts anew
+        self.unreadable = {}        # fingerprints of files whose ComicInfo.xml cannot be read, and until when they are left alone
         self.arriving = set()       # uploads that are being added, as (library, path). Scans leave them alone
         self._prepare()
 

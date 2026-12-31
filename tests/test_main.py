@@ -85,6 +85,14 @@ def test_each_line_of_the_log_has_its_time_and_level(start, level):
     assert any("INFO    uvicorn: " in line for line in lines) == (level == "info")
 
 
+def test_who_never_says_what_they_want_is_hung_up_on(start):
+    port = free_port()
+    answering(start(PORT=port), port)
+    with socket.create_connection(("127.0.0.1", port), timeout=45) as s:
+        s.sendall(b"GET / HT")
+        assert s.recv(9) == b""
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such signals")
 @pytest.mark.parametrize("how, code", [("SIGTERM", 0), ("SIGKILL", -9)])
 def test_the_worker_ends_with_the_app(start, how, code):

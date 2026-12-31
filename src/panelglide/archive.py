@@ -51,6 +51,15 @@ def _is_zip(path):
     raise ArchiveError(f"not a ZIP or RAR archive: {path}")
 
 
+def there(path):
+    """Whether this file can be opened. 7-Zip says the same of one that is damaged and one on a share that is away."""
+    try:
+        with open(path, "rb") as f:
+            return bool(f.read(1))
+    except OSError:
+        return False
+
+
 def _seven_zip():
     for name in ("7z", "7zz"):
         if found := shutil.which(name):

@@ -2,6 +2,7 @@
 import io
 import json
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -111,9 +112,28 @@ def test_pages_that_cannot_be_read_have_an_end(pages, monkeypatch):
         raise ArchiveError("damaged")
     monkeypatch.setattr(exchange, "read_page", slow)
     monkeypatch.setattr(exchange.time, "monotonic", lambda: now[0])
-    assert set(pages.shapes(pages.comic, NAMES).values()) == {(0, 0)} and len(pages.opened) == 2
-    pages.shapes(pages.comic, NAMES[:2])
-    assert len(pages.opened) == 2
+    with pytest.raises(exchange.Damaged):
+        pages.shapes(pages.comic, NAMES)
+    assert len(pages.opened) == 2 and set(pages.shapes(pages.comic, NAMES[:2]).values()) == {(0, 0)} and len(pages.opened) == 2
+
+
+def test_slow_pages_that_can_be_read_are_all_read(pages, monkeypatch):
+    now = [0]
+
+    def slow(path, name, real=exchange.read_page):
+        now[0] += 400
+        return real(path, name)
+    monkeypatch.setattr(exchange, "read_page", slow)
+    monkeypatch.setattr(exchange.time, "monotonic", lambda: now[0])
+    assert set(pages.shapes(pages.comic, NAMES).values()) == {(900, 1200)}
+
+
+def test_pages_on_a_share_that_is_away_are_tried_again(pages, monkeypatch):
+    with monkeypatch.context() as m:
+        m.setattr(exchange, "there", lambda path: False)
+        m.setattr(exchange, "shape", lambda data: (_ for _ in ()).throw(ArchiveError("7-Zip failed")))
+        assert set(pages.shapes(pages.comic, NAMES).values()) == {(0, 0)}
+    assert set(pages.shapes(pages.comic, NAMES).values()) == {(900, 1200)}
 
 
 def test_a_list_that_names_one_title_very_often(store, monkeypatch):
@@ -140,11 +160,18 @@ def test_a_comicinfo_that_cannot_be_read_is_tried_once(store, tmp_path, monkeypa
     for _ in range(3):
         scan(store, tmp_path)
     assert len(asked) == 1
-    store.unreadable.clear()
+    later = time.monotonic() + scanning.AGAIN + 1
+    monkeypatch.setattr(scanning, "time", SimpleNamespace(time=time.time, monotonic=lambda: later))
     trouble[:] = [OSError("away")]      # a share, which can come back
     for _ in range(2):
         scan(store, tmp_path)
     assert len(asked) == 3
+    with monkeypatch.context() as m:
+        m.setattr(scanning, "there", lambda path: False)
+        trouble[:] = [ArchiveError("7-Zip failed")]     # as it says of a RAR file on such a share
+        for _ in range(2):
+            scan(store, tmp_path)
+    assert len(asked) == 5
     trouble.clear()
     scan(store, tmp_path)
     assert "X" in rows(store)
