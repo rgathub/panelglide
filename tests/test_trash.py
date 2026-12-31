@@ -638,3 +638,21 @@ def test_the_tags_come_back_when_the_file_was_there_again_meanwhile(app, store, 
     scanned(store, library)
     back = next(r["id"] for r in rows(store).values() if r["path"].startswith(FOLDER) and not r["missing"])
     assert tagged(back) == [tag]
+
+
+def test_the_tags_come_back_when_the_file_was_sent_to_another_library_meanwhile(app, store, key, at, library):
+    """The title itself went there. The one that comes back is a new one, and would be open to whom its tags hide it from."""
+    (library.parent / "other").mkdir()
+    (library.parent / "other" / "notes.txt").write_text("not empty")
+    other = app.post("/api/libraries", json={"folder": "other", "name": "Other"}).json()["id"]
+    tag = app.post("/api/tags", json={"name": "Adults"}).json()["id"]
+    assert app.put(f"/api/tags/{tag}/comics", json={"comics": [key], "tagged": True}).status_code == 204
+    file = (at / "Title - Someone.cbz").read_bytes()
+    move(app, key)
+    assert send(app, "Again.cbz", file, library=other).json()["id"] == key
+    app.post("/api/trash/back", json={"keys": [left(app)[0]["key"]]})
+    scanned(store, library)
+    back = next(r["id"] for r in rows(store).values() if r["path"].startswith(FOLDER) and not r["missing"])
+    assert back != key
+    with store.db() as db:
+        assert [r[0] for r in db.execute("SELECT tag_id FROM tagged WHERE comic_id=?", (back,))] == [tag]

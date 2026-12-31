@@ -124,6 +124,7 @@ def _stars(text, most):
 COLUMN = "calibre:user_metadata"
 MOST_COLUMNS, LONGEST = 30, 200
 MOST_NAMES = 1000       # authors, tags and such of one title
+MOST_LETTERS = 500      # of a title or a name, as in Edit details
 MOST_EXACT = 2 ** 53        # beyond this a browser rounds
 EXTRAS = ("published", "sorts", "own", "more")      # what is only shown, and never corrected
 
@@ -180,6 +181,10 @@ def _json(text):
         return None
 
 
+def _cut(name):
+    return name.strip()[:MOST_LETTERS].strip()
+
+
 def comicinfo(data):
     """The details in a ComicInfo.xml, only those it has. Empty when it is broken, or could be an attack."""
     try:
@@ -191,14 +196,14 @@ def comicinfo(data):
     values = {e.tag.rsplit("}", 1)[-1]: (e.text or "").strip() for e in root}
 
     def split(*names):
-        return list(dict.fromkeys(p.strip() for n in names for p in values.get(n, "").split(",") if p.strip()))[:MOST_NAMES]
+        return list(dict.fromkeys(_cut(p) for n in names for p in values.get(n, "").split(",") if p.strip()))[:MOST_NAMES]
 
     found = {}
     for key, name in (("title", "Title"), ("series", "Series"), ("publisher", "Publisher")):
         if values.get(name):
-            found[key] = values[name]
+            found[key] = _cut(values[name])
     if "publisher" not in found and values.get("Imprint"):
-        found["publisher"] = values["Imprint"]
+        found["publisher"] = _cut(values["Imprint"])
     try:
         number = float(values.get("Number", ""))
         if math.isfinite(number):
@@ -216,7 +221,7 @@ def comicinfo(data):
             found[key] = names
     numbers = [n.strip()[:20] for n in values.get("StoryArcNumber", "").split(",")]
     if any(numbers) and len(numbers) == len(values.get("StoryArc", "").split(",")):
-        found["arc_numbers"] = {arc.strip(): n for arc, n in zip(values["StoryArc"].split(","), numbers) if arc.strip() and n}
+        found["arc_numbers"] = {_cut(arc): n for arc, n in zip(values["StoryArc"].split(","), numbers) if arc.strip() and n}
     if code := language(values.get("LanguageISO")):
         found["language"] = code
     if number := isbn(values.get("GTIN")):
@@ -329,8 +334,8 @@ def _package(root):
     """The details in the package of a book, which is what a metadata.opf is."""
     found = {}
 
-    def texts(tag):
-        return [e.text.strip() for e in root.iter(DC + tag) if e.text and e.text.strip()][:MOST_NAMES]
+    def texts(tag, cut=_cut):
+        return [cut(e.text) for e in root.iter(DC + tag) if e.text and e.text.strip()][:MOST_NAMES]
 
     metas = {e.get("name"): e.get("content") for e in root.iter(OPF + "meta")}
     if titles := texts("title"):
@@ -339,7 +344,7 @@ def _package(root):
         creators = [c for c in creators if c != "Unknown"]  # what Calibre writes when there is none
         found["authors"], found["creators"] = ", ".join(creators), creators
     found["labels"] = list(dict.fromkeys(texts("subject")))     # Calibre calls them tags
-    found["description"] = "\n\n".join(filter(None, map(plain, texts("description")[:1])))
+    found["description"] = "\n\n".join(filter(None, map(plain, texts("description", str.strip)[:1])))
     found["publisher"] = next(iter(texts("publisher")), "")
     # Calibre writes the year 101 for an unknown date
     if (year := re.match(r"\d{4}", next(iter(texts("date")), ""))) and int(year[0]) >= 1000:
@@ -358,7 +363,7 @@ def _package(root):
             ids.setdefault(scheme[:LONGEST], text[:LONGEST])
     if ids:
         found["ids"] = ids
-    creators = [(e.text.strip(), (e.get(OPF + "file-as") or "").strip()) for e in root.iter(DC + "creator") if e.text and e.text.strip()]
+    creators = [(_cut(e.text), (e.get(OPF + "file-as") or "").strip()) for e in root.iter(DC + "creator") if e.text and e.text.strip()]
     if creators and creators[0][1]:       # Calibre writes that of all authors together at each
         together = creators[0][1].split(" & ")
         each = together if len(together) == len(creators) else [how for _, how in creators] if len(creators) == 1 or len({how for _, how in creators}) > 1 else []
@@ -373,14 +378,14 @@ def _package(root):
     if stars := _stars(metas.get("calibre:rating"), 10):
         found["stars"] = stars
     if series := metas.get("calibre:series"):
-        found["series"] = series
+        found["series"] = _cut(series)
         try:
             number = float(metas.get("calibre:series_index"))
             found["series_index"] = number if math.isfinite(number) else None
         except (TypeError, ValueError):
             found["series_index"] = None
     elif (series := next((e for e in root.iter(OPF + "meta") if e.get("property") == "belongs-to-collection" and (e.text or "").strip()), None)) is not None:
-        found["series"], found["series_index"] = series.text.strip(), None
+        found["series"], found["series_index"] = _cut(series.text), None
         of = f"#{series.get('id')}"
         for e in root.iter(OPF + "meta"):
             if e.get("property") == "group-position" and e.get("refines") == of and re.fullmatch(r"\s*\d{1,6}(\.\d+)?\s*", e.text or ""):
@@ -644,9 +649,9 @@ def _put(db, library, entry, before, stale=None, after=lambda db, comic_id: None
         _set_kind(db, comic_id, entry, None)
         # The admin rated this same file before, as another copy or one that was deleted
         db.execute("UPDATE comics SET age_set=(SELECT max(age_set) FROM comics WHERE size=:size AND fingerprint=:fingerprint) WHERE id=:id", values)
-        if stale is None:       # nor does it lose its tags, such as one from the trash whose file was sent again. An upload would tell of a hidden copy
+        if stale is None:       # nor its tags, which can hide it: such as one from the trash whose file was sent again, also to another library. An upload would tell of a hidden copy
             db.execute("INSERT OR IGNORE INTO tagged (tag_id, comic_id) SELECT t.tag_id, :id FROM tagged t JOIN comics c ON c.id=t.comic_id "
-                       "WHERE c.size=:size AND c.fingerprint=:fingerprint AND c.library=:library", values)
+                       "WHERE c.size=:size AND c.fingerprint=:fingerprint", values)
     _save_lists(db, comic_id, entry)
     look_again(db, comic_id)
     after(db, comic_id)

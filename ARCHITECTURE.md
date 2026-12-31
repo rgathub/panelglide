@@ -211,7 +211,7 @@ such as `panelglide-before-v26.db`, and then changes it step by step.
   uses. Genres, and the tags that files have (`labels` in the code), never decide access.
 - **Files are not trusted.** Pages, pictures and details have size limits. XML with a DOCTYPE
   is refused in `ComicInfo.xml` and `metadata.opf`. In an EPUB it may have one, but without
-  entities or defaults. RAR files are read by 7-Zip in its own
+  entities or defaults, and with few attributes. Names have at most 500 letters. RAR files are read by 7-Zip in its own
   process, with a time limit.
 - **Books are not trusted** either. `chapters.py` builds each chapter anew from an allowlist of
   elements and attributes: no scripts, styles, event handlers or addresses outside the book.

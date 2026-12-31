@@ -61,6 +61,7 @@ def _year(text):
 
 def _key(name):
     """A series whatever its spelling, without the year it began and an article."""
+    name = " ".join(name.split())       # the pattern is slow for a long gap
     return bare(re.sub(r"^the\s+", "", YEAR.sub("", name), flags=re.I) or name)
 
 

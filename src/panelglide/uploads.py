@@ -49,7 +49,10 @@ class Problem(Exception):
 
 
 def _bare(stem):
-    return re.sub(r"^[\s.]+|[\s.]+$", "", stem)
+    """Without the spaces and dots around it. From both ends, as looking for the last ones from the start is slow."""
+    for _ in range(2):
+        stem = re.sub(r"^[\s.]+", "", stem)[::-1]
+    return stem
 
 
 def clean_name(name):
