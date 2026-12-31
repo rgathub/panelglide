@@ -8,13 +8,15 @@ from functools import lru_cache
 
 from .access import file_name, rule
 from .accounts import runs
-from .archive import ArchiveError, list_pages, natural_key
+from .archive import ArchiveError, natural_key
+from .pages import page_names
 from .shelves import folded, series_key, series_name, steady
 from .store import LISTING
 
 PART = 50
 LONG = 200      # from here on a list asks for a letter first
 RECENT = 500
+MOST_WORDS = 50     # of a search
 LETTERS = {**{c: c.upper() for c in "abcdefghijklmnopqrstuvwxyz"}, "0": "0–9", "other": "Other"}
 
 
@@ -33,7 +35,7 @@ def count_pages(store, folders, comics, together=8):
     """How many pages each of these has, by fingerprint. It is kept, unless the file cannot be read, which has 0."""
     def count(c):
         try:
-            return len(list_pages(folders.path(c)))
+            return len(page_names(folders.path(c), c))
         except (ArchiveError, OSError):
             return 0
     found = {}
@@ -144,12 +146,16 @@ class Catalog:
 
     def search(self, words, library=None, kind=None, sort="title"):
         """Titles with all these words in their title, series or authors."""
-        words = folded(words).split()
+        words = list(dict.fromkeys(folded(words).split()))[:MOST_WORDS]
         names = "(SELECT group_concat(a.name, ' ') FROM comic_authors a WHERE a.comic_id=c.id)" if words else "NULL"     # which take half of the time
         with LISTING:
             rows = self._rows(f"c.id, c.title, c.series, c.kind, c.added, {names} AS names", library)
-            found = [r for r in rows if kind in (None, r["kind"]) and all(w in folded(f"{r['title']} {series_name(r['series'])} {r['names'] or ''}") for w in words)]
-            return [r["id"] for r in sorted(found, key=(lambda r: (-r["added"], r["id"])) if sort == "added" else lambda r: (_place(r["title"]), r["id"]))]
+
+        def has(r):
+            text = folded(f"{r['title']} {series_name(r['series'])} {r['names'] or ''}")
+            return all(w in text for w in words)
+        found = [r for r in rows if kind in (None, r["kind"]) and (not words or has(r))]
+        return [r["id"] for r in sorted(found, key=(lambda r: (-r["added"], r["id"])) if sort == "added" else lambda r: (_place(r["title"]), r["id"]))]
 
     def collections(self):
         """With only those comics that this catalog has."""

@@ -135,10 +135,11 @@ class _Spots(HTMLParser):
             self.waiting = []
 
 
-def whereabouts(path, made, spots):
+def whereabouts(path, made, spots, most=None):
     """The entry of the contents, and how far in the book, for each of these (chapter, paragraph, last paragraph on the screen).
 
-    None for a place that is not in the book. It agrees with what the reader shows."""
+    None for a place that is not in the book. It agrees with what the reader shows.
+    `read` is how many bytes of text were read for this, which is no more than `most` and one chapter."""
     table = contents(path, made)
     entries, sizes, places, read, starts, before, total = table["contents"], table["sizes"], [], {}, {}, {}, 0
     here = {}
@@ -147,9 +148,10 @@ def whereabouts(path, made, spots):
     with opened(path) as book:
         read_too = set()       # of a huge book not all, the last of the spots first: that is where the reader is
         for chapter in dict.fromkeys(chapter for chapter, _, _ in reversed(spots) if chapter < len(sizes)):
-            total += book.names[book.chapters[chapter]].file_size
-            if total > MAX_BOOK and read_too:
+            size = book.names[book.chapters[chapter]].file_size
+            if total + size > (MAX_BOOK if most is None else most) and read_too:
                 break
+            total += size
             read_too.add(chapter)
         for chapter, panel, upto in spots:
             if chapter >= len(sizes):
@@ -176,7 +178,7 @@ def whereabouts(path, made, spots):
             part = text.paragraphs.get(panel, (0, 0))[1] / text.letters if text.letters else 0
             places.append({"entry": entry, "title": entries[entry]["title"] if entry >= 0 else "",
                            "share": (sum(sizes[:chapter]) + sizes[chapter] * part) / (sum(sizes) or 1)})
-    return {"entries": len(entries), "places": places}
+    return {"entries": len(entries), "places": places, "read": total}
 
 
 class _Line(NamedTuple):

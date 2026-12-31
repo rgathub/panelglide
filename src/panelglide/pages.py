@@ -4,7 +4,10 @@ import io
 import logging
 import os
 import threading
+import time
 import uuid
+from collections import Counter
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -12,6 +15,7 @@ from PIL import Image, ImageOps
 
 from . import epub
 from .archive import MAX_PIXELS, ArchiveError, decode, list_pages, read_page
+from .busy import BUSY, Busy, Turns
 
 log = logging.getLogger(__name__)
 
@@ -22,12 +26,15 @@ PICTURE_WIDTH = 1600
 TOO_LARGE = f"This picture has more than {MAX_PIXELS // 1_000_000} megapixels. Choose a smaller one"
 
 
-DECODING = threading.Semaphore(2)       # a large one takes some hundred MB
+DECODING = Turns(2, 20, 6)       # a large one takes some hundred MB
+OPENING = threading.Semaphore(12)       # comics whose files are listed
+AGAIN = 600             # seconds until what could not be read is tried again
+SLOTS, FOR_ONE, PATIENCE = 4, 3, 20      # pages made at the same time, those of one comic, and how many seconds others wait
 
 
 def picture(data):
     """A picture someone chose as a cover, as a JPEG the right way up."""
-    with DECODING:
+    with DECODING.turn():
         return _picture(data)
 
 
@@ -51,11 +58,40 @@ def _picture(data):
 
 @lru_cache(maxsize=256)
 def _names(path, size, mtime):
-    return tuple(list_pages(path))
+    with OPENING:
+        return tuple(list_pages(path))
+
+
+class _Failed:
+    """What could not be read lately, and why. Each try can take minutes."""
+
+    def __init__(self, most=10_000):
+        self.most, self.known, self.lock = most, {}, threading.Lock()
+
+    def check(self, key):
+        found = self.known.get(key)
+        if found and found[0] > time.monotonic():
+            raise ArchiveError(found[1])
+
+    def add(self, key, error):
+        with self.lock:
+            self.known.pop(key, None)
+            self.known[key] = time.monotonic() + AGAIN, str(error)
+            while len(self.known) > self.most:
+                del self.known[next(iter(self.known))]
+
+
+_unlisted = _Failed()
 
 
 def page_names(path, comic):
-    return _names(str(path), comic["size"], comic["mtime"])
+    key = str(path), comic["size"], comic["mtime"]
+    _unlisted.check(key)
+    try:
+        return _names(*key)
+    except ArchiveError as e:
+        _unlisted.add(key, e)
+        raise
 
 
 class PageCache:
@@ -65,7 +101,8 @@ class PageCache:
         self.folder, self.limit = Path(folder), limit
         self.folder.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
-        self.slots = threading.BoundedSemaphore(4)  # a burst of page requests must not exhaust memory
+        self.turn, self.doing = threading.Condition(), Counter()      # a burst of page requests must not exhaust memory
+        self.failed = _Failed()
         for leftover in self.folder.glob("*.tmp"):
             leftover.unlink(missing_ok=True)
         self.size = sum(f.stat().st_size for f in self.folder.iterdir())
@@ -115,6 +152,21 @@ class PageCache:
         name = hashlib.sha256(f"{comic['id']}/{file['name']}/{file['size']}/{file['modified']}".encode()).hexdigest()[:32]
         return self._cached(f"{name}-beside", COVER_WIDTHS, COVER_WIDTHS[0], path.read_bytes)
 
+    @contextmanager
+    def _slot(self, comic):
+        """One comic does not get all of them, as its pages can be slow to unpack."""
+        with self.turn:
+            if not self.turn.wait_for(lambda: self.doing.total() < SLOTS and self.doing[comic] < FOR_ONE, PATIENCE):
+                raise Busy(BUSY)
+            self.doing[comic] += 1
+        try:
+            yield
+        finally:
+            with self.turn:
+                self.doing[comic] -= 1
+                self.doing += Counter()     # without those at 0
+                self.turn.notify_all()
+
     def _cached(self, name, widths, width, read):
         width = next((w for w in widths if w >= width), widths[-1])
         file = self.folder / f"{name}-{width}.jpg"
@@ -124,8 +176,14 @@ class PageCache:
             return data
         except OSError:
             pass
-        with self.slots:
-            im = Image.fromarray(decode(read()))
+        self.failed.check(name)
+        with self._slot(name.partition("-")[0]):
+            self.failed.check(name)
+            try:
+                im = Image.fromarray(decode(read()))
+            except ArchiveError as e:
+                self.failed.add(name, e)
+                raise
             if im.width > width:
                 im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
             out = io.BytesIO()

@@ -19,6 +19,7 @@ from pathlib import Path
 from .access import COUNTED, rule
 from .accounts import runs
 from .archive import ArchiveError, decode, list_pages, read_page
+from .busy import Turns
 from .details import SCANNED
 from .epub import LOCKED
 from .libraries import MARKER
@@ -287,7 +288,7 @@ class Uploads:
 
     def _lock(self, key):
         with self.lock:
-            return self.locks.setdefault(key, threading.Lock())
+            return self.locks.setdefault(key, Turns(1, 60, 1))       # one can wait, such as who asks again as the answer did not come
 
     def _forget(self, key):
         with self.lock:
@@ -298,7 +299,7 @@ class Uploads:
         """Returns how much is there. A piece that does not follow on that is not used."""
         _, root, about = self._mine(user, key)
         file = root / PIECES / f"{key}.part"
-        with self._lock(key):
+        with self._lock(key).turn():
             try:
                 there = file.stat().st_size
                 if at != there:
@@ -333,7 +334,7 @@ class Uploads:
         except ArchiveError as e:
             raise Problem(422, str(e)) from e
         pieces = root / PIECES
-        with self._lock(key):
+        with self._lock(key).turn():
             if not (pieces / f"{key}.json").exists():
                 raise Problem(404, GONE)
             file = pieces / f"{key}.{BESIDE[name][0]}"
@@ -347,7 +348,7 @@ class Uploads:
 
     def cancel(self, user, key):
         _, root, _ = self._mine(user, key)
-        with self._lock(key):
+        with self._lock(key).turn():
             self._drop(root / PIECES, key)
         self._forget(key)
 
@@ -357,7 +358,7 @@ class Uploads:
         if who in self.done:
             return self.done[who]
         library, root, about = self._mine(user, key)
-        with self._lock(key):
+        with self._lock(key).turn():
             if who in self.done:
                 return self.done[who]
             try:
@@ -389,7 +390,7 @@ class Uploads:
                 pages = list_pages(file)
                 if not pages:
                     raise ArchiveError("no pages")
-                with DECODING:
+                with DECODING.turn():
                     decode(read_page(file, pages[0]))
         except ArchiveError as e:
             log.warning("upload refused: %s: %s", about["name"], e)

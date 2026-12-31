@@ -16,7 +16,7 @@ from array import array
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
@@ -37,6 +37,7 @@ MAX_UPLOAD = 100 * MB
 MAX_FILE = 16 * MB          # of one comic, unpacked
 MAX_ALL = 1024 * MB         # of all in a ZIP, unpacked
 MAX_FILES = 20_000
+MAX_DIRECTORY = 16 * MB     # of the list of them
 MAX_PAGES = 10_000
 MAX_BOXES = 250_000         # of one comic
 KEPT = 24 * 3600            # seconds that a file waits for its import
@@ -83,7 +84,7 @@ class SharedPage(BaseModel):
 
 class About(BaseModel):
     title: str = Field("", max_length=1000)
-    authors: list[str] = Field([], max_length=1000)
+    authors: list[Annotated[str, Field(max_length=1000)]] = Field([], max_length=1000)
     series: str = Field("", max_length=1000)
     number: float | None = Field(None, allow_inf_nan=False)
     language: str | None = Field(None, max_length=100)
@@ -279,7 +280,7 @@ class Exchange:
             yield 0, "", _read(place.read_bytes())
             return
         try:
-            with _zip(place) as z:
+            with _zip(place, MAX_DIRECTORY) as z:
                 files = [i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith(".json")]
                 if not files:
                     raise Problem(422, NOT_ONE)

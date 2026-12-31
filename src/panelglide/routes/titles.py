@@ -10,6 +10,7 @@ from ..accounts import runs
 from ..answers import listing, page_answer, stop
 from ..archive import ArchiveError, why
 from ..bodies import Direction, Panels, SeriesDirection, SeriesHidden, SeriesView
+from ..busy import PICTURES
 from ..details import CREATORS, with_authors
 from ..like import like
 from ..pages import page_names
@@ -70,10 +71,12 @@ def add(app, parts):
                 "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
+    @PICTURES.work
     def page(number: int, width: int = 1600, comic=Depends(readable)):
         return page_answer(cache, folders, comic, number, width)
 
     @app.get("/api/comics/{comic_id}/cover", dependencies=private)
+    @PICTURES.work
     def cover(width: int = 400, found: bool = False, comic=Depends(readable)):
         try:
             data = cache.cover(folders.path(comic), comic, width, found, store.own_cover(comic))

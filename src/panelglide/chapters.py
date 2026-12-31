@@ -1,7 +1,9 @@
 """The text of a book, cleaned so that the web app can show it as its own. Only what is listed here gets through."""
 import re
+from functools import lru_cache
 from html import escape
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import quote
 
 from .archive import ArchiveError, _is_page
@@ -18,6 +20,7 @@ RENAMED = {"center": "div", "tt": "code", "strike": "s", "big": "span", "font": 
 DEEPEST = 100
 MOST_BLOCKS = 10_000        # what a place can hold
 MOST_PICTURES = 10_000
+MOST_TAGS = 300_000         # in one chapter
 MOST_SHEETS = 200
 MAX_CSS = 1_000_000         # of all style sheets together
 LOOKS = (("i", "font-style", ("italic", "oblique")), ("b", "font-weight", ("bold", "600", "700", "800", "900")), ("c", "text-align", ("center",)),
@@ -55,9 +58,10 @@ class _Cleaner(HTMLParser):
     def __init__(self, name, classes, chapters, picture):
         super().__init__()
         self.name, self.classes, self.chapters, self.picture = name, classes, chapters, picture
-        self.out, self.open, self.dropping, self.blocks, self.pictures = [], [], [], 0, 0
+        self.out, self.open, self.dropping, self.blocks, self.pictures, self.tags = [], [], [], 0, 0, 0
 
     def handle_starttag(self, tag, attrs):
+        self._count()
         if self.dropping or tag in DROPPED:
             if tag in DROPPED and len(self.dropping) < DEEPEST:
                 self.dropping.append(tag)
@@ -65,6 +69,7 @@ class _Cleaner(HTMLParser):
         self._start(tag, attrs, False)
 
     def handle_startendtag(self, tag, attrs):
+        self._count()
         if not self.dropping and tag not in DROPPED:
             self._start(tag, attrs, True)
 
@@ -82,6 +87,11 @@ class _Cleaner(HTMLParser):
     def handle_data(self, data):
         if not self.dropping:
             self.out.append(escape(data, quote=False))
+
+    def _count(self):
+        self.tags += 1
+        if self.tags > MOST_TAGS:
+            raise ArchiveError("this chapter has too many parts")
 
     def finished(self):
         self.close()
@@ -180,10 +190,9 @@ MOST_ENTRIES = 5000
 MOST_LINKS = 4 * MOST_ENTRIES     # some lead nowhere
 
 
-def contents(path, made=None):
-    """The list of contents, as {title, chapter, to, depth}, and how long each chapter is, to tell how far one is.
-
-    `few` tells that the book's own list is of little use. Then the one that was `made`, if any, takes its place."""
+@lru_cache(maxsize=16)
+def _own(path, _size, _changed):
+    """What the book's own list of contents leads to, and how long each chapter is."""
     with opened(path) as book:
         chapters = book.number
         try:
@@ -192,11 +201,20 @@ def contents(path, made=None):
             found = []
         entries = [{"title": " ".join(title.split())[:300], "chapter": chapters[at[0]], "to": at[1], "depth": min(depth, 5)}
                    for title, at, depth in found if at and at[0] in chapters and title.strip()][:MOST_ENTRIES]
-        few = len(entries) <= 2
-        if few and made:
-            entries = [e for e in made if e["chapter"] < len(chapters)]
-        return {"few": few, "made": bool(few and made), "contents": entries or [{"title": f"Part {i + 1}", "chapter": i, "to": "", "depth": 0} for i in range(len(chapters))],
-                "sizes": [book.names[name].file_size for name in book.chapters]}
+        return entries, [book.names[name].file_size for name in book.chapters]
+
+
+def contents(path, made=None):
+    """The list of contents, as {title, chapter, to, depth}, and how long each chapter is, to tell how far one is.
+
+    `few` tells that the book's own list is of little use. Then the one that was `made`, if any, takes its place."""
+    stat = Path(path).stat()
+    own, sizes = _own(str(path), stat.st_size, stat.st_mtime_ns)
+    entries, few = [dict(e) for e in own], len(own) <= 2
+    if few and made:
+        entries = [e for e in made if e["chapter"] < len(sizes)]
+    return {"few": few, "made": bool(few and made), "contents": entries or [{"title": f"Part {i + 1}", "chapter": i, "to": "", "depth": 0} for i in range(len(sizes))],
+            "sizes": list(sizes)}
 
 
 def _ncx(book):

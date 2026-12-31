@@ -21,6 +21,7 @@ NAMES = {"google": "Google Books", "comicvine": "Comic Vine", "metron": "Metron"
 HOSTS = {"www.googleapis.com": "Google Books", "comicvine.gamespot.com": "Comic Vine", "metron.cloud": "Metron"}
 CACHE_SECONDS = 600
 CACHE_MOST = 100      # answers
+ASKING = 4      # searches at the same time, of people who wait for them
 
 
 class MatchError(Exception):
@@ -99,6 +100,7 @@ class Providers:
         self._get, self._wait = get, wait
         self._cache, self._lock = {}, threading.Lock()
         self._turn, self._last = threading.Lock(), 0.0      # Metron's
+        self._asking = threading.BoundedSemaphore(ASKING)
 
     def needs(self, provider):
         if provider == "google" and not self._keys["google"]:       # without one, Google allows no searches a day
@@ -152,6 +154,15 @@ class Providers:
             kept = [(u, hit) for u, hit in self._cache.items() if hit[0] > now]
             self._cache = dict(kept[-CACHE_MOST:])
         return answer
+
+    def ask(self, call, *args):
+        """`search` or `one` for someone who waits for the answer. The threads that they wait in are needed by all others too."""
+        if not self._asking.acquire(blocking=False):
+            raise Busy("Too many searches at once. Try again in a moment")
+        try:
+            return call(*args)
+        finally:
+            self._asking.release()
 
     def search(self, store, provider, query, series="", number="", code=""):
         """At most 10 results. Those with `full` false hold more, from `one`."""

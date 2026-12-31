@@ -13,6 +13,7 @@ from . import api, koreader, opds
 from .access import file_name
 from .answers import page_answer
 from .archive import ArchiveError, why
+from .busy import PICTURES, READING, Busy
 from .catalog import LETTERS, LONG, PART, Catalog, letter, may_download
 from .contents import whereabouts
 
@@ -33,7 +34,7 @@ def keep_place(store, folders, user, comic, page, panel, age=0, share=None, upto
     """Where someone is. For a book without `share`, how far that is gets worked out."""
     (store.undo_finish if undo else store.save_place)(user["id"], comic["id"], page, panel, age, share, upto)
     if comic["kind"] == "book" and share is None and not comic["missing"]:
-        with contextlib.suppress(ArchiveError, OSError, IndexError):
+        with contextlib.suppress(ArchiveError, OSError, IndexError, Busy), READING.turn():       # the place is kept in any case
             if at := whereabouts(folders.path(comic), None, [(page, panel, panel)])["places"][0]:
                 store.learn_share(user["id"], comic["id"], page, panel, at["share"])
 
@@ -88,6 +89,7 @@ def add(app, parts):
 
     # --- pictures and files, for the catalog and the API ---
 
+    @PICTURES.work
     def cover(width: int = 400, comic=Depends(readable)):
         try:
             data = cache.cover(folders.path(comic), comic, width, False, store.own_cover(comic))
@@ -95,6 +97,7 @@ def add(app, parts):
             raise HTTPException(422, f"Cannot read this cover: {why(e, folders.path(comic))}") from e
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
+    @PICTURES.work
     def page(number: int, width: int = 1600, comic=Depends(readable)):
         return page_answer(cache, folders, comic, number, width)
 

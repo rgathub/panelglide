@@ -7,10 +7,12 @@ import time
 
 from .accounts import runs
 from .archive import ArchiveError
-from .contents import whereabouts
+from .contents import MAX_BOOK, whereabouts
 from .shelves import entries
 
 log = logging.getLogger(__name__)
+
+MOST_READ = 200_000_000     # bytes of books, to name the chapters in one file
 
 RUNS = "=+-@\t\r\n＝＋－＠"       # a spreadsheet takes what starts with one of these for a formula
 
@@ -23,8 +25,10 @@ def _quoted(text):
     return "\n".join(f"> {line}".rstrip() for line in text.splitlines())
 
 
-def _of_title(store, folders, me, row):
-    """The highlights of one title, and the bookmarks that have a note, in its order. Nothing without any."""
+def _of_title(store, folders, me, row, left):
+    """The highlights of one title, and the bookmarks that have a note, in its order. Nothing without any.
+
+    `left` has how many bytes of books may still be read. After that the chapters have no names."""
     lights = store.highlights(me["id"], row["id"])
     marks = [m for m in store.bookmarks(me["id"], row["id"]) if m["note"]]
     if not lights and not marks:
@@ -32,10 +36,12 @@ def _of_title(store, folders, me, row):
     book = row["kind"] == "book"
     every = sorted([((m["page"], m["panel"], -1), m) for m in marks] + [((h["chapter"], h["panel"], h["start"]), h) for h in lights], key=lambda one: one[0])
     places = [None] * len(every)
-    if book and not row["missing"]:
+    if book and not row["missing"] and left[0] > 0:
         try:
             path = folders.path({**row, "folder": store.comic(row["id"])["folder"]})
-            places = whereabouts(path, store.made_contents(row), [(at, panel, panel) for (at, panel, _), _ in every])["places"]
+            found = whereabouts(path, store.made_contents(row), [(at, panel, panel) for (at, panel, _), _ in every], min(MAX_BOOK, left[0]))
+            places = found["places"]
+            left[0] -= found["read"]
         except (ArchiveError, OSError, IndexError) as e:        # the notes are still worth having
             log.warning("cannot read the chapters of %s: %s", row["path"], e)
     said = [f"# {row['title']}"]
@@ -61,7 +67,8 @@ def notes(store, folders, me, library=None, comic=None):
     rows = store.library(me, library, only=None if comic is None else [comic["id"]])
     with store.db() as db:
         having = {r[0] for r in db.execute("SELECT comic_id FROM highlights WHERE user_id=? UNION SELECT comic_id FROM bookmarks WHERE user_id=?", (me["id"], me["id"]))}
-    return "\n\n".join(text for r in rows if r["id"] in having and (text := _of_title(store, folders, me, r)))
+    left = [MOST_READ]
+    return "\n\n".join(text for r in rows if r["id"] in having and (text := _of_title(store, folders, me, r, left)))
 
 
 def plain(value):

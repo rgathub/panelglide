@@ -181,7 +181,11 @@ class Epub:
             named = self.items[key][0] if key in self.items else None
         if named and _is_page(named):
             return named
+        left = MAX_DOCUMENT
         for name in self.chapters[:5]:
+            left -= self.names[name].file_size
+            if left < 0:
+                break
             for source in self.seen(name).pictures:
                 if (found := within(name, source)) and found[0] in self.names and _is_page(found[0]):
                     return found[0]

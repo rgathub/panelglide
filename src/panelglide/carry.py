@@ -12,26 +12,29 @@ import zlib
 from pathlib import PurePosixPath
 from xml.dom import minidom
 
-from .archive import ArchiveError, _member
+from .archive import MAX_DIRECTORY, ArchiveError, _member, _zip
 from .details import CREATORS
 from .epub import opened
 from .scan import COLUMN, MAX_OPF, _package, comicinfo
 from .shelves import series_name
-from .xmls import legal, parsed
+from .xmls import TooMuch, legal, parsed
 
 DC, OPF = "http://purl.org/dc/elements/1.1/", "http://www.idpf.org/2007/opf"
 EMPTY = f'<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="{OPF}" version="2.0">\n  <metadata xmlns:dc="{DC}" xmlns:opf="{OPF}"/>\n</package>'.encode()
 ROLES = {"Writer": "aut", "Penciller": "ill", "Inker": "ink", "Colorist": "clr", "Letterer": "ltr", "CoverArtist": "cov", "Editor": "edt"}
 PIECE = 1024 * 1024
 MOST_ELEMENTS = 20_000      # of details in one file
+MOST_PARTS = 100_000        # elements and attributes in all of it, as a document to write in takes much more memory than one to read
 SMALL = 0xFFFF_FFFF - 64 * PIECE       # beyond this a ZIP needs its larger form
 
 
 def _root(data, name):
-    """The document to write in, or a new one if this cannot be read."""
+    """The document to write in, or None if this cannot be read. TooMuch if it is too large to be changed."""
     try:
-        if data and parsed(data, doctype=True).tag.rsplit("}", 1)[-1] == name:       # which refuses what could be an attack
+        if data and parsed(data, doctype=True, most=MOST_PARTS).tag.rsplit("}", 1)[-1] == name:       # which refuses what could be an attack
             return minidom.parseString(data)
+    except TooMuch:
+        raise
     except (ValueError, LookupError):
         pass
     return None
@@ -214,6 +217,8 @@ def added(path, files):
         disk, first, here, count, length, start, comment = struct.unpack("<4H2LH", end[at + 4:at + 22])
         if disk or first or here != count or count + len(files) >= 0xFFFF or start + length != size - len(end) + at:
             return None
+        if length > MAX_DIRECTORY:
+            return None
         f.seek(start)
         table = f.read(length)
     kept, i, left = [], 0, count
@@ -253,7 +258,7 @@ def _inside(path, now):
             with opened(path) as book:
                 name, data = book.opf, book.read(book.opf, MAX_OPF)
             return added(path, {name: with_package(data, now)})
-        with zipfile.ZipFile(path) as z:
+        with _zip(path) as z:
             name = next((n for n in z.namelist() if n.lower() == "comicinfo.xml"), "ComicInfo.xml")
             old = _member(z, z.getinfo(name), MAX_OPF + 1) if name in z.namelist() and z.getinfo(name).file_size <= MAX_OPF else None
         return added(path, {name: with_info(old if old and len(old) <= MAX_OPF else None, now)})
@@ -318,6 +323,14 @@ def _shown(now):
     return _clean({**now, "series": series_name(now["series"])})
 
 
+def _opf(data, now):
+    """This metadata.opf with the details, or a new one if it is not sound or too large."""
+    try:
+        return with_package(data, now)
+    except (ValueError, RecursionError):
+        return with_package(None, now)
+
+
 def copy(path, now, cover=None, own=False):
     """A copy of this file with the details: its name, its size if that is known, and its pieces. `own`: for the admin, whose metadata.opf may be used."""
     if parts := _inside(path, _shown(now)):
@@ -331,7 +344,7 @@ def copy(path, now, cover=None, own=False):
                     yield piece
             yield tail
         return path.name, head + len(tail), pieces()
-    files = [(path.name, path), ("metadata.opf", with_package(_beside(path) if own else None, _shown(now)))]
+    files = [(path.name, path), ("metadata.opf", _opf(_beside(path) if own else None, _shown(now)))]
     if cover:
         files.append(("cover.jpg", cover))
     return f"{path.stem}.zip", None, zipped(files)
@@ -356,10 +369,7 @@ def library(titles):
                 at = at.with_name(f"{at.name}.x")
             taken.add(at.with_suffix(".opf"))
             said = _shown(now() if callable(now) else now)
-            try:
-                data = with_package(_beside(file) if alone else None, said)
-            except (ValueError, RecursionError):        # its own metadata.opf is not sound, which must not stop the others
-                data = with_package(None, said)
+            data = _opf(_beside(file) if alone else None, said)      # one that is not sound must not stop the others
             yield str(at.with_name("metadata.opf") if alone else at.with_suffix(".opf")), data
             if cover and cover.is_file():
                 yield str(at.with_name("cover.jpg") if alone else at.with_suffix(".jpg")), cover.read_bytes()

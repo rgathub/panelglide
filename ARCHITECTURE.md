@@ -66,6 +66,7 @@ In `src/panelglide`:
 | `libraries.py` | Where the libraries are: each folder directly in the mount can be one |
 | `scan.py` | Keeps the index in step with the files, and reads their details |
 | `archive.py` | Read-only access to the pages in ZIP and RAR archives, and in EPUB comics |
+| `busy.py` | How much hard work goes on at the same time, such as reading books and making pages. The rest waits, and is then refused with 429 |
 | `epub.py` | What an EPUB holds, and whether it is a comic or a book |
 | `chapters.py` | A book's chapters, cleaned with an allowlist, its contents and pictures |
 | `contents.py` | Finds the chapters of books without a good contents table |
