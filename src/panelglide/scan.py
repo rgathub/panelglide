@@ -486,13 +486,14 @@ def _info(store, path, mark):
         row = db.execute("SELECT found FROM comic_info WHERE fingerprint=?", (mark,)).fetchone()
     if row:
         return json.loads(row[0])
+    left = time.monotonic() < store.unreadable.get(mark, 0)
     try:
-        if time.monotonic() < store.unreadable.get(mark, 0):
+        if left:
             raise ArchiveError
         found = comicinfo(read_comicinfo(path))
     except (ArchiveError, OSError) as e:
-        if str(e):
-            log.warning("no ComicInfo.xml read from %s: %s", path.name, e)
+        if not left:
+            log.warning("no ComicInfo.xml read from %s: %s", path.name, str(e) or type(e.__cause__ or e).__name__)
             if isinstance(e, ArchiveError) and there(path):     # damaged, which can take a minute to find out. A share that is away is tried again by the next scan
                 store.unreadable[mark] = time.monotonic() + AGAIN
         with store.db() as db:      # not kept, so it is tried again. Until then its age rating stays, as that decides who sees it

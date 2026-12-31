@@ -114,7 +114,9 @@ def test_pages_that_cannot_be_read_have_an_end(pages, monkeypatch):
     monkeypatch.setattr(exchange.time, "monotonic", lambda: now[0])
     with pytest.raises(exchange.Damaged):
         pages.shapes(pages.comic, NAMES)
-    assert len(pages.opened) == 2 and set(pages.shapes(pages.comic, NAMES[:2]).values()) == {(0, 0)} and len(pages.opened) == 2
+    assert not pages.fits(pages.comic, [SimpleNamespace(width=900, height=1200)] * 6)      # not suggested, instead of an error
+    pages.opened = pages.opened[:2]
+    assert set(pages.shapes(pages.comic, NAMES[:2]).values()) == {(0, 0)} and len(pages.opened) == 2
 
 
 def test_slow_pages_that_can_be_read_are_all_read(pages, monkeypatch):
@@ -147,9 +149,10 @@ def test_a_list_that_names_one_title_very_often(store, monkeypatch):
     assert len(asked) == 2
 
 
-def test_a_comicinfo_that_cannot_be_read_is_tried_once(store, tmp_path, monkeypatch):
+@pytest.mark.parametrize("said", ["damaged", ""])
+def test_a_comicinfo_that_cannot_be_read_is_tried_once(store, tmp_path, monkeypatch, caplog, said):
     with_info(tmp_path / "comics" / "x.cbz", "<ComicInfo><Title>X</Title></ComicInfo>")
-    asked, trouble = [], [ArchiveError("damaged")]
+    asked, trouble = [], [ArchiveError(said)]
 
     def read(path, real=scanning.read_comicinfo):
         asked.append(path)
@@ -159,7 +162,7 @@ def test_a_comicinfo_that_cannot_be_read_is_tried_once(store, tmp_path, monkeypa
     monkeypatch.setattr(scanning, "read_comicinfo", read)
     for _ in range(3):
         scan(store, tmp_path)
-    assert len(asked) == 1
+    assert len(asked) == 1 and [m for m in caplog.messages if "no ComicInfo.xml" in m] == [f"no ComicInfo.xml read from x.cbz: {said or 'ArchiveError'}"]
     later = time.monotonic() + scanning.AGAIN + 1
     monkeypatch.setattr(scanning, "time", SimpleNamespace(time=time.time, monotonic=lambda: later))
     trouble[:] = [OSError("away")]      # a share, which can come back
