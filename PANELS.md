@@ -5,7 +5,7 @@ PanelGlide can save where the panels of a comic are, as a file that another Pane
 - **One comic**: a JSON file in UTF-8.
 - **A library**: a ZIP with one such JSON file for each comic. The names of the files in it mean nothing.
 
-A file has no pictures, no names of files or folders, and nothing about users or what they read.
+A file has no pictures, no paths, and nothing about users or what they read. It has the title, authors and series of the comic, which PanelGlide can have taken from the names of its file and folders.
 
 ## The file of a comic
 

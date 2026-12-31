@@ -141,7 +141,7 @@ If two PanelGlides have the same comics, only one of them needs to find the pane
 - What you corrected yourself always stays.
 - If only some pages of a comic match, the panel finder does the others. In a library where finding panels is off, they are shown whole.
 - On a rescan, a PanelGlide finds the panels again of comics that another finder did, except for corrections. So choose the same panel finder on both, or turn finding panels off in that library.
-- The files have no pictures, no names of your files and folders, and nothing about users. [PANELS.md](PANELS.md) describes them for other programs.
+- The files have no pictures, no paths, and nothing about users. They have the title, authors and series of each comic, which can come from the names of its file and folders. [PANELS.md](PANELS.md) describes them for other programs.
 
 ## Editing details
 
@@ -160,7 +160,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 
 The first two come with PanelGlide's own panel model and find panels at once. The slim ones are the same without it, for those who choose and download the [panel models](#panel-models) themselves.
 
-These are the newest release. A release such as `v2.1.1` also has `2.1.1` and `2.1`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
+These are the newest release. A release such as `v2.1.2` also has `2.1.2` and `2.1`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
 
 To build them yourself:
 
@@ -174,8 +174,8 @@ With `--build-arg MODEL=none` they are the slim ones.
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda`, `-slim` or `-cuda-slim` after it in the first line for the other images:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:2.1.1
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.1.1
+image=ghcr.io/rgathub/panelglide:2.1.2
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.1.2
 ```
 
 Docker and Unraid do not check this themselves.
@@ -499,7 +499,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start? For a slim one, add: none
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.1.1`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.1.2`. The published images are exactly the ones that were checked.
 
 ## License
 
