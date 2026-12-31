@@ -61,10 +61,14 @@ class _Failed:
     def __init__(self, most=10_000):
         self.most, self.known, self.lock = most, {}, threading.Lock()
 
-    def check(self, key):
+    def why(self, key):
+        """Nothing if it may be tried again."""
         found = self.known.get(key)
-        if found and found[0] > time.monotonic():
-            raise ArchiveError(found[1])
+        return found[1] if found and found[0] > time.monotonic() else None
+
+    def check(self, key):
+        if (reason := self.why(key)) is not None:
+            raise ArchiveError(reason)
 
     def add(self, key, error, path, began):
         now = time.monotonic()
@@ -117,7 +121,7 @@ class _Lists:
         return found
 
     def _ready(self, key):
-        return key not in self.doing and (len(self.doing) < LISTS or key in self.known or key in self.failed.known)
+        return key not in self.doing and (len(self.doing) < LISTS or key in self.known or self.failed.why(key) is not None)
 
     def _wait(self, key, patient):
         if not patient and self.waiting >= WAITING:

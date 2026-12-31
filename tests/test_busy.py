@@ -404,6 +404,33 @@ def test_who_waits_for_a_file_gets_it_also_when_all_places_are_taken_again(tmp_p
     assert said == [("0.jpg",)]
 
 
+def test_files_that_failed_long_ago_do_not_pass_the_limit(tmp_path, monkeypatch):
+    lists, go, there = pages._Lists(), threading.Event(), []
+    monkeypatch.setattr(pages, "list_pages", lambda path: there.append(path) or go.wait(10) and ["0.jpg"])
+    monkeypatch.setattr(pages, "PATIENCE", .3)
+    keys = [(str(n), 1, 1) for n in range(pages.LISTS + 8)]
+    for key in keys:
+        lists.failed.known[key] = time.monotonic() - 1, "damaged"
+    waiting = iter(keys)
+    refused = []
+
+    def one():
+        try:
+            lists.get(next(waiting), False)
+        except Busy:
+            refused.append(1)
+    threads = [threading.Thread(target=one) for _ in keys]
+    for thread in threads:
+        thread.start()
+    until = time.monotonic() + 5
+    while len(refused) < 8 and time.monotonic() < until:
+        time.sleep(.01)
+    assert len(there) == pages.LISTS and len(refused) == 8
+    go.set()
+    for thread in threads:
+        thread.join(10)
+
+
 def test_a_failure_that_came_at_once_is_soon_tried_again(tmp_path, monkeypatch):
     failed, path = pages._Failed(), tmp_path / "folder" / "x.cbr"
     now = time.monotonic()
