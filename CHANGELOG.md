@@ -6,6 +6,11 @@ Added:
 
 - Importing panels can take over the reading direction as well. The preview shows each comic that is read in another direction on the other PanelGlide, with a tick box. It is ticked, unless the comic has another direction here than its own files say, as when somebody chose it. In the API: `direction` and `chosen` in the preview, and `directions` when importing.
 
+Fixed:
+
+- When the reading direction of a comic is changed, pages that were corrected by hand follow it too. Those with an order of their own keep it.
+- The preview of an import no longer counts pages as your own correction that an earlier import brought.
+
 ## [2.1.2] - 2026-12-30
 
 Added:

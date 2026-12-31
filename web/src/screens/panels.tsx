@@ -15,7 +15,7 @@ const keyOf = (entry: number, comic: string) => `${entry} ${comic}`;
 const partOf = (e: Entry) => (e.state === "same" && e.comics.some((c) => c.direction) ? "ready" : e.state);
 
 /** What it brings for one comic. */
-const brings = (c: Entry["comics"][number]) => !c.changes ? t("The panels are the same") : [
+const brings = (c: Entry["comics"][number]) => !c.changes && !c.kept ? t("The panels are the same") : [
   c.pages < c.of ? t("Panels for {{pages}} of {{of}} pages", { pages: c.pages, of: c.of }) : t("Panels for all {{count}} pages", { count: c.of }),
   !!c.corrected && t("{{count}} pages corrected by hand", { count: c.corrected }),
   !!c.kept && t("{{count}} pages keep your own correction", { count: c.kept }),

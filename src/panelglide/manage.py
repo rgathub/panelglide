@@ -295,9 +295,9 @@ class PanelsFor(BaseModel):
     of: int = Field(description="How many pages it has")
     changes: int = Field(description="How many pages would be different after the import")
     corrected: int = Field(description="How many of them somebody corrected on the other instance")
-    kept: int = Field(description="How many pages keep the correction that they have here")
+    kept: int = Field(description="How many pages keep the correction that they have here, which is not the one in the file")
     direction: Literal["ltr", "rtl"] | None = Field(description="The direction that it has in the file, if it is another one here. Only taken over if you ask for it")
-    chosen: bool = Field(description="Whether the direction that it has here is not the one that its own files say, as when somebody chose it")
+    chosen: bool = Field(description="If there is a `direction`: whether the one here is not what its own files say, as when somebody chose it, or they cannot be read now")
 
 
 class PanelEntry(BaseModel):

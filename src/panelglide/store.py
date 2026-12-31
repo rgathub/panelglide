@@ -667,13 +667,18 @@ class Store:
             db.execute("UPDATE comics SET priority=? WHERE id=? AND state='queued'", (time.time(), comic_id))
 
     def set_direction(self, comic_id, direction):
-        """Re-sort the saved panels; the boxes themselves do not depend on the direction."""
-        with self.db() as db:
+        """Re-sort the saved panels; the boxes themselves do not depend on the direction. Of the corrected pages, those that have an order of their own keep it."""
+        with CORRECTING, self.db() as db:
             db.execute("BEGIN IMMEDIATE")       # the worker or an import saves its panels before or after all of this
+            before = db.execute("SELECT direction FROM comics WHERE id=?", (comic_id,)).fetchone()
             # A comic being worked on starts again, so its panels are not saved in the old order
             db.execute("UPDATE comics SET direction=?, attempts=CASE state WHEN 'processing' THEN 0 ELSE attempts END, "
                        "state=CASE state WHEN 'processing' THEN 'queued' ELSE state END WHERE id=?",
                        (direction, comic_id))
+            fixed = self._corrections(comic_id) if before and before[0] != direction else {}
+            turned = {name: self.turned(fix, before[0], direction) for name, fix in fixed.items()}
+            if turned != fixed:
+                self.write_json(self.corrections / f"{comic_id}.json", {"schema": 1, "pages": turned})
             result = self.read_panels(comic_id)
             if result and result["direction"] != direction:
                 for page in result["pages"]:
@@ -1695,6 +1700,14 @@ class Store:
     def _sort(page, direction):
         for key in page.keys() & {"panels", "maybe"}:
             page[key] = [b._asdict() for b in order([[p[k] for k in "xywh"] for p in page[key]], direction, page["width"] > page["height"])]
+
+    @staticmethod
+    def turned(fix, before, direction):
+        """A corrected page once its comic is read in another direction. An order that somebody chose, so not the usual one of the direction `before`, stays."""
+        usual, other = ({**fix, "panels": [*fix["panels"]]} for _ in range(2))
+        Store._sort(usual, before)
+        Store._sort(other, direction)
+        return other if usual == fix else fix
 
     def given_pages(self, comic, finder):
         """The pages of this file that came from another instance, by name, and need not be looked at."""
