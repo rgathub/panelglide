@@ -5,7 +5,7 @@ import unicodedata
 import uuid
 from collections import Counter
 
-from .shelves import entries, series_name
+from .shelves import entries, series_name, steady
 
 APART = "names_apart"     # the setting with the names that are meant to differ: [kind, library, names]
 LACKS = ("author", "publisher", "year", "genre", "description", "cover")
@@ -14,7 +14,7 @@ MARKS = range(0x300, 0x370)      # accents. The marks of other scripts make othe
 
 def bare(name):
     """A name without capitals, accents, spaces and punctuation, or as it is when nothing else is in it."""
-    letters = unicodedata.normalize("NFKC", "".join(c for c in unicodedata.normalize("NFKD", name) if ord(c) not in MARKS)).casefold()
+    letters = unicodedata.normalize("NFKC", "".join(c for c in unicodedata.normalize("NFKD", steady(name)) if ord(c) not in MARKS)).casefold()
     return "".join(c for c in letters if unicodedata.category(c)[0] not in "PZC") or name
 
 

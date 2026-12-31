@@ -3,6 +3,7 @@ import xml.etree.ElementTree as ET
 from xml.parsers import expat
 
 MAX_NAMESPACE = 100
+MAX_DOCTYPE, MOST_ATTRIBUTES = 10_000, 100      # bytes of what a DOCTYPE defines, and how many attributes: each element is compared with all of them
 DEEPEST = 200       # elements in each other. What reads them calls itself for each
 
 
@@ -18,9 +19,20 @@ def parsed(data, doctype=False):
     With `doctype` it can have one, as those in an EPUB do, but it can define no entities and no defaults: they are what does the harm."""
     def refuse(*_):
         raise ValueError("a DOCTYPE is not read")
+    attributes = began = 0
     def attribute(_element, _name, _type, default, _required):
-        if default:     # every element would get a copy of it
+        nonlocal attributes
+        attributes += 1
+        if default is not None:     # every element would get a copy of it, also of an empty one
             raise ValueError("a DOCTYPE with defaults is not read")
+        if attributes > MOST_ATTRIBUTES:
+            raise ValueError("a DOCTYPE is not read")
+    def begin(*_):
+        nonlocal began
+        began = check.CurrentByteIndex
+    def end():
+        if check.CurrentByteIndex - began > MAX_DOCTYPE:
+            raise ValueError("a DOCTYPE is not read")
     def namespace(_, uri):
         if len(uri or "") > MAX_NAMESPACE:       # repeated in the name of every element
             raise ValueError("a namespace is too long")
@@ -37,6 +49,7 @@ def parsed(data, doctype=False):
     if doctype:
         check.EntityDeclHandler = refuse
         check.AttlistDeclHandler = attribute
+        check.StartDoctypeDeclHandler, check.EndDoctypeDeclHandler = begin, end
     else:
         check.StartDoctypeDeclHandler = refuse
     check.StartNamespaceDeclHandler = namespace

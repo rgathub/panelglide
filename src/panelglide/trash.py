@@ -17,7 +17,7 @@ from pathlib import Path, PurePath, PurePosixPath
 
 from .files import ORDER, _found
 from .libraries import MARKER
-from .scan import fingerprint
+from .scan import _wait, fingerprint
 from .uploads import BESIDE, Problem
 
 log = logging.getLogger(__name__)
@@ -77,6 +77,12 @@ def _clear(folder, root):
             folder = folder.parent
     except OSError:
         pass
+
+
+def _is_access(one):
+    """Whether this part of a note can be what the app wrote."""
+    return isinstance(one, dict) and one.get("kind") in ("comic", "book") and all(one.get(k) is None or type(one[k]) is int and 0 <= one[k] < 1000 for k in ("age", "age_set")) \
+        and isinstance(one.get("tags"), list) and all(isinstance(t, str) for t in one["tags"])
 
 
 class Trash:
@@ -237,7 +243,7 @@ class Trash:
         deleted = max(self.now(), self.store.get(f"trash_seen:{comic['library']}") or 0)
         folder = root / TRASH / key
         note = {"version": 1, "state": "moving", "comic": comic["id"], "title": comic["title"], "deleted": deleted, "uploaded": int(comic.get("uploaded") or 0),
-                "files": files}
+                "files": files, "access": self._access(comic["id"])}
         try:
             (root / MARKER).touch()     # so that a library with nothing left is not taken for one that is not mounted
             (folder / FILES).mkdir(parents=True)
@@ -255,6 +261,13 @@ class Trash:
         self._say(folder, note, "in")
         _clear((root / files[0]["path"]).parent, root)
         return key
+
+    def _access(self, comic_id):
+        """What decides who may see this title, as it is now."""
+        with self.store.db() as db:
+            row = db.execute("SELECT kind, age, age_set FROM comics WHERE id=?", (comic_id,)).fetchone()
+            tags = [r[0] for r in db.execute("SELECT tag_id FROM tagged WHERE comic_id=? ORDER BY tag_id", (comic_id,))]
+        return {**dict(row), "tags": tags} if row else None
 
     def _note_down(self, key, library, note):
         with self.store.db() as db:
@@ -296,6 +309,8 @@ class Trash:
                 and (note["comic"] is None or isinstance(note["comic"], str)) and type(note["deleted"]) in (int, float) and 0 <= note["deleted"] < 1e11 \
                 and note["uploaded"] in (0, 1) and files and all(_fits(f["path"]) and type(f["size"]) is int for f in files) \
                 and len({PurePosixPath(f["path"]).parent for f in files}) == 1
+            if good and not _is_access(note.get("access")):
+                note["access"] = None
             return note if good else None
         except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
             return None
@@ -371,7 +386,8 @@ class Trash:
         for f in row["files"]:
             if os.path.lexists(root / f["path"]):
                 raise Problem(409, f"There is another file called {PurePosixPath(f['path']).name} where it was. Move that one away first")
-        note = {"version": 1, "state": "back", "comic": row["comic_id"], "title": row["title"], "deleted": row["deleted"], "uploaded": row["uploaded"], "files": row["files"]}
+        note = {"version": 1, "state": "back", "comic": row["comic_id"], "title": row["title"], "deleted": row["deleted"], "uploaded": row["uploaded"], "files": row["files"],
+                "access": (self._read(folder) or {}).get("access")}
         try:
             self._write(folder, note)
             parent.mkdir(parents=True, exist_ok=True)
@@ -379,7 +395,7 @@ class Trash:
                 raise OSError("the folder is a link")
             for f in row["files"]:
                 _put(folder / FILES / PurePosixPath(f["path"]).name, root / f["path"])
-            known = self._note_back(row)
+            known = self._note_back(row, root, note["access"])
         except (OSError, sqlite3.Error) as e:
             log.error("cannot put %s back: %s", row["title"], e)
             self._undo(root, folder, note)
@@ -388,17 +404,42 @@ class Trash:
         if not known or sum(f["path"].lower().endswith(".epub") for f in row["files"]) > 1:
             self.scanner.start(row["library"], panels=None)
 
-    def _note_back(self, row):
+    def _note_back(self, row, root, access):
         """Returns whether the title is in its library again. Else a scan has to find it."""
         path = row["files"][0]["path"]
         with self.store.db() as db:
             db.execute("DELETE FROM trash WHERE key=?", (row["key"],))
-            comic = db.execute("SELECT * FROM comics WHERE id=? AND library=?", (row["comic_id"], row["library"])).fetchone()
+            comic = db.execute("SELECT * FROM comics WHERE id=?", (row["comic_id"],)).fetchone()
+            if comic and comic["library"] != row["library"]:
+                self._apart(db, row, root / path, access or self._same_file(db, comic, root / path))
+                return False
             if not comic or not comic["missing"] and comic["path"] != path:      # the same file was added again meanwhile
                 return False
             db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE library=? AND path=? AND id<>?", (row["library"], path, row["comic_id"]))
             db.execute("UPDATE comics SET missing=0, path=?, uploaded=? WHERE id=?", (path, row["uploaded"], row["comic_id"]))
             return True
+
+    @staticmethod
+    def _apart(db, row, file, access):
+        """The title went to another library with a file that was sent there. This one gets the tags and the rating it had
+        when it was deleted, before a scan finds it, as they can hide it. What the other one got meanwhile is not about this file."""
+        about, new, path, access = file.stat(), uuid.uuid4().hex, row["files"][0]["path"], access or {}
+        book = access.get("kind") == "book"
+        db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE library=? AND path=?", (row["library"], path))
+        db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, added, kind, state, age, age_set, uploaded) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (new, row["library"], path, about.st_size, int(about.st_mtime), fingerprint(file, about.st_size), row["title"], time.time(),
+                    "book" if book else "comic", "done" if book else "queued", access.get("age"), access.get("age_set"), row["uploaded"]))
+        # The stricter of that and what the admin said about the same file since
+        db.execute("UPDATE comics SET age_set=(SELECT max(o.age_set) FROM comics o WHERE o.size=comics.size AND o.fingerprint=comics.fingerprint) WHERE id=?", (new,))
+        db.executemany("INSERT OR IGNORE INTO tagged (tag_id, comic_id) SELECT id, ? FROM tags WHERE id=?", [(new, tag) for tag in access.get("tags", ())])
+        _wait(db, new)
+
+    @staticmethod
+    def _same_file(db, comic, file):
+        """The same from the title that went away, for what was deleted before the notes had it. Not if that is another file by now."""
+        if comic["fingerprint"] != fingerprint(file, file.stat().st_size):
+            return None
+        return {**{k: comic[k] for k in ("kind", "age", "age_set")}, "tags": [r[0] for r in db.execute("SELECT tag_id FROM tagged WHERE comic_id=?", (comic["id"],))]}
 
     def empty(self, keys):
         with self._alone():
@@ -417,7 +458,7 @@ class Trash:
                     if os.path.lexists(path) and _size(path) != f["size"]:
                         raise Problem(409, f"{path.name} has changed in the trash, so it was not deleted. It is in {TRASH}, {row['key']}")
                 self._say(folder, {"version": 1, "state": "deleting", "comic": row["comic_id"], "title": row["title"], "deleted": row["deleted"],
-                                   "uploaded": row["uploaded"], "files": row["files"]}, "deleting")
+                                   "uploaded": row["uploaded"], "files": row["files"], "access": (self._read(folder) or {}).get("access")}, "deleting")
                 for _, path in files:
                     path.unlink(missing_ok=True)
                 self._drop(root, folder)

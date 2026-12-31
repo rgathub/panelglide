@@ -1,21 +1,28 @@
 """Files and texts made to keep the server busy or to use up its memory. Each has a limit, and what is sound is read as before."""
 import io
 import time
+import unicodedata
+import xml.etree.ElementTree as ET
 import zipfile
 
 import pytest
 from epubs import book, comic as epub_comic, epub, jpeg
 from helpers import make_comic
 from PIL import Image
+from pydantic import ValidationError
 
 from panelglide import chapters, epub as module, koreader
 from panelglide.archive import ArchiveError, decode, list_pages, read_page
+from panelglide.bodies import Details
 from panelglide.carry import MOST_ELEMENTS, library as carried, with_info, with_package
+from panelglide.checkup import bare
 from panelglide.epub import opened
+from panelglide.lists import _key
 from panelglide.pages import PageCache
-from panelglide.people import named_in, short
-from panelglide.scan import MAX_HTML, MOST_NAMES, comicinfo, fingerprint, plain
+from panelglide.people import _words, named_in, short
+from panelglide.scan import MAX_HTML, MOST_LETTERS, MOST_NAMES, _package, comicinfo, fingerprint, plain
 from panelglide.shelves import composed
+from panelglide.uploads import _clean
 from panelglide.xmls import DEEPEST, parsed
 
 DETAILS = {"title": "", "authors": [], "roles": [], "series": "", "series_index": None, "publisher": "", "year": None, "description": "", "language": "", "isbn": "", "genres": [], "labels": [],
@@ -214,3 +221,72 @@ def test_pages_are_not_shared_by_files_that_only_look_the_same(tmp_path):
         except ArchiveError:
             seen.append(None)
     assert seen[0][0] > 200 and seen[1] != seen[0]
+
+
+# Marks in an order that has to be put right, letter by letter in some versions of Python
+MARKS = ["\u0301" * 200_000 + "\u0316" * 200_000, "\u0f73" * 200_000 + "\u0316" * 200_000, ("\u0316" * 30 + "\uff9e") * 13_000]
+
+
+@pytest.mark.parametrize("marks", MARKS)
+def test_letters_with_very_many_marks(soon, marks):
+    assert len(composed("a" + marks)) < 100
+    assert len(bare("a" + marks)) < 100
+    _words("a" + marks)
+
+
+def test_letters_with_some_marks_stay():
+    assert composed("e\u0301" * 5000) == "\u00e9" * 5000
+    text = ("a" + "\u0316\u0301" * 10 + " ") * 200
+    assert composed(text) == unicodedata.normalize("NFC", text)
+
+
+@pytest.mark.parametrize("letter", [" ", ".", " .", "\u3000", "("])
+def test_names_with_a_long_gap(soon, letter):
+    name = "A" + letter * 200_000 + "B"
+    _key(name)
+    _clean(name)
+
+
+def test_what_is_around_a_name_goes():
+    assert _clean(" . The End. . ") == "The End"
+    assert _key("The  Good   (1999) ") == _key("good")
+
+
+def test_long_names_in_files_are_cut():
+    long = "a " * 100_000
+    found = comicinfo(f"<ComicInfo><Title>{long}</Title><Series>{long}</Series><Imprint>{long}</Imprint><Writer>{long}, Ann</Writer>"
+                      f"<StoryArc>{long}</StoryArc><StoryArcNumber>1</StoryArcNumber></ComicInfo>".encode())
+    assert all(len(found[name]) <= MOST_LETTERS for name in ("title", "series", "publisher"))
+    assert found["creators"][1] == "Ann" and len(found["creators"][0]) <= MOST_LETTERS
+    assert [name for name, _ in found["roles"]] == found["creators"] and list(found["arc_numbers"]) == found["arcs"]
+    package = _package(ET.fromstring(
+        f'<package xmlns="http://www.idpf.org/2007/opf" xmlns:o="http://www.idpf.org/2007/opf" xmlns:d="http://purl.org/dc/elements/1.1/"><metadata><d:title>{long}</d:title>'
+        f'<d:creator o:file-as="Sort">{long}</d:creator><d:publisher>{long}</d:publisher><d:description>{long}</d:description><meta name="calibre:series" content="{long}"/></metadata></package>'))
+    assert all(len(package[name]) <= MOST_LETTERS for name in ("title", "series", "publisher"))
+    assert len(package["creators"][0]) <= MOST_LETTERS and list(package["sorted"]) == package["creators"]
+    assert len(package["description"]) > 10_000
+
+
+@pytest.mark.parametrize("name", ["title", "description"])
+def test_long_texts_in_requests_are_refused_at_once(soon, name):
+    body = {"title": "A", name: "a" + MARKS[0] * 10}
+    with pytest.raises(ValidationError, match="can have at most"):
+        Details(**body)
+
+
+@pytest.mark.parametrize("default", ["''", '"a"', "#IMPLIED"])
+def test_attributes_that_a_doctype_adds(soon, default):
+    many = lambda n: ("<!DOCTYPE a [<!ATTLIST e " + " ".join(f"x{i} CDATA {default}" for i in range(n)) + ">]><a>" + "<e/>" * 100_000 + "</a>").encode()
+    with pytest.raises(ValueError):
+        parsed(many(20_000), doctype=True)
+    if default == "#IMPLIED":
+        assert parsed(many(20), doctype=True).tag == "a"
+    else:
+        with pytest.raises(ValueError):
+            parsed(many(1), doctype=True)
+
+
+def test_a_long_doctype_is_refused():
+    assert parsed(b"<!DOCTYPE a [<!ELEMENT a ANY>]><a/>", doctype=True).tag == "a"
+    with pytest.raises(ValueError):
+        parsed(b"<!DOCTYPE a [<!ELEMENT a " + b"(" * 20_000 + b"b" + b")" * 20_000 + b">]><a/>", doctype=True)

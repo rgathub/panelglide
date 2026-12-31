@@ -11,6 +11,11 @@ Fixed:
 
 - When the reading direction of a comic is changed, pages that were corrected by hand follow it too. Those with an order of their own keep it.
 - The preview of an import no longer counts pages as your own correction that an earlier import brought.
+- A title from the trash keeps its tags and its age rating if its file was uploaded to another library meanwhile.
+
+Security:
+
+- Names, descriptions and EPUB files that are made to keep the server busy or to use up its memory are cut or refused. Titles, series, publishers and names from files have at most 500 letters, as in Edit details. The next scan does this for new and changed files.
 
 ## [2.1.2] - 2026-12-30
 

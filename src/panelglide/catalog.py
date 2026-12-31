@@ -9,7 +9,7 @@ from functools import lru_cache
 from .access import file_name, rule
 from .accounts import runs
 from .archive import ArchiveError, list_pages, natural_key
-from .shelves import folded, series_key, series_name
+from .shelves import folded, series_key, series_name, steady
 from .store import LISTING
 
 PART = 50
@@ -20,7 +20,7 @@ LETTERS = {**{c: c.upper() for c in "abcdefghijklmnopqrstuvwxyz"}, "0": "0–9",
 
 def letter(name):
     """Under which one a name is, whatever its accents."""
-    first = next((c for c in unicodedata.normalize("NFKD", name) if c.isalnum()), "").lower()
+    first = next((c for c in unicodedata.normalize("NFKD", steady(name)) if c.isalnum()), "").lower()
     return "0" if first.isdigit() else first if first in LETTERS else "other"
 
 

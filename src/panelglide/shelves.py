@@ -28,6 +28,7 @@ def cover_version(r):
 
 
 # Japanese names can need these, and the common form would make other characters of them
+MANY, MARKS = 1000, 30      # letters of a text that is looked at, and marks on one letter in it
 KEPT = re.compile("[^\uf900-\ufaff\U0002f800-\U0002fa1f]+")
 
 
@@ -36,10 +37,22 @@ def alike(name):
     return " ".join(composed(name).split()).casefold()
 
 
+def steady(text):
+    """This text without the marks that no letter has: some versions of Python are slow at putting very many in order."""
+    if len(text) <= MANY or text.isascii():
+        return text
+    kept, run = [], 0
+    for c in text:
+        run = run + 1 if unicodedata.combining(c) or c in "\u0f73\u0f75\u0f81\uff9e\uff9f" else 0       # these become marks
+        if run <= MARKS:
+            kept.append(c)
+    return "".join(kept)
+
+
 def composed(value):
     """This text, or all text in this list, in the one form that is stored. "é" can also be an "e" and an accent, which looks the same."""
     if isinstance(value, str):
-        return KEPT.sub(lambda m: unicodedata.normalize("NFC", m[0]), value)
+        return KEPT.sub(lambda m: unicodedata.normalize("NFC", m[0]), steady(value))
     if isinstance(value, list):
         now = [composed(v) for v in value]
         if now == value:

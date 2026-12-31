@@ -638,3 +638,112 @@ def test_the_tags_come_back_when_the_file_was_there_again_meanwhile(app, store, 
     scanned(store, library)
     back = next(r["id"] for r in rows(store).values() if r["path"].startswith(FOLDER) and not r["missing"])
     assert tagged(back) == [tag]
+
+
+@pytest.fixture
+def other(app, library):
+    """Another library."""
+    (library.parent / "other").mkdir()
+    (library.parent / "other" / "notes.txt").write_text("not empty")
+    return app.post("/api/libraries", json={"folder": "other", "name": "Other"}).json()["id"]
+
+
+def tagged(app, name, *comics):
+    tag = app.post("/api/tags", json={"name": name}).json()["id"]
+    assert app.put(f"/api/tags/{tag}/comics", json={"comics": comics, "tagged": True}).status_code == 204
+    return tag
+
+
+def put_back(app, store):
+    """Its row before a scan, and its tags."""
+    with store.db() as db:
+        path = json.loads(db.execute("SELECT files FROM trash").fetchone()[0])[0]["path"]
+    assert app.post("/api/trash/back", json={"keys": [left(app)[0]["key"]]}).json()["back"] == 1
+    with store.db() as db:
+        row = dict(db.execute("SELECT * FROM comics WHERE library='main' AND NOT missing AND path=?", (path,)).fetchone())
+        return row, [r[0] for r in db.execute("SELECT tag_id FROM tagged WHERE comic_id=?", (row["id"],))]
+
+
+@pytest.mark.parametrize("noted", [True, False])        # or deleted by a version that did not note them
+def test_the_tags_come_back_when_the_file_was_sent_to_another_library_meanwhile(app, store, key, at, library, other, noted):
+    """The title itself went there. The one that comes back is a new one, and would be open to whom its tags hide it from."""
+    tag = tagged(app, "Adults", key)
+    with store.db() as db:
+        db.execute("UPDATE comics SET age_set=18 WHERE id=?", (key,))
+    file = (at / "Title - Someone.cbz").read_bytes()
+    move(app, key)
+    if not noted:
+        note = next(library.rglob("about.json"))
+        note.write_text(json.dumps({k: v for k, v in json.loads(note.read_text("utf-8")).items() if k != "access"}), "utf-8")
+    assert send(app, "Again.cbz", file, library=other).json()["id"] == key
+    row, tags = put_back(app, store)
+    assert row["id"] != key and tags == [tag] and row["age_set"] == 18
+    scanned(store, library)
+    seen = app.get(f"/api/comics/{row['id']}").json()
+    assert (seen["title"], seen["missing"], seen["tags"]) == ("The Title", False, [tag]) and app.get(f"/api/comics/{row['id']}/pages/0").status_code == 200
+
+
+def test_what_the_other_title_got_meanwhile_is_not_about_this_file(app, store, key, at, library, other):
+    old = tagged(app, "Adults", key)
+    file = (at / "Title - Someone.cbz").read_bytes()
+    move(app, key)
+    send(app, "Again.cbz", file, library=other)
+    for f in (library.parent / "other").glob("**/Again.cbz"):
+        make_comic(f, pages=5)
+    scan(store, library.parent, other)
+    tagged(app, "Kid", key)
+    row, tags = put_back(app, store)
+    assert row["title"] == "The Title" and tags == [old]
+    scanned(store, library)
+    assert app.get(f"/api/comics/{row['id']}").json()["tags"] == [old]
+
+
+def test_the_tags_come_back_after_deleting_for_good_failed(app, store, key, at, library, other, monkeypatch):
+    old = tagged(app, "Adults", key)
+    file = (at / "Title - Someone.cbz").read_bytes()
+    move(app, key)
+    send(app, "Again.cbz", file, library=other)
+    for f in (library.parent / "other").glob("**/Again.cbz"):
+        make_comic(f, pages=5)
+    scan(store, library.parent, other)
+    real = os.unlink
+
+    def used(path, *more, **named):
+        if str(path).endswith(".cbz"):
+            raise PermissionError("in use")
+        return real(path, *more, **named)
+    with monkeypatch.context() as m:
+        m.setattr(module.Path, "unlink", lambda path, missing_ok=False: used(path))
+        assert app.post("/api/trash/empty", json={"keys": [left(app)[0]["key"]]}).json()["deleted"] == 0
+    assert put_back(app, store)[1] == [old]
+
+
+def test_a_rating_that_the_same_file_got_meanwhile_counts(app, store, key, at, library, other):
+    file = (at / "Title - Someone.cbz").read_bytes()
+    move(app, key)
+    send(app, "Again.cbz", file, library=other)
+    with store.db() as db:
+        db.execute("UPDATE comics SET age_set=18 WHERE id=?", (key,))
+    assert put_back(app, store)[0]["age_set"] == 18
+
+
+def test_an_upload_stays_one_when_its_file_was_sent_to_another_library_meanwhile(app, store, at, library, other):
+    """Else it would get an author from its folder."""
+    shutil.rmtree(at)
+    scanned(store, library)
+    file = comic()
+    key = send(app, "One.cbz", file, library="main").json()["id"]
+    move(app, key)
+    send(app, "One.cbz", file, library=other)
+    row, _ = put_back(app, store)
+    scanned(store, library)
+    after = store.comic(row["id"])
+    assert row["id"] != key and (row["uploaded"], after["uploaded"], after["missing"]) == (1, 1, 0)
+
+
+@pytest.mark.parametrize("access", [None, 5, {}, {"kind": "comic", "tags": [5]}, {"kind": "comic", "tags": [], "age": "x"}, {"kind": "x", "tags": []}])
+def test_a_note_with_tags_that_the_app_did_not_write(app, store, key, library, access):
+    move(app, key)
+    note = next(library.rglob("about.json"))
+    note.write_text(json.dumps({**json.loads(note.read_text("utf-8")), "access": access}), "utf-8")
+    assert put_back(app, store)[0]["id"] == key

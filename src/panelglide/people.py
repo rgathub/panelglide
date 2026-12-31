@@ -21,6 +21,7 @@ from .access import limited, rule
 from .accounts import ADMIN
 from .match import Busy, MatchError, NotReady, TooMany, _split
 from .scan import plain
+from .shelves import steady
 
 log = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ EMPTY = {"text": "", "years": "", "photo": "", "source": "", "link": "", "credit
 
 def _words(text):
     """For comparing: without case, accents or marks."""
-    text = "".join(c for c in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(c))
+    text = "".join(c for c in unicodedata.normalize("NFKD", steady(text or "")) if not unicodedata.combining(c))
     return " ".join(re.findall(r"\w+", text.casefold()))
 
 

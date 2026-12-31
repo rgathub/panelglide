@@ -37,6 +37,8 @@ def user_name(name):
 def _line(what, longest, needed=False):
     """One line of text, without needless spaces."""
     def check(text):
+        if len(text) > 100 * longest:       # before anything is done with it
+            raise ValueError(f"The {what} can have at most {longest} characters")
         text = " ".join(_whole(text).split())
         if needed and all(_unseen(c) for c in text):
             raise ValueError(f"The {what} cannot be empty")
@@ -64,8 +66,7 @@ def _integer(number):
         raise ValueError("The year must be a whole number")
     return number
 def _text(text):
-    text = _whole(text).replace("\r\n", "\n").strip()
-    if len(text) > 20_000:
+    if len(text) > 200_000 or len(text := _whole(text).replace("\r\n", "\n").strip()) > 20_000:
         raise ValueError("The description can have at most 20000 characters")
     return text
 def _strong(password):
