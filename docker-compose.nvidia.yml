@@ -9,6 +9,15 @@ services:
       args:
         GPU: nvidia
     restart: unless-stopped
+    # PanelGlide needs no rights of its own on this computer, and writes only to its folders
+    read_only: true
+    tmpfs:
+      # For temporary files, in memory: at most 256 MB, or what PANELGLIDE_TMP_SIZE says, in the shell or in a file named .env next to this one
+      - /tmp:size=${PANELGLIDE_TMP_SIZE:-256m}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     logging:                         # so that the log cannot fill the disk
       driver: json-file
       options:

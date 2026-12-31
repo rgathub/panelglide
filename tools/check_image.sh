@@ -1,11 +1,12 @@
 #!/bin/sh
 # check_image.sh IMAGE PROVIDER [MODEL]: does a built image start, and is everything in it? MODEL is own, or none for a slim image. Needs no GPU.
+# It runs locked down as the README and the compose files have it
 set -eu
 image=$1 provider=$2 model=${3:-own}
 name=panelglide-check-$$
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 
-docker run -d --name "$name" --tmpfs /comics/uploads:uid=1000 -e PANELGLIDE_PASSWORD="check-$$" "$image" >/dev/null
+docker run -d --name "$name" --read-only --tmpfs /tmp:size=256m --cap-drop ALL --security-opt no-new-privileges --tmpfs /comics/uploads:uid=1000 -e PANELGLIDE_PASSWORD="check-$$" "$image" >/dev/null
 for _ in $(seq 60); do
   if docker exec "$name" python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/api/health', timeout=5)" 2>/dev/null; then ready=1; break; fi
   sleep 1

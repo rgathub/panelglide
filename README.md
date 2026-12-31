@@ -187,12 +187,15 @@ On an NVIDIA GPU, with the NVIDIA driver and the NVIDIA Container Toolkit on the
 
 ```sh
 docker run -d --name panelglide --gpus all -p 8080:8080 \
+  --read-only --tmpfs /tmp:size=256m --cap-drop ALL --security-opt no-new-privileges \
   -v /path/to/comics:/comics:ro -v panelglide-data:/data \
   ghcr.io/rgathub/panelglide:cuda
 ```
 
 - Intel GPU: use the `latest` image, and replace `--gpus all` with `--device /dev/dri/renderD128 --group-add <its group id>`. `stat -c %g /dev/dri/renderD128` tells the id.
 - CPU only: use the `latest` image, and leave out `--gpus all`.
+- The second line locks the container down: its own system is read-only, and it has no system rights. It keeps things only in `/data`, and in the comics folder if that is not `:ro`. A container from before can get the same options; its data stays in `/data`.
+- `/tmp` is for temporary files, for example while the database sorts a long list. It is in memory and takes only what is in it, at most 256 MB. That is plenty: 22,000 comics needed 5 MB. When it is full, lists fail with an error. For another limit, change `size=256m`; with Docker Compose, set `PANELGLIDE_TMP_SIZE`, such as `PANELGLIDE_TMP_SIZE=512m` in a file named `.env` next to the compose file.
 - With [panel models](#panel-models) that you downloaded: add `-v /path/to/models:/data/models:ro`.
 
 Or with Docker Compose. Both files are in the top folder of this repository, and one of them is all you need: download it and put your folders in.
@@ -211,7 +214,7 @@ Then open `http://<your server>:8080`:
 Good to know:
 
 - Unraid: see [below](#unraid).
-- If `/data` is a host folder, it must be writable by the container user; set one with `--user`.
+- If `/data` is a host folder, it must be writable by the container user; set one with `--user`. Locked down as above, `root` too needs folders that it may write to: use `--user` with their owner instead.
 - New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics that another finder did, or one from before version 1.4. Rescan without panels, next to it, takes in only files and details: the panels of the new and changed comics wait until you press Rescan, or Find panels on the page of one. Until then they open as whole pages. On a server whose disks sleep, a scan can wake them. Why it scans at every start, and longer after an update, is [below](#when-it-scans).
 - `/data` must be on a local disk, because it holds a SQLite database.
 
@@ -222,7 +225,7 @@ Good to know:
 3. Press Apply. To use [panel models](#panel-models) that you download yourself, put them in a folder named `models` in the data folder, which is `/mnt/user/appdata/panelglide` unless you changed it.
 4. Open the WebUI and sign in as `admin`. The first password is in the container's log: click its icon, then Logs. Add your libraries under Settings, Libraries, and switch on the panel finder for each.
 
-The template is in [rgathub/aesthete-unraid-template](https://github.com/rgathub/aesthete-unraid-template). To add the container by hand instead, set *Extra Parameters* to `--user 99:100`. For an Intel GPU, also add `--device=/dev/dri --group-add=18` there. For NVIDIA, use the `cuda` image, add `--runtime=nvidia` there, and add a variable `NVIDIA_VISIBLE_DEVICES` with the value `all`.
+The template is in [rgathub/aesthete-unraid-template](https://github.com/rgathub/aesthete-unraid-template). To add the container by hand instead, set *Extra Parameters* to `--user 99:100 --read-only --tmpfs /tmp:size=256m --cap-drop=ALL --security-opt=no-new-privileges`. For an Intel GPU, also add `--device=/dev/dri --group-add=18` there. For NVIDIA, use the `cuda` image, add `--runtime=nvidia` there, and add a variable `NVIDIA_VISIBLE_DEVICES` with the value `all`.
 
 ### Panel models
 
@@ -356,7 +359,7 @@ Mounted with `:ro`, as above, a folder can only be read, and the Upload page say
 - In Edit details, the Files tab lists what is in the comic's folder, with small versions of the pictures. There the admin can delete supporting files for good, such as pictures, `metadata.opf` or notes, also those you put there. Never a comic, a book such as an EPUB or PDF, or a kind of file the app does not know. A comic keeps the details from a deleted `metadata.opf`, as corrections. Where comics share a folder, only files with the comic's own name are listed.
 - It keeps a small file `.panelglide` in a folder that took an upload, to tell an empty folder from one that is not mounted, and a folder `.panelglide-incoming` while files are arriving.
 
-The app writes nowhere outside `/comics` and `/data`.
+The app writes nowhere outside `/comics` and `/data`, apart from temporary files in `/tmp`.
 
 - CBZ, CBR and EPUB files up to 4 GB each. At least 1 GB always stays free.
 - An upload shows up once it is complete and opens as a comic or a book. One you already have is not added again.
