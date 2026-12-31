@@ -393,12 +393,26 @@ class Trash:
         path = row["files"][0]["path"]
         with self.store.db() as db:
             db.execute("DELETE FROM trash WHERE key=?", (row["key"],))
-            comic = db.execute("SELECT * FROM comics WHERE id=? AND library=?", (row["comic_id"], row["library"])).fetchone()
+            comic = db.execute("SELECT * FROM comics WHERE id=?", (row["comic_id"],)).fetchone()
+            if comic and comic["library"] != row["library"]:
+                self._apart(db, row, path)
+                return False
             if not comic or not comic["missing"] and comic["path"] != path:      # the same file was added again meanwhile
                 return False
             db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE library=? AND path=? AND id<>?", (row["library"], path, row["comic_id"]))
             db.execute("UPDATE comics SET missing=0, path=?, uploaded=? WHERE id=?", (path, row["uploaded"], row["comic_id"]))
             return True
+
+    @staticmethod
+    def _apart(db, row, path):
+        """The title went to another library with a file that was sent there. This one gets its tags and age rating before
+        a scan finds it, as they can hide it. Only here: elsewhere a tag could show a copy that nobody has looked at."""
+        new = uuid.uuid4().hex
+        db.execute("UPDATE comics SET path='.gone/' || id || '/' || path, missing=max(missing, 1) WHERE library=? AND path=?", (row["library"], path))
+        db.execute("INSERT INTO comics (id, library, path, size, mtime, fingerprint, title, authors, direction, added, kind, age, age_set, uploaded, missing) "
+                   "SELECT ?, ?, ?, size, 0, fingerprint, title, authors, direction, added, kind, age, age_set, ?, 1 FROM comics WHERE id=?",
+                   (new, row["library"], path, row["uploaded"], row["comic_id"]))
+        db.execute("INSERT INTO tagged (tag_id, comic_id) SELECT tag_id, ? FROM tagged WHERE comic_id=?", (new, row["comic_id"]))
 
     def empty(self, keys):
         with self._alone():

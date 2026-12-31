@@ -656,3 +656,6 @@ def test_the_tags_come_back_when_the_file_was_sent_to_another_library_meanwhile(
     assert back != key
     with store.db() as db:
         assert [r[0] for r in db.execute("SELECT tag_id FROM tagged WHERE comic_id=?", (back,))] == [tag]
+        assert db.execute("SELECT count(*) FROM comics WHERE library='main' AND NOT missing").fetchone()[0] == len([p for p in library.rglob("*.cbz") if ".panelglide" not in p.as_posix()])
+    seen = app.get(f"/api/comics/{back}").json()
+    assert (seen["title"], seen["missing"]) == ("The Title", False) and app.get(f"/api/comics/{back}/pages/0").status_code == 200

@@ -151,6 +151,19 @@ def test_a_copy_in_another_library_is_another_comic(client, store, folders):
     assert titles(client).count("Good, Vol. 1") == 2
 
 
+def test_a_copy_in_another_library_has_no_tags_yet(client, store, folders):
+    """They could show it to someone who may only see that tag, before anyone has looked at it."""
+    key = add(client)
+    comic = rows(store)["Good, Vol. 1"]["id"]
+    tag = client.post("/api/tags", json={"name": "Kid"}).json()["id"]
+    client.put(f"/api/tags/{tag}/comics", json={"comics": [comic], "tagged": True})
+    shutil.copytree(folders.mount / "comics" / "A" / "Good (1)", folders.mount / "manga" / "Good (1)")
+    scan(store, folders, key)
+    copy = next(c["id"] for c in client.get("/api/comics", params={"library": key}).json() if c["title"] == "Good, Vol. 1")
+    assert copy != comic
+    assert client.get(f"/api/comics/{copy}").json()["tags"] == []
+
+
 def test_pages_and_panels_come_from_the_right_folder(client, store, folders):
     key = add(client)
     comic = client.get("/api/comics", params={"library": key}).json()[0]["id"]

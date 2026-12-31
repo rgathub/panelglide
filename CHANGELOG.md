@@ -11,7 +11,7 @@ Fixed:
 
 - When the reading direction of a comic is changed, pages that were corrected by hand follow it too. Those with an order of their own keep it.
 - The preview of an import no longer counts pages as your own correction that an earlier import brought.
-- A copy of a file that a scan finds in another library gets the tags of the one you have, as it already got its age rating. So a title from the trash keeps them if its file was uploaded to another library meanwhile.
+- A title from the trash keeps its tags and its age rating if its file was uploaded to another library meanwhile.
 
 Security:
 

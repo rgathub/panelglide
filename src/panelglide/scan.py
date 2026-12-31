@@ -649,9 +649,9 @@ def _put(db, library, entry, before, stale=None, after=lambda db, comic_id: None
         _set_kind(db, comic_id, entry, None)
         # The admin rated this same file before, as another copy or one that was deleted
         db.execute("UPDATE comics SET age_set=(SELECT max(age_set) FROM comics WHERE size=:size AND fingerprint=:fingerprint) WHERE id=:id", values)
-        if stale is None:       # nor its tags, which can hide it: such as one from the trash whose file was sent again, also to another library. An upload would tell of a hidden copy
+        if stale is None:       # nor does it lose its tags, such as one from the trash whose file was sent again. An upload would tell of a hidden copy
             db.execute("INSERT OR IGNORE INTO tagged (tag_id, comic_id) SELECT t.tag_id, :id FROM tagged t JOIN comics c ON c.id=t.comic_id "
-                       "WHERE c.size=:size AND c.fingerprint=:fingerprint", values)
+                       "WHERE c.size=:size AND c.fingerprint=:fingerprint AND c.library=:library", values)
     _save_lists(db, comic_id, entry)
     look_again(db, comic_id)
     after(db, comic_id)

@@ -43,7 +43,7 @@ def steady(text):
         return text
     kept, run = [], 0
     for c in text:
-        run = run + 1 if unicodedata.combining(c) or c in "\u0f73\u0f75\u0f81" else 0       # these three are two marks each
+        run = run + 1 if unicodedata.combining(c) or c in "\u0f73\u0f75\u0f81\uff9e\uff9f" else 0       # these become marks
         if run <= MARKS:
             kept.append(c)
     return "".join(kept)

@@ -224,7 +224,7 @@ def test_pages_are_not_shared_by_files_that_only_look_the_same(tmp_path):
 
 
 # Marks in an order that has to be put right, letter by letter in some versions of Python
-MARKS = ["\u0301" * 200_000 + "\u0316" * 200_000, "\u0f73" * 200_000 + "\u0316" * 200_000]
+MARKS = ["\u0301" * 200_000 + "\u0316" * 200_000, "\u0f73" * 200_000 + "\u0316" * 200_000, ("\u0316" * 30 + "\uff9e") * 13_000]
 
 
 @pytest.mark.parametrize("marks", MARKS)
