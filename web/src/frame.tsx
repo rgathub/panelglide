@@ -2,7 +2,7 @@ import { t } from "./i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, coverUrl, signIn, useLoad } from "./api";
-import { condition } from "./cards";
+import { condition, Picture } from "./cards";
 import icon from "./icon.svg";
 import { called, kindsOf, search } from "./library";
 import { useMe, within } from "./me";
@@ -89,7 +89,7 @@ function Search() {
                 return (
                   <a key={item.href} id={`found-${n}`} role="option" aria-selected={n === chosen} href={item.href} tabIndex={-1}
                     onClick={(e) => { e.preventDefault(); go(item.href); }}>
-                    {item.cover && <img key={item.cover.cover_version} src={coverUrl(item.cover, 200)} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />}
+                    {item.cover && <Picture holds src={coverUrl(item.cover, 200)} />}
                     <span>{item.text}{item.note && <small>{item.note}</small>}</span>
                   </a>
                 );

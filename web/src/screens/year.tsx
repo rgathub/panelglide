@@ -1,6 +1,7 @@
 import { t, locale } from "../i18n";
 import { useState } from "preact/hooks";
 import { coverUrl, useLoad } from "../api";
+import { Picture } from "../cards";
 import { to } from "../route";
 import { duration, FULL_MONTH } from "../time";
 import type { Comic, Year } from "../types";
@@ -122,7 +123,7 @@ export function YourYear() {
           </div>
           {!!y.covers.length && (
             <><h3>{t("Finished in {{year}}", { year: String(y.year) })}</h3><div class="done">{y.covers.map((c) => (
-              <a key={c.id} href={to("comic", c.id)} title={c.title}><img alt={c.title} loading="lazy" src={coverUrl(c as Comic, 200)} /></a>
+              <a key={c.id} href={to("comic", c.id)} title={c.title}><Picture alt={c.title} loading="lazy" src={coverUrl(c as Comic, 200)} /></a>
             ))}</div></>
           )}
         </>
