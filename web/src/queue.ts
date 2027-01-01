@@ -22,56 +22,92 @@ export const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((
 /** A day where the reader is, as 2026-12-19. */
 export const dayOf = (at: Date) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 
+const read = (store: Store, name: string): Jobs => {
+  try {
+    return JSON.parse(store.getItem(name) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+};
+
+/** The newest place and note win, and reading time adds up. Taking back a finish stays, and goes before the places after it. */
+function add(jobs: Jobs, job: Job) {
+  const key = keyOf(job), before = jobs[key];
+  if (key.startsWith("undo/")) delete jobs[`place/${job.comic}`];
+  if (job.kind !== "reading" || before?.kind !== "reading" || job.id) { jobs[key] = job; return; }
+  let { seconds, pages, part } = job;
+  if (part && before.part) {       // both were on their way, so each goes again with its own number
+    add(jobs, { kind: "reading", comic: job.comic, day: job.day, ...part });
+    seconds -= part.seconds;
+    pages = Math.max(0, pages - part.pages);
+    part = undefined;
+  }
+  jobs[key] = { ...before, seconds: before.seconds + seconds, pages: before.pages + pages, ...(part && { part }) };
+}
+
+/** Two lists as one, in the order things were done. Each keeps its own order, as the clock can have been set back. */
+function together(older: Jobs, newer: Jobs) {
+  const jobs: Jobs = {}, at = (j: Job) => ("at" in j ? j.at : 0), a = Object.values(older), b = Object.values(newer);
+  while (a.length || b.length) add(jobs, (!b.length || (a.length && at(a[0]!) <= at(b[0]!)) ? a : b).shift()!);
+  return jobs;
+}
+
+/** Adds one list to another. Only one tab may do so at a time, or it could put back what another one has sent. */
+export function move(store: Store, from: string, to: string) {
+  const jobs = together(read(store, from), read(store, to));
+  if (Object.keys(jobs).length) store.setItem(to, JSON.stringify(jobs));
+  store.removeItem(from);
+}
+
 export class Queue {
   private sending: Promise<Set<string>> | null = null;
   /** `drop` tells if the server will never take what it refused with this. */
-  constructor(private store: Store, private send: (job: Job) => Promise<unknown>, private drop: (error: unknown) => boolean, /** Where it is kept: each user has their own. */ private name = () => QUEUE) {}
+  constructor(private store: Store, private send: (job: Job) => Promise<unknown>, private drop: (error: unknown) => boolean, /** Where it is kept: each user has their own. */ private name = () => QUEUE,
+    /** An older list of the same user, until it is moved here. */ private older: () => string | null = () => null) {}
 
+  /** All that waits, also in the older list. */
   jobs(): Jobs {
-    try {
-      return JSON.parse(this.store.getItem(this.name()) ?? "{}");
-    } catch {
-      return {};
-    }
+    const older = this.older();
+    return older ? together(read(this.store, older), this.own()) : this.own();
   }
 
-  private write(jobs: Jobs) {
-    if (Object.keys(jobs).length) this.store.setItem(this.name(), JSON.stringify(jobs));
-    else this.store.removeItem(this.name());
+  private own() { return read(this.store, this.name()); }
+
+  private write(jobs: Jobs, name = this.name()) {
+    if (Object.keys(jobs).length) this.store.setItem(name, JSON.stringify(jobs));
+    else this.store.removeItem(name);
+  }
+
+  /** Takes out of both lists what nobody wants any more. */
+  private without(unwanted: (key: string, job: Job) => boolean) {
+    for (const name of [this.older(), this.name()]) {
+      if (!name) continue;
+      const jobs = Object.entries(read(this.store, name)), left = jobs.filter(([key, job]) => !unwanted(key, job));
+      if (left.length < jobs.length) this.write(Object.fromEntries(left), name);
+    }
   }
 
   get empty() { return !Object.keys(this.jobs()).length; }
 
-  /** The newest place and note win, and reading time adds up. Taking back a finish stays, and goes before the places after it. */
   put(job: Job) {
-    const jobs = this.jobs(), key = keyOf(job), before = jobs[key];
-    if (key.startsWith("undo/")) delete jobs[`place/${job.comic}`];
-    jobs[key] = job.kind === "reading" && before?.kind === "reading" && !job.id
-      ? { ...before, seconds: before.seconds + job.seconds, pages: before.pages + job.pages } : job;
+    const jobs = this.own();
+    add(jobs, job);
     this.write(jobs);
   }
 
   /** Something newer was decided about its place. */
-  dropPlace(comic: string) {
-    const jobs = this.jobs();
-    if (!jobs[`place/${comic}`] && !jobs[`undo/${comic}`]) return;
-    delete jobs[`place/${comic}`];
-    delete jobs[`undo/${comic}`];
-    this.write(jobs);
-  }
+  dropPlace(comic: string) { this.without((key) => key === `place/${comic}` || key === `undo/${comic}`); }
 
   /** Taking back that it was finished waits here. */
   undoing(comic: string) { return !!this.jobs()[`undo/${comic}`]; }
 
-  forget(comic: string) {
-    this.write(Object.fromEntries(Object.entries(this.jobs()).filter(([, j]) => j.comic !== comic)));
-  }
+  forget(comic: string) { this.without((_, job) => job.comic === comic); }
 
   clear() { this.store.removeItem(this.name()); }
 
   /** It is on the server. What was added to it meanwhile stays. */
   private done(key: string, sent: Job) {
-    const jobs = this.jobs(), now = jobs[key];
+    const jobs = this.own(), now = jobs[key];
     if (!now) return;
     if (now.kind === "reading" && sent.kind === "reading") {
       if (!now.id && now.part?.id !== sent.id) return;       // another tab was first
@@ -97,7 +133,7 @@ export class Queue {
   private async all() {
     const about = new Set<string>();
     for (;;) {
-      const jobs = this.jobs(), [key, job] = Object.entries(jobs)[0] ?? [];
+      const jobs = this.own(), [key, job] = Object.entries(jobs)[0] ?? [];
       if (!key || !job) return about;
       let part = job;
       if (job.kind === "reading" && !job.id) {

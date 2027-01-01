@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+Fixed:
+
+- Reading time that waited on the device since before version 2.0 could be counted twice when two tabs opened at the same time.
+
 ## [2.1.4] - 2027-01-01
 
 The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v43.db` in `/data`. The first scan after the update reads every title once, so it takes longer in a large library.
