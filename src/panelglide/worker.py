@@ -1,4 +1,4 @@
-"""Background process that finds panels, one comic and one page at a time."""
+"""Background process that finds panels, one comic and one page at a time, and after all comics the columns in magazines."""
 import logging
 import math
 import multiprocessing
@@ -11,9 +11,11 @@ import time
 import numpy as np
 
 from .archive import LARGE, ArchiveError, decode, list_pages, read_page, why
+from .columns import page_of
 from .combine import combine
 from .detect import Detection
 from .finders import DONE_BY, OWN, PAIR
+from .layout import DONE_BY as GUIDED_BY, Layout
 from .leftover import complete
 from .libraries import Folders
 from .log import start
@@ -69,25 +71,43 @@ class Pair:
         return both or complete(rgb, found)
 
 
-def find_page(path, name, direction, detector, spent=None, most=LARGE):
-    """A damaged page is shown whole; it never stops the comic. The seconds that reading took are added to `spent`."""
-    width = height = 0
+class Guide:
+    """What magazines need: the optional layout model, and PanelGlide's own for comic pages, if it is there. `own` is that one, if it is loaded already."""
+
+    def __init__(self, finders, layout, device="auto", threads=4, own=None):
+        self.warnings = []
+        self.looker = load(layout.file(), "layout", device, threads, self.warnings.append)
+        self.device = self.looker.device
+        self.panels = own or (None if finders.missing(OWN) else Own(finders, device, threads))
+
+
+def _picture(path, name, spent, most):
+    """The page as a picture, with its width and height, or None, 0 and 0 if it cannot be read. The seconds that it took are added to `spent`.
+
+    The picture of a very large page is a smaller one: the finders need no more, and OpenCV has limits of its own."""
+    began = time.monotonic()
     try:
-        began = time.monotonic()
-        try:
-            rgb = decode(read_page(path, name, most), most)
-        finally:
-            if spent is not None:
-                spent["all"] += (took := time.monotonic() - began)
+        rgb = decode(read_page(path, name, most), most)
         height, width = rgb.shape[:2]
-        if (step := math.ceil(math.sqrt(height * width / LARGE))) > 1:       # the finder needs only a small one, and OpenCV has limits of its own
+        if (step := math.ceil(math.sqrt(height * width / LARGE))) > 1:
             rgb = np.ascontiguousarray(rgb[::step, ::step])
-        found = detector.detect(rgb)
+        return rgb, width, height
     except ArchiveError as e:
         log.warning("%s %s: %s", path, name, e)
-        if spent is not None:
-            spent["in vain"] += took
-        found = Detection(reason=UNREADABLE)
+        spent["in vain"] += time.monotonic() - began
+        return None, 0, 0
+    finally:
+        spent["all"] += time.monotonic() - began
+
+
+def _too_long(spent):
+    return spent["in vain"] > IN_VAIN or spent["all"] > READING       # those after it wait
+
+
+def find_page(path, name, direction, detector, spent=None, most=LARGE):
+    """A damaged page is shown whole; it never stops the comic."""
+    rgb, width, height = _picture(path, name, spent if spent is not None else {"all": 0, "in vain": 0}, most)
+    found = Detection(reason=UNREADABLE) if rgb is None else detector.detect(rgb)
     boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
     page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
             "confidence": round(float(found.confidence), 3), "panels": boxes if found.mode == "panels" else []}
@@ -95,6 +115,13 @@ def find_page(path, name, direction, detector, spent=None, most=LARGE):
     if found.mode == "panels" or len(boxes) < 2:
         return page
     return {**page, "maybe": boxes, **({"sure": round(float(found.sure), 3)} if found.sure else {})}
+
+
+def _still_there(path, comic):
+    """A file replaced meanwhile is left for the next scan to requeue."""
+    stat = path.stat()
+    if (stat.st_size, int(stat.st_mtime)) != (comic["size"], comic["mtime"]):
+        raise ArchiveError("the file changed while it was being read; scan the library again")
 
 
 def process(store, library, comic, detector, stopping=lambda: False):
@@ -110,7 +137,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
                 store.release(comic["id"])
                 return len(pages)
             pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent, most))
-            if spent["in vain"] > IN_VAIN or spent["all"] > READING:       # the comics after it wait
+            if _too_long(spent):
                 raise ArchiveError("its pages take too long to be read")
             if not store.page_done(comic["id"], len(pages), len(names)):
                 return len(pages)
@@ -120,10 +147,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
         if unreadable:      # a page that could be read the last time keeps what was found then
             before = store.found_before(comic, detector.name)
             pages = [before.get(p["name"], p) if p["reason"] == UNREADABLE else p for p in pages]
-        # A file replaced meanwhile is left for the next scan to requeue
-        stat = path.stat()
-        if (stat.st_size, int(stat.st_mtime)) != (comic["size"], comic["mtime"]):
-            raise ArchiveError("the file changed while it was being read; scan the library again")
+        _still_there(path, comic)
     except (ArchiveError, OSError) as e:
         if not Folders.of(library).there(comic["folder"]):      # not the comic's fault
             store.release(comic["id"])
@@ -136,10 +160,46 @@ def process(store, library, comic, detector, stopping=lambda: False):
     return len(pages)
 
 
+def read_magazine(store, library, comic, looker, panels, stopping=lambda: False):
+    """Finds how each page of a magazine is read. `panels` finds those of comic pages, or is None. Returns the number of pages finished."""
+    path, pages, spent, most = Folders.of(library).path(comic), [], {"all": 0, "in vain": 0}, store.largest_page()
+    try:
+        names = list_pages(path)
+        if not names:
+            raise ArchiveError("no pages found")
+        for name in names:
+            if stopping() or not store.guides(comic):
+                store.release_columns(comic)
+                return len(pages)
+            rgb, width, height = _picture(path, name, spent, most)
+            if rgb is None:
+                page = {"mode": "full", "reason": UNREADABLE}
+            else:
+                page = page_of(*looker.detect(rgb), width, height, panels and (lambda rgb=rgb: panels.detect(rgb)))
+            pages.append({"name": name, "width": width, "height": height, **page})
+            if _too_long(spent):
+                raise ArchiveError("its pages take too long to be read")
+            store.columns_page_done(comic, len(pages), len(names))
+        _still_there(path, comic)
+    except (ArchiveError, OSError) as e:
+        if not Folders.of(library).there(comic["folder"]):      # not its fault
+            store.release_columns(comic)
+        else:
+            store.fail_columns(comic, why(e, path))
+        return len(pages)
+    store.finish_columns(comic, {"schema": 1, "finder": GUIDED_BY, "pages": pages})
+    return len(pages)
+
+
+def _away(store, library):
+    """The libraries whose folder is not there now."""
+    folders = Folders.of(library)
+    return [one["id"] for one in store.libraries() if not folders.there(one["folder"])]
+
+
 def take(store, library):
     """The next comic whose library is there now, or None."""
-    folders = Folders.of(library)
-    return store.claim([one["id"] for one in store.libraries() if not folders.there(one["folder"])])
+    return store.claim(_away(store, library))
 
 
 def run(store, library, finders, device="auto", threads=4, level=None):
@@ -151,6 +211,27 @@ def run(store, library, finders, device="auto", threads=4, level=None):
     except Exception:       # the app starts another one
         log.exception("the worker failed")
         sys.exit(1)
+
+
+def _guide(store, finders, layout, device, threads, own, magazine):
+    """What is needed for magazines, loaded. None if that cannot be: then the magazine waits again, and the settings page says why."""
+    state, problem = layout.state(), ""
+    if state["state"] != "ready":
+        problem = state["problem"] or "The model for magazines is not there"
+    else:
+        try:
+            guide = Guide(finders, layout, device, threads, own)
+        except Exception as e:
+            problem = str(e)
+            log.exception("cannot load the model for magazines")
+    if problem:
+        log.warning("no columns are found: %s", problem)
+        store.release_columns(magazine)
+        store.set("guide", {"device": None, "warning": problem})
+        return None
+    store.set("guide", {"device": guide.device, "warning": "; ".join(dict.fromkeys(guide.warnings)) or None})
+    log.info("finding columns on: %s", guide.device)
+    return guide
 
 
 def _run(store, library, finders, device, threads):
@@ -167,22 +248,43 @@ def _run(store, library, finders, device, threads):
         os.nice(10)
     store.recover()
     store.set("worker", {"device": None, "warning": None})
-    detector, idle_since = None, time.monotonic()
+    store.set("guide", {"device": None, "warning": None})
+    layout = Layout(finders.folder)
+    detector, guide, idle_since = None, None, time.monotonic()
     while not stopping():
-        if not store.wanted():
-            detector = None  # gives the GPU memory back
+        panels, columns = store.wanted(), store.guiding()
+        if not panels and not columns:
+            detector = guide = None  # gives the GPU memory back
             stop.wait(1)
             continue
-        comic = take(store, library)
+        comic = take(store, library) if panels else None
         if comic is None:
-            if time.monotonic() - idle_since > IDLE_SECONDS:
-                detector = None
-            stop.wait(2)
+            magazine = store.claim_magazine(_away(store, library)) if columns else None
+            if magazine is None:
+                if time.monotonic() - idle_since > IDLE_SECONDS:
+                    detector = guide = None
+                stop.wait(2)
+                continue
+            if guide is None:
+                detector = detector if isinstance(detector, Own) else None
+                guide = _guide(store, finders, layout, device, threads, detector, magazine)
+                if guide is None:
+                    if layout.arriving():       # tried again until the copy is complete, or stays broken
+                        stop.wait(5)
+                    else:
+                        store.set_guided(False)
+                    continue
+            started = time.perf_counter()
+            done = read_magazine(store, library, magazine, guide.looker, guide.panels, stopping)
+            idle_since = time.monotonic()
+            state = (store.columns_state(store.comic(magazine["id"])) or {}).get("state", "let go")
+            log.log(logging.WARNING if state == "failed" else logging.INFO, "columns %s: %s (%s pages in %.1f s)", state, magazine["path"], done, time.perf_counter() - started)
             continue
         finder = finders.chosen(store)      # can change between two comics
         if detector is not None and detector.name != DONE_BY[finder]:
             detector = None
         if detector is None:
+            guide = None        # never both, unless the detector is a part of it
             try:
                 detector = (Own if finder == OWN else Pair)(finders, device, threads)
             except Exception as e:

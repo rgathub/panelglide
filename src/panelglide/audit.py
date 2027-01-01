@@ -46,6 +46,7 @@ WHAT = {
     "PUT /api/libraries/{library_id}": "library-change", "PATCH /api/v1/libraries/{library_id}": "library-change",
     "PUT /api/libraries/{library_id}/columns": "library-change", "PUT /api/libraries/{library_id}/finding": "library-change",
     "PUT /api/libraries/{library_id}/splitting": "library-change", "PUT /api/libraries/{library_id}/left-out": "library-change",
+    "PUT /api/libraries/{library_id}/guided": "library-change", "POST /api/columns/model": "settings", "DELETE /api/columns/model": "settings", "POST /api/comics/{comic_id}/guided": "find-columns",
     "PUT /api/finder": "settings", "PUT /api/scan": "settings", "PUT /api/largest-page": "settings", "PUT /api/match/providers/{provider}": "settings", "PUT /api/authors/lookup": "settings",
     "PUT /api/tongues/{code}": "settings", "DELETE /api/tongues/{code}": "settings",
 }
@@ -78,7 +79,7 @@ LEFT_OUT = {
 }
 # What one can look for: the titles, the people, and how the app is set up
 GROUPS = {
-    "titles": ("trash", "trash-back", "trash-empty", "clear", "file-delete", "upload", "details", "cover", "contents", "direction", "panels", "panels-import", "find-panels", "names", "author"),
+    "titles": ("trash", "trash-back", "trash-empty", "clear", "file-delete", "upload", "details", "cover", "contents", "direction", "panels", "panels-import", "find-panels", "find-columns", "names", "author"),
     "people": ("sign-in", FAILED, "own-password", "key-add", "key-delete", "user-add", "user-change", "user-delete", "access"),
     "setup": ("library-add", "library-change", "library-delete", "settings"),
 }

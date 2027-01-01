@@ -12,7 +12,7 @@ const DONE: Record<string, string> = {
   "user-add": t("Added a user"), "user-change": t("Changed a user"), "user-delete": t("Deleted a user"), access: t("Changed who can see what"),
   trash: t("Moved to the trash"), "trash-back": t("Put back from the trash"), "trash-empty": t("Deleted for good"), clear: t("Removed missing titles from the list"), "file-delete": t("Deleted a file"),
   upload: t("Uploaded"), details: t("Changed the details"), cover: t("Changed the cover"), contents: t("Changed the chapters"), direction: t("Changed the reading direction"),
-  panels: t("Fixed the panels of a page"), "find-panels": t("Had the panels found again"), "panels-import": t("Imported panels"), names: t("Changed a name in all titles"), author: t("Changed an author"),
+  panels: t("Fixed the panels of a page"), "find-panels": t("Had the panels found again"), "find-columns": t("Had the columns found"), "panels-import": t("Imported panels"), names: t("Changed a name in all titles"), author: t("Changed an author"),
   "library-add": t("Added a library"), "library-change": t("Changed a library"), "library-delete": t("Removed a library"), settings: t("Changed a setting"),
 };
 type About = "" | "titles" | "people" | "setup";

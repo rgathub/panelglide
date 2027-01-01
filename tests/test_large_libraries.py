@@ -305,6 +305,7 @@ def test_upgrade_from_32(tmp_path, library, read):
         db.execute("ALTER TABLE users DROP COLUMN admin")
         db.execute("ALTER TABLE keys DROP COLUMN admin")
         db.execute("ALTER TABLE comics DROP COLUMN magazine")
+        db.execute("ALTER TABLE libraries DROP COLUMN guided")
         db.execute("PRAGMA user_version=32")
     store = Store(tmp_path / "data")
     assert len(again(store, library, read)) == 2 and again(store, library, read) == []

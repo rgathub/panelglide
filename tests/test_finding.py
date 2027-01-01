@@ -323,10 +323,11 @@ def test_upgrade_from_26_reads_the_files_again(store, library):
         for change in OLDER:
             db.execute(change)
         db.execute("ALTER TABLE comics DROP COLUMN magazine")
+        db.execute("ALTER TABLE libraries DROP COLUMN guided")
         db.execute("PRAGMA user_version=26")
     db.close()
     now = Store(store.data)
-    assert (store.data / "panelglide-before-v43.db").is_file() and listed(now, "Night")["place"]["page"] == 1
+    assert (store.data / "panelglide-before-v44.db").is_file() and listed(now, "Night")["place"]["page"] == 1
     scan(now, library.parent)
     assert listed(now, "Night")["characters"] == ["Moon Knight", "Echo"] and listed(now, "Good, Vol. 1")["own"]["Read"] is True
 

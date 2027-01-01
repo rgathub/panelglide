@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS comics (
   language TEXT NOT NULL DEFAULT '', isbn TEXT NOT NULL DEFAULT '', published TEXT NOT NULL DEFAULT '',
   sorts TEXT NOT NULL DEFAULT '', own TEXT NOT NULL DEFAULT '', more TEXT NOT NULL DEFAULT '', magazine INTEGER NOT NULL DEFAULT 0, UNIQUE (library, path));
 CREATE TABLE IF NOT EXISTS magazines (fingerprint TEXT PRIMARY KEY, comic_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS columns (fingerprint TEXT PRIMARY KEY, state TEXT NOT NULL, asked INTEGER NOT NULL DEFAULT 0, priority REAL NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', pages_done INTEGER NOT NULL DEFAULT 0, page_count INTEGER NOT NULL DEFAULT 0, finder TEXT);
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE INDEX IF NOT EXISTS same_file ON comics (size, fingerprint);
 CREATE INDEX IF NOT EXISTS shelved ON comics (library, missing, kind, state);
@@ -47,7 +49,7 @@ CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, passw
   download INTEGER NOT NULL DEFAULT 0, near_end INTEGER NOT NULL DEFAULT 1, share INTEGER NOT NULL DEFAULT 0, watch INTEGER NOT NULL DEFAULT 0,
   admin INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, name TEXT NOT NULL, folder TEXT UNIQUE NOT NULL,
-  removed INTEGER NOT NULL DEFAULT 0, finding INTEGER NOT NULL DEFAULT 0);
+  removed INTEGER NOT NULL DEFAULT 0, finding INTEGER NOT NULL DEFAULT 0, guided INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tags (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tagged (comic_id TEXT, tag_id TEXT, PRIMARY KEY (comic_id, tag_id));
 CREATE TABLE IF NOT EXISTS user_tags (user_id TEXT, tag_id TEXT, PRIMARY KEY (user_id, tag_id));
@@ -126,7 +128,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 43    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 44    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -358,6 +360,10 @@ TO_VERSION_40 = "CREATE TABLE IF NOT EXISTS sync_marks (id TEXT PRIMARY KEY, key
 TO_VERSION_41 = "CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, action TEXT NOT NULL, who TEXT, key TEXT, about TEXT, count INTEGER NOT NULL DEFAULT 1, place TEXT);"      # what admins can look up, see audit.py
 TO_VERSION_42 = "CREATE TABLE IF NOT EXISTS matched (comic_id TEXT PRIMARY KEY, provider TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL);"
 TO_VERSION_43 = "ALTER TABLE comics ADD COLUMN magazine INTEGER NOT NULL DEFAULT 0;CREATE TABLE IF NOT EXISTS magazines (fingerprint TEXT PRIMARY KEY, comic_id TEXT NOT NULL);"
+TO_VERSION_44 = """ALTER TABLE libraries ADD COLUMN guided INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS columns (fingerprint TEXT PRIMARY KEY, state TEXT NOT NULL, asked INTEGER NOT NULL DEFAULT 0, priority REAL NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', pages_done INTEGER NOT NULL DEFAULT 0, page_count INTEGER NOT NULL DEFAULT 0, finder TEXT);
+"""
 LISTING = Turns(1, 30, 20)     # several long lists at the same time take far longer than one after the other. Only some wait, as the threads they wait in are needed by all others
 MOST_FILTERS = 50
 MOST_BOOKMARKS, MOST_BOOKMARKS_IN_ALL = 2000, 50_000        # of one user, in one title and in all
@@ -424,6 +430,7 @@ class Store:
         self.covers = self.data / "covers"
         self.panels.mkdir(parents=True, exist_ok=True)
         self.given = self.data / "given"
+        self.column_files = self.data / "columns"
         self.file = self.data / "panelglide.db"
         self.unreadable = {}        # fingerprints of files whose ComicInfo.xml cannot be read, and until when they are left alone
         self.arriving = set()       # uploads that are being added, as (library, path). Scans leave them alone
@@ -444,7 +451,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40), (41, TO_VERSION_41), (42, TO_VERSION_42), (43, TO_VERSION_43))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40), (41, TO_VERSION_41), (42, TO_VERSION_42), (43, TO_VERSION_43), (44, TO_VERSION_44))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -519,6 +526,8 @@ class Store:
         with self.db() as db:
             db.execute("UPDATE comics SET state='queued', pages_done=0 WHERE state='processing'")
             db.execute(ANSWERED)
+            db.execute("UPDATE columns SET state='failed', asked=0, error='The worker stopped unexpectedly on this magazine' WHERE state='processing' AND attempts>=?", (MAX_ATTEMPTS,))
+            db.execute("UPDATE columns SET state='waiting', pages_done=0 WHERE state='processing'")
 
     def claim(self, away=()):
         """The next comic to process: asked for, or from the libraries where panels are looked for, but not from those in `away`."""
@@ -698,6 +707,112 @@ class Store:
                     self._sort(page, direction)
                 self.write_json(self.panels / f"{comic_id}.json", {**result, "direction": direction})
                 db.execute("UPDATE progress SET panel=0 WHERE comic_id=?", (comic_id,))      # the panel with that number is another one now
+
+    # --- columns of magazines ---
+    # By fingerprint, so that they survive whatever happens to the title, and copies are done once. A magazine without a row was never looked at.
+    # `comics.state` is about panels, and stays as it is
+
+    def set_guided(self, on, library=None):
+        """Look for columns in the magazines of this library, or of all, or stop. That also drops those that were asked for there."""
+        with self.db() as db:
+            db.execute("UPDATE libraries SET guided=? WHERE removed=0 AND (id=? OR ? IS NULL)", (bool(on), library, library))
+            if not on:      # with the columns from before, where there are any
+                db.execute("UPDATE columns SET asked=0, state=CASE WHEN state='waiting' AND finder IS NOT NULL THEN 'done' ELSE state END "
+                           "WHERE fingerprint IN (SELECT fingerprint FROM comics WHERE library=? OR ? IS NULL)", (library, library))
+
+    def guiding(self):
+        """Whether there can be magazines to do. This runs every second."""
+        with self.db() as db:
+            return bool(db.execute("SELECT EXISTS (SELECT 1 FROM libraries WHERE removed=0 AND guided=1) OR EXISTS (SELECT 1 FROM columns WHERE asked=1 AND state='waiting')").fetchone()[0])
+
+    def claim_magazine(self, away=()):
+        """The next magazine to find columns in, but none from the libraries in `away`. Those that were opened or asked for go first."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT c.id, c.fingerprint FROM comics c JOIN libraries l ON l.id=c.library LEFT JOIN columns k ON k.fingerprint=c.fingerprint "
+                             "WHERE c.magazine=1 AND c.kind='comic' AND c.missing=0 AND l.removed=0 AND (k.state IS NULL AND l.guided=1 OR k.state='waiting' AND (k.asked=1 OR l.guided=1)) "
+                             f"AND l.id NOT IN ({','.join('?' * len(away))}) ORDER BY coalesce(k.priority, 0) DESC, c.path LIMIT 1", tuple(away)).fetchone()
+            if row:
+                db.execute("INSERT INTO columns (fingerprint, state, attempts) VALUES (?, 'processing', 1) "
+                           "ON CONFLICT (fingerprint) DO UPDATE SET state='processing', attempts=attempts+1, pages_done=0, error=''", (row["fingerprint"],))
+        return row and self.comic(row["id"])
+
+    def guides(self, comic):
+        """Whether columns are still wanted in this one: it can be a comic by now, or switched off."""
+        with self.db() as db:
+            return db.execute("SELECT 1 FROM comics c JOIN libraries l ON l.id=c.library LEFT JOIN columns k ON k.fingerprint=c.fingerprint "
+                              "WHERE c.id=? AND c.fingerprint=? AND c.magazine=1 AND l.removed=0 AND (l.guided=1 OR k.asked=1)", (comic["id"], comic["fingerprint"])).fetchone() is not None
+
+    def columns_page_done(self, comic, done, count):
+        with self.db() as db:
+            db.execute("UPDATE columns SET pages_done=?, page_count=? WHERE fingerprint=? AND state='processing'", (done, count, comic["fingerprint"]))
+
+    def finish_columns(self, comic, result):
+        self.column_files.mkdir(exist_ok=True)
+        self.write_json(self._columns_file(comic), result)
+        count = len(result["pages"])
+        with self.db() as db:
+            db.execute("UPDATE columns SET state='done', asked=0, attempts=0, priority=0, error='', pages_done=?, page_count=?, finder=? WHERE fingerprint=?",
+                       (count, count, result["finder"], comic["fingerprint"]))
+
+    def fail_columns(self, comic, error):
+        """It is not tried again until somebody asks. Columns from before stay."""
+        with self.db() as db:
+            db.execute("UPDATE columns SET state='failed', asked=0, error=? WHERE fingerprint=? AND state='processing'", (str(error)[:500], comic["fingerprint"]))
+
+    def release_columns(self, comic):
+        """Put it back, because of a pause or a shutdown."""
+        with self.db() as db:
+            db.execute("UPDATE columns SET state=CASE WHEN asked=0 AND finder IS NOT NULL THEN 'done' ELSE 'waiting' END, attempts=0, pages_done=0 "
+                       "WHERE fingerprint=? AND state='processing'", (comic["fingerprint"],))
+
+    def ask_columns(self, comic_id):
+        """Find the columns of this magazine, or find them again, also where that is off for its library."""
+        with self.db() as db:
+            db.execute("INSERT INTO columns (fingerprint, state, asked, priority) SELECT fingerprint, 'waiting', 1, ? FROM comics WHERE id=? AND magazine=1 "
+                       "ON CONFLICT (fingerprint) DO UPDATE SET state='waiting', asked=1, priority=excluded.priority, attempts=0, error='', pages_done=0 WHERE state<>'processing'",
+                       (time.time(), comic_id))
+
+    def bump_columns(self, comic_id):
+        """Somebody opens this magazine, so it goes first, if it waits."""
+        with self.db() as db:
+            db.execute("INSERT INTO columns (fingerprint, state, priority) SELECT c.fingerprint, 'waiting', ? FROM comics c JOIN libraries l ON l.id=c.library "
+                       "WHERE c.id=? AND c.magazine=1 AND l.guided=1 ON CONFLICT (fingerprint) DO UPDATE SET priority=excluded.priority WHERE state='waiting'", (time.time(), comic_id))
+
+    def columns_state(self, comic):
+        """How far it is, or None if it is no magazine, or nobody wants its columns."""
+        if not comic["magazine"]:
+            return None
+        with self.db() as db:
+            row = db.execute("SELECT * FROM columns WHERE fingerprint=?", (comic["fingerprint"],)).fetchone()
+            guided = db.execute("SELECT guided FROM libraries WHERE id=?", (comic["library"],)).fetchone()[0]
+        if (not row or row["state"] == "waiting" and not row["asked"]) and not guided:
+            return None
+        return {"state": row["state"] if row else "waiting", "done": row["pages_done"] if row else 0, "count": row["page_count"] if row else 0, "error": row["error"] if row else ""}
+
+    def guided_pages(self, comic):
+        """The pages of a magazine with what guides through each: its `flow` and the `boxes` in order. None if nothing was found yet.
+
+        Which comic pages have their panels is decided here, by how sure the finder must be in this library."""
+        if not comic["magazine"]:
+            return None
+        try:
+            saved = json.loads(self._columns_file(comic).read_text("utf-8"))["pages"]
+        except FileNotFoundError:
+            return None
+        asked = self.sureness(comic["library"], OWN)
+
+        def shown(page):
+            flow, boxes = "", []
+            if page["mode"] == "columns":
+                flow, boxes = "columns", page["pieces"]
+            elif page["mode"] == "panels" and _split(page["sure"], asked):
+                flow, boxes = "panels", page["panels"]
+            return {"name": page["name"], "width": page["width"], "height": page["height"], "mode": "full", "panels": [], "flow": flow, "boxes": boxes}
+        return [shown(page) for page in saved]
+
+    def _columns_file(self, comic):
+        return self.column_files / f"{comic['fingerprint']}.json"
 
     # --- details ---
 
@@ -1655,7 +1770,7 @@ class Store:
     def remove_library(self, key):
         self._drop_asked(key)
         with self.db() as db:
-            db.execute("UPDATE libraries SET removed=1, finding=0 WHERE id=?", (key,))
+            db.execute("UPDATE libraries SET removed=1, finding=0, guided=0 WHERE id=?", (key,))
             db.execute("DELETE FROM user_libraries WHERE library_id=?", (key,))
 
     # --- panel files ---

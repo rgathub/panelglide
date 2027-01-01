@@ -12,7 +12,7 @@ import { MAGAZINES, OPENINGS, openStrips, remember, settings, type Settings } fr
 import { setApart, share } from "../travel";
 import { LookUpAuthors } from "./author";
 import { Looks } from "./look";
-import type { Comic, Device, Key, Provider, Status } from "../types";
+import type { Comic, Device, Key, Layout, Provider, Status } from "../types";
 import { forgetAll, sendWaiting } from "../kept";
 import { KeptList } from "./offline";
 import { dayName } from "../time";
@@ -102,7 +102,7 @@ const FINDERS = { own: t("PanelGlide’s own model"), pair: t("Inkwell and Kohar
 const MODELS = "https://github.com/rgathub/panelglide#panel-models";
 
 /** Which model finds the panels. One whose files are not there cannot be chosen. */
-function Choice({ finders, act }: { finders: NonNullable<Status["finders"]>; act: (path: string, method?: "POST" | "PUT", body?: unknown) => Promise<unknown> }) {
+function Choice({ finders, act }: { finders: NonNullable<Status["finders"]>; act: Act }) {
   const [mine, setMine] = useState<string | null>(null);      // until the server has it
   const now = mine ?? finders.find((f) => f.chosen)?.id;
   const choose = async (finder: string) => {
@@ -125,24 +125,90 @@ function Choice({ finders, act }: { finders: NonNullable<Status["finders"]>; act
   );
 }
 
-/** How sure the finder must be of a page in a library to split it. Takes effect at once. */
-function Sureness({ library: l, least, most, act }: { library: Finder; least: number; most: number; act: (path: string, method?: "POST" | "PUT", body?: unknown) => Promise<unknown> }) {
+type Act = (path: string, method?: "POST" | "PUT" | "DELETE", body?: unknown) => Promise<unknown>;
+
+/** How sure the finder must be of a page in a library to split it. Takes effect at once. `magazines`: that of PanelGlide’s own model, for their comic pages. */
+function Sureness({ library: l, least, most, magazines, act }: { library: Finder; least: number; most: number; magazines?: boolean; act: Act }) {
   const [mine, setMine] = useState<number | null>(null);      // until the server has it
-  const now = mine ?? l.sure;
+  const there = magazines ? l.guided.sure : l.sure, now = mine ?? there;
   const save = async (sure: number) => {
     setMine(sure);
-    await act(`libraries/${l.id}/splitting`, "PUT", { sure });
+    await act(`libraries/${l.id}/splitting`, "PUT", magazines ? { sure, finder: "own" } : { sure });
     setMine((last) => (last === sure ? null : last));
   };
   return (
     <div class="splitting">
-      <label class="sureness">{t("How sure the finder must be")}<span><input type="range" min={least} max={most} step={5} value={now} aria-valuetext={`${now}%`} aria-label={t("How sure the finder must be in {{name}}", { name: l.name })}
-          onInput={(e) => { const sure = Number(e.currentTarget.value); setMine(sure === l.sure ? null : sure); }} onChange={(e) => save(Number(e.currentTarget.value))} /><b aria-hidden="true">{now}%</b></span>
+      <label class="sureness">{magazines ? t("How sure the finder must be of comic pages") : t("How sure the finder must be")}<span><input type="range" min={least} max={most} step={5} value={now} aria-valuetext={`${now}%`} aria-label={magazines ? t("How sure the finder must be of comic pages in {{name}}", { name: l.name }) : t("How sure the finder must be in {{name}}", { name: l.name })}
+          onInput={(e) => { const sure = Number(e.currentTarget.value); setMine(sure === there ? null : sure); }} onChange={(e) => save(Number(e.currentTarget.value))} /><b aria-hidden="true">{now}%</b></span>
       </label>
       <small>{t("Lower goes panel to panel on more pages, higher shows more pages whole. This is the finder’s own estimate, not the share of pages that come out right.")}</small>
-      {!!l.older && <small>{t("{{count}} comics have the panels of another finder and do not follow this.", { count: l.older })} {l.running ? t("Rescan finds their panels again.", { count: l.older })
+      {!magazines && !!l.older && <small>{t("{{count}} comics have the panels of another finder and do not follow this.", { count: l.older })} {l.running ? t("Rescan finds their panels again.", { count: l.older })
         : t("Switch on Find panels in new comics, then press Rescan to find their panels again.", { count: l.older })}</small>}
     </div>
+  );
+}
+
+/** The model that finds the columns in magazines: it is in no image, as few need it and it is large. */
+function Model({ model: m, act }: { model: Layout; act: Act }) {
+  const size = Math.round(m.size / 1e6);
+  return (
+    <div class="model">
+      <p role="status">{m.state === "ready" ? t("The model is ready.") : m.state === "downloading" ? t("Downloading, {{percent}}%", { percent: String(Math.floor((m.done / m.size) * 100)) }) : m.state === "missing" && !m.problem && t("The model is not downloaded.")}</p>
+      {m.problem && <p class="problem" role="alert">{sentence(heard(m.problem))}</p>}
+      {m.state === "ready" ? m.writable && <Asking button={t("Remove")} what={t("Remove the model for magazines")} sure={t("Remove the model")} onYes={() => act("columns/model", "DELETE")}>{t("No more columns are found then. Those that were found stay.")}</Asking>
+        : m.state === "downloading" ? <button type="button" class="button" onClick={() => act("columns/model", "DELETE")}>{t("Cancel")}</button>
+        : m.writable ? <button type="button" class="button" onClick={() => act("columns/model")}>{t("Download, {{size}} MB", { size: String(size) })}</button>
+        : <p>{t("The app cannot write to the models folder, so it cannot download the model.")}</p>}
+      {m.state !== "ready" && <small><Say text="By PaddlePaddle, licence Apache 2.0. It comes from huggingface.co. <a>How to put it there yourself</a>" a={(inside: string) => <a href={MODELS} target="_blank" rel="noreferrer">{inside}</a>} /></small>}
+    </div>
+  );
+}
+
+/** Columns in magazines: the model, and the libraries where they are looked for. Others than admins see only how it goes. */
+function Columns({ status: s, act }: { status: Status; act: Act }) {
+  const { me } = useMe(), { data: model, reload } = useLoad<Layout>(me.admin ? "columns/model" : "");
+  const [turning, setTurning] = useState<Record<string, boolean>>({});        // until the server has it
+  const coming = model?.state === "downloading", busy = useRef(false);
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      if (!me.admin || document.hidden || busy.current) return;
+      busy.current = true;
+      await reload();
+      busy.current = false;
+    }, coming ? 1000 : 5000);
+    return () => clearInterval(timer);
+  }, [coming]);
+  const change: Act = async (...what) => { await act(...what); await reload(); };
+  const turn = async (id: string, running: boolean) => {
+    setTurning((now) => ({ ...now, [id]: running }));
+    await change(`libraries/${id}/guided`, "PUT", { running });
+    setTurning(({ [id]: now, ...rest }) => (now === running || now === undefined ? rest : { ...rest, [id]: now }));
+  };
+  const own = s.finders?.find((f) => f.chosen)?.id === "own";
+  const shown = s.libraries.filter((l) => l.guided.count || l.guided.running);
+  if (!me.admin && !shown.some((l) => l.guided.running)) return null;
+  return (
+    <section class="columns" aria-label={t("Columns in magazines")}>
+      <h2>{t("Columns in magazines")}</h2>
+      <p>{t("Guides the reader down each column of a magazine, and from panel to panel on its comic pages.")} {me.admin && t("This needs a model that does not come with the app.")}</p>
+      {me.admin && model && <Model model={model} act={change} />}
+      {s.guide?.warning && <p class="problem">{s.guide.warning.split("; ").map((one) => sentence(heard(one))).join(" ")}</p>}
+      {!shown.length && <p>{t("No library has magazines yet. Edit details says which titles are magazines.")}</p>}
+      <ul class="rows finder">
+        {shown.map((l) => (
+          <li key={l.id} role="group" aria-label={t("Columns in {{name}}", { name: l.name })}>
+            <span>
+              {l.name}
+              <small aria-live="polite">{t("{{done}} of {{count}} magazines done.", { done: l.guided.done, count: l.guided.count })}</small>
+              {l.guided.running && !!l.guided.count && <progress max={l.guided.count} value={l.guided.done} aria-label={t("Magazines done in {{name}}", { name: l.name })} />}
+            </span>
+            {me.admin && <div><label class="switch"><input type="checkbox" role="switch" aria-label={t("Find columns in magazines of {{name}}", { name: l.name })} checked={turning[l.id] ?? l.guided.running} disabled={model?.state !== "ready" && !l.guided.running} onChange={(e) => turn(l.id, e.currentTarget.checked)} />{t("Find columns in magazines")}</label></div>}
+            {/* Where PanelGlide’s own model finds the panels of its comics, that one slider is for both */}
+            {me.admin && l.guided.running && !(own && Object.keys(l.counts).length) && <Sureness library={l} least={50} most={s.most} magazines act={act} />}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -160,7 +226,7 @@ function PanelFinder() {
     const timer = setInterval(() => { if (!document.hidden && !busy.current) poll(); }, 3000);
     return () => clearInterval(timer);
   }, []);
-  const act = async (path: string, method: "POST" | "PUT" = "POST", body?: unknown) => {
+  const act: Act = async (path, method = "POST", body) => {
     let answer: unknown;
     try {
       answer = await api(path, { method, body });
@@ -230,6 +296,7 @@ function PanelFinder() {
         })}
       </ul>
       </section>
+      {s && <Columns status={s} act={act} />}
     </div>
   );
 }
@@ -306,6 +373,7 @@ function Reading() {
         <div class="opening">
           <b>{t("Magazines")}</b>
           <Choose label={t("Open magazines in")} value={settings.magazines} choices={MAGAZINES} onChange={(magazines) => change({ magazines })} />
+          <label class="switch"><input type="checkbox" role="switch" checked={settings.columns} disabled={settings.magazines !== "width"} onChange={(e) => change({ columns: e.currentTarget.checked })} />{t("Go down the columns, where they were found")}</label>
           <small>{t("Page width makes the page as wide as the screen, and goes down it in steps. A zoom by hand stays from page to page there, which helps on a phone.")}</small>
         </div>
         <div class="opening">

@@ -14,6 +14,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 - Your own collections as reading lists: read on from one title to the next, share them with the other users, and bring lists from other apps (`.cbl`)
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
+- Magazines: page width for all of them and, if you want it, a guide down each column in its order, and from panel to panel on their comic pages
 - Books too: EPUBs with text open in a reader of their own, with search, highlights and a choice of fonts
 - More like this, on each title's page: others by the same authors, or with the same characters or rarer genres
 - A trash for titles you delete, and a check-up that finds copies, missing files and missing details
@@ -37,10 +38,11 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 | Zoom | Pinch or mouse wheel, then drag; the next step ends it. Not in Scroll. In Page width, hold Ctrl with the wheel, and the zoom stays |
 | Close | Escape |
 
-In the controls, View chooses between panels, full pages, two pages and scroll, and page width for magazines. Settings, Reading sets how comics and magazines open. For a series that needs another view, press ⋮ in the reader, then "Always this view for this series"; the menu of the series can undo it.
+In the controls, View chooses between panels, full pages, two pages and scroll, and page width and columns for magazines. Settings, Reading sets how comics and magazines open. For a series that needs another view, press ⋮ in the reader, then "Always this view for this series"; the menu of the series can undo it.
 
 - **Scroll** has the pages below each other, for comic strips and long, narrow pages. Double-tap a page to see it panel to panel, and double-tap the middle of the screen to go back. Comics that are mostly wide strips open this way by themselves, except on an upright phone, which shows their panels. They have only these two views; Strips, in Settings, Reading, changes that. Scrolling past the last page finishes the comic.
 - **Page width**, for [magazines](#magazines), makes the page as wide as the screen, up to a width that is good to read. Each step goes down by nearly a screen, then to the top of the next page; the mouse wheel and the up and down arrows move the page too. On an upright phone, zoom in by hand on a column: the zoom stays from step to step and page to page.
+- **Columns**, for magazines whose [columns were found](#columns-in-magazines), goes down one column after the other in the order they are read, and around the pictures between them. Comic pages go from panel to panel. A page that the finder is not sure of is in page width. Magazines with columns open this way instead of in page width; Settings, Reading can turn that off.
 - **Two pages** are side by side, as in the printed comic, and right to left in manga. The cover and wide pictures stand alone. If the pairs are off by one, press ⋮, then "Shift pages by one"; this device remembers it for that comic. An upright phone or a narrow window shows one page. Until a comic's panels are found, the shapes of its pages are only known as they load, so a pair may rearrange once.
 - **Closing a comic near its end** counts it as finished: in the last tenth, with 5 pages or fewer left. The comic's page then says so, and "Keep my place" undoes it. Only leaving the reader does this, not locking the phone or switching apps, and not without a connection. Each user can switch it off under Settings, Reading.
 - **To see each page whole** after its last panel, switch that on in the same place. Both are kept for each user, on every device.
@@ -197,7 +199,7 @@ docker run -d --name panelglide --gpus all -p 8080:8080 \
 - CPU only: use the `latest` image, and leave out `--gpus all`.
 - The second line locks the container down: its own system is read-only, and it has no system rights. It keeps things only in `/data`, and in the comics folder if that is not `:ro`. A container from before can get the same options; its data stays in `/data`.
 - `/tmp` is for temporary files, for example while the database sorts a long list. It is in memory and takes only what is in it, at most 256 MB. That is plenty: 22,000 comics needed 5 MB. When it is full, lists fail with an error. For another limit, change `size=256m`; with Docker Compose, set `PANELGLIDE_TMP_SIZE`, such as `PANELGLIDE_TMP_SIZE=512m` in a file named `.env` next to the compose file.
-- With [panel models](#panel-models) that you downloaded: add `-v /path/to/models:/data/models:ro`.
+- With [panel models](#panel-models) that you downloaded: add `-v /path/to/models:/data/models:ro`. With `:ro`, the app cannot download the model for magazines into it.
 
 Or with Docker Compose. Both files are in the top folder of this repository, and one of them is all you need: download it and put your folders in.
 
@@ -243,13 +245,14 @@ PanelGlide can find panels in two ways. The admin chooses one in Settings, under
 
 That is how it comes, before you change how sure the finder must be. A page is right only if every panel is.
 
-For a slim image, or to choose Inkwell and Koharu, save the files under these names in the models folder, which is `models` in the data folder. PanelGlide only reads it. A restart is not needed.
+For a slim image, or to choose Inkwell and Koharu, save the files under these names in the models folder, which is `models` in the data folder. PanelGlide writes there only when you download the [model for magazines](#columns-in-magazines). A restart is not needed.
 
 | Save as | Download | License |
 |---|---|---|
 | `panelglide.onnx` | `panelglide.onnx` from [nirmoh/panelglide](https://huggingface.co/nirmoh/panelglide) | Apache-2.0 |
 | `inkwell.onnx` | `best.onnx` from [cedarrapidsboy/inkwell-panel-models](https://huggingface.co/cedarrapidsboy/inkwell-panel-models) | AGPL-3.0 |
 | `koharu.onnx` | `rfdetr-seg-2xlarge.onnx` from [DevilishDaoSaint/koharu-layout-rfdetr](https://huggingface.co/DevilishDaoSaint/koharu-layout-rfdetr) | Non-commercial use only |
+| `magazine-layout.onnx` | [`inference.onnx`](https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx/resolve/beb3488e0d7f3a3610d5dc9c2277de8fbdf40d1c/inference.onnx) from [PaddlePaddle/PP-DocLayoutV4_onnx](https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx), for the columns in magazines | Apache-2.0 |
 
 A `panelglide.onnx` in the models folder is used instead of the one in the image. Inkwell and Koharu are in no image, so do not publish one that contains them.
 
@@ -268,7 +271,7 @@ Set these as environment variables of the container:
 | `PANELGLIDE_COMICVINE_KEY` | none | Your Comic Vine API key, for Match |
 | `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD` | none | Your Metron account, for Match |
 | `PANELGLIDE_GOOGLE_KEY` | none | Your Google Books API key, for Match |
-| `PANELGLIDE_MODELS` | `/data/models` | The folder of the panel models |
+| `PANELGLIDE_MODELS` | `/data/models` | The folder of the panel models, and of the model for magazines |
 | `PANELGLIDE_PORT` | `8080` | The port the app listens on. In Docker, change the published port instead: the image checks its health on 8080 |
 | `PANELGLIDE_HOST` | `0.0.0.0` | The address it listens on, such as `127.0.0.1` for this computer only when it runs without Docker |
 | `PANELGLIDE_PROXY` | `127.0.0.1` | The address of your reverse proxy, or several with commas, as the app sees it. Networks such as `172.18.0.0/16` work too. Name only proxies you trust: they say who is asking |
@@ -339,7 +342,20 @@ Under Settings, Libraries, you choose a folder that is not a library yet, or mak
 
 ### Magazines
 
-A CBZ or CBR can be a magazine instead of a comic. No panels are looked for in it, and it opens in page width. Press "This is a magazine" in its Edit details, or for many at once: Select, then Kind. New files are comics until the admin says otherwise. The library has a filter for magazines. Your place, bookmarks and ratings stay, and panels that were found before are used again if you make it a comic again. An EPUB is a comic or a book, never a magazine.
+A CBZ or CBR can be a magazine instead of a comic. No panels are looked for in it, and it opens in page width, or in [columns](#columns-in-magazines) once these were found. Press "This is a magazine" in its Edit details, or for many at once: Select, then Kind. New files are comics until the admin says otherwise. The library has a filter for magazines. Your place, bookmarks and ratings stay, and panels that were found before are used again if you make it a comic again. An EPUB is a comic or a book, never a magazine.
+
+#### Columns in magazines
+
+PanelGlide can find the columns of a magazine, so that the reader goes down each of them in the right order. This needs a model of its own, which is in no image, as it is large and only magazines need it. The admin gets it in Settings, under Panel finder, Columns in magazines:
+
+1. Press Download. The server fetches the model, 137 MB, from huggingface.co. That site sees your server's internet address, nothing else. Or [put the file there yourself](#panel-models).
+2. Switch on the libraries whose magazines should have columns. For a single magazine, press Find columns on its page instead.
+
+Magazines wait until no comic does. Without a graphics card, a page takes about a second on four processor cores. They can be read meanwhile, and get their columns once all their pages are done.
+
+On 200 pages from many magazines, mostly old ones, 182 were right, 15 stayed in page width because the finder was not sure, and 3 had a wrong order or a wrong piece. Comic pages inside a magazine are found with PanelGlide's own panel model. If that one is not there, such a page is in page width.
+
+Remove the model takes the file away again. The columns that were found stay.
 
 ### EPUB files
 
