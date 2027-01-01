@@ -26,8 +26,9 @@ const load = (src: string) => new Promise<HTMLImageElement | null>((done) => {
 const PATIENCE = 30_000;      // for all covers together, as someone waits for the picture
 /** The covers that come. Those that a busy server does not make in time are left out. */
 async function loadAll(sources: string[]) {
-  const stop = new AbortController(), { signal } = stop, late = pause(PATIENCE, signal).then(() => { stop.abort(); return false; });
-  const covers = await Promise.all(sources.map(async (src) => await load(src) ?? (await Promise.race([comes(src, signal).catch(() => false), late]) ? load(src) : null)));
+  const stop = new AbortController(), { signal } = stop, late = pause(PATIENCE, signal).then(() => { stop.abort(); return null; });
+  const one = async (src: string) => await load(src) ?? (await comes(src, signal).catch(() => false) ? load(src) : null);
+  const covers = await Promise.all(sources.map((src) => Promise.race([one(src), late])));
   stop.abort();
   return covers.filter((i) => i !== null);
 }

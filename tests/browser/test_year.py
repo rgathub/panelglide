@@ -30,22 +30,27 @@ def test_a_year_and_its_picture(page, server):
     assert data[:4] == b"\x89PNG" and len(data) > 20_000
 
 
-@pytest.mark.parametrize("comes", [True, False])
-def test_the_picture_waits_for_a_cover_while_the_server_is_busy(page, server, comes):
+@pytest.mark.parametrize("server_is", ["busy for a while", "busy", "silent"])
+def test_the_picture_waits_for_a_cover_but_not_for_good(page, server, server_is):
     page.clock.install()
-    key, asked = row(server, "West 1")["id"], []
+    key, asked, comes = row(server, "West 1")["id"], [], server_is == "busy for a while"
     with server.store.db() as db:
         db.execute("INSERT INTO finishes VALUES ('admin',?,?)", (key, time.time()))
 
     def busy(route):
         asked.append(1)
-        return route.fallback() if comes and len(asked) > 3 else route.fulfill(status=429, body="{}")
+        if comes and len(asked) > 3:
+            route.fallback()
+        elif server_is != "silent":
+            route.fulfill(status=429, body="{}")
     page.route(f"**/{key}/cover?width=400*", busy)
     page.goto(f"{server.url}/#/stats")
     with page.expect_download() as download:
         page.get_by_role("button", name="Save as picture").click()
         wait_until(lambda: page.wait_for_timeout(20) or asked)
         for _ in range(16):           # some 30 seconds, after which it does without
+            if comes and len(asked) > 3:
+                break
             page.clock.fast_forward(2000)
             page.wait_for_timeout(60)
     with Image.open(download.value.path()) as image:
