@@ -123,6 +123,18 @@ def test_a_replaced_file_is_kept_anew(page, server):
     expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
 
 
+def test_one_that_became_a_magazine_is_kept_wider(page, server):
+    """It is as wide as the screen now, and not as its panels were."""
+    comic = keep(page, server)
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if f"{comic}/pages/0" in r.url else None)
+    server.store.say_magazine([comic], True)
+    page.reload()
+    wait_until(lambda: page.evaluate("JSON.parse(localStorage.getItem('panelglide-kept')).comics[0].magazine"))
+    expect(page.get_by_role("button", name="Remove from this device")).to_be_visible(timeout=20_000)
+    assert asked
+
+
 def test_the_server_is_stopped(page, server):
     comic = keep(page, server)
     wait_until(lambda: page.evaluate("navigator.serviceWorker.controller !== null"))

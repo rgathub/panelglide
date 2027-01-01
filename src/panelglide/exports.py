@@ -105,7 +105,7 @@ def catalog(store, me, comics):
     wanted = [rows[key] for key in dict.fromkeys(comics) if key in rows]
     for r, e in zip(wanted, entries(wanted)):
         number = e["series_index"]
-        line = [e["title"], "; ".join(e["authors"]), e["series_spelled"], int(number) if number is not None and number == int(number) else number, "Book" if e["kind"] == "book" else "Comic",
+        line = [e["title"], "; ".join(e["authors"]), e["series_spelled"], int(number) if number is not None and number == int(number) else number, "Book" if e["kind"] == "book" else "Magazine" if e.get("magazine") else "Comic",
                 "; ".join(e["genres"]), "; ".join(e.get("labels", ())), e["publisher"], r["published"] or e["year"], r["language"], r["isbn"], e["age"], e["stars"], _progress(e), _day(e["finished"]),
                 "" if e["kind"] == "book" else e["page_count"] or "", e["size"], _day(e["added"])]
         if admin:

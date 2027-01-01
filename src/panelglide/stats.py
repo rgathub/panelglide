@@ -27,7 +27,10 @@ def stats(db, user, library, today, series_key):
     mine = (user["id"], *mine)
     allowed = f"user_id=? AND comic_id IN (SELECT c.id FROM comics c WHERE {allowed})"
     here = f"FROM comics c WHERE c.missing=0 AND {here}"
-    comics, pages, counted, size, books = db.execute(f"SELECT count(*), total(iif(kind='comic', page_count, 0)), total(kind='comic' AND page_count>0), total(size), total(kind='book') {here}", values).fetchone()
+    # The panel finder counts the pages of comics, and not of magazines
+    count = "iif(c.magazine=1 AND c.page_count=0, coalesce((SELECT f.pages FROM files f WHERE f.fingerprint=c.fingerprint), 0), c.page_count)"
+    comics, pages, counted, size, books, magazines = db.execute(
+        f"SELECT count(*), total(iif(kind='comic', {count}, 0)), total(kind='comic' AND {count}>0), total(size), total(kind='book'), total(magazine) {here}", values).fetchone()
     series = len({series_key(r[0]) for r in db.execute(f"SELECT DISTINCT series {here}", values)} - {""})
     here = f"SELECT c.id {here}"
 
@@ -49,7 +52,7 @@ def stats(db, user, library, today, series_key):
         (str(today.year), *mine)).fetchone()
     since = (today - timedelta(days=365)).isoformat()
     return {
-        "comics": comics, "books": int(books), "pages": int(pages), "counted": int(counted), "bytes": int(size), "series": series,
+        "comics": comics, "books": int(books), "magazines": int(magazines), "pages": int(pages), "counted": int(counted), "bytes": int(size), "series": series,
         "authors": db.execute(f"SELECT count(DISTINCT name) FROM comic_authors WHERE comic_id IN ({here})", values).fetchone()[0],
         "top_genres": top_names("comic_tags", "tag"), "top_tags": top_names("comic_labels", "name"), "top_authors": top("comic_authors", "name"),
         "finished": {"all": finished, "year": int(this_year)}, "today": today.isoformat(),

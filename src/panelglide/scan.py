@@ -17,7 +17,7 @@ from .access import rule
 from .accounts import runs
 from .archive import ArchiveError, read_comicinfo, there
 from .codes import isbn, language
-from .details import CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, look_again, no_author, write
+from .details import ABLE, CREATORS, FIELDS, NAMED, SCANNED, change, found as corrected, keep, look_again, no_author, write
 from .epub import closed, is_one, look
 from .libraries import MAIN, MARKER, Folders, is_text
 from .lists import fill
@@ -473,6 +473,12 @@ def _set_kind(db, comic_id, entry, before):
         db.execute("DELETE FROM bookmarks WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM highlights WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM settings WHERE key='later:' || ?", (comic_id,))
+    db.execute(f"UPDATE comics SET magazine=0 WHERE id=? AND magazine=1 AND NOT ({ABLE})", (comic_id,))
+    # So is the file that took its place. Not from `before`, as the admin can have said it while the file was read
+    now = db.execute("SELECT size, fingerprint, magazine FROM comics WHERE id=?", (comic_id,)).fetchone()
+    if now["magazine"] and db.execute("INSERT OR IGNORE INTO magazines VALUES (?,?)", (now["fingerprint"], comic_id)).rowcount:
+        db.execute(f"UPDATE comics SET magazine=1 WHERE {ABLE} AND size=? AND fingerprint=?", (now["size"], now["fingerprint"]))      # so are its copies, as when the admin says it
+    db.execute(f"UPDATE comics SET magazine=1 WHERE id=? AND {ABLE} AND fingerprint IN (SELECT fingerprint FROM magazines)", (comic_id,))
     if entry["kind"] == "book":
         db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0, splits=NULL, finder=NULL WHERE id=?", (entry["chapters"], comic_id))
 

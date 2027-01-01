@@ -149,7 +149,7 @@ export function ComicPage({ id }: { id: string }) {
         {c.series && <p><a href={to("series", c.series_key)}>{c.series}</a>{c.series_index !== null && ` ${c.count ? t("#{{number}} of {{total}}", { number: String(c.series_index), total: String(c.count) }) : `#${c.series_index}`}`}</p>}
         <Credits authors={c.authors} roles={c.kind === "book" ? {} : c.roles} />
         {c.state === "failed" && <p class="problem">{t("This comic could not be processed: {{why}}", { why: heard(c.error ?? "") })}</p>}
-        {c.state === "done" && !book && me.fix && (c.error || (pressed && !c.finding && c.finder_problem)) && (
+        {c.state === "done" && !book && !c.magazine && me.fix && (c.error || (pressed && !c.finding && c.finder_problem)) && (
           <p class="problem">
             {c.error ? t("The panels could not be found again: {{why}}.", { why: heard(c.error).replace(/\.$/, "") }) : t("The panel finder did not start: {{why}}.", { why: heard(c.finder_problem!).replace(/\.$/, "") })} {t("The ones from before are kept.")}
           </p>
@@ -173,7 +173,7 @@ export function ComicPage({ id }: { id: string }) {
             {readable && !c.finished && !!c.place && <a class="button" href={to("read", c.id, "start")}>{t("Read from beginning")}</a>}
             {c.state === "failed" && me.fix && <button class="button" onClick={() => send("process", "POST")}>{t("Try again")}</button>}
             {waits && !c.finding && me.fix && <button class="button" onClick={() => send("process", "POST")}>{t("Find panels")}</button>}
-            {c.state === "done" && !book && !c.missing && me.fix && <button class="button" onClick={() => { setPressed(true); void send("process", "POST"); }}>{t("Find panels again")}</button>}
+            {c.state === "done" && !book && !c.magazine && !c.missing && me.fix && <button class="button" onClick={() => { setPressed(true); void send("process", "POST"); }}>{t("Find panels again")}</button>}
             {!c.finished && <button class="button" disabled={busy} onClick={() => finish(true)}>{t("Mark as finished")}</button>}
             {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>{t("Mark as unread")}</button>}
             {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>{t("Show on Home")}</button>}
@@ -222,6 +222,7 @@ export function ComicPage({ id }: { id: string }) {
             {c.isbn && <Fact name={t("ISBN")}>{c.isbn}</Fact>}
             <Elsewhere comic={c} />
             {c.age !== null && <Fact name={t("Age rating")}>{ageName(c.age)}</Fact>}
+            {c.magazine && <Fact name={t("Kind")}>{t("Magazine")}</Fact>}
             {book ? (within?.entries ?? 0) > 1 && <Fact name={t("Chapters")}>{within!.entries}</Fact> : !!pages && <Fact name={t("Pages")}>{c.unsure_pages ? t("{{pages}}, {{count}} shown whole", { pages: String(pages), count: c.unsure_pages }) : pages}</Fact>}
             {waits && (
               <Fact name={t("Panels")}>

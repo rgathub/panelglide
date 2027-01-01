@@ -13,7 +13,7 @@ from helpers import give, rows, sign_in
 from panelglide import __version__
 from panelglide.scan import scan
 
-FIELDS = {"id", "kind", "title", "series", "number", "authors", "genres", "tags", "publisher", "year", "library", "pages", "direction", "size", "added_at", "progress", "version", "cover_version", "stars", "hidden", "panels"}
+FIELDS = {"id", "kind", "magazine", "title", "series", "number", "authors", "genres", "tags", "publisher", "year", "library", "pages", "direction", "size", "added_at", "progress", "version", "cover_version", "stars", "hidden", "panels"}
 ROOT = Path(__file__).parents[1]
 TIME = re.compile(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 

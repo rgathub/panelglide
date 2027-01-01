@@ -189,13 +189,13 @@ def library(store, folders, comics):
 
 
 def comics_of(store, user, library=None, only=None):
-    """The comics this user may see whose files are there."""
+    """The comics this user may see whose files are there. Not magazines, which have no panels to give or take."""
     allowed, values = rule(user, library)
     if only is not None:
         allowed, values = f"c.id=? AND {allowed}", [only, *values]
     with store.db() as db:
         return db.execute("SELECT c.*, l.folder FROM comics c JOIN libraries l ON l.id=c.library "
-                          f"WHERE c.kind='comic' AND c.missing=0 AND {allowed} ORDER BY c.path", values).fetchall()
+                          f"WHERE c.kind='comic' AND c.magazine=0 AND c.missing=0 AND {allowed} ORDER BY c.path", values).fetchall()
 
 
 # --- import ---
@@ -533,7 +533,7 @@ class Exchange:
         was = None
         for _ in range(TRIES):      # the worker can finish it at this moment, or a scan find another file
             now = self.store.comic(comic["id"])
-            if not now or now["missing"] or now["fingerprint"] != comic["fingerprint"]:
+            if not now or now["missing"] or now["magazine"] or now["fingerprint"] != comic["fingerprint"]:
                 break
             plan = self.plan(now, one, how, was=was)
             if turn and one.direction != now["direction"] and plan["matched"]:

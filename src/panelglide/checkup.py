@@ -87,7 +87,7 @@ def checkup(store, me, library=None):
         lacks.setdefault(entry["library"], Counter()).update(name for name in entry["lacks"] if name in LACKS)
     return {"twice": twice, "gone": [{k: r[k] for k in ("id", "title", "library", "path")} for r in rows if r["missing"]],
             "broken": [{k: r[k] for k in ("library", "path", "size")} for r in store.left_out(library) if r["reason"] == "broken"],
-            "failed": [{k: r[k] for k in ("id", "title", "library", "path", "error")} for r in here if r["state"] == "failed"], "lacks": lacks,
+            "failed": [{k: r[k] for k in ("id", "title", "library", "path", "error")} for r in here if r["state"] == "failed" and not r["magazine"]], "lacks": lacks,
             "spelled": _spelled(store, here)}
 
 

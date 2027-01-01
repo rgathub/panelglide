@@ -23,7 +23,7 @@ export type Filter =
   | { kind: "age"; /** Nothing for comics without a rating. */ value: string }
   | { kind: "stars"; /** At least so many, or nothing for comics that are not rated. */ value: "5" | "4" | "3" | "" }
   | { kind: "direction"; value: "ltr" | "rtl" }
-  | { kind: "kind"; value: Comic["kind"] }
+  | { kind: "kind"; value: KindOf }
   | { kind: "show"; value: (typeof SHOWS)[number] };
 const FREE = ["genre", "label", "author", "publisher", "character", "team", "arc", "language", "tag", "age"];
 /** Whether this version knows it. */
@@ -31,7 +31,7 @@ export function isFilter(f: { kind: string; value: string }): f is Filter {
   const { kind, value } = f;
   return FREE.includes(kind) || (kind === "lacks" && value in LACKS) || (kind === "read" && value in READ) || (kind === "show" && (SHOWS as readonly string[]).includes(value))
     || (kind === "decade" && /^\d+$/.test(value)) || (kind === "years" && /^(\d+-\d*|-\d+)$/.test(value)) || (kind === "stars" && ["5", "4", "3", ""].includes(value))
-    || (kind === "direction" && ["ltr", "rtl"].includes(value)) || (kind === "kind" && ["comic", "book"].includes(value)) || (kind === "own" && !!ownOf(value));
+    || (kind === "direction" && ["ltr", "rtl"].includes(value)) || (kind === "kind" && ["comic", "magazine", "book"].includes(value)) || (kind === "own" && !!ownOf(value));
 }
 /** The column and the value that a filter of one's own columns is about. */
 export function ownOf(value: string): [string, unknown] | null {
@@ -172,7 +172,7 @@ function filtered(list: Comic[], { kind, value }: Filter, now: number, all: Comi
       case "age": return value ? c.age === Number(value) : c.age === null;
       case "stars": return value ? (rating(c) ?? 0) >= Number(value) : rating(c) === null;
       case "direction": return c.direction === value;
-      case "kind": return c.kind === value;
+      case "kind": return sortOf(c) === value;
       case "lacks": return !c.missing && c.lacks.includes(value);      // as in the check-up
       case "decade": return c.year !== null && decade(c.year) === value;
     }
@@ -208,14 +208,21 @@ export function groupsOf(sorted: Comic[], by: Sort, descending: boolean): Group[
   return by === "title" ? groups.sort((a, b) => sign * compare(name(a), name(b))) : groups;
 }
 
-/** What to call this many of these: a library can have comics, books or both. */
-export function called(list: Pick<Comic, "kind">[], count = list.length): string {
-  const books = list.some((c) => c.kind === "book"), comics = list.some((c) => c.kind === "comic");
-  return books && comics ? t("{{count}} titles", { count }) : books ? t("{{count}} books", { count }) : t("{{count}} comics", { count });
+type Kinded = Pick<Comic, "kind" | "magazine">;
+export type KindOf = "comic" | "magazine" | "book";
+/** What a title is for those who read it. */
+export const sortOf = (c: Kinded): KindOf => (c.magazine ? "magazine" : c.kind);
+const sortsOf = (list: Kinded[]) => new Set(list.map(sortOf));
+/** What to call this many of these: a library can have comics, magazines and books. */
+export function called(list: Kinded[], count = list.length): string {
+  const [one, other] = sortsOf(list);
+  return other ? t("{{count}} titles", { count }) : one === "book" ? t("{{count}} books", { count }) : one === "magazine" ? t("{{count}} magazines", { count }) : t("{{count}} comics", { count });
 }
 /** The same without a number, for headings. */
-export const kindsOf = (list: Pick<Comic, "kind">[]) =>
-  (!list.some((c) => c.kind === "book") ? t("Comics") : list.some((c) => c.kind === "comic") ? t("Comics and books") : t("Books"));
+export function kindsOf(list: Kinded[]) {
+  const sorts = sortsOf(list), [one, other] = sorts;
+  return !other ? (one === "book" ? t("Books") : one === "magazine" ? t("Magazines") : t("Comics")) : sorts.has("magazine") ? t("Titles") : t("Comics and books");
+}
 
 /** Where a name is found in a list by letter. */
 export function letterOf(name: string): string {

@@ -126,7 +126,7 @@ def add(serve, shared, reader, readable, everything, library_of, comic_model, sh
 
     @serve("GET", "/comics/{comic_id}/panels", "getPanels", "The panels of all pages", 404, 409, 422, says={409: "They have not been found yet"})
     def panels(comic=Depends(readable)) -> ComicPanels:
-        if comic["kind"] != "comic":
+        if comic["kind"] != "comic" or comic["magazine"]:
             raise HTTPException(422, "Only comics have panels")
         if (found := store.ready_pages(comic["id"])) is None:
             store.bump(comic["id"])     # someone waits for it, as when it is opened in the web app

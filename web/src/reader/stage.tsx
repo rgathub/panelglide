@@ -1,9 +1,11 @@
+import { across as laid, down as lower, type Hold } from "../across";
 import { t } from "../i18n";
+import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, pageUrl } from "../api";
 import { marginsOf } from "../margins";
-import { type Frame, frame, imageWidth, MAX_SCALE, type Size } from "../steps";
-import { screenSize, widthFor } from "./width";
+import { type Frame, frame, MAX_SCALE, type Size } from "../steps";
+import { screenSize, sharpFor, wideOf, widthFor } from "./width";
 import type { Box, Comic, Page } from "../types";
 
 export type Ready = "loading" | "shown" | "failed";
@@ -17,14 +19,18 @@ type Props = {
   /** How dark it is around the box, in percent. */ around: number; /** Whether all that is to be seen has loaded, or cannot be. */ onReady: (ready: Ready) => void;
   /** The size of a page that came without one. */ onSize: (number: number, size: Size) => void;
   /** What is left of a page without its margins. */ onCut: (number: number, cut: Box | null) => void;
+  /** In Page width: what stays from page to page, and whether the page opens at its end. */ wide?: { hold: Hold; end: boolean; onHold: (hold: Hold) => void }; handle?: RefObject<Staged | null>;
   onTap: (x: number) => void; onInput: () => void; onSkip: () => void; onBack: () => void; onClose: () => void;
 };
+
+/** Goes down the page by this part of a screen, or up. False if it is at its end already, or has none below. */
+export type Staged = { /** Goes down by this part of a screen. `covered`: the controls stay over the page. False at its end. */ by: (part: number, covered: boolean) => boolean; /** Back to the top of the page. */ start: () => void };
 
 /** The picture of one page. Without a page, for the second of only one, it does nothing. */
 export function usePicture(comic: Comic, sheet: Sheet | undefined, full: boolean, half: boolean, onSize: Props["onSize"], /** How wide it is shown, if that does not follow from the screen. */ across?: number) {
   const page = sheet?.page, number = sheet?.number ?? 0;
   const [size, setSize] = useState<Size | null>(page?.width && page.height ? { w: page.width, h: page.height } : null);
-  const [width, setWidth] = useState(() => (across ? imageWidth(Math.min(across * devicePixelRatio, page?.width || Infinity), 1) : widthFor(page, full, half)));
+  const [width, setWidth] = useState(() => (across ? sharpFor(page, across) : widthFor(page, full, half)));
   const [source, setSource] = useState(() => pageUrl(comic, number, width));
   const [state, setState] = useState<"loading" | "shown" | "failed">(sheet ? "loading" : "shown");
   const [tries, setTries] = useState(0), picture = useRef<HTMLImageElement | null>(null);
@@ -70,7 +76,7 @@ export function Picture({ of, sync, style }: { of: ReturnType<typeof usePicture>
 
 /** Enlarged further than the picture is sharp: fetches a better one, and swaps it in once it is ready. `shown` is its width on the screen. */
 export function useSharp(comic: Comic, { sheet, width, setWidth, setSource, state }: ReturnType<typeof usePicture>, shown: number) {
-  const wanted = sheet && shown ? imageWidth(Math.min(shown * devicePixelRatio, sheet.page?.width || Infinity), 1) : 0;
+  const wanted = sheet && shown ? sharpFor(sheet.page, shown) : 0;
   useEffect(() => {
     if (wanted <= width || state !== "shown") return;
     let current = true;
@@ -84,10 +90,10 @@ export function useSharp(comic: Comic, { sheet, width, setWidth, setSource, stat
 }
 
 /** One page, or two side by side: glides to the box, and can be zoomed and moved by hand. Give it a new key for other pages. */
-export function Stage({ comic, sheets, box, full, bars, around, onReady, onSize, onCut, onTap, onInput, onSkip, onBack, onClose }: Props) {
+export function Stage({ comic, sheets, box, full, bars, around, wide, handle, onReady, onSize, onCut, onTap, onInput, onSkip, onBack, onClose }: Props) {
   const [screen, setScreen] = useState(screenSize);
   const pair = sheets.length > 1;
-  const one = usePicture(comic, sheets[0], full, pair, onSize), other = usePicture(comic, sheets[1], full, pair, onSize);
+  const one = usePicture(comic, sheets[0], full, pair, onSize, wide && wideOf(wide.hold.scale)), other = usePicture(comic, sheets[1], full, pair, onSize);
   const pictures = pair ? [one, other] : [one];
   useCut(one, onCut);
   useCut(other, onCut);
@@ -99,25 +105,37 @@ export function Stage({ comic, sheets, box, full, bars, around, onReady, onSize,
   const broad = shapes.reduce((sum, s) => sum + s, 0);
   const natural: Size | null = !known ? null : pair ? { w: broad * known.h, h: known.h } : known;
   const [free, setFree] = useState<Free | null>(null);
+  const [from, setFrom] = useState<number | null>(null);
   const [glide, setGlide] = useState(false);
   const layer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const resize = () => { setGlide(false); setFree(null); setScreen(screenSize()); };
+    const resize = () => {
+      const v = now.current;
+      if (holding.current && v) setFrom((hidden.current().top - v.y) / (v.h * v.scale));      // the same lines stay on the screen
+      setGlide(false);
+      setFree(null);
+      setScreen(screenSize());
+    };
     addEventListener("resize", resize);
     return () => removeEventListener("resize", resize);
   }, []);
 
   // A panel is in the middle, and seldom reaches them. A page zoomed by hand stays where it is
   const [between, setBetween] = useState({ top: 0, bottom: 0 }), placed = useRef<boolean | null>(null), byHand = !!free;
+  /** How much of the screen is behind the controls. */
+  const behind = () => {
+    const high = (which: string) => (bars ? layer.current!.closest(".reader")?.querySelector<HTMLElement>(`.controls.${which}`)?.offsetHeight ?? 0 : 0);
+    return { top: high("upper"), bottom: high("lower") };
+  };
   useLayoutEffect(() => {
     if (byHand) return;
-    const high = (which: string) => (bars ? layer.current!.closest(".reader")?.querySelector<HTMLElement>(`.controls.${which}`)?.offsetHeight ?? 0 : 0);
     if (placed.current !== null && placed.current !== bars) setGlide(true);      // not for a new size of the window
     placed.current = bars;
-    setBetween({ top: high("upper"), bottom: high("lower") });
+    setBetween(behind());
   }, [bars, screen, byHand]);
-  const fitted = natural && frame(natural, box, box ? screen : { w: screen.w, h: Math.max(1, screen.h - between.top - between.bottom) });
+  const clear = { w: screen.w, h: Math.max(1, screen.h - between.top - between.bottom) };
+  const fitted = natural && (wide ? laid(natural, clear, wide.hold, wide.end, from) : frame(natural, box, box ? screen : clear));
   const target: Frame | null = fitted && (box ? fitted : { ...fitted, y: fitted.y + between.top });
   const view = target && { ...target, ...free };
   const now = useRef(view);
@@ -130,7 +148,30 @@ export function Stage({ comic, sheets, box, full, bars, around, onReady, onSize,
     if (opened.current) setGlide(true);
     opened.current = true;
     setFree(null);
-  }, [spot, full]);
+    setFrom(null);
+  }, [spot, full, !!wide]);
+
+  const holding = useRef(wide), hidden = useRef(behind);
+  holding.current = wide;
+  hidden.current = behind;
+  useLayoutEffect(() => {
+    if (!handle) return;
+    handle.current = {
+      by: (part, covered) => {
+        const v = now.current;
+        // A page that is not there yet has steps nobody knows of, and must not be passed unseen
+        if (wide && !v) return part > 0 && ready === "loading";
+        if (!wide || !v) return false;
+        const over = behind(), y = lower(v, screenSize(), part, over, covered ? over : { top: 0, bottom: 0 });
+        if (y === null) return false;
+        now.current = { ...v, y };
+        setGlide(true);
+        setFree({ x: v.x, y, scale: v.scale });
+        return true;
+      },
+      start: () => { setGlide(true); setFree(null); setFrom(null); },
+    };
+  });
 
   const across = (i: number) => (view && shapes[i] ? (view.w * view.scale * shapes[i]) / broad / (sheets[i]?.cut?.w ?? 1) : 0);
   useSharp(comic, one, across(0));
@@ -153,6 +194,18 @@ export function Stage({ comic, sheets, box, full, bars, around, onReady, onSize,
       now.current = { ...v, x, y, scale };
       setGlide(false);
       setFree({ x, y, scale });
+      holding.current?.onHold({ scale, x: (innerWidth / 2 - x) / (v.w * scale) });
+    };
+    /** Down the page, and no further than its end. */
+    const scroll = (pixels: number) => {
+      const v = now.current;
+      if (!v) return;
+      const { top, bottom } = hidden.current(), lowest = innerHeight - bottom - v.h * v.scale;
+      if (lowest >= top) return;
+      const y = Math.max(Math.min(v.y, lowest), Math.min(Math.max(v.y, top), v.y - pixels));
+      now.current = { ...v, y };
+      setGlide(false);
+      setFree({ x: v.x, y, scale: v.scale });
     };
     const centre = () => {
       const all = [...fingers.values()];
@@ -183,6 +236,8 @@ export function Stage({ comic, sheets, box, full, bars, around, onReady, onSize,
       e.preventDefault();
       onInput();
       const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+      // As elsewhere, it goes down a page that is longer than the screen. With Ctrl, which a pinch on a touchpad has too, it zooms
+      if (holding.current && !e.ctrlKey) return scroll(pixels);
       zoom(Math.exp(-Math.max(-200, Math.min(200, pixels)) / 400), { x: e.clientX, y: e.clientY });
     };
     el.addEventListener("pointerdown", down);

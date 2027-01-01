@@ -41,6 +41,7 @@ Check the names of what you send after the `?`. With an admin key, a name that t
 | --- | --- |
 | `id` | Stays the same when the file is renamed or moved |
 | `kind` | `comic` or `book` |
+| `magazine` | Whether it is shown in whole pages, without panels. The `kind` of a magazine is `comic` |
 | `title` | |
 | `series`, `number` | The number does not have to be whole |
 | `authors`, `genres`, `tags` | Lists of names. The tags are those of the file or Calibre, not those the admin gave in PanelGlide |
@@ -92,6 +93,7 @@ Comics and books, in parts. All of these are optional:
 | `q` | Words that are all in the title, series or authors |
 | `library` | The id of a library |
 | `kind` | `comic` or `book` |
+| `magazine` | `true` for magazines only, `false` for what is none |
 | `sort` | `title` (the default), or `added` for the newest first |
 | `limit`, `offset` | How many, from 1 to 200 (50 if left out), and how many to skip |
 
@@ -256,7 +258,7 @@ Authors, in parts: `name`, `comics` and `photo`, which changes with the photo an
 
 ### `GET /api/v1/comics/{comic_id}/panels`
 
-`version`, `direction`, and `items`, one for each page: `number`, `width`, `height`, `mode` (`panels`, or `full` for a page that is shown whole), `panels` in reading order, each with `x`, `y`, `w` and `h` as fractions of the page, and `corrected`. 409 while they have not been found; asking puts the comic first in line, if the panel finder is on.
+`version`, `direction`, and `items`, one for each page: `number`, `width`, `height`, `mode` (`panels`, or `full` for a page that is shown whole), `panels` in reading order, each with `x`, `y`, `w` and `h` as fractions of the page, and `corrected`. 422 for a book or a magazine, which have none. 409 while they have not been found; asking puts the comic first in line, if the panel finder is on.
 
 ### `GET /api/v1/comics/{comic_id}/contents`
 
@@ -362,7 +364,9 @@ All about one of them.
 
 ### `PUT /api/v1/comics/{comic_id}/kind`
 
-`{"kind": "comic"}` or `{"kind": "book"}`: what an EPUB is, when it was taken for the other. It keeps its `id`, and what was said stays after later scans. A comic waits for its panels then, and a book opens as text. Places, bookmarks and highlights in it are lost, of all users, as they count something else. Answers 204, and 409 for a file that is no EPUB or cannot be read.
+`{"kind": "comic"}` or `{"kind": "book"}`: what an EPUB is, when it was taken for the other. It keeps its `id`, and what was said stays after later scans. A comic waits for its panels then, and a book opens as text. Places, bookmarks and highlights in it are lost, of all users, as they count something else. Answers 204, and 409 for a file that cannot be that, or cannot be read.
+
+A CBZ or CBR can be a magazine: `{"kind": "magazine"}`, and `{"kind": "comic"}` for a comic again. Its panels are not looked for, and those that were found are kept for when it is a comic again. Nothing that was read is lost.
 
 ### `PUT /api/v1/comics/{comic_id}/age`
 

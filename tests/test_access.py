@@ -21,7 +21,7 @@ WHO = {
     "POST /api/libraries/{library_id}/contents": ADMIN, "DELETE /api/libraries/{library_id}/contents": ADMIN,
     "GET /api/highlights": EVERYONE, "PUT /api/comics/{comic_id}/highlights/{key}": EVERYONE, "DELETE /api/comics/{comic_id}/highlights/{key}": EVERYONE,
     "GET /api/comics/{comic_id}/chapters/{number}": EVERYONE, "GET /api/comics/{comic_id}/pictures": EVERYONE,
-    "PUT /api/comics/{comic_id}/kind": ADMIN,
+    "PUT /api/comics/{comic_id}/kind": ADMIN, "PUT /api/magazines": ADMIN,
     "GET /api/libraries/{library_id}/left-out": ADMIN, "PUT /api/libraries/{library_id}/left-out": ADMIN,
     "GET /api/authors": EVERYONE, "GET /api/author": EVERYONE, "GET /api/author/photo": EVERYONE, "GET /api/author/search": EDITOR,
     "PUT /api/author": EDITOR, "PUT /api/author/photo": EDITOR,
@@ -143,7 +143,7 @@ BODY = {
     "PUT /api/comics/{comic_id}/pages/{number}/panels": {"mode": "full"}, "PUT /api/libraries/{library_id}/finding": {"running": False},
     "PUT /api/libraries/{library_id}/splitting": {"sure": 80},
     "PUT /api/finder": {"finder": "pair"},
-    "PUT /api/comics/{comic_id}/kind": {"kind": "book"},
+    "PUT /api/comics/{comic_id}/kind": {"kind": "book"}, "PUT /api/magazines": {"comics": [], "magazine": True},
     "PUT /api/comics/{comic_id}/details": {"title": "X"}, "PUT /api/details": {"comics": ["x"], "publisher": "X"},
     "POST /api/uploads": {"library": "main", "name": "a.cbz", "size": 5},
 }

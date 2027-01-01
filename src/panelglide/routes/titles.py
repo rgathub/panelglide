@@ -47,7 +47,7 @@ def add(app, parts):
         try:
             pages = found if found is not None else [{"name": n} for n in page_names(folders.path(comic), comic)]
         except (ArchiveError, OSError) as e:
-            if comic["state"] != "failed":
+            if comic["state"] != "failed" or comic["magazine"]:       # a magazine shows nothing of a failed search for panels
                 raise HTTPException(422, f"Cannot read this comic: {why(e, folders.path(comic))}") from e
             pages = []  # its own page still shows why it failed
         everything = entries(store.library(me, comic["library"], beside=comic))
@@ -87,6 +87,8 @@ def add(app, parts):
 
     def correctable(number: int, version: str, comic=Depends(wanted)):
         """`version` is of the file as it was opened: the same number can be another page since then."""
+        if comic["magazine"]:
+            raise HTTPException(409, "A magazine has no panels. Make it a comic first")
         result = store.read_panels(comic["id"]) if comic["state"] == "done" else None
         if not result:
             raise HTTPException(409, "The panels of this comic have not been found yet")
@@ -137,4 +139,6 @@ def add(app, parts):
 
     @app.post("/api/comics/{comic_id}/process", status_code=204, dependencies=fixers)
     def process(comic=Depends(readable)):
+        if comic["magazine"]:
+            raise HTTPException(409, "A magazine has no panels. Make it a comic first")
         store.ask(comic["id"])

@@ -148,6 +148,10 @@ that the admin took off that list, with their size and time, so that a changed f
 A book has `kind='book'` in the index. Its chapters take the part of pages, and its paragraphs that
 of panels, so places, bookmarks and the offline queue work the same for both.
 
+A magazine is a comic in all of this, with `magazine=1`: only the panel queue, the reader and what titles are called look
+at it. Only a CBZ or CBR can be one, and only a person says so. `magazines` has the fingerprints of their files, so it stays
+through moves, scans and the trash. Panels that were found before stay on the disk, and count again once it is a comic.
+
 When a book's own contents table has at most two entries, `contents.py` can make one from its cleaned text, when
 asked. It is kept in `made_contents` under the file's fingerprint, never in the file. An empty list there means that nothing
 was found, or that a person removed it, so a run over a library leaves that book alone.

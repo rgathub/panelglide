@@ -8,7 +8,7 @@ import { arrange, groupSeries, SERIES_SHOWS, SERIES_SORTS, type SeriesShow, type
 import { useComics, useElsewhere, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
-import { OPENINGS } from "../settings";
+import { MAGAZINES, OPENINGS } from "../settings";
 import type { Comic } from "../types";
 import { Dots } from "../picking";
 import { Covering, Marks, MenuWindow } from "./covering";
@@ -102,7 +102,7 @@ export function OneSeries({ series }: { series: string }) {
       {more && (
         <MenuWindow title={first.series} onClose={close}>
           {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
-          {first.opens && <button type="button" class="button" onClick={asUsual}>{t("Always opens in {{opening}}. Open as usual again", { opening: OPENINGS[first.opens] })}</button>}
+          {first.opens && <button type="button" class="button" onClick={asUsual}>{t("Always opens in {{opening}}. Open as usual again", { opening: { ...MAGAZINES, ...OPENINGS }[first.opens] })}</button>}
           {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>{t("Show on Home")}</button>}
           <Marks comics={here} reload={reload} all={close} />
           {me.admin && <TagPicker comics={volumes} onChange={reload} />}

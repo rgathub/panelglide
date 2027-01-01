@@ -363,6 +363,24 @@
             }
           },
           {
+            "name": "magazine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only magazines, or only what is none",
+              "title": "Magazine"
+            },
+            "description": "Only magazines, or only what is none"
+          },
+          {
             "name": "series",
             "in": "query",
             "required": false,
@@ -4278,7 +4296,7 @@
         "tags": [
           "Admin keys"
         ],
-        "summary": "Say that an EPUB is a comic, or a book, when it was taken for the other",
+        "summary": "Say that an EPUB is a comic or a book, or that a CBZ or CBR is a comic or a magazine",
         "operationId": "putKind",
         "parameters": [
           {
@@ -4336,7 +4354,7 @@
             }
           },
           "409": {
-            "description": "It is no EPUB, or it cannot be read",
+            "description": "This file cannot be that, or it cannot be read",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8174,6 +8192,11 @@
             ],
             "title": "Kind"
           },
+          "magazine": {
+            "type": "boolean",
+            "title": "Magazine",
+            "description": "A comic by its kind, but shown in whole pages: its panels are never looked for"
+          },
           "title": {
             "type": "string",
             "title": "Title"
@@ -8303,7 +8326,7 @@
           "panels": {
             "type": "boolean",
             "title": "Panels",
-            "description": "Whether its panels are up to date. While they are found again, those from before may still be there. False for a book"
+            "description": "Whether its panels are up to date. While they are found again, those from before may still be there. False for a book or a magazine"
           },
           "progress": {
             "anyOf": [
@@ -8320,6 +8343,7 @@
         "required": [
           "id",
           "kind",
+          "magazine",
           "title",
           "series",
           "number",
@@ -8358,6 +8382,11 @@
             ],
             "title": "Kind"
           },
+          "magazine": {
+            "type": "boolean",
+            "title": "Magazine",
+            "description": "A comic by its kind, but shown in whole pages: its panels are never looked for"
+          },
           "title": {
             "type": "string",
             "title": "Title"
@@ -8487,7 +8516,7 @@
           "panels": {
             "type": "boolean",
             "title": "Panels",
-            "description": "Whether its panels are up to date. While they are found again, those from before may still be there. False for a book"
+            "description": "Whether its panels are up to date. While they are found again, those from before may still be there. False for a book or a magazine"
           },
           "progress": {
             "anyOf": [
@@ -8515,6 +8544,7 @@
         "required": [
           "id",
           "kind",
+          "magazine",
           "title",
           "series",
           "number",
@@ -9137,7 +9167,8 @@
             "type": "string",
             "enum": [
               "comic",
-              "book"
+              "book",
+              "magazine"
             ],
             "title": "Kind"
           }

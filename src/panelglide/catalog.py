@@ -125,7 +125,7 @@ class Catalog:
         """A mark for each title, which changes with anything that `details` has of it."""
         with LISTING.turn():
             rows = self._rows(
-                "c.id, c.kind, c.library, c.title, c.series, c.series_index, c.authors, c.publisher, c.year, c.direction, c.size, c.added, c.fingerprint, c.cover, c.cover_page, c.own_cover, "
+                "c.id, c.kind, c.magazine, c.library, c.title, c.series, c.series_index, c.authors, c.publisher, c.year, c.direction, c.size, c.added, c.fingerprint, c.cover, c.cover_page, c.own_cover, "
                 "c.description, c.state='done', c.processed, p.page, p.panel, p.share, p.updated, p.finished, s.stars, h.since", join="LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? "
                 "LEFT JOIN ratings s ON s.comic_id=c.id AND s.user_id=? LEFT JOIN hidden h ON h.comic_id=c.id AND h.user_id=?", joined=[self.user["id"]] * 3)
             lists = {}
@@ -144,17 +144,17 @@ class Catalog:
         rows = self._rows("c.id, c.title", library, "AND a.name=?", [author], "JOIN comic_authors a ON a.comic_id=c.id")
         return [r["id"] for r in sorted(rows, key=lambda r: (_place(r["title"]), r["id"]))]
 
-    def search(self, words, library=None, kind=None, sort="title"):
+    def search(self, words, library=None, kind=None, sort="title", magazine=None):
         """Titles with all these words in their title, series or authors."""
         words = list(dict.fromkeys(folded(words).split()))[:MOST_WORDS]
         names = "(SELECT group_concat(a.name, ' ') FROM comic_authors a WHERE a.comic_id=c.id)" if words else "NULL"     # which take half of the time
         with LISTING.turn():
-            rows = self._rows(f"c.id, c.title, c.series, c.kind, c.added, {names} AS names", library)
+            rows = self._rows(f"c.id, c.title, c.series, c.kind, c.magazine, c.added, {names} AS names", library)
 
         def has(r):
             text = folded(f"{r['title']} {series_name(r['series'])} {r['names'] or ''}")
             return all(w in text for w in words)
-        found = [r for r in rows if kind in (None, r["kind"]) and (not words or has(r))]
+        found = [r for r in rows if kind in (None, r["kind"]) and magazine in (None, bool(r["magazine"])) and (not words or has(r))]
         return [r["id"] for r in sorted(found, key=(lambda r: (-r["added"], r["id"])) if sort == "added" else lambda r: (_place(r["title"]), r["id"]))]
 
     def collections(self):

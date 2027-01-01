@@ -564,7 +564,7 @@ def add(serve, shared, reader, paged, parts):
         scan, left, finder = store.get("scan") or {}, store.count_left_out(), finders.chosen(store)
         with store.db() as db:
             counts = {}
-            for r in db.execute("SELECT library, state, count(*) FROM comics WHERE kind='comic' AND missing=0 GROUP BY library, state"):
+            for r in db.execute("SELECT library, state, count(*) FROM comics WHERE kind='comic' AND magazine=0 AND missing=0 GROUP BY library, state"):
                 counts.setdefault(r[0], {})[STATES[r[1]]] = r[2]
         return [LibraryState(id=r["id"], name=r["name"], folder=r["folder"], find_panels=bool(r["finding"]), sureness=store.sureness(r["id"], finder), scanning=scanner.waits(r["id"]), error=(scan.get("errors") or {}).get(r["id"]),
                              comics=r["comics"], books=r["books"], panels=dict.fromkeys(STATES.values(), 0) | counts.get(r["id"], {}), missing=r["missing"], unreadable=left.get(r["id"], 0))
@@ -645,7 +645,7 @@ def add(serve, shared, reader, paged, parts):
         return AllDetails(**{**values, "roles": [Role(name=n, role=r) for n, r in values["roles"]]}, corrected=sorted(back.get(k, k) for k in found), path=comic["path"], version=comic["fingerprint"],
                           pages=pages_of(folders, comic), cover="own" if comic["own_cover"] else "page" if comic["cover_page"] is not None else "found",
                           age=comic["age"] if comic["age_set"] is None else comic["age_set"], age_set=comic["age_set"] is not None, access_tags=tags,
-                          panels=STATES[comic["state"]] if comic["kind"] == "comic" else None, error=comic["error"] or None,
+                          panels=STATES[comic["state"]] if comic["kind"] == "comic" and not comic["magazine"] else None, error=None if comic["magazine"] else comic["error"] or None,
                           match=matched_with and MatchedWith(**{**matched_with, "name": PROVIDERS[matched_with["provider"]], "at": moment(matched_with["at"])}))
 
     @do("GET", "/comics/{comic_id}/details", "getDetails", "All details, as they can be changed", 404, 422)
@@ -701,8 +701,8 @@ def add(serve, shared, reader, paged, parts):
     def match(provider: str, match_id: str, me=Depends(manager)) -> Match:
         return _plain(matched(lambda: providers.ask(providers.one, store, provider, match_id)))
 
-    @do("PUT", "/comics/{comic_id}/kind", "putKind", "Say that an EPUB is a comic, or a book, when it was taken for the other", 404, 409, 422, status_code=204,
-        says={409: "It is no EPUB, or it cannot be read"})
+    @do("PUT", "/comics/{comic_id}/kind", "putKind", "Say that an EPUB is a comic or a book, or that a CBZ or CBR is a comic or a magazine", 404, 409, 422, status_code=204,
+        says={409: "This file cannot be that, or it cannot be read"})
     def put_kind(body: Kind, comic=Depends(wanted)) -> None:
         turn_into(store, folders, comic, body.kind)
 
@@ -785,6 +785,11 @@ def add(serve, shared, reader, paged, parts):
             raise HTTPException(422, "Only comics have panels")
         return comic
 
+    def with_panels(comic=Depends(comic_only)):
+        if comic["magazine"]:
+            raise HTTPException(422, "A magazine has no panels. Make it a comic first")
+        return comic
+
     def ready(comic):
         """The same as in the web app: nothing to correct while they are looked for."""
         if comic["state"] != "done" or (found := store.pages(comic["id"])) is None:
@@ -806,15 +811,15 @@ def add(serve, shared, reader, paged, parts):
         return page_of(number, found[number])
 
     @do("PUT", "/comics/{comic_id}/panels/{page}", "putPanels", "Correct the panels of a page, in reading order", 404, 409, 422, says=wait)
-    def put_panels(body: NewPanels, page: Page, comic=Depends(comic_only)) -> PagePanels:
+    def put_panels(body: NewPanels, page: Page, comic=Depends(with_panels)) -> PagePanels:
         return fixed(comic, page, body.version, body.model_dump(exclude={"version"}))
 
     @do("DELETE", "/comics/{comic_id}/panels/{page}", "deletePanels", "Have the panels of a page as they were found again", 404, 409, 422, says=wait)
-    def delete_panels(page: Page, version: str = Query(max_length=1000, description="Of the comic whose page this is"), comic=Depends(comic_only)) -> PagePanels:
+    def delete_panels(page: Page, version: str = Query(max_length=1000, description="Of the comic whose page this is"), comic=Depends(with_panels)) -> PagePanels:
         return fixed(comic, page, version, None)
 
     @do("POST", "/comics/{comic_id}/panels/find", "findPanels", "Find the panels again, before those of other comics", 404, 409, 422, says={409: "Its file is missing"}, status_code=202)
-    def find_panels(comic=Depends(comic_only)) -> None:
+    def find_panels(comic=Depends(with_panels)) -> None:
         if comic["missing"]:
             raise HTTPException(409, "The comic's file is missing from the library")
         store.ask(comic["id"])
@@ -824,7 +829,7 @@ def add(serve, shared, reader, paged, parts):
 
     @do("GET", "/comics/{comic_id}/panels/export", "exportPanels", "The panels as a file for another PanelGlide", 404, 409, 422, says={409: "The panels have not been found yet"},
         responses=download("application/json", "The format is in PANELS.md"), response_class=Response)
-    def export_panels(comic=Depends(comic_only)):
+    def export_panels(comic=Depends(with_panels)):
         if not (one := exchange.shared(store, folders, comic)):
             raise HTTPException(409, "The panels of this comic have not been found yet")
         return attached(exchange.text(one), f"{comic['title']}.panels.json", "application/json")

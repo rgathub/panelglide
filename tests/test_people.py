@@ -339,11 +339,12 @@ def test_the_upgrade_keeps_a_copy(store, tmp_path):
         db.execute("ALTER TABLE users DROP COLUMN admin")
         db.execute("ALTER TABLE keys DROP COLUMN admin")
         db.execute("ALTER TABLE collections DROP COLUMN shared")
+        db.execute("ALTER TABLE comics DROP COLUMN magazine")
         db.execute("PRAGMA user_version=28")
     again = Store(store.data)
     with again.db() as db:
         assert db.execute("SELECT count(*) FROM authors").fetchone()[0] == 0
-    assert (store.data / "panelglide-before-v42.db").is_file()
+    assert (store.data / "panelglide-before-v43.db").is_file()
 
 
 def test_the_status_never_misses_the_end(store, library, monkeypatch):

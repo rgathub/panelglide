@@ -1,8 +1,7 @@
 """Star ratings: each user's own, and those in the files."""
 import json
 import sqlite3
-import time
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from epubs import epub
@@ -101,7 +100,7 @@ def test_the_highest_of_a_year(client, store, good):
     year = client.get("/api/stats/year").json()
     assert [(c["title"], c["stars"]) for c in year["rated"]] == [(OTHER, 5), (GOOD, 3)]
     with store.db() as db:
-        db.execute("UPDATE ratings SET at=? WHERE comic_id=?", (time.time() - 2 * 366 * 86400, other))
+        db.execute("UPDATE ratings SET at=? WHERE comic_id=?", (datetime(now - 2, 7, 1).timestamp(), other))
     year = client.get("/api/stats/year").json()
     assert [c["title"] for c in year["rated"]] == [GOOD] and now - 2 in year["years"]
     assert [c["title"] for c in client.get(f"/api/stats/year?year={now - 2}").json()["rated"]] == [OTHER]
@@ -116,7 +115,7 @@ def test_upgrade_from_23(tmp_path):
     with Store(tmp_path).db() as db:
         assert db.execute("SELECT count(*) FROM ratings").fetchone()[0] == 0 and not db.execute("SELECT stars FROM comics").fetchall()
         assert db.execute("SELECT count(*) FROM comic_info").fetchone()[0] == 0        # so each is read again
-    assert (tmp_path / "panelglide-before-v42.db").is_file()
+    assert (tmp_path / "panelglide-before-v43.db").is_file()
 
 
 def test_stars_inside_epubs_that_were_looked_into_before(tmp_path):

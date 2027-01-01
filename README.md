@@ -34,12 +34,13 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 | Next or previous panel | Tap or click the sides of the screen, arrow keys, Space, Page Down and Page Up |
 | Start or pause auto-read | ▶ at the top of the controls, or P. A tap or the mouse wheel pauses it too |
 | Show or hide the controls | Tap the middle, or press M |
-| Zoom | Pinch or mouse wheel, then drag; the next step ends it. Not in Scroll |
+| Zoom | Pinch or mouse wheel, then drag; the next step ends it. Not in Scroll. In Page width, hold Ctrl with the wheel, and the zoom stays |
 | Close | Escape |
 
-In the controls, View chooses between panels, full pages, two pages and scroll. Settings, Reading sets how comics open. For a series that needs another view, press ⋮ in the reader, then "Always this view for this series"; the menu of the series can undo it.
+In the controls, View chooses between panels, full pages, two pages and scroll, and page width for magazines. Settings, Reading sets how comics and magazines open. For a series that needs another view, press ⋮ in the reader, then "Always this view for this series"; the menu of the series can undo it.
 
 - **Scroll** has the pages below each other, for comic strips and long, narrow pages. Double-tap a page to see it panel to panel, and double-tap the middle of the screen to go back. Comics that are mostly wide strips open this way by themselves, except on an upright phone, which shows their panels. They have only these two views; Strips, in Settings, Reading, changes that. Scrolling past the last page finishes the comic.
+- **Page width**, for [magazines](#magazines), makes the page as wide as the screen. Each step goes down by nearly a screen, then to the top of the next page; the mouse wheel and the up and down arrows move the page too. On an upright phone, zoom in by hand on a column: the zoom stays from step to step and page to page.
 - **Two pages** are side by side, as in the printed comic, and right to left in manga. The cover and wide pictures stand alone. If the pairs are off by one, press ⋮, then "Shift pages by one"; this device remembers it for that comic. An upright phone or a narrow window shows one page. Until a comic's panels are found, the shapes of its pages are only known as they load, so a pair may rearrange once.
 - **Closing a comic near its end** counts it as finished: in the last tenth, with 5 pages or fewer left. The comic's page then says so, and "Keep my place" undoes it. Only leaving the reader does this, not locking the phone or switching apps, and not without a connection. Each user can switch it off under Settings, Reading.
 - **To see each page whole** after its last panel, switch that on in the same place. Both are kept for each user, on every device.
@@ -334,6 +335,10 @@ Each folder directly in `/comics` is a library, with every comic in it and in it
 ```
 
 Under Settings, Libraries, you choose a folder that is not a library yet, or make a new folder there (the comics folder must then be writable), and give the library a name; a new install has no library until then. With more than one, the top bar has a switch. Removing a library only hides it; adding it again brings back what was read. Who may see it, or another library its comics moved to, you choose again under Users. A comic you move to another library keeps its tags and places there. If you move all files out of a library, its folder looks like one that is not mounted: remove that library, and the files keep them too.
+
+### Magazines
+
+A CBZ or CBR can be a magazine instead of a comic. No panels are looked for in it, and it opens in page width. Press "This is a magazine" in its Edit details, or for many at once: Select, then Kind. New files are comics until the admin says otherwise. The library has a filter for magazines. Your place, bookmarks and ratings stay, and panels that were found before are used again if you make it a comic again. An EPUB is a comic or a book, never a magazine.
 
 ### EPUB files
 

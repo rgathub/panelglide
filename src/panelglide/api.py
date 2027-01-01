@@ -71,6 +71,7 @@ class Comic(BaseModel):
     """A comic or a book."""
     id: str = Field(description="Stays the same when the file is renamed or moved")
     kind: Literal["comic", "book"]
+    magazine: bool = Field(description="A comic by its kind, but shown in whole pages: its panels are never looked for")
     title: str
     series: str | None
     number: float | None = Field(description="In the series. Not always whole")
@@ -88,7 +89,7 @@ class Comic(BaseModel):
     cover_version: str = Field(description="Changes with the cover")
     stars: int | None = Field(description="This user's own rating, from 1 to 5")
     hidden: bool = Field(description="Whether this user left it out of Continue reading")
-    panels: bool = Field(description="Whether its panels are up to date. While they are found again, those from before may still be there. False for a book")
+    panels: bool = Field(description="Whether its panels are up to date. While they are found again, those from before may still be there. False for a book or a magazine")
     progress: Progress | None
 
 
@@ -142,8 +143,8 @@ def _progress(c):
 
 def _shown(c, kind=Comic, **more):
     same = {k: c[k] for k in ("id", "kind", "title", "authors", "genres", "year", "library", "pages", "direction", "size")}
-    return kind(**same, tags=c["labels"], series=c["series"] or None, number=c["series_index"], publisher=c["publisher"] or None, added_at=moment(c["added"]),
-                version=c["fingerprint"], cover_version=cover_version(c) + (f"-{c['own_cover']}" if c["own_cover"] else ""), stars=c["own_stars"], hidden=put_aside(c), panels=c["kind"] == "comic" and c["state"] == "done", progress=_progress(c), **more)
+    return kind(**same, magazine=bool(c["magazine"]), tags=c["labels"], series=c["series"] or None, number=c["series_index"], publisher=c["publisher"] or None, added_at=moment(c["added"]),
+                version=c["fingerprint"], cover_version=cover_version(c) + (f"-{c['own_cover']}" if c["own_cover"] else ""), stars=c["own_stars"], hidden=put_aside(c), panels=c["kind"] == "comic" and not c["magazine"] and c["state"] == "done", progress=_progress(c), **more)
 
 
 def _links(path, limit, offset, total, **values):
@@ -231,6 +232,7 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
         "description": "The first, prev, next and last part, when there are several", "schema": {"type": "string"}}}}})
     def comics(response: Response, q: str = Query("", max_length=500, description="Words that are all in the title, series or authors"),
                library: str | None = Query(None, description="The id of a library"), kind: Literal["comic", "book"] | None = None,
+               magazine: bool | None = Query(None, description="Only magazines, or only what is none"),
                series: str | None = Query(None, max_length=500, description="The key of a series. Needs its library, and is in the order of the series"),
                author: str | None = Query(None, max_length=500, description="The name of an author"),
                id: list[str] | None = Query(None, max_length=200, description="Only these, which can be given many times. They all come at once, whatever the limit"),
@@ -240,7 +242,7 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
             library_of(library, found)
         if series is not None and library is None:
             raise HTTPException(422, "Give the library too, as a series is one of a library")
-        ids = found.search(q, library, kind, sort)
+        ids = found.search(q, library, kind, sort, magazine)
         for some in ([] if id is None else [id]), ([] if author is None else [found.by(library, author)]):
             for only in map(set, some):
                 ids = [i for i in ids if i in only]
@@ -250,7 +252,7 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
         if id is not None:      # no links, which would have all of them in a header
             limit, offset = 200, 0
         elif offset or limit < len(ids):
-            response.headers["Link"] = _links(f"{V1}/comics", limit, offset, len(ids), q=q, library=library, kind=kind, series=series, author=author, sort=sort if sort != "title" else None)
+            response.headers["Link"] = _links(f"{V1}/comics", limit, offset, len(ids), q=q, library=library, kind=kind, magazine=None if magazine is None else str(magazine).lower(), series=series, author=author, sort=sort if sort != "title" else None)
         return Comics(items=[_shown(c) for c in found.details(ids[offset:offset + limit])], total=len(ids), limit=limit, offset=offset)
 
     @serve("GET", "/comics/{comic_id}", "getComic", "One comic or book, with its description", 404, 422)

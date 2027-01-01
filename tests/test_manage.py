@@ -350,3 +350,17 @@ def test_a_comic_or_a_book(agent, client, store, library, good):
     refused(agent.put(f"comics/{good}/kind", json={"kind": "book"}), 409)
     refused(agent.put(f"comics/{novel}/kind", json={"kind": "poem"}), 422)
     refused(agent.put("comics/none/kind", json={"kind": "book"}), 404)
+
+
+def test_a_magazine(agent, store):
+    key = agent.get("comics", params={"q": "good"}).json()["items"][0]["id"]
+    assert agent.put(f"comics/{key}/kind", json={"kind": "magazine"}).status_code == 204
+
+    def listed(**query):
+        return [(c["id"], c["kind"]) for c in agent.get("comics", params=query).json()["items"]]
+    assert listed(magazine=True) == [(key, "comic")] and (key, "comic") not in listed(magazine=False) and len(listed(kind="comic")) == len(listed())
+    one = agent.get(f"comics/{key}").json()
+    assert one["magazine"] and not one["panels"] and agent.get(f"comics/{key}/details").json()["panels"] is None
+    assert agent.post(f"comics/{key}/panels/find").status_code == agent.get(f"comics/{key}/panels").status_code == 422
+    assert agent.put(f"comics/{key}/kind", json={"kind": "book"}).status_code == 409
+    assert agent.put(f"comics/{key}/kind", json={"kind": "comic"}).status_code == 204 and listed(magazine=True) == []
