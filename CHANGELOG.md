@@ -2,9 +2,13 @@
 
 ## [Unreleased]
 
+## [2.1.5] - 2027-01-01
+
 Fixed:
 
 - Reading time that waited on the device since before version 2.0 could be counted twice when two tabs opened at the same time.
+- Some of that time could be lost, when newer time for the same title and day waited too.
+- Bookmarks, places and other changes that waited there since then could be sent as another user, if the last comic was removed from the device and that user then kept one.
 
 ## [2.1.4] - 2027-01-01
 
