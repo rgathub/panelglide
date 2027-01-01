@@ -226,6 +226,8 @@
   "not in this EPUB: {{name}}",
   "packed in a way that is not read: {{filename}}",
   "page has too many pixels",
+  "page too large",
+  "page too large: {{name}}",
   "the file changed while it was being read; scan the library again",
   "the panel goes off the page",
   "this EPUB does not say what is in it",
