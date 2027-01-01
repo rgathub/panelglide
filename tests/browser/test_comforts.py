@@ -453,11 +453,12 @@ def test_the_top_of_the_reader_fits_with_longer_words(page, server):
 
 
 def controls(page):
-    """They hide by themselves after a while."""
+    """They hide by themselves a while after the reader opened, unless M was pressed."""
     listening(page)
+    page.keyboard.press("m")
     if page.locator(".reader.hushed").count():
         page.keyboard.press("m")
-    expect(page.locator(".reader.hushed")).to_have_count(0)
+    expect(page.get_by_role("button", name="Close", exact=True)).to_be_visible()
 
 
 def fills(page, wanted):
@@ -505,6 +506,47 @@ def test_full_screen_on_a_narrow_phone_is_in_the_menu(page, server, books):
         assert fills(page, False)
 
 
+@pytest.mark.parametrize("kind", ["comic", "book"])
+def test_one_reads_on_after_pressing_the_button(page, server, books, kind):
+    if kind == "book":
+        opened(page, books)
+    else:
+        read(page, server, "West 1")
+    controls(page)
+    page.get_by_role("button", name="Full screen", exact=True).click()
+    assert fills(page, True)
+    page.wait_for_timeout(300)          # the pages of a book are laid out again for the new size
+    before = page.locator(".where").inner_text()
+    page.keyboard.press("Space")
+    expect(page.locator(".where")).not_to_have_text(before)
+    assert fills(page, True)
+
+
+@pytest.mark.parametrize("status", [404, 500])
+def test_full_screen_ends_when_the_next_comic_does_not_open(page, server, status):
+    read(page, server, "West 1")
+    page.keyboard.press("f")
+    assert fills(page, True)
+    key = row(server, "Plain")["id"]
+    page.route(f"**/api/comics/{key}", lambda route: route.fulfill(status=status, json={"detail": "no"}))
+    page.evaluate("key => location.replace('#/read/' + key)", key)       # as Read next does, so that Close does not lead back to the one before
+    page.get_by_role("link", name="Home", exact=True).click() if status == 404 else page.get_by_role("button", name="Close", exact=True).click()
+    expect(page.locator(".reader")).to_have_count(0)
+    assert fills(page, False)
+    page.problems.clear()
+
+
+@pytest.mark.parametrize("width", [641, 667, 700, 760])
+def test_the_button_stays_on_the_screen_beside_long_words(page, server, width):
+    page.set_viewport_size({"width": width, "height": 480})
+    read(page, server, "West 1")
+    controls(page)
+    page.locator(".fixing").evaluate("(s) => { const b = s.querySelector('.button'); b.textContent = 'Panels auf Seite 2 korrigieren'; s.append(b.cloneNode(true)); }")
+    page.get_by_role("button", name="Close", exact=True).evaluate("(b) => { b.textContent = 'Schließen'; }")
+    box = page.get_by_role("button", name="Full screen", exact=True).bounding_box()
+    assert box["x"] + box["width"] <= width and box["width"] >= 38
+
+
 def test_full_screen_stays_for_the_next_comic(page, server):
     read(page, server, "West 1")
     page.keyboard.press("f")
@@ -518,7 +560,10 @@ def test_full_screen_stays_for_the_next_comic(page, server):
 def test_no_button_where_the_browser_cannot_fill_the_screen(page, server):
     """As on an iPhone."""
     page.add_init_script("Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false })")
+    page.reload()
     read(page, server, "West 1")
     controls(page)
-    expect(page.get_by_role("button", name="Close", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Full screen", exact=True)).to_have_count(0)
+    page.get_by_role("button", name="More", exact=True).click()
+    page.get_by_role("button", name="Keys", exact=True).click()
+    expect(page.get_by_role("dialog", name="Keys")).not_to_contain_text("Full screen")

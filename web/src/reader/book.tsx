@@ -495,7 +495,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
         </div>
       )}
       {!saved && <p class="unsaved" role="status">{t("Place not saved yet")}</p>}
-      <div class="controls upper" onFocusIn={used} onPointerDown={used}>
+      <div class="controls upper" onFocusIn={used} onPointerDown={used} onClick={(e) => { if (e.detail) root.current?.focus(); }}>
         <button class="button" ref={closer} onClick={close}>{t("Close")}</button>
         <h1>{comic.title}</h1>
         {silent && <span class="unsaving">{t("Not saving")}</span>}

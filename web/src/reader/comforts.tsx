@@ -19,21 +19,21 @@ export function useDim() {
 
 const emptied = () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); };
 
-/** Whether the app fills the screen, and a switch for it. Going on to the next title keeps it, and leaving the reader ends it. */
+/** Whether the app fills the screen, and a switch for it. */
 export function useFull() {
   const [full, setFull] = useState(!!document.fullscreenElement);
   useEffect(() => {
     const look = () => setFull(!!document.fullscreenElement);
     look();
     document.addEventListener("fullscreenchange", look);
-    return () => {
-      document.removeEventListener("fullscreenchange", look);
-      if (!location.hash.startsWith("#/read/")) emptied();
-    };
+    return () => document.removeEventListener("fullscreenchange", look);
   }, []);
   // All of the app, not only the reader, or the next title would end it. A browser can refuse, and then nothing happens
   return [full, () => { if (document.fullscreenElement) emptied(); else if (document.fullscreenEnabled) void document.documentElement.requestFullscreen().catch(() => {}); }] as const;
 }
+
+/** Going on to the next title keeps the full screen, and leaving the reader ends it, also when that title did not open. */
+export const useFullUntilLeft = () => useEffect(() => () => { if (!location.hash.startsWith("#/read/")) emptied(); }, []);
 
 /** Not where the browser cannot do it, as on an iPhone. */
 export const Fill = ({ full, onFill }: { full: boolean; onFill: () => void }) => !document.fullscreenEnabled ? null : (

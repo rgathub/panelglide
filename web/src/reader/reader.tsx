@@ -21,7 +21,7 @@ import { sorted } from "../queue";
 import { NoteForm } from "../screens/bookmarks";
 import type { Box, Direction as Reads, OpenComic, Page, Spot } from "../types";
 import { BookReading } from "./book";
-import { Comforts, Dimmer, Fill, Keys, Slide, StartOver, Turn, useDim, useFull } from "./comforts";
+import { Comforts, Dimmer, Fill, Keys, Slide, StartOver, Turn, useDim, useFull, useFullUntilLeft } from "./comforts";
 import { Editor } from "./editor";
 import { End } from "./end";
 import { useKeeper } from "./keeping";
@@ -40,6 +40,7 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
   const [anew] = useState(fromStart), [marked] = useState(mark), [unsaving] = useState(wasCarried);
   // Loading the page again then goes on where the reader was
   useEffect(() => { if (fromStart || mark) replace(to("read", id)); }, []);
+  useFullUntilLeft();
   const [comic, setComic] = useState<OpenComic | null>(null);
   const [problem, setProblem] = useState(""), [gone, setGone] = useState(false);
   // What was read just before may be on its way to the server still

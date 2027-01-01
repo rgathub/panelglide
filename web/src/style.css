@@ -468,7 +468,8 @@ kbd { padding: 1px 8px; font: inherit; font-size: 14px; background: var(--field)
 .fixing { flex: none; margin-left: auto; display: flex; gap: 8px; }
 /* On a narrow phone the title gives way first, then the words of the button. Full screen is in the menu there */
 .fill-here { display: none; }
-@media (max-width: 640px) { .to-fill { display: none; } .fill-here { display: block; } .controls.upper h1 { flex-shrink: 100; } .upper .fixing { flex-shrink: 1; min-width: 0; } .upper .fixing .button { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
+@media (max-width: 640px) { .to-fill { display: none; } .fill-here { display: block; } }
+@media (max-width: 900px) { .controls.upper h1 { flex-shrink: 100; } .upper .fixing { flex-shrink: 1; min-width: 0; } .upper .fixing .button { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
 .fixing [role=status] { padding: 0 6px; font-size: 14px; color: var(--soft); }
 .further-menu { width: max-content; position: absolute; right: 12px; bottom: calc(100% + 10px); max-width: calc(100% - 24px); max-height: calc(100dvh - 150px); overflow-y: auto; display: grid; gap: 8px; padding: 10px; background: var(--frame); border: 1px solid var(--ledge); border-radius: 6px; box-shadow: 0 8px 24px #000a; } .further-menu.left { right: auto; left: 12px; } .further-menu .choose button { white-space: nowrap; }
 
