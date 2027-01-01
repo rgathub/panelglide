@@ -91,7 +91,7 @@ def test_shifting_pages_is_remembered(page, server):
 
 def test_an_upright_screen_shows_one_page(page, server):
     page.goto(f"{server.url}/#/settings/reading")
-    button(page, "Two pages").click()
+    page.get_by_role("group", name="Open comics in").get_by_role("button", name="Two pages").click()
     read(page, server, "West 1")
     page.keyboard.press("ArrowRight")
     expect(page.locator(".where")).to_have_text("Pages 2–3 of 3")
@@ -144,7 +144,7 @@ def test_fixing_either_of_two_pages(page, server):
 def test_one_page_of_two_that_does_not_load(page, server):
     page.route("**/pages/2?*", lambda r: r.fulfill(status=422, json={"detail": "bad"}))
     page.goto(f"{server.url}/#/settings/reading")
-    button(page, "Two pages").click()
+    page.get_by_role("group", name="Open comics in").get_by_role("button", name="Two pages").click()
     page.goto(f"{server.url}/#/read/{row(server, 'West 1')['id']}")
     listening(page)
     page.keyboard.press("ArrowRight")

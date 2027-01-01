@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from screen import add_comic, button, expect, read, row, row_of, wait_until
+from screen import add_comic, button, expect, read, row, show, wait_until
 
 from panelglide.scan import scan
 
@@ -86,7 +86,7 @@ def test_a_zoom_by_hand_stays_on_a_phone(page, server, magazine):
     page.keyboard.up("Control")
     left, _, width = frame(page)
     assert width > 900 and left < 0
-    while "2 of" in page.locator(".where").inner_text():
+    while "2 of" in page.locator(".where").text_content():
         page.keyboard.press("ArrowRight")
         frame(page)
     expect(page.locator(".where")).to_have_text("Page 3 of 3")
@@ -109,16 +109,14 @@ def test_other_views_and_the_setting(page, server, magazine):
     expect(view.get_by_role("button", name="Page width")).to_have_count(0)
 
 
-def test_several_at_once_and_the_filter(page, server, magazine):
+def test_several_at_once_and_the_filter(page, server):
     page.goto(f"{server.url}/#/library")
     button(page, "Select").click()
-    page.get_by_role("link", name=re.compile("West 1")).first.click()
+    page.get_by_role("checkbox", name="West 1").check()
     bar = page.get_by_role("group", name="Selected comics")
     bar.get_by_role("button", name="Kind").click()
     bar.get_by_role("button", name="Magazines").click()
     wait_until(lambda: server.store.comic(row(server, "West 1")["id"])["magazine"] == 1)
     bar.get_by_role("button", name="Done").click()
-    page.get_by_role("button", name=re.compile("^Filter")).click()
-    row_of(page, "kind").click()
-    row_of(page, "kind:magazine").click()
-    expect(page.get_by_text("2 of ", exact=False).first).to_be_visible()
+    show(page, "kind:magazine")
+    expect(page.get_by_role("heading", name=re.compile(r"^1 of \d+ titles$"))).to_be_visible()
