@@ -103,6 +103,12 @@ def test_a_comic_page_has_its_panels_in_order():
     assert found["mode"] == "panels" and found["sure"] == 1 and spots(found["panels"]) == [(0, 0), (.5, 0), (0, .5)]
 
 
+def test_a_comic_page_with_hardly_any_text_is_not_taken_for_one_on_its_side():
+    """The model tells from the text how a page is turned, and guesses where there is none."""
+    assert page_of(BALLOONS, -89, 1000, 1400, grid)["mode"] == "panels"
+    assert page_of([], -89, 1000, 1400, lambda: Detection(reason="no panels")) == {"mode": "full", "reason": "on its side"}
+
+
 def test_it_says_how_sure_the_finder_is_of_a_comic_page():
     assert page_of(BALLOONS, 0, 1000, 1400, lambda: grid("full", .62))["sure"] == .62
 

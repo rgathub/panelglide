@@ -194,8 +194,6 @@ def page_of(blocks, angle, width, height, look):
     """How a page is read: by its columns, by its panels, or whole, with the reason. `look` finds its panels; None if there is no model for them."""
     def whole(reason):
         return {"mode": "full", "reason": reason}
-    if abs(angle) > ON_ITS_SIDE:
-        return whole("on its side")
     if may_be_comic(blocks):
         if look is None:        # nobody knows whether it is a comic page, whose columns would be wrong
             return whole("little text")
@@ -204,5 +202,7 @@ def page_of(blocks, angle, width, height, look):
             sure = 1 if seen.mode == "panels" else round(float(seen.sure), 3)
             return {"mode": "panels", "reason": "", "sure": sure,
                     "panels": [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(seen.boxes, "ltr", width > height)]}
+    if abs(angle) > ON_ITS_SIDE:
+        return whole("on its side")
     found, doubts = pieces(blocks, width, height)
     return whole(", ".join(doubts)) if doubts else {"mode": "columns", "reason": "", "pieces": found}
