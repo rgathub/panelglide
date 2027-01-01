@@ -99,6 +99,14 @@ def pages(store, tmp_path, monkeypatch):
 NAMES = [f"{n}.png" for n in range(6)]
 
 
+def test_shapes_are_looked_at_again_with_another_limit(pages, store, monkeypatch):
+    real = exchange.read_page
+    monkeypatch.setattr(exchange, "read_page", lambda path, name, pixels: real(path, name) if pixels > 100_000_000 else (_ for _ in ()).throw(ArchiveError("page too large")))
+    assert pages.shapes(pages.comic, ["0.png"]) == {"0.png": (0, 0)}
+    store.set("largest_page", 200)
+    assert pages.shapes(pages.comic, ["0.png"]) == {"0.png": (900, 1200)}
+
+
 def test_shapes_of_pages_are_kept_between_tries(pages):
     first = pages.shapes(pages.comic, NAMES)
     assert first == pages.shapes(pages.comic, NAMES) and set(first.values()) == {(900, 1200)} and pages.opened == NAMES

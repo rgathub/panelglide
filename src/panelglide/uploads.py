@@ -23,7 +23,7 @@ from .busy import Turns
 from .details import SCANNED
 from .epub import LOCKED
 from .libraries import MARKER
-from .pages import DECODING, picture, turn_for
+from .pages import DECODING, LARGE_ONES, picture, small
 from .scan import COMICS, EPUB, MAX_OPF, OPF, add, fingerprint, ignored, parsed, told, unknown, what
 
 log = logging.getLogger(__name__)
@@ -390,9 +390,14 @@ class Uploads:
                 pages = list_pages(file)
                 if not pages:
                     raise ArchiveError("no pages")
-                data = read_page(file, pages[0], self.store.largest_page())       # can take minutes, in which others need the turn
-                with DECODING.turn(), turn_for(data):
-                    decode(data, self.store.largest_page())
+                most = self.store.largest_page()
+                read = lambda pixels: read_page(file, pages[0], pixels)
+                if data := small(read, most):       # reading can take minutes, in which others need the turn
+                    with DECODING.turn():
+                        decode(data, most)
+                else:
+                    with LARGE_ONES.turn():
+                        decode(read(most), most)
         except ArchiveError as e:
             log.warning("upload refused: %s: %s", about["name"], e)
             self._drop(pieces, key)

@@ -4,7 +4,7 @@
 
 Added:
 
-- The admin can choose how large a page may be, in Settings, Libraries, Very large pages: 100 megapixels as before, or any number up to 10,000. This is for large books that were scanned at a high resolution, whose pages could not be read. Opening a page takes about 7 MB of memory for each megapixel, so those above 100 are opened one at a time. Afterwards, press "Find panels again" on the page of such a title.
+- The admin can choose how large a page may be, in Settings, Libraries, Very large pages: 100 megapixels as before, or any number up to 10,000. This is for large books that were scanned at a high resolution, whose pages could not be read. Opening a page takes 7 to 12 MB of memory for each megapixel, so those above 100 are opened one at a time. Afterwards, press "Find panels again" on the page of such a title.
 
 Changed:
 

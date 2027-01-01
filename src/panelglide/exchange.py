@@ -239,7 +239,7 @@ class Exchange:
         self.store, self.folders, self.folder = store, folders, store.data / "imports"
         self.tidy()
         self.sums = {}      # by fingerprint, as an archive that did not change says the same again
-        self.sizes = {}     # of pages that were looked at, for the last few comics, by fingerprint
+        self.sizes = {}     # of pages that were looked at, for the last few comics, by fingerprint and the largest page allowed
 
     # The files
 
@@ -392,8 +392,10 @@ class Exchange:
         Raises Damaged if pages that cannot be read take too long."""
         kept = self.store.kept_panels(comic)
         known = {p["name"]: (p["width"], p["height"]) for p in kept[0]["pages"]} if kept else {}
-        looked = self.sizes.pop(comic["fingerprint"], {})
-        self.sizes[comic["fingerprint"]] = looked
+        most = self.store.largest_page()
+        mark = comic["fingerprint"], most       # with another limit, more pages can be read
+        looked = self.sizes.pop(mark, {})
+        self.sizes[mark] = looked
         for old in list(self.sizes)[:-REMEMBERED]:
             self.sizes.pop(old, None)
         failed = 0
@@ -408,7 +410,7 @@ class Exchange:
                 raise Damaged("too many pages cannot be read")
             now, path = time.monotonic(), self.folders.path(comic)
             try:
-                looked[name] = shape(read_page(path, name, self.store.largest_page()))
+                looked[name] = shape(read_page(path, name, most))
                 return looked[name]
             except (ArchiveError, OSError) as e:
                 failed += time.monotonic() - now

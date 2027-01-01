@@ -7,13 +7,13 @@ import threading
 import time
 import uuid
 from collections import Counter
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
 from . import epub
-from .archive import LARGE, ArchiveError, decode, list_pages, read_page, shape, why
+from .archive import LARGE, ArchiveError, TooLarge, decode, list_pages, read_page, shape, why
 from .busy import BUSY, ONLY_KEPT, Busy, NotKept, Turns
 
 log = logging.getLogger(__name__)
@@ -29,13 +29,19 @@ DECODING = Turns(2, 20, 4)       # a large one takes some hundred MB
 AGAIN, AT_LEAST = 600, 30       # seconds until what could not be read is tried again: twenty times as long as it took, within these
 LISTS, WAITING = 12, 6       # comics whose files are listed at the same time, and how many wait for that
 SLOTS, FOR_ONE, PATIENCE = 4, 3, 20      # pages made at the same time, those of one comic, and how many seconds others wait
-LARGE_ONES = Turns(1, 60)     # very large pages, which take about 7 MB for each megapixel, and some seconds
+LARGE_ONES = Turns(1, 60, 3)     # very large pages, which take 7 to 12 MB for each megapixel, and some seconds. Those that wait have read nothing yet
 
 
-def turn_for(page):
-    """Very large pages are decoded one at a time, all others without waiting."""
+def small(read, most):
+    """The file of a page, or None if it is a very large one, to be read and decoded in a turn of LARGE_ONES. `read` gets how many pixels are allowed."""
+    try:
+        page = read(min(most, LARGE))
+    except TooLarge:
+        if most <= LARGE:
+            raise
+        return None
     width, height = shape(page)
-    return LARGE_ONES.turn() if width * height > LARGE else nullcontext()
+    return None if LARGE < width * height <= most else page
 
 
 def picture(data):
@@ -172,13 +178,13 @@ class PageCache:
         names = page_names(path, comic)
         if not 0 <= number < len(names):
             raise IndexError(number)
-        return self._cached(name, widths, width, lambda: read_page(path, names[number], self.largest()), path)
+        return self._cached(name, widths, width, lambda pixels: read_page(path, names[number], pixels), path)
 
     def cover(self, path, comic, width, found=False, own=None):
         """The own picture in the file `own`, or the page chosen as the cover. Without one, or with `found`, the cover.jpg beside the comic or its first page."""
         if own and not found:
             try:
-                return self._cached(f"{own.stem}-own", COVER_WIDTHS, width, own.read_bytes)
+                return self._cached(f"{own.stem}-own", COVER_WIDTHS, width, lambda _: own.read_bytes())
             except (ArchiveError, OSError):
                 pass
         if comic["cover_page"] is not None and comic["kind"] == "comic" and not found:
@@ -191,11 +197,11 @@ class PageCache:
             stat = file.stat()
             if stat.st_size <= MAX_COVER_BYTES:
                 return self._cached(f"{comic['id']}-cover-{stat.st_mtime_ns}-{stat.st_size}", COVER_WIDTHS, width,
-                                    file.read_bytes)
+                                    lambda _: file.read_bytes())
         except (ArchiveError, OSError):
             pass
         if comic["kind"] == "book":
-            return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda: epub.cover(path), path)
+            return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda _: epub.cover(path), path)
         try:
             return self._page(f"{comic['id']}-{comic['fingerprint'][:32]}-cover", COVER_WIDTHS, width, path, comic, 0)
         except IndexError:
@@ -206,7 +212,7 @@ class PageCache:
         if file["size"] > MAX_COVER_BYTES:
             raise ArchiveError("this picture is too large")
         name = hashlib.sha256(f"{comic['id']}/{file['name']}/{file['size']}/{file['modified']}".encode()).hexdigest()[:32]
-        return self._cached(f"{name}-beside", COVER_WIDTHS, COVER_WIDTHS[0], path.read_bytes)
+        return self._cached(f"{name}-beside", COVER_WIDTHS, COVER_WIDTHS[0], lambda _: path.read_bytes())
 
     @contextmanager
     def _slot(self, comic):
@@ -245,23 +251,37 @@ class PageCache:
         self.failed.check(failed)
         if ONLY_KEPT.get():
             raise NotKept
-        with self._slot(name.partition("-")[0]):
-            self.failed.check(failed)
-            began = time.monotonic()
-            try:
-                page = read()
-                with turn_for(page):
-                    im = Image.fromarray(decode(page, most))
-                    if im.width > width:
-                        im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
-            except ArchiveError as e:
-                self.failed.add(failed, e, path, began)
-                raise
-            out = io.BytesIO()
-            im.save(out, "JPEG", quality=88)
-        data = out.getvalue()
+        with self._slot(name.partition("-")[0]), self._noted(failed, path):
+            page = small(read, most)
+            data = page and self._jpeg(page, most, width)
+        if data is None:        # waits without a slot, so that other pages go on
+            with LARGE_ONES.turn():
+                if data := self._kept(name, widths, width):
+                    return data
+                with self._noted(failed, path):
+                    data = self._jpeg(read(most), most, width)
         self._save(file, data)
         return data
+
+    @contextmanager
+    def _noted(self, key, path):
+        """What cannot be read is not tried again at once."""
+        self.failed.check(key)
+        began = time.monotonic()
+        try:
+            yield
+        except ArchiveError as e:
+            self.failed.add(key, e, path, began)
+            raise
+
+    @staticmethod
+    def _jpeg(page, most, width):
+        im = Image.fromarray(decode(page, most))
+        if im.width > width:
+            im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, "JPEG", quality=88)
+        return out.getvalue()
 
     def _save(self, file, data):
         temporary = self.folder / f"{uuid.uuid4().hex}.tmp"

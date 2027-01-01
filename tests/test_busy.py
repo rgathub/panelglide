@@ -228,7 +228,7 @@ def scans(path, size):
 
 @pytest.mark.parametrize("size, most", [((10_100, 10_000), 1), ((1000, 1000), 2)])
 def test_very_large_pages_are_made_one_at_a_time(tmp_path, monkeypatch, size, most):
-    cache, now, seen = PageCache(tmp_path / "cache", 10 ** 9), [], []
+    cache, now, seen = PageCache(tmp_path / "cache", 10 ** 9, lambda: 125_000_000), [], []
     def decode(data, most):
         now.append(1)
         time.sleep(.3)
@@ -252,6 +252,29 @@ def test_a_very_large_page_that_waits_too_long_can_be_asked_again(tmp_path, monk
         cache.get(file, comic, 0, 400)
     end()
     assert cache.get(file, comic, 0, 400)
+
+
+def test_very_large_pages_that_wait_hold_up_no_others(tmp_path, monkeypatch):
+    monkeypatch.setattr(pages, "PATIENCE", .5)
+    (tmp_path / "large").mkdir()
+    large, other = scans(tmp_path / "large", (10_100, 10_000)), scans(tmp_path, (1000, 1000))[0]
+    other[1]["id"] = "c"
+    cache, read, real = PageCache(tmp_path / "cache", 10 ** 9, lambda: 125_000_000), [], pages.read_page
+    monkeypatch.setattr(pages, "read_page", lambda path, name, pixels: read.append(pixels) or real(path, name, pixels))
+    end = held(pages.LARGE_ONES, 1)
+    waiting = [threading.Thread(target=cache.get, args=(*large[n], 0, width)) for n, width in ((0, 400), (0, 800), (1, 400))]
+    for one in waiting:
+        one.start()
+    while pages.LARGE_ONES.waiting._value:
+        time.sleep(.01)
+    assert not cache.doing and set(read) == {100_000_000}       # nor is any read with the higher limit before its turn
+    assert cache.get(*other, 0, 400)
+    with pytest.raises(Busy):       # enough wait
+        cache.get(*large[1], 0, 800)
+    end()
+    for one in waiting:
+        one.join(30)
+    assert read.count(125_000_000) == 3
 
 
 def test_a_page_is_read_as_soon_as_the_limit_allows_it(tmp_path):

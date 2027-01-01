@@ -76,6 +76,16 @@ def test_the_file_of_a_page_can_be_larger_when_more_pixels_are_allowed(tmp_path,
         assert len(read_page(tmp_path / "x.cbz", "1.png", 2500)) == 5000
 
 
+def test_a_high_limit_takes_no_memory_for_a_small_page_in_a_rar(tmp_path):
+    path = stored_rar(tmp_path / "x.cbr", {"1.jpg": b"one"}) or tmp_path / "x.cbr"
+    tracemalloc.start()
+    try:
+        assert read_page(path, "1.jpg", 1_000_000_000) == b"one"
+        assert tracemalloc.get_traced_memory()[1] < 20_000_000
+    finally:
+        tracemalloc.stop()
+
+
 def test_damaged_page_raises():
     with pytest.raises(ArchiveError):
         decode(b"\xff\xd8 not really a jpeg")
