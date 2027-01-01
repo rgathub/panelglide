@@ -768,11 +768,11 @@ class Store:
         with self.db() as db:
             db.execute("UPDATE columns SET state='failed', asked=0, error=? WHERE fingerprint=? AND state='processing'", (str(error)[:500], comic["fingerprint"]))
 
-    def release_columns(self, comic):
-        """Put it back, because of a pause or a shutdown."""
+    def release_columns(self, comic, left=False):
+        """Put it back, because of a pause or a shutdown. Or it is `left` for a comic: then the times that the worker ended on it still count."""
         with self.db() as db:
-            db.execute("UPDATE columns SET state=CASE WHEN asked=0 AND finder IS NOT NULL THEN 'done' ELSE 'waiting' END, attempts=0, pages_done=0 "
-                       "WHERE fingerprint=? AND state='processing'", (comic["fingerprint"],))
+            db.execute("UPDATE columns SET state=CASE WHEN asked=0 AND finder IS NOT NULL THEN 'done' ELSE 'waiting' END, attempts=CASE WHEN ? THEN attempts-1 ELSE 0 END, pages_done=0 "
+                       "WHERE fingerprint=? AND state='processing'", (left, comic["fingerprint"]))
 
     def ask_columns(self, comic_id):
         """Find the columns of this magazine, or find them again, also where that is off for its library."""

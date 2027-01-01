@@ -28,26 +28,36 @@ const USUAL = COVER_SIZES.indexOf(1);
 const shelfWidth = () => (settings.covers <= USUAL ? 400
   : Math.min(800, imageWidth(Math.max(150 * COVER_SIZES[settings.covers]!, innerWidth > 720 ? 0 : innerWidth / (settings.covers > USUAL + 1 ? 1 : 2)), devicePixelRatio)));
 
+let before: Promise<unknown> = Promise.resolve();
+/** Whether a cover that failed comes after all. A picture does not say why it failed: if the server is busy, as with very large ones, it is asked again.
+ * One cover at a time, or those of a whole shelf would leave no room for what others read. */
+async function comes(src: string, signal: AbortSignal) {
+  const ask = () => fetch(src, { signal }), wait = async (ms: number) => { await pause(ms, signal); signal.throwIfAborted(); };
+  let answer = await ask();
+  if (answer.status === 429) {
+    const mine = before.then(async () => { await wait(1000 + 1000 * Math.random()); return patiently(ask, () => {}, wait); });
+    before = mine.catch(() => {});
+    answer = await mine;
+  }
+  if (answer.ok) await answer.blob();       // all of it, so that it is in the browser's cache
+  return answer.ok;
+}
+
 /** A cover, in the shape of its picture. */
 export function Cover({ comic, width = shelfWidth(), children }: { comic: Comic; width?: number; children?: ComponentChildren }) {
   const src = coverUrl(comic, width);
   const seen = coverUrl(comic, 0);      // the same for every width
-  const [shape, setShape] = useState(shapes.get(seen)), [none, setNone] = useState(false);
-  const [again, setAgain] = useState(0), leaving = useRef(new AbortController());
-  useEffect(() => {
+  const [shape, setShape] = useState(shapes.get(seen));
+  const [was, setWas] = useState({ src, again: 0, none: false }), { again, none } = was.src === src ? was : { again: 0, none: false };      // of this picture, not of one before
+  const leaving = useRef(new AbortController());
+  useLayoutEffect(() => {
     const now = leaving.current = new AbortController();
     return () => now.abort();
   }, [src]);
-  /** The picture does not say why it failed. While the server is busy, as with very large ones, it is asked for again. */
   const failed = async () => {
     const { signal } = leaving.current;
-    try {
-      const answer = again ? null : await patiently(() => fetch(src, { signal }), () => signal.throwIfAborted(), (ms) => pause(ms, signal));
-      if (answer?.ok) await answer.blob();       // all of it, so that it is in the browser's cache
-      if (!signal.aborted) (answer?.ok ? setAgain(1) : setNone(true));
-    } catch {
-      if (!signal.aborted) setNone(true);
-    }
+    const there = !again && await comes(src, signal).catch(() => false);
+    if (!signal.aborted) setWas({ src, again: there ? 1 : 0, none: !there });
   };
   return (
     <span class={shape && shape >= BROAD && !none ? "cover broad" : "cover"} style={shape && !none ? { aspectRatio: String(shape) } : undefined}>

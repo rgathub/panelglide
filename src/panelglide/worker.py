@@ -162,18 +162,19 @@ def process(store, library, comic, detector, stopping=lambda: False):
 
 
 class Begun:
-    """The pages of the one magazine that was left for a comic, so that it goes on from there. They are gone when the worker ends."""
+    """The pages of the last few magazines that were left for a comic, so that they go on from there. They are gone when the worker ends."""
+    MOST = 5
 
     def __init__(self):
-        self.mark = self.done = None
+        self.left = {}
 
     def keep(self, mark, *done):
-        self.mark, self.done = mark, done
+        self.left[mark] = done
+        if len(self.left) > self.MOST:
+            del self.left[next(iter(self.left))]
 
     def take(self, mark):
-        done = self.done if self.mark == mark else None
-        self.mark = self.done = None
-        return done or ([], {"all": 0, "in vain": 0})
+        return self.left.pop(mark, None) or ([], {"all": 0, "in vain": 0})
 
 
 def read_magazine(store, library, comic, looker, panels, stopping=lambda: False, others=lambda: False, begun=None):
@@ -193,7 +194,7 @@ def read_magazine(store, library, comic, looker, panels, stopping=lambda: False,
                 return len(pages)
             if others():
                 begun.keep(mark, pages, spent)
-                store.release_columns(comic)
+                store.release_columns(comic, left=True)
                 return len(pages)
             rgb, width, height = _picture(path, name, spent, most)
             if rgb is None:

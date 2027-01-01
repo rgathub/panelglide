@@ -142,3 +142,21 @@ def test_a_cover_comes_by_itself_when_the_server_is_less_busy(page, server, shap
     expect(card(page, title).locator(".cover img")).to_have_js_property("naturalWidth", 400, timeout=20_000)
     assert len(asked) >= 4 and card(page, title).locator(".no-cover").count() == 0
     page.problems.clear()
+
+
+def test_covers_ask_a_busy_server_one_after_the_other(page, server, shapes):
+    page.clock.install()
+    asked = []
+
+    def busy(route):
+        asked.append(route.request.resource_type)
+        route.fulfill(status=429, body="{}")
+    page.route("**/cover?*", busy)
+    page.reload()
+    wait_until(lambda: page.wait_for_timeout(50) or asked.count("fetch") >= len(shapes))
+    page.wait_for_timeout(300)
+    once = asked.count("fetch")
+    page.clock.fast_forward(2100)
+    page.wait_for_timeout(500)
+    assert asked.count("fetch") == once + 1
+    page.problems.clear()

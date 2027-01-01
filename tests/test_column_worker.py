@@ -184,6 +184,34 @@ def test_a_comic_does_not_wait_for_a_whole_magazine(store, library, running, mon
     assert state(store, one) == {"state": "done", "done": 5, "count": 5, "error": ""}
 
 
+def test_one_that_was_left_goes_on_also_when_another_came_between(store, library):
+    (one, two), begun, looked = (magazine(store, library, name, colour=n) for n, name in ((10, "One"), (60, "Two"))), worker.Begun(), []
+
+    def go(key, others):
+        store.ask_columns(key)
+        comic = store.claim_magazine()
+        assert comic["id"] == key
+        read_magazine(store, library.parent, comic, Looker(hook=lambda: looked.append(key)), None, others=others, begun=begun)
+    go(one, lambda: looked.count(one) == 2)
+    go(two, lambda: looked.count(two) == 1)
+    go(one, lambda: False)
+    go(two, lambda: False)
+    assert looked.count(one) == looked.count(two) == 3 and not begun.left
+
+
+def test_leaving_it_for_a_comic_does_not_hide_that_the_worker_ended_on_it(store, library):
+    key = magazine(store, library)
+    store.ask_columns(key)
+    for _ in range(2):      # it ended on it twice
+        store.claim_magazine()
+        store.recover()
+    read_magazine(store, library.parent, store.claim_magazine(), Looker(), None, others=lambda: True)
+    assert state(store, key)["state"] == "waiting"
+    store.claim_magazine()
+    store.recover()
+    assert state(store, key)["state"] == "failed"
+
+
 def test_pages_from_before_a_comic_came_are_not_used_with_another_limit(store, library):
     key, begun, looked = magazine(store, library), worker.Begun(), []
     store.ask_columns(key)
