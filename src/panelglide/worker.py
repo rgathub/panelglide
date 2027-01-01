@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .archive import LARGE, ArchiveError, TooLarge, decode, list_pages, read_page, shape, why
+from .archive import LARGE, ArchiveError, decode, list_pages, read_page, shape, why
 from .columns import page_of
 from .combine import combine
 from .detect import Detection
@@ -36,7 +36,9 @@ IDLE_SECONDS = 60  # keep the models loaded this long when the queue is empty
 LOOK = 1        # seconds between two looks for a comic, while a magazine is done
 TELL = 1        # seconds between two times that how far it is is saved
 AHEAD = 4       # pages that are made ready while the models look at one. More did not make it faster
-EARLY_FILE, EARLY_PAGE = 50 * 1024 ** 2, 25_000_000      # the most bytes and pixels of those. Larger ones are read in their turn, or several would take too much memory
+EARLY_PAGE = 25_000_000     # the most pixels of one that is decoded early. Larger ones are decoded in their turn, or several would take too much memory
+EARLY_FORMATS = ["JPEG", "PNG", "WEBP"]     # whose memory goes by those pixels. The parts of a TIFF can be far larger than itself
+IN_VAIN_EARLY = 3       # pages that could not be read early, after which the rest of the title is read in turn
 KINDS = {OWN: ("own",), PAIR: ("yolo", "rfdetr")}
 
 
@@ -92,49 +94,55 @@ class Guide:
 
 
 class Early(NamedTuple):
-    """What was done for a page before its turn. Nothing, if it is too large for that."""
+    """What was done for a page before its turn: all, only its file, or nothing. The rest is done in its turn, when it has the memory for itself."""
     data: bytes | None = None
     rgb: np.ndarray | None = None
-    error: ArchiveError | None = None
-    seconds: float = 0
 
 
 def _early(path, name, most):
-    began, data, rgb, error = time.monotonic(), None, None, None
+    """Errors are not kept: they would hold on to the page. It fails again in its turn, or does not when it is alone."""
+    data = None
     try:
-        data = read_page(path, name, most, EARLY_FILE)
-        width, height = shape(data)
+        data = read_page(path, name, most, True)
+        width, height = shape(data, EARLY_FORMATS)
         if width * height <= EARLY_PAGE:
-            data, rgb = None, decode(data, most)
-    except TooLarge:
+            return Early(rgb=decode(data, most))
+    except (ArchiveError, OSError, MemoryError):
         pass
-    except ArchiveError as e:
-        error = e
-    return Early(data, rgb, error, time.monotonic() - began)
+    return Early(data)
 
 
 def _ahead(path, names, most, ahead):
     """An `Early` for each page, in order, with so many more on their way. To be closed, which waits for those."""
-    pool, waiting = ThreadPoolExecutor(ahead, "ahead"), deque()
+    pool, waiting, left, failed = ThreadPoolExecutor(ahead, "ahead"), deque(), deque(names), 0
     try:
-        for name in names:
-            waiting.append(pool.submit(_early, path, name, most))
-            if len(waiting) > ahead:
-                yield waiting.popleft().result()
-        while waiting:
-            yield waiting.popleft().result()
+        while left or waiting:
+            while left and len(waiting) <= ahead and failed < IN_VAIN_EARLY:
+                waiting.append(pool.submit(_early, path, left.popleft(), most))
+            if not waiting:
+                left.popleft()
+                yield Early()
+                continue
+            early = waiting.popleft().result()
+            failed += early.data is None and early.rgb is None
+            yield early
+            del early       # or it stays while the next one is waited for
     finally:
         pool.shutdown(cancel_futures=True)
 
 
-def _picture(path, name, spent, most, early):
-    """The page as a picture, with its width and height, or None, 0 and 0 if it cannot be read. The seconds that it took are added to `spent`.
+def pages_ahead(threads):
+    """Who allows few threads wants the computer for other things. With 0, all its cores are used."""
+    return min(AHEAD, threads or AHEAD)
 
-    The picture of a very large page is a smaller one: the finders need no more, and OpenCV has limits of its own."""
-    began = time.monotonic() - early.seconds
+
+def _picture(path, name, spent, most, ahead):
+    """The page as a picture, with its width and height, or None, 0 and 0 if it cannot be read. `ahead` has it next.
+
+    The seconds that this was waited for are added to `spent`. The picture of a very large page is a smaller one: the finders need no more, and OpenCV has limits of its own."""
+    began = time.monotonic()
     try:
-        if early.error:
-            raise early.error
+        early = next(ahead)
         rgb = early.rgb if early.rgb is not None else decode(early.data or read_page(path, name, most), most)
         height, width = rgb.shape[:2]
         if (step := math.ceil(math.sqrt(height * width / LARGE))) > 1:
@@ -166,9 +174,9 @@ def _too_long(spent):
     return spent["in vain"] > IN_VAIN or spent["all"] > READING       # those after it wait
 
 
-def find_page(path, name, direction, detector, spent, most, early):
+def find_page(path, name, direction, detector, spent, most, ahead):
     """A damaged page is shown whole; it never stops the comic."""
-    rgb, width, height = _picture(path, name, spent, most, early)
+    rgb, width, height = _picture(path, name, spent, most, ahead)
     found = Detection(reason=UNREADABLE) if rgb is None else detector.detect(rgb)
     boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
     page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
@@ -199,7 +207,7 @@ def process(store, library, comic, detector, stopping=lambda: False, ahead=AHEAD
                 if stopping() or not store.finds(comic):
                     store.release(comic["id"])
                     return len(pages)
-                pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent, most, next(early)))
+                pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent, most, early))
                 if _too_long(spent):
                     raise ArchiveError("its pages take too long to be read")
                 if told.due() and not store.page_done(comic["id"], len(pages), len(names)):
@@ -260,7 +268,7 @@ def read_magazine(store, library, comic, looker, panels, stopping=lambda: False,
                     begun.keep(mark, pages, spent)
                     store.release_columns(comic, left=True)
                     return len(pages)
-                rgb, width, height = _picture(path, name, spent, most, next(early))
+                rgb, width, height = _picture(path, name, spent, most, early)
                 if rgb is None:
                     page = {"mode": "full", "reason": UNREADABLE}
                 else:
@@ -341,7 +349,7 @@ def _run(store, library, finders, device, threads):
     store.set("guide", {"device": None, "warning": None})
     layout = Layout(finders.folder)
     detector, guide, idle_since, begun, looked = None, None, time.monotonic(), Begun(), 0
-    ahead = max(1, min(AHEAD, threads))      # who allows few threads wants the computer for other things
+    ahead = pages_ahead(threads)
 
     def others():
         """Whether a comic waits. Pages can be quick, so this does not look before each."""
