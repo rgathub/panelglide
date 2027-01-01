@@ -35,7 +35,7 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 | Next or previous panel | Tap or click the sides of the screen, arrow keys, Space, Page Down and Page Up |
 | Start or pause auto-read | ▶ at the top of the controls, or P. A tap or the mouse wheel pauses it too |
 | Show or hide the controls | Tap the middle, or press M |
-| Full screen | The button at the top right of the controls, on a phone held upright under ⋮, or F. Not on an iPhone, whose browser cannot do it |
+| Full screen | The button at the top right of the controls, on a narrow screen under ⋮, or F. Not on an iPhone, whose browser cannot do it |
 | Zoom | Pinch or mouse wheel, then drag; the next step ends it. Not in Scroll. In Page width, hold Ctrl with the wheel, and the zoom stays |
 | Close | Escape |
 
@@ -165,7 +165,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 
 The first two come with PanelGlide's own panel model and find panels at once. The slim ones are the same without it, for those who choose and download the [panel models](#panel-models) themselves.
 
-These are the newest release. A release such as `v2.2.1` also has `2.2.1` and `2.2`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
+These are the newest release. A release such as `v2.2.2` also has `2.2.2` and `2.2`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
 
 To build them yourself:
 
@@ -179,8 +179,8 @@ With `--build-arg MODEL=none` they are the slim ones.
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda`, `-slim` or `-cuda-slim` after it in the first line for the other images:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:2.2.1
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.2.1
+image=ghcr.io/rgathub/panelglide:2.2.2
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.2.2
 ```
 
 Docker and Unraid do not check this themselves.
@@ -267,7 +267,7 @@ Set these as environment variables of the container:
 |---|---|---|
 | `PANELGLIDE_PASSWORD` or `PANELGLIDE_PASSWORD_FILE` | made up, and in the log | The admin's first password. Not used again once the admin has one |
 | `PANELGLIDE_DEVICE` | `auto` | `auto`, `nvidia`, `intel` or `cpu` |
-| `PANELGLIDE_THREADS` | `4` | CPU threads for detection, and how many pages are made ready ahead of it, up to 4 |
+| `PANELGLIDE_THREADS` | `4` | CPU threads for detection, and how many pages are made ready ahead of it, up to 4. Fewer take less memory. With `0` it uses all cores, and makes 4 pages ready |
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
 | `PANELGLIDE_COMICVINE_KEY` | none | Your Comic Vine API key, for Match |
 | `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD` | none | Your Metron account, for Match |
@@ -526,7 +526,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start? For a slim one, add: none
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.2.1`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.2.2`. The published images are exactly the ones that were checked.
 
 ## License
 

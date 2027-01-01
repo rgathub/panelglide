@@ -2,13 +2,15 @@
 
 ## [Unreleased]
 
+## [2.2.2] - 2027-01-01
+
 Added:
 
 - A button for full screen in the reader of comics and the one of books, and the F key for it. It stays for the next title, and ends with the reader.
 
 Changed:
 
-- Finding columns in magazines is about twice as fast with a GPU, and finding panels gains too: the next pages are unpacked while the model looks at one. `PANELGLIDE_THREADS` also says how many, up to 4.
+- Finding columns in magazines is about twice as fast with a GPU, and finding panels gains too: the next pages are unpacked while the model looks at one. It takes more memory meanwhile: about 200 MB with ordinary pages, and up to about 1 GB with very large ones. `PANELGLIDE_THREADS` also says how many pages, up to 4, so a lower number takes less.
 
 ## [2.2.1] - 2027-01-01
 

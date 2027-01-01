@@ -176,7 +176,7 @@ Emptying happens once a day too. If the app was off, or the library not there, f
 The worker takes one comic at a time from the queue, for the libraries where finding is on. The admin
 can also ask for a single comic, on its page, whatever its library's switch says. While the models look at a page, the next four are read and decoded on threads, as that
 takes longer than looking; fewer with a low `PANELGLIDE_THREADS`. What needs much memory or time waits for its turn, so that
-only one such page is open: files over 50 MB, pages over 25 megapixels, and whatever could not be read early. How far it is is saved once a second. Magazines are done the same way. For each page:
+only one such page is open: files over 50 MB, pages over 25 megapixels, formats other than JPEG, PNG and WebP, and whatever could not be read early. How far it is is saved once a second. Magazines are done the same way. For each page:
 
 1. `archive.py` reads and decodes the page, within limits on its size and pixels.
 2. The finder that the admin chose looks for panels (`finders.py`; the worker asks which one before each comic).
@@ -311,7 +311,7 @@ Each action is pinned to a commit.
 
 - **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds the four images and checks that they start
   (`tools/check_image.sh`).
-- **`release.yml`** runs on a tag such as `v2.2.1`, which must match the version in
+- **`release.yml`** runs on a tag such as `v2.2.2`, which must match the version in
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
   the project's code, then publishes exactly the images that were checked and signs where they
   were built. The last job creates the GitHub release from the changelog.
