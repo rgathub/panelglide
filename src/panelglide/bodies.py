@@ -415,3 +415,5 @@ class NewKey(BaseModel):
     password: str = Field(max_length=1000)
 class Often(BaseModel):
     hours: Literal[0, 1, 6, 12, 24, 168]
+class LargestPage(BaseModel):
+    megapixels: int = Field(ge=10, le=10_000)

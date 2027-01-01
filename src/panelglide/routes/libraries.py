@@ -9,7 +9,7 @@ from ..access import rule
 from ..accounts import runs
 from ..answers import listing, saved
 from ..archive import ArchiveError
-from ..bodies import Apart, ChosenFinder, Column, Comics, Forget, Kind, Magazines, Named, NewLibrary, Often, Running, Seen, Splitting
+from ..bodies import Apart, ChosenFinder, Column, Comics, Forget, Kind, LargestPage, Magazines, Named, NewLibrary, Often, Running, Seen, Splitting
 from ..checkup import checkup, keep, keep_apart
 from ..finders import DONE_BY, FILES, LEAST, MOST
 from ..libraries import NameTooLong
@@ -117,7 +117,8 @@ def add(app, parts):
                                "chapters": finder.state(one["id"]), "columns": columns.get(one["id"], []),
                                "scanning": scanner.waits(one["id"]), "in_line": scanner.in_line(one["id"]), "error": errors.get(one["id"])} for one in added],
                 "available": folders.available([one["folder"] for one in added]),
-                "writable": folders.writable(), "scan_hours": store.get("scan_hours", SCAN_HOURS)}
+                "writable": folders.writable(), "scan_hours": store.get("scan_hours", SCAN_HOURS),
+                "largest_page": store.largest_page() // 1_000_000}
 
     def column(library, name, ticked=False):
         if not any(c["name"] == name and (c["yes"] is not None or not ticked) for c in store.columns().get(library, [])):
@@ -243,6 +244,11 @@ def add(app, parts):
     @app.put("/api/scan", status_code=204, dependencies=admins)
     def scan_every(body: Often):
         scanner.every(body.hours)
+
+    @app.put("/api/largest-page", status_code=204, dependencies=admins)
+    def set_largest_page(body: LargestPage):
+        """Larger pages are not read. What was found in a comic stays as it is until its panels are found again."""
+        store.set("largest_page", body.megapixels)
 
     @app.get("/api/checkup", dependencies=admins)
     def look_over(request: Request, library: str | None = None, me=Depends(user)):

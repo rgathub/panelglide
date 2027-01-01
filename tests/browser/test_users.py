@@ -468,6 +468,20 @@ def test_choose_how_often_libraries_are_scanned(page, server):
     wait_until(lambda: server.store.get("scan_hours") == 0)
 
 
+def test_choose_how_large_a_page_may_be(page, server):
+    page.goto(server.url + "/#/settings/libraries")
+    largest = page.get_by_label("Largest page, in megapixels")
+    expect(largest).to_have_value("100")
+    largest.fill("1500")
+    largest.press("Enter")
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible()
+    assert server.store.largest_page() == 1_500_000_000
+    page.reload()
+    expect(largest).to_have_value("1500")
+    page.set_viewport_size({"width": 375, "height": 900})
+    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= 375)
+
+
 def test_rescanned_is_not_said_without_knowing(page, server):
     page.goto(server.url + "/#/settings/libraries")
     there = page.get_by_role("region", name="Libraries").get_by_role("listitem").filter(has_text=re.compile("^Uploads"))

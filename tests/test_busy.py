@@ -168,7 +168,7 @@ def test_a_folder_that_is_away_is_tried_again(tmp_path):
 def test_a_page_that_cannot_be_read_is_not_tried_again_at_once(tmp_path, monkeypatch):
     make_comic(tmp_path / "x.cbz", pages=2, bad=0)
     stat, tried, real = (tmp_path / "x.cbz").stat(), [], pages.read_page
-    monkeypatch.setattr(pages, "read_page", lambda path, name: tried.append(name) or real(path, name))
+    monkeypatch.setattr(pages, "read_page", lambda path, name, *_: tried.append(name) or real(path, name))
     comic, cache = {"id": "a", "size": stat.st_size, "mtime": int(stat.st_mtime), "fingerprint": "f" * 40}, PageCache(tmp_path / "cache", 10 ** 9)
     for _ in range(3):
         with pytest.raises(ArchiveError):
@@ -229,7 +229,7 @@ def scans(path, size):
 @pytest.mark.parametrize("size, most", [((10_100, 10_000), 1), ((1000, 1000), 2)])
 def test_very_large_pages_are_made_one_at_a_time(tmp_path, monkeypatch, size, most):
     cache, now, seen = PageCache(tmp_path / "cache", 10 ** 9), [], []
-    def decode(data):
+    def decode(data, most):
         now.append(1)
         time.sleep(.3)
         seen.append(len(now))
@@ -246,11 +246,20 @@ def test_very_large_pages_are_made_one_at_a_time(tmp_path, monkeypatch, size, mo
 
 def test_a_very_large_page_that_waits_too_long_can_be_asked_again(tmp_path, monkeypatch):
     monkeypatch.setattr(pages.LARGE_ONES, "wait", .05)
-    cache, (file, comic) = PageCache(tmp_path / "cache", 10 ** 9), scans(tmp_path, (10_100, 10_000))[0]
+    cache, (file, comic) = PageCache(tmp_path / "cache", 10 ** 9, lambda: 125_000_000), scans(tmp_path, (10_100, 10_000))[0]
     end = held(pages.LARGE_ONES, 1)
     with pytest.raises(Busy):
         cache.get(file, comic, 0, 400)
     end()
+    assert cache.get(file, comic, 0, 400)
+
+
+def test_a_page_is_read_as_soon_as_the_limit_allows_it(tmp_path):
+    limit = [100_000_000]
+    cache, (file, comic) = PageCache(tmp_path / "cache", 10 ** 9, lambda: limit[0]), scans(tmp_path, (10_100, 10_000))[0]
+    with pytest.raises(ArchiveError, match="too many pixels"):
+        cache.get(file, comic, 0, 400)
+    limit[0] = 125_000_000
     assert cache.get(file, comic, 0, 400)
 
 
@@ -343,7 +352,7 @@ def test_a_comic_whose_pages_take_too_long(store, library, monkeypatch):
     store.set_finding(True)
     comic, tried = store.claim(), []
 
-    def slow(path, name):
+    def slow(path, name, *_):
         tried.append(name)
         raise ArchiveError("7-Zip failed")
     monkeypatch.setattr(worker, "list_pages", lambda path: [f"{n}.jpg" for n in range(50)])

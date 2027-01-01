@@ -1749,5 +1749,8 @@
   "{{count}} EPUB files stay as they are, as they can only be a comic or a book._one": "{{count}} EPUB-Datei bleibt, wie sie ist, da sie nur ein Comic oder ein Buch sein kann.",
   "{{count}} EPUB files stay as they are, as they can only be a comic or a book._other": "{{count}} EPUB-Dateien bleiben, wie sie sind, da sie nur ein Comic oder ein Buch sein können.",
   "{{count}} magazines_one": "{{count}} Zeitschrift",
-  "{{count}} magazines_other": "{{count}} Zeitschriften"
+  "{{count}} magazines_other": "{{count}} Zeitschriften",
+  "Very large pages": "Sehr große Seiten",
+  "Larger pages are not read. Choose more for large books that were scanned at a high resolution: 1000 megapixels are one gigapixel. Opening a page takes about 7 MB of the server's memory for each megapixel, so 700 MB for 100 and 7 GB for 1000. With too little memory the server can stop. Afterwards, press Find panels again on the page of a title that had pages it could not read.": "Größere Seiten werden nicht gelesen. Wähle mehr für große Bücher, die in hoher Auflösung gescannt wurden: 1000 Megapixel sind ein Gigapixel. Eine Seite zu öffnen braucht etwa 7 MB vom Arbeitsspeicher des Servers je Megapixel, also 700 MB bei 100 und 7 GB bei 1000. Mit zu wenig Speicher kann der Server anhalten. Drücke danach „Panels neu erkennen“ auf der Seite eines Titels, bei dem Seiten nicht lesbar waren.",
+  "Largest page, in megapixels": "Größte Seite, in Megapixeln"
 }

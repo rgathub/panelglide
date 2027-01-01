@@ -1,5 +1,6 @@
 """Background process that finds panels, one comic and one page at a time."""
 import logging
+import math
 import multiprocessing
 import os
 import signal
@@ -7,7 +8,9 @@ import sys
 import threading
 import time
 
-from .archive import ArchiveError, decode, list_pages, read_page, why
+import numpy as np
+
+from .archive import LARGE, ArchiveError, decode, list_pages, read_page, why
 from .combine import combine
 from .detect import Detection
 from .finders import DONE_BY, OWN, PAIR
@@ -66,17 +69,19 @@ class Pair:
         return both or complete(rgb, found)
 
 
-def find_page(path, name, direction, detector, spent=None):
+def find_page(path, name, direction, detector, spent=None, most=LARGE):
     """A damaged page is shown whole; it never stops the comic. The seconds that reading took are added to `spent`."""
     width = height = 0
     try:
         began = time.monotonic()
         try:
-            rgb = decode(read_page(path, name))
+            rgb = decode(read_page(path, name, most), most)
         finally:
             if spent is not None:
                 spent["all"] += (took := time.monotonic() - began)
         height, width = rgb.shape[:2]
+        if (step := math.ceil(math.sqrt(height * width / LARGE))) > 1:       # the finder needs only a small one, and OpenCV has limits of its own
+            rgb = np.ascontiguousarray(rgb[::step, ::step])
         found = detector.detect(rgb)
     except ArchiveError as e:
         log.warning("%s %s: %s", path, name, e)
@@ -99,12 +104,12 @@ def process(store, library, comic, detector, stopping=lambda: False):
         names = list_pages(path)
         if not names:
             raise ArchiveError("no pages found")
-        given, spent = store.given_pages(comic, detector.name), {"all": 0, "in vain": 0}
+        given, spent, most = store.given_pages(comic, detector.name), {"all": 0, "in vain": 0}, store.largest_page()
         for name in names:
             if stopping() or not store.finds(comic):
                 store.release(comic["id"])
                 return len(pages)
-            pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent))
+            pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent, most))
             if spent["in vain"] > IN_VAIN or spent["all"] > READING:       # the comics after it wait
                 raise ArchiveError("its pages take too long to be read")
             if not store.page_done(comic["id"], len(pages), len(names)):

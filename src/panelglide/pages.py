@@ -22,15 +22,14 @@ WIDTHS = (400, 800, 1200, 1600, 2400, 3200)
 COVER_WIDTHS = (200, 400, 800)
 MAX_COVER_BYTES = 50_000_000
 PICTURE_WIDTH = 1600
-MAX_PICTURE = 100_000_000       # pixels of a picture someone chose
-TOO_LARGE = f"This picture has more than {MAX_PICTURE // 1_000_000} megapixels. Choose a smaller one"
+TOO_LARGE = f"This picture has more than {LARGE // 1_000_000} megapixels. Choose a smaller one"
 
 
 DECODING = Turns(2, 20, 4)       # a large one takes some hundred MB
 AGAIN, AT_LEAST = 600, 30       # seconds until what could not be read is tried again: twenty times as long as it took, within these
 LISTS, WAITING = 12, 6       # comics whose files are listed at the same time, and how many wait for that
 SLOTS, FOR_ONE, PATIENCE = 4, 3, 20      # pages made at the same time, those of one comic, and how many seconds others wait
-LARGE_ONES = Turns(1, PATIENCE)     # very large pages, which can take 1 GB each
+LARGE_ONES = Turns(1, 60)     # very large pages, which take about 7 MB for each megapixel, and some seconds
 
 
 def turn_for(page):
@@ -48,13 +47,11 @@ def picture(data):
 def _picture(data):
     try:
         with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as im:
-            if im.width * im.height > MAX_PICTURE:
+            if im.width * im.height > LARGE:
                 raise ArchiveError(TOO_LARGE)
             im = ImageOps.exif_transpose(im).convert("RGBA")
     except ArchiveError:
         raise
-    except Image.DecompressionBombError as e:
-        raise ArchiveError(TOO_LARGE) from e
     except Exception as e:
         raise ArchiveError("This is not a JPEG, PNG or WebP picture that can be read") from e
     im.thumbnail((PICTURE_WIDTH, 2 * PICTURE_WIDTH), Image.LANCZOS)
@@ -153,8 +150,9 @@ def page_names(path, comic, patient=False):
 class PageCache:
     """The names have the id of the comic: another file can be made to have the same fingerprint, and its pages are not those of this one."""
 
-    def __init__(self, folder, limit):
-        self.folder, self.limit = Path(folder), limit
+    def __init__(self, folder, limit, largest=lambda: LARGE):
+        """`largest` tells how many pixels a page may have."""
+        self.folder, self.limit, self.largest = Path(folder), limit, largest
         self.folder.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
         self.turn, self.doing = threading.Condition(), Counter()      # a burst of page requests must not exhaust memory
@@ -174,7 +172,7 @@ class PageCache:
         names = page_names(path, comic)
         if not 0 <= number < len(names):
             raise IndexError(number)
-        return self._cached(name, widths, width, lambda: read_page(path, names[number]), path)
+        return self._cached(name, widths, width, lambda: read_page(path, names[number], self.largest()), path)
 
     def cover(self, path, comic, width, found=False, own=None):
         """The own picture in the file `own`, or the page chosen as the cover. Without one, or with `found`, the cover.jpg beside the comic or its first page."""
@@ -242,20 +240,22 @@ class PageCache:
         if data := self._kept(name, widths, width):
             return data
         file, width = self._file(name, widths, width)
-        self.failed.check(name)
+        most = self.largest()
+        failed = name, most     # with another limit it may be read
+        self.failed.check(failed)
         if ONLY_KEPT.get():
             raise NotKept
         with self._slot(name.partition("-")[0]):
-            self.failed.check(name)
+            self.failed.check(failed)
             began = time.monotonic()
             try:
                 page = read()
                 with turn_for(page):
-                    im = Image.fromarray(decode(page))
+                    im = Image.fromarray(decode(page, most))
                     if im.width > width:
                         im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
             except ArchiveError as e:
-                self.failed.add(name, e, path, began)
+                self.failed.add(failed, e, path, began)
                 raise
             out = io.BytesIO()
             im.save(out, "JPEG", quality=88)

@@ -187,7 +187,7 @@ can also ask for a single comic, on its page, whatever its library's switch says
    the page whole when that is not clear.
 4. `order.py` sorts the panels, from left to right or from right to left.
 
-A damaged page, or one of more than 150 megapixels, is shown whole and does not stop the comic. The result is one JSON file for each
+A damaged page, or one larger than the admin allows, is shown whole and does not stop the comic. The result is one JSON file for each
 comic. Corrections are kept in separate files in `/data/corrections`, so finding the panels
 again does not lose them. Panels that were imported for only some pages of a comic wait in `/data/given` until the worker
 does the others. A file that is being imported is in `/data/imports`, for at most a day. The models are unloaded after a minute without work, to give the GPU

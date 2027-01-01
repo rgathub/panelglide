@@ -390,9 +390,9 @@ class Uploads:
                 pages = list_pages(file)
                 if not pages:
                     raise ArchiveError("no pages")
-                data = read_page(file, pages[0])       # can take minutes, in which others need the turn
+                data = read_page(file, pages[0], self.store.largest_page())       # can take minutes, in which others need the turn
                 with DECODING.turn(), turn_for(data):
-                    decode(data)
+                    decode(data, self.store.largest_page())
         except ArchiveError as e:
             log.warning("upload refused: %s: %s", about["name"], e)
             self._drop(pieces, key)

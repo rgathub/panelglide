@@ -47,7 +47,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     people = people or People(store)
     tongues = Tongues(store.data)
     folders = Folders.of(library)
-    cache = PageCache(store.data / "cache", cache_bytes)
+    cache = PageCache(store.data / "cache", cache_bytes, store.largest_page)
     scanner = scanner or Scanner(store, folders)
     uploads = Uploads(store, folders)
     uploads.open()

@@ -284,7 +284,7 @@ def test_a_page_kept_from_another_finder_is_not_split_by_this_ones_rule(ready, s
     assert mode(ready, store.old) == "full"
     read, first = worker.read_page, store.read_panels(store.old)["pages"][0]["name"]
 
-    def broken(path, name):
+    def broken(path, name, *_):
         if name == first:
             raise worker.ArchiveError("damaged")
         return read(path, name)

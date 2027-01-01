@@ -111,7 +111,7 @@ def test_damaged_page_is_shown_whole(store, tmp_path):
 
 
 def test_comic_with_mostly_unreadable_pages_is_not_marked_done(store, library, monkeypatch):
-    def broken(path, name):
+    def broken(path, name, *_):
         raise ArchiveError("7-Zip failed")
     monkeypatch.setattr(worker, "read_page", broken)
     scan(store, library.parent)
@@ -531,7 +531,7 @@ def test_a_page_that_cannot_be_read_this_time_keeps_its_panels(client, store, li
     before, read = client.get(url).json()["pages"], worker.read_page
     assert len(before) > 1
     client.post(f"{url}/process")
-    monkeypatch.setattr(worker, "read_page", lambda path, name: unreadable() if name == before[0]["name"] else read(path, name))
+    monkeypatch.setattr(worker, "read_page", lambda path, name, *_: unreadable() if name == before[0]["name"] else read(path, name))
     worker.process(store, library.parent, store.claim(), Detector())
     assert not store.comic(comic)["error"]      # it did not fail as a whole
     assert client.get(url).json()["pages"] == before

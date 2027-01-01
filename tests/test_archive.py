@@ -7,6 +7,7 @@ import pytest
 from helpers import stored_rar
 from PIL import Image
 
+from panelglide import archive
 from panelglide.archive import ArchiveError, decode, list_pages, read_comicinfo, read_page
 
 
@@ -59,10 +60,20 @@ def test_decodes_palette_gif_and_transparency():
 def test_a_very_large_scan_is_read_up_to_a_limit():
     scan = Image.new("L", (9300, 12_180), 255)
     scan.paste(0, (0, 12_000, 100, 12_180))
-    page = decode(image_bytes(scan, "PNG"))
-    assert page.shape == (12_180, 9300, 3) and tuple(page[0, 0]) == (255, 255, 255) and tuple(page[-1, 0]) == (0, 0, 0)
     with pytest.raises(ArchiveError, match="too many pixels"):
-        decode(image_bytes(Image.new("1", (12_500, 12_500)), "PNG"))
+        decode(image_bytes(scan, "PNG"))
+    page = decode(image_bytes(scan, "PNG"), 125_000_000)
+    assert page.shape == (12_180, 9300, 3) and tuple(page[0, 0]) == (255, 255, 255) and tuple(page[-1, 0]) == (0, 0, 0)
+
+
+def test_the_file_of_a_page_can_be_larger_when_more_pixels_are_allowed(tmp_path, monkeypatch):
+    monkeypatch.setattr(archive, "MAX_PAGE_BYTES", 1000)
+    for kind in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
+        with zipfile.ZipFile(tmp_path / "x.cbz", "w", kind) as z:
+            z.writestr("1.png", bytes(5000))
+        with pytest.raises(ArchiveError, match="too large"):
+            read_page(tmp_path / "x.cbz", "1.png", 2000)
+        assert len(read_page(tmp_path / "x.cbz", "1.png", 2500)) == 5000
 
 
 def test_damaged_page_raises():

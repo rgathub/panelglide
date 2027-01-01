@@ -46,7 +46,7 @@ WHAT = {
     "PUT /api/libraries/{library_id}": "library-change", "PATCH /api/v1/libraries/{library_id}": "library-change",
     "PUT /api/libraries/{library_id}/columns": "library-change", "PUT /api/libraries/{library_id}/finding": "library-change",
     "PUT /api/libraries/{library_id}/splitting": "library-change", "PUT /api/libraries/{library_id}/left-out": "library-change",
-    "PUT /api/finder": "settings", "PUT /api/scan": "settings", "PUT /api/match/providers/{provider}": "settings", "PUT /api/authors/lookup": "settings",
+    "PUT /api/finder": "settings", "PUT /api/scan": "settings", "PUT /api/largest-page": "settings", "PUT /api/match/providers/{provider}": "settings", "PUT /api/authors/lookup": "settings",
     "PUT /api/tongues/{code}": "settings", "DELETE /api/tongues/{code}": "settings",
 }
 # What only concerns the one who asks, changes nothing, or is a step of something above

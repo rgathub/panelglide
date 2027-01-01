@@ -408,7 +408,7 @@ class Exchange:
                 raise Damaged("too many pages cannot be read")
             now, path = time.monotonic(), self.folders.path(comic)
             try:
-                looked[name] = shape(read_page(path, name))
+                looked[name] = shape(read_page(path, name, self.store.largest_page()))
                 return looked[name]
             except (ArchiveError, OSError) as e:
                 failed += time.monotonic() - now

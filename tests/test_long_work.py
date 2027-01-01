@@ -89,7 +89,7 @@ def pages(store, tmp_path, monkeypatch):
     one = Exchange(store, Folders(tmp_path))
     one.comic, one.opened, real = next(iter(store.comic(r["id"]) for r in rows(store).values())), [], exchange.read_page
 
-    def read(path, name):
+    def read(path, name, *_):
         one.opened.append(name)
         return real(path, name)
     monkeypatch.setattr(exchange, "read_page", read)
@@ -107,7 +107,7 @@ def test_shapes_of_pages_are_kept_between_tries(pages):
 def test_pages_that_cannot_be_read_have_an_end(pages, monkeypatch):
     now = [0]
 
-    def slow(path, name):
+    def slow(path, name, *_):
         pages.opened.append(name)
         now[0] += 40
         raise ArchiveError("damaged")
@@ -123,7 +123,7 @@ def test_pages_that_cannot_be_read_have_an_end(pages, monkeypatch):
 def test_slow_pages_that_can_be_read_are_all_read(pages, monkeypatch):
     now = [0]
 
-    def slow(path, name, real=exchange.read_page):
+    def slow(path, name, *_, real=exchange.read_page):
         now[0] += 400
         return real(path, name)
     monkeypatch.setattr(exchange, "read_page", slow)
@@ -208,7 +208,7 @@ def test_copies_with_details_have_a_limit(client, store, monkeypatch):
 def test_reading_the_first_page_of_an_upload_takes_no_turn(uploads_client, monkeypatch):
     free = []
 
-    def read(path, name, real=uploads.read_page):
+    def read(path, name, *_, real=uploads.read_page):
         free.append(DECODING.free._value)
         return real(path, name)
     monkeypatch.setattr(uploads, "read_page", read)
@@ -221,6 +221,8 @@ def test_a_very_large_first_page_of_an_upload_waits_for_other_large_ones(uploads
         with zipfile.ZipFile(out, "w") as z, z.open("0.png", "w") as f:
             Image.new("1", size).save(f, "PNG")
         return out.getvalue()
+    assert send(uploads_client, "large.cbz", comic_of((10_100, 10_000))).status_code == 422
+    assert uploads_client.put("/api/largest-page", json={"megapixels": 125}).status_code == 204
     monkeypatch.setattr(LARGE_ONES, "wait", .1)
     end = held(LARGE_ONES, 1)
     try:

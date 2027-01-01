@@ -1852,5 +1852,8 @@
   "{{count}} EPUB files stay as they are, as they can only be a comic or a book._other": "{{count}} archivos EPUB se quedan como están, porque solo pueden ser un cómic o un libro.",
   "{{count}} magazines_one": "{{count}} revista",
   "{{count}} magazines_many": "{{count}} de revistas",
-  "{{count}} magazines_other": "{{count}} revistas"
+  "{{count}} magazines_other": "{{count}} revistas",
+  "Very large pages": "Páginas muy grandes",
+  "Larger pages are not read. Choose more for large books that were scanned at a high resolution: 1000 megapixels are one gigapixel. Opening a page takes about 7 MB of the server's memory for each megapixel, so 700 MB for 100 and 7 GB for 1000. With too little memory the server can stop. Afterwards, press Find panels again on the page of a title that had pages it could not read.": "Las páginas más grandes no se leen. Elige más para libros grandes escaneados en alta resolución: 1000 megapíxeles son un gigapíxel. Abrir una página ocupa unos 7 MB de la memoria del servidor por megapíxel, es decir, 700 MB para 100 y 7 GB para 1000. Con poca memoria, el servidor puede detenerse. Después, pulsa «Detectar viñetas de nuevo» en la página de un título con páginas que no se pudieron leer.",
+  "Largest page, in megapixels": "Página más grande, en megapíxeles"
 }
