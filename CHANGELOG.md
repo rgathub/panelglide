@@ -8,7 +8,7 @@ Fixed:
 
 - While panels or columns are found, the page of a title shows how far that is right under the buttons, with a bar. It was far down, and did not say how far when panels were found again.
 - A comic that is opened, or added, while columns are found in a magazine no longer waits for the whole magazine. That one goes on afterwards.
-- Covers of very large pages that the server was too busy to make come by themselves, a little later. So do the small pictures in the search, bookmarks, the history, your year and Continue reading.
+- Covers of very large pages that the server was too busy to make come by themselves, a little later. So do the small pictures in the search, bookmarks, the history, your year and Continue reading, and the covers in Save as picture.
 
 ## [2.2.0] - 2027-01-01
 

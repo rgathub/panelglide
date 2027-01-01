@@ -31,7 +31,7 @@ const shelfWidth = () => (settings.covers <= USUAL ? 400
 let before: Promise<unknown> = Promise.resolve();
 /** Whether a picture that failed comes after all. A picture does not say why it failed: if the server is busy, as with very large ones, it is asked again.
  * One picture at a time, or those of a whole shelf would leave no room for what others read. */
-async function comes(src: string, signal: AbortSignal) {
+export async function comes(src: string, signal: AbortSignal) {
   const ask = () => fetch(src, { signal }), wait = async (ms: number) => { await pause(ms, signal); signal.throwIfAborted(); };
   let answer = await ask();
   if (answer.status === 429) {
@@ -55,7 +55,7 @@ function useComing(src: string) {
     const { signal } = leaving.current;
     setWas({ ...now, off: true });
     const there = !now.again && await comes(src, signal).catch(() => false);
-    if (!signal.aborted) setWas({ src, again: there ? 1 : 0, off: !there, none: !there });
+    if (!signal.aborted) setWas({ src, again: there ? 1 : now.again, off: !there, none: !there });      // with another key it would be loaded once more
   };
   return { ...now, failed };
 }

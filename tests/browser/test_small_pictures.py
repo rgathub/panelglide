@@ -2,7 +2,7 @@
 import time
 
 import pytest
-from screen import expect, row
+from screen import expect, row, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -73,3 +73,20 @@ def test_of_a_book(page, books):
     expect(picture).to_be_visible()
     assert len(asked) > 3
     page.problems.clear()
+
+
+@pytest.mark.parametrize("where", [found, year, marked], ids=lambda f: f.__name__)
+def test_one_that_cannot_be_shown_is_not_asked_for_without_end(page, server, where):
+    """Such as the page to sign in of something in front of the server, which comes in place of the picture."""
+    key, asked = row(server, "West 1")["id"], []
+
+    def other(route):
+        asked.append(1)
+        route.fulfill(status=200, content_type="text/html", headers={"Cache-Control": "no-store"}, body="<p>Sign in</p>")
+    page.route(lambda url: f"/{key}/cover?" in url or f"/{key}/pages/" in url, other)
+    where(page, server)
+    wait_until(lambda: page.wait_for_timeout(50) or len(asked) >= 3)
+    page.wait_for_timeout(700)
+    once = len(asked)
+    page.wait_for_timeout(700)
+    assert len(asked) == once
