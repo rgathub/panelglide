@@ -2,7 +2,7 @@ import { t } from "../i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, coverUrl, pageUrl, useLoad } from "../api";
 import { type Named, percent, type Whereabouts } from "../book";
-import { Notice, Unready } from "../cards";
+import { Notice, Picture, Unready } from "../cards";
 import { mark, setLight } from "../kept";
 import { useMe, within } from "../me";
 import { to, useScroll } from "../route";
@@ -13,12 +13,12 @@ const HEIGHT = 84, WIDEST = 1.6;
 
 /** The marked panel, or the page, as a small picture. */
 function Piece({ comic, stop: { page, width, height, box } }: { comic: Comic; stop: Stop }) {
-  if (comic.kind === "book") return <span class="piece"><img alt="" loading="lazy" src={coverUrl(comic, 200)} onError={(e) => { e.currentTarget.hidden = true; }} /></span>;
-  if (!box || !width || !height) return <span class="piece"><img alt="" loading="lazy" src={pageUrl(comic, page, 400)} /></span>;
+  if (comic.kind === "book") return <span class="piece"><Picture loading="lazy" src={coverUrl(comic, 200)} /></span>;
+  if (!box || !width || !height) return <span class="piece"><Picture loading="lazy" src={pageUrl(comic, page, 400)} /></span>;
   const full = (box.w * width) / (box.h * height), shape = Math.min(WIDEST, full), w = (box.w * shape) / full, x = box.x + (box.w - w) / 2;
   return (
     <span class="piece" style={{ width: `${HEIGHT * shape}px` }}>
-      <img alt="" loading="lazy" src={pageUrl(comic, page, imageWidth((HEIGHT * shape) / w, devicePixelRatio))} style={{
+      <Picture loading="lazy" src={pageUrl(comic, page, imageWidth((HEIGHT * shape) / w, devicePixelRatio))} style={{
         position: "absolute", maxWidth: "none", width: `${100 / w}%`, height: `${100 / box.h}%`, left: `${(-100 * x) / w}%`, top: `${(-100 * box.y) / box.h}%`,
       }} />
     </span>

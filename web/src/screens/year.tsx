@@ -1,6 +1,8 @@
 import { t, locale } from "../i18n";
 import { useState } from "preact/hooks";
 import { coverUrl, useLoad } from "../api";
+import { comes, Picture } from "../cards";
+import { pause } from "../kept";
 import { to } from "../route";
 import { duration, FULL_MONTH } from "../time";
 import type { Comic, Year } from "../types";
@@ -14,12 +16,22 @@ function figuresOf(y: Year): [string, string][] {
     [t("Most days in a row"), NUMBER.format(y.run)], [t("Busiest month"), most ? month(y.months.indexOf(most), LONG) : t("None")]];
 }
 
-const picture = (src: string) => new Promise<HTMLImageElement | null>((done) => {
+const load = (src: string) => new Promise<HTMLImageElement | null>((done) => {
   const image = new Image();
   image.onload = () => done(image);
   image.onerror = () => done(null);
   image.src = src;
 });
+
+const PATIENCE = 30_000;      // for all covers together, as someone waits for the picture
+/** The covers that come. Those that a busy server does not make in time are left out. */
+async function loadAll(sources: string[]) {
+  const stop = new AbortController(), { signal } = stop, late = pause(PATIENCE, signal).then(() => { stop.abort(); return null; });
+  const one = async (src: string) => await load(src) ?? (await comes(src, signal).catch(() => false) ? load(src) : null);
+  const covers = await Promise.all(sources.map((src) => Promise.race([one(src), late])));
+  stop.abort();
+  return covers.filter((i) => i !== null);
+}
 
 /** Draws the year as one picture to share. */
 async function draw(y: Year) {
@@ -53,7 +65,7 @@ async function draw(y: Year) {
     if (list.length) write(name, x, 810, 30, SOFT);
     list.slice(0, 3).forEach(([value], n) => write(value, x, 856 + n * 44, 34, TEXT, n === 0, 440));
   });
-  const covers = (await Promise.all(y.covers.slice(-6).map((k) => picture(coverUrl(k as Comic, 400))))).filter((i) => i !== null);
+  const covers = await loadAll(y.covers.slice(-6).map((k) => coverUrl(k as Comic, 400)));
   covers.forEach((image, i) => {
     const w = 146, h = 219, x = SIDE + i * (w + 12), scale = Math.max(w / image.naturalWidth, h / image.naturalHeight), cut = [w / scale, h / scale] as const;
     c.drawImage(image, (image.naturalWidth - cut[0]) / 2, (image.naturalHeight - cut[1]) / 2, cut[0], cut[1], x, 1010, w, h);
@@ -122,7 +134,7 @@ export function YourYear() {
           </div>
           {!!y.covers.length && (
             <><h3>{t("Finished in {{year}}", { year: String(y.year) })}</h3><div class="done">{y.covers.map((c) => (
-              <a key={c.id} href={to("comic", c.id)} title={c.title}><img alt={c.title} loading="lazy" src={coverUrl(c as Comic, 200)} /></a>
+              <a key={c.id} href={to("comic", c.id)} title={c.title}><Picture alt={c.title} loading="lazy" src={coverUrl(c as Comic, 200)} /></a>
             ))}</div></>
           )}
         </>

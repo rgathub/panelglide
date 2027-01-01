@@ -29,9 +29,9 @@ const shelfWidth = () => (settings.covers <= USUAL ? 400
   : Math.min(800, imageWidth(Math.max(150 * COVER_SIZES[settings.covers]!, innerWidth > 720 ? 0 : innerWidth / (settings.covers > USUAL + 1 ? 1 : 2)), devicePixelRatio)));
 
 let before: Promise<unknown> = Promise.resolve();
-/** Whether a cover that failed comes after all. A picture does not say why it failed: if the server is busy, as with very large ones, it is asked again.
- * One cover at a time, or those of a whole shelf would leave no room for what others read. */
-async function comes(src: string, signal: AbortSignal) {
+/** Whether a picture that failed comes after all. A picture does not say why it failed: if the server is busy, as with very large ones, it is asked again.
+ * One picture at a time, or those of a whole shelf would leave no room for what others read. */
+export async function comes(src: string, signal: AbortSignal) {
   const ask = () => fetch(src, { signal }), wait = async (ms: number) => { await pause(ms, signal); signal.throwIfAborted(); };
   let answer = await ask();
   if (answer.status === 429) {
@@ -43,22 +43,35 @@ async function comes(src: string, signal: AbortSignal) {
   return answer.ok;
 }
 
+/** For a picture that asks again when it failed: `again` is its key, and `failed` its onError. It is `off` from then on until it comes, and `none` if it does not. */
+function useComing(src: string) {
+  const fresh = { src, again: 0, off: false, none: false }, [was, setWas] = useState(fresh), now = was.src === src ? was : fresh;      // of this picture, not of one before
+  const leaving = useRef(new AbortController());
+  useLayoutEffect(() => {
+    const mine = leaving.current = new AbortController();
+    return () => mine.abort();
+  }, [src]);
+  const failed = async () => {
+    const { signal } = leaving.current;
+    setWas({ ...now, off: true });
+    const there = !now.again && await comes(src, signal).catch(() => false);
+    if (!signal.aborted) setWas({ src, again: there ? 1 : now.again, off: !there, none: !there });      // with another key it would be loaded once more
+  };
+  return { ...now, failed };
+}
+
+/** A small picture beside something. Without one it is not there, or keeps its place if it `holds` it. With a text, that is shown instead. */
+export function Picture({ src, holds, alt = "", style, ...rest }: { src: string; holds?: boolean; alt?: string; class?: string; style?: Record<string, string>; loading?: "lazy" }) {
+  const { again, off, failed } = useComing(src), away = off && !alt;
+  return <img key={again} {...rest} src={src} alt={alt} hidden={away && !holds} style={away && holds ? { ...style, visibility: "hidden" } : style} onError={() => void failed()} />;
+}
+
 /** A cover, in the shape of its picture. */
 export function Cover({ comic, width = shelfWidth(), children }: { comic: Comic; width?: number; children?: ComponentChildren }) {
   const src = coverUrl(comic, width);
   const seen = coverUrl(comic, 0);      // the same for every width
   const [shape, setShape] = useState(shapes.get(seen));
-  const [was, setWas] = useState({ src, again: 0, none: false }), { again, none } = was.src === src ? was : { again: 0, none: false };      // of this picture, not of one before
-  const leaving = useRef(new AbortController());
-  useLayoutEffect(() => {
-    const now = leaving.current = new AbortController();
-    return () => now.abort();
-  }, [src]);
-  const failed = async () => {
-    const { signal } = leaving.current;
-    const there = !again && await comes(src, signal).catch(() => false);
-    if (!signal.aborted) setWas({ src, again: there ? 1 : 0, none: !there });
-  };
+  const { again, none, failed } = useComing(src);
   return (
     <span class={shape && shape >= BROAD && !none ? "cover broad" : "cover"} style={shape && !none ? { aspectRatio: String(shape) } : undefined}>
       {!none && !shape && <span class="no-cover soon" data-title={comic.title} aria-hidden="true" />}
@@ -113,7 +126,7 @@ function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
       style={shown ? { aspectRatio: String(shown.shape) } : undefined}>
       {shown ? (
         <>
-          <img alt="" src={pageUrl(c, stop.page, imageWidth((240 * Math.max(1, COVER_SIZES[settings.covers]!) * shown.shape) / shown.w, devicePixelRatio))} style={{
+          <Picture src={pageUrl(c, stop.page, imageWidth((240 * Math.max(1, COVER_SIZES[settings.covers]!) * shown.shape) / shown.w, devicePixelRatio))} style={{
             width: `${100 / shown.w}%`, height: `${100 / shown.h}%`,
             left: `${(-100 * shown.x) / shown.w}%`, top: `${(-100 * shown.y) / shown.h}%`,
           }} />
@@ -150,7 +163,7 @@ export function Fan({ name, note, href, comics, volumes, photo }: { name: string
     <div class="stand"><a class="fan-card" href={href} title={name}>
       <span class={photo ? "fan solo pictured" : comics.length === 1 ? "fan solo" : "fan"}>
         {photo && <img class="portrait" src={photo} alt="" loading="lazy" />}
-        {!photo && comics[0] && few && <img class="backdrop" src={coverUrl(comics[0], 200)} alt="" loading="lazy" />}
+        {!photo && comics[0] && few && <Picture class="backdrop" src={coverUrl(comics[0], 200)} loading="lazy" />}
         {!photo && comics.slice(0, 6).map((c, i) => (
           <span key={c.id} class="slice" style={{ left: `calc(${few ? from : "0px"} + ${i} * var(--fanned))`, zIndex: 6 - i }}>
             <Cover comic={{ ...c, place: null, finished: null }} />

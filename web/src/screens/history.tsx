@@ -2,7 +2,7 @@
 import { t, locale } from "../i18n";
 import { useEffect, useState } from "preact/hooks";
 import { coverUrl, useLoad } from "../api";
-import { Notice, Unready } from "../cards";
+import { Notice, Picture, Unready } from "../cards";
 import { to, useScroll } from "../route";
 import { duration } from "../time";
 import type { Comic, OpenComic, Past, TitlePast } from "../types";
@@ -61,7 +61,7 @@ function Days({ before }: { before?: string }) {
             {titles.map((tag) => {
               const inside = (
                 <>
-                  <span class="thumb">{!tag.deleted && <img src={coverUrl(tag as unknown as Comic, 200)} alt="" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} />}</span>
+                  <span class="thumb">{!tag.deleted && <Picture src={coverUrl(tag as unknown as Comic, 200)} loading="lazy" />}</span>
                   <span><b>{tag.title}</b>{tag.deleted && <small>{t("deleted from the library")}</small>}</span>
                 </>
               );
