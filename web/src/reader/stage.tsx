@@ -153,8 +153,7 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
         const v = now.current;
         // A page that is not there yet has steps nobody knows of, and must not be passed unseen
         if (wide && !v) return ready === "loading";
-        // What fits on the screen has no steps, also while the controls are over it
-        if (!wide || !v || v.h * v.scale <= innerHeight + 1) return false;
+        if (!wide || !v) return false;
         const { top, bottom } = covered ? behind() : { top: 0, bottom: 0 }, y = lower({ ...v, y: v.y - top }, { w: innerWidth, h: Math.max(1, innerHeight - top - bottom) }, part);
         if (y === null) return false;
         now.current = { ...v, y: y + top };

@@ -10,6 +10,7 @@ COLUMNS = ("title", "series", "series_index", "publisher", "year", "description"
 NAMED = ("characters", "teams", "arcs")     # story arcs
 # `labels`: the tags that the files give, such as those of Calibre. The admin's own tags, which decide what users see, are no details
 LISTS = {"authors": ("comic_authors", "name"), "genres": ("comic_tags", "tag"), "labels": ("comic_labels", "name"), **{name: (f"comic_{name}", "name") for name in NAMED}}
+ABLE = "kind='comic' AND path NOT LIKE '%.epub'"       # in a query: what can be a magazine
 CREATORS = ("Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor")
 FIELDS = (*COLUMNS, *LISTS, "roles")    # roles: [name, role] pairs, a role one of CREATORS
 # The names that the admin can change in all titles, and the field with them

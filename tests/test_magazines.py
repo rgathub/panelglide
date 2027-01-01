@@ -4,6 +4,7 @@ import shutil
 import pytest
 from helpers import by_title, make_comic, rows, sign_in
 
+from panelglide import scan as scanning
 from panelglide.exchange import comics_of
 from panelglide.scan import scan
 from panelglide.store import Store
@@ -176,3 +177,46 @@ def test_its_panels_are_not_exchanged(client, store, good):
     say(client, good, "magazine")
     assert good not in [c["id"] for c in comics_of(store, me)]
     assert client.get(f"/api/comics/{good}/panels/file").status_code == 409
+
+
+def test_what_the_worker_is_at_is_taken_from_it(client, store, good):
+    """It can be at the last page, after which it does not look again."""
+    store.set_finding(True)
+    finish(store, good)
+    before = store.read_panels(good)
+    client.post(f"/api/comics/{good}/process")
+    while (comic := store.claim())["id"] != good:
+        pass
+    say(client, good, "magazine")
+    assert not store.finish(comic, {**before, "pages": []}) and not store.page_done(good, 1, 2)
+    store.fail(good, "Too late")
+    assert store.read_panels(good) == before and (store.comic(good)["state"], store.comic(good)["error"]) == ("done", "")
+
+
+def test_one_that_is_said_while_a_scan_reads_its_new_file(client, store, library, good, monkeypatch):
+    """What the scan knew of it is from before that."""
+    real = scanning._set_kind
+
+    def late(db, comic_id, entry, before):
+        db.execute("UPDATE comics SET magazine=1 WHERE id=?", (comic_id,))
+        real(db, comic_id, entry, before)
+    monkeypatch.setattr(scanning, "_set_kind", late)
+    make_comic(library / store.comic(good)["path"], pages=3, colour=5)
+    scan(store, library.parent)
+    with store.db() as db:
+        assert db.execute("SELECT count(*) FROM magazines WHERE fingerprint=?", (store.comic(good)["fingerprint"],)).fetchone()[0] == 1
+
+
+def test_an_epub_that_is_the_same_file_stays_a_comic(client, store, library, good):
+    with store.db() as db:
+        size, mark = db.execute("SELECT size, fingerprint FROM comics WHERE id=?", (good,)).fetchone()
+        other = next(c["id"] for c in client.get("/api/comics").json() if c["id"] != good)
+        db.execute("UPDATE comics SET path='Same.EPUB', size=?, fingerprint=? WHERE id=?", (size, mark, other))
+    say(client, good, "magazine")
+    assert (store.comic(good)["magazine"], store.comic(other)["magazine"]) == (1, 0)
+    with store.db() as db:
+        scanning._set_kind(db, other, {"kind": "comic"}, None)
+        assert not db.execute("SELECT magazine FROM comics WHERE id=?", (other,)).fetchone()[0]
+        db.execute("UPDATE comics SET magazine=1 WHERE id=?", (other,))
+        scanning._set_kind(db, other, {"kind": "comic"}, None)
+        assert not db.execute("SELECT magazine FROM comics WHERE id=?", (other,)).fetchone()[0]

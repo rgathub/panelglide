@@ -15,6 +15,7 @@ from . import details, keys, names
 from .access import limited, rule
 from .accounts import ADMIN, STANDARD, hashed, made_up, runs
 from .busy import Turns
+from .details import ABLE
 from .finders import DONE_BY, OWN, SURENESS, by
 from .order import order
 from .shelves import alike, folded, series_key
@@ -1621,21 +1622,24 @@ class Store:
         """These comics are magazines, or comics again, and so are other copies of their files. Returns the titles of those that were not so yet.
 
         The pages are the same, so places, bookmarks and the panels that were found stay. Only the panel in a place goes, as a magazine has none."""
-        changed, settled = [], []
+        changed, all_of_them = [], []
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             for comic_id in dict.fromkeys(ids):
-                row = db.execute("SELECT title, fingerprint, size, magazine FROM comics WHERE id=? AND kind='comic'", (comic_id,)).fetchone()
+                row = db.execute(f"SELECT title, fingerprint, size, magazine FROM comics WHERE id=? AND {ABLE}", (comic_id,)).fetchone()
                 if not row or bool(row["magazine"]) == on:
                     continue
                 db.execute("INSERT OR IGNORE INTO magazines VALUES (?)" if on else "DELETE FROM magazines WHERE fingerprint=?", (row["fingerprint"],))
-                same = [r[0] for r in db.execute("UPDATE comics SET magazine=? WHERE kind='comic' AND size=? AND fingerprint=? RETURNING id", (on, row["size"], row["fingerprint"])).fetchall()]
-                db.executemany("UPDATE progress SET panel=0 WHERE comic_id=?", [(one,) for one in same])
-                if on:
-                    db.executemany("DELETE FROM settings WHERE key='asked:' || ?", [(one,) for one in same])
-                    settled += same
+                all_of_them += [r[0] for r in db.execute(f"UPDATE comics SET magazine=? WHERE {ABLE} AND size=? AND fingerprint=? RETURNING id", (on, row["size"], row["fingerprint"])).fetchall()]
                 changed.append(row["title"])
-        self._as_before(settled)        # or one that waited to be found again would do so for good, if it is a comic again where finding is off
+            these = (json.dumps(all_of_them),)
+            db.execute("UPDATE progress SET panel=0 WHERE panel<>0 AND comic_id IN (SELECT value FROM json_each(?))", these)
+            if on:
+                db.execute("DELETE FROM settings WHERE key IN (SELECT 'asked:' || value FROM json_each(?))", these)
+                # What the worker is at is taken from it, as it could be done before it looks again
+                db.execute("UPDATE comics SET state='queued', attempts=0, pages_done=0 WHERE state='processing' AND id IN (SELECT value FROM json_each(?))", these)
+        if on:      # or one that waited to be found again would do so for good, if it is a comic again where finding is off
+            self._as_before(all_of_them)
         return changed
 
     def remove_library(self, key):

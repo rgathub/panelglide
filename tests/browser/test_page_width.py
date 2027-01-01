@@ -153,3 +153,17 @@ def test_a_page_that_is_not_there_yet_is_not_passed(page, server, magazine):
         route.continue_()
     expect(page.locator(".stage")).to_be_visible()
     expect(page.locator(".where")).to_have_text("Page 2 of 3")
+
+
+def test_what_is_behind_the_controls_is_shown_first(page, server, magazine):
+    """A page that fits on the screen, but not between the controls while these stay."""
+    page.set_viewport_size({"width": 1100, "height": 1500})       # the page is 1467 high
+    read(page, server, "Monthly")
+    page.get_by_role("button", name="Next", exact=True).focus()
+    page.keyboard.press("Enter")
+    expect(page.locator(".where")).to_have_text("Page 1 of 3")
+    lower = page.locator(".controls.lower").bounding_box()
+    left, top, width = frame(page)
+    assert abs(top + 1467 - lower["y"]) <= 2
+    page.keyboard.press("Enter")
+    expect(page.locator(".where")).to_have_text("Page 2 of 3")
