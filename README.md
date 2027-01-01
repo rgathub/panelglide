@@ -266,7 +266,7 @@ Set these as environment variables of the container:
 |---|---|---|
 | `PANELGLIDE_PASSWORD` or `PANELGLIDE_PASSWORD_FILE` | made up, and in the log | The admin's first password. Not used again once the admin has one |
 | `PANELGLIDE_DEVICE` | `auto` | `auto`, `nvidia`, `intel` or `cpu` |
-| `PANELGLIDE_THREADS` | `4` | CPU threads for detection |
+| `PANELGLIDE_THREADS` | `4` | CPU threads for detection, and how many pages are made ready ahead of it, up to 4 |
 | `PANELGLIDE_CACHE_GB` | `5` | Limit for resized pages in `/data/cache` |
 | `PANELGLIDE_COMICVINE_KEY` | none | Your Comic Vine API key, for Match |
 | `PANELGLIDE_METRON_USER` and `PANELGLIDE_METRON_PASSWORD` | none | Your Metron account, for Match |

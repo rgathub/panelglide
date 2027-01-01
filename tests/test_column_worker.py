@@ -145,7 +145,7 @@ def running(store, library, monkeypatch):
             state=lambda: {"state": "ready" if ready else "wrong", "problem": "not the version"}, arriving=lambda: False, file=lambda: folder / "x"))
         monkeypatch.setattr(worker, "process", noted(real_process))
         monkeypatch.setattr(worker, "read_magazine", noted(read_magazine))
-        monkeypatch.setattr(worker.threading, "Event", Stop)
+        monkeypatch.setattr(worker, "threading", types.SimpleNamespace(Event=Stop))      # not for its threads
         monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
         worker.run(store, library.parent, Finders(store.data / "models"))
         return did

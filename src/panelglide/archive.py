@@ -211,9 +211,9 @@ def checksums(path):
     return [(page, known.get(page)) for page in pages]
 
 
-def read_page(path, name, pixels=LARGE):
-    """The file of a page. With more pixels allowed, it can be larger too."""
-    most = max(MAX_PAGE_BYTES, 2 * pixels)
+def read_page(path, name, pixels=LARGE, most=None):
+    """The file of a page. With more pixels allowed, it can be larger too, unless `most` says how many bytes it may have."""
+    most = most or max(MAX_PAGE_BYTES, 2 * pixels)
     if _is_zip(path):
         with _zip(path) as z:
             info = z.getinfo(name)
