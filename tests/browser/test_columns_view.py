@@ -106,11 +106,15 @@ PAGES = [{"name": "0.png", **SIZE, "mode": "columns", "pieces": [LEFT, RIGHT]}, 
          {"name": "2.png", **SIZE, "mode": "panels", "sure": .9, "panels": PANELS}]
 
 
-@pytest.fixture
-def found(server, magazine):
+def give_columns(server, magazine):
     """A page with two columns, one that the finder is not sure of, and a comic page."""
     server.store.ask_columns(magazine)
     server.store.finish_columns(server.store.claim_magazine(), {"schema": 1, "finder": "layout-1", "pages": PAGES})
+
+
+@pytest.fixture
+def found(server, magazine):
+    give_columns(server, magazine)
     return magazine
 
 
@@ -211,8 +215,25 @@ def test_the_same_lines_stay_when_the_screen_is_turned(page, server, found):
     page.set_viewport_size({"width": 390, "height": 844})
     left, top = step(page)
     hole, size = page.locator(".hole").bounding_box(), page.locator(".stage").bounding_box()["height"]
-    assert left == 8 and top <= before[1] < top + 100 * hole["height"] / size
+    assert left == 8 and top - 20 < before[1] < top + 100 * hole["height"] / size
     assert hole["x"] >= 0 and hole["x"] + hole["width"] <= 390
+
+
+def test_the_place_stays_however_often_the_screen_changes(page, server, found):
+    page.set_viewport_size({"width": 1440, "height": 860})
+    read(page, server, "Quarterly")
+    hush(page)
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    before = step(page)
+    assert before[0] == 8 and before[1] > 40
+    for height in range(850, 790, -10):
+        page.set_viewport_size({"width": 1440, "height": height})
+        assert abs(step(page)[1] - before[1]) < 8
+    page.set_viewport_size({"width": 390, "height": 844})
+    step(page)
+    page.set_viewport_size({"width": 1440, "height": 860})
+    assert step(page) == before
 
 
 def test_the_place_is_the_page(page, server, found):
@@ -286,3 +307,25 @@ def test_an_offline_copy_has_the_columns(page, server, found):
     assert step(page)[1] > 10
     page.context.set_offline(False)
     page.problems[:] = [p for p in page.problems if "ERR_INTERNET_DISCONNECTED" not in p]
+
+
+def test_an_offline_copy_that_cannot_be_renewed_is_not_tried_at_every_page(page, server, magazine):
+    page.goto(server.url)
+    keep(page, server, "Quarterly")
+    give_columns(server, magazine)
+    tried = []
+
+    def refuse(route):
+        if route.request.resource_type == "fetch":
+            tried.append(1)
+            return route.fulfill(status=500)
+        route.continue_()
+    page.route("**/pages/0?*", refuse)
+    read(page, server, "Quarterly")
+    button(view(page), "Full page").click()
+    for key in ("ArrowRight", "ArrowRight", "ArrowLeft", "ArrowRight"):
+        with page.expect_response("**/place"):
+            page.keyboard.press(key)
+        page.wait_for_timeout(300)
+    assert len(tried) == 1
+    page.problems.clear()

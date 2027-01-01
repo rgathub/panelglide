@@ -11,7 +11,7 @@ export const ROOM = { w: 0.95, h: 0.93 };
 const COLUMN = 0.15;
 const SPARE = 0.01;
 /** A piece that is higher than the screen by no more than this part is made to fit, so that no step moves by hardly anything. */
-const LITTLE = 0.05;
+const LITTLE = 0.1;
 
 /** The box around both. */
 function around(a: Box, b: Box): Box {
@@ -30,7 +30,7 @@ export function route(page: Size, pieces: Piece[], screen: Size): Box[] {
   let last: (Box & { scale: number }) | null = null;       // one that others can join
   for (const piece of pieces) {
     const { x, y, w, h } = piece, filled = Math.max(1, Math.min(most, filling(piece))), fits = (filled * seen(filled).h) / h;
-    const scale = fits < filled && fits * (1 + LITTLE) >= filled ? Math.max(1, fits) : filled, high = seen(scale).h;
+    const least = Math.max(1, fits), scale = least * (1 + LITTLE) >= filled ? Math.min(least, filled) : filled, high = scale === 1 ? 1 : seen(scale).h;       // at 1 the whole page is there
     if (h > high + 1e-6) {
       const windows = Math.ceil((h - high) / (STEP * high) - 1e-6) + 1;
       for (let i = 0; i < windows; i++) steps.push({ x, y: y + (i * (h - high)) / (windows - 1), w, h: high, scale });
@@ -56,11 +56,16 @@ export function clearOf(top: number, high: number, screen: number, covered: { to
   return covered.top + Math.max(0, (room - high) / 2) - top;
 }
 
-/** The step that shows the top of what was on the screen, after the screen changed. */
+/** The step that shows most of what was on the screen, or of its beginning where not all of it fits, after the screen changed. */
 export function again(steps: Box[], before: Box): number {
-  const x = before.x + before.w / 2, y = before.y + 1e-6;
-  const at = steps.findLastIndex((s) => s.x <= x && x <= s.x + s.w && s.y <= y && y < s.y + s.h);
-  return at >= 0 ? at : panelNear(steps, x, y);
+  const x = before.x + before.w / 2;
+  let at = -1, most = 0;
+  steps.forEach((s, i) => {
+    if (x < s.x || x > s.x + s.w) return;
+    const part = Math.min(s.h, before.h), both = (Math.min(s.y + s.h, before.y + part) - Math.max(s.y, before.y)) / part;
+    if (both > most + 1e-6) { at = i; most = both; }
+  });
+  return at >= 0 ? at : panelNear(steps, x, before.y);
 }
 
 /** Whether there is anything to go down, or panel to panel, in this magazine. */

@@ -82,11 +82,22 @@ test("no pieces, no steps", () => expect(route(PAGE, [], PHONE)).toEqual([]));
 
 test("the same lines are on the screen after it was turned", () => {
   const upright = route(PAGE, [LEFT, RIGHT], PHONE), turned = route(PAGE, [LEFT, RIGHT], TURNED);
-  for (const [from, to] of [[upright, turned], [turned, upright]] as const) for (const before of from) {
-    const now = to[again(to, before)]!;
+  for (const [from, to] of [[upright, turned], [turned, upright], [upright, upright], [turned, turned]] as const) from.forEach((before, i) => {
+    const at = again(to, before), now = to[at]!, both = Math.min(now.y + now.h, before.y + before.h) - Math.max(now.y, before.y);
     expect(now.x).toBe(before.x);
-    expect(now.y).toBeLessThanOrEqual(before.y + .001);
-    expect(now.y + now.h).toBeGreaterThan(before.y);
+    expect(both).toBeGreaterThan(Math.min(now.h, before.h) / 2);
+    if (from === to) expect(at).toBe(i);
+  });
+});
+
+test("a screen that is a little lower shows nearly the same lines", () => {
+  const before = route(PAGE, [LEFT, RIGHT], DESK), lower = route(PAGE, [LEFT, RIGHT], { ...DESK, h: 850 });
+  before.forEach((b) => expect(Math.abs(lower[again(lower, b)]!.y - b.y)).toBeLessThan(.02));
+});
+
+test("a piece that fills the page is one step where the page fits", () => {
+  for (const screen of [{ w: 820, h: 1180 }, { w: 1920, h: 950 }]) for (const size of [.95, .98, 1]) {
+    expect(route(PAGE, [{ x: (1 - size) / 2, y: (1 - size) / 2, w: size, h: size }], screen)).toHaveLength(1);
   }
 });
 

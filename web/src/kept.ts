@@ -347,6 +347,9 @@ export async function setLight(comic: string, id: string, light: Light | null) {
   void sendWaiting();
 }
 
+/** What a kept comic could not be renewed to. That is not tried again at every page, but with the next connection or when the user asks. */
+const failed = new Map<string, string>();
+
 /** Takes over what changed about a kept comic. */
 export async function renew(id: string) {
   if (!isKept(id)) return;
@@ -354,7 +357,13 @@ export async function renew(id: string) {
     const c = await api<OpenComic>(pathOf(id), { timeout: 15_000 });
     const entry = mine().find((k) => k.id === id), me = keeperOf();
     if (!entry || !me) return;
-    if (c.version !== entry.version || c.cover_version !== entry.cover_version || !!c.magazine !== !!entry.magazine || hasColumns(c) && !entry.columns) await keep(id, me);
+    if (c.version !== entry.version || c.cover_version !== entry.cover_version || !!c.magazine !== !!entry.magazine || hasColumns(c) && !entry.columns) {
+      const what = [c.version, c.cover_version, !!c.magazine, hasColumns(c)].join();
+      if (failed.get(id) === what) return;
+      await keep(id, me);
+      const now = mine().find((k) => k.id === id);
+      if (now && [now.version, now.cover_version, !!now.magazine, !!now.columns].join() !== what) failed.set(id, what);
+    }
     else {
       await save(c);
       if (c.kind === "book") await saveContents(id, await api<Contents>(`${pathOf(id)}/contents`, { timeout: 15_000 }));
@@ -403,5 +412,6 @@ export async function connected(me: Me) {
   if (!POSSIBLE) return;
   await navigator.serviceWorker.register("/sw.js").catch(() => {});
   await sendWaiting();
+  failed.clear();
   for (const c of comics) await renew(c.id);
 }

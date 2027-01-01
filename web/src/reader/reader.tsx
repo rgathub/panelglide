@@ -115,7 +115,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const settle = () => { clearTimeout(waited.current); waited.current = undefined; };
   /** Came here from Scroll, and may go back with a double tap. */
   const scrolling = useRef(false);
-  const change = (next: Opening) => { settle(); scrolling.current = scroll && next !== "scroll"; setChosen(next); setWritingAt(""); };
+  const change = (next: Opening) => { settle(); went.current = null; scrolling.current = scroll && next !== "scroll"; setChosen(next); setWritingAt(""); };
   const [menu, setMenu] = useState(true);
   const [more, setMore] = useState(false), opener = useRef<HTMLButtonElement>(null);
   const [ended, setEnded] = useState(false);
@@ -213,13 +213,15 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       return image;
     });
   }, [last, view, two, wide, scroll, comic, pages]);
+  /** What the reader went to in Columns, which stays on the screen however often that changes. */
+  const went = useRef<Box | null>(null);
   useEffect(() => {
     const resize = () => {
       const now = screenSize(), { comic, page, pages, panel, columns } = latest.current, was = stops(pages[page])[panel];
       setBroad(innerWidth > innerHeight);
       setScreen(now);
       // The same lines stay on the screen
-      if (columns && was && pages[page]!.flow === "columns") setAt({ page, panel: again(stops(guided([comic.pages[page]!], now)[0]), was) });
+      if (columns && was && pages[page]!.flow === "columns") setAt({ page, panel: again(stops(guided([comic.pages[page]!], now)[0]), went.current ??= was) });
     };
     addEventListener("resize", resize);
     return () => removeEventListener("resize", resize);
@@ -233,6 +235,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const move = (to: Spot, read = true, /** How many pages went by on the way. */ passed = 0) => {
     const together = around(to.page), place = kept({ page: together[0]!, panel: to.panel }), end = together.at(-1)!;
     setAt(to);
+    went.current = null;
     fromEnd.current = false;
     setWritingAt("");
     reached.current = read && !silent ? place : null;
@@ -490,7 +493,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
         </span>
       </div>
       </div>
-      {asking && <StartOver comic={comic} onContinue={() => setAsking(false)} onAgain={() => { const first = open(pages, null, false); setAsking(false); setAt(first); roll.current?.go(first); }} />}
+      {asking && <StartOver comic={comic} onContinue={() => setAsking(false)} onAgain={() => { const first = open(pages, null, false); setAsking(false); setAt(first); went.current = null; roll.current?.go(first); }} />}
       {keys && <Keys book={false} rtl={rtl} onClose={() => setKeys(false)} />}
       {editing !== null && <Editor comic={comic} number={editing} onDone={async (changed) => {
         if (changed) {
