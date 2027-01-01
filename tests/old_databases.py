@@ -1,7 +1,7 @@
 """The databases of earlier versions, to upgrade."""
 
 
-NEWER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("finder", "language", "isbn", "published", "sorts", "own", "more", "magazine")) + ("ALTER TABLE users DROP COLUMN share", "ALTER TABLE users DROP COLUMN watch", "ALTER TABLE users DROP COLUMN admin", "ALTER TABLE keys DROP COLUMN admin", "ALTER TABLE collections DROP COLUMN shared")
+NEWER = tuple(f"ALTER TABLE comics DROP COLUMN {name}" for name in ("finder", "language", "isbn", "published", "sorts", "own", "more", "magazine")) + ("DROP TABLE columns", "ALTER TABLE libraries DROP COLUMN guided", "ALTER TABLE users DROP COLUMN share", "ALTER TABLE users DROP COLUMN watch", "ALTER TABLE users DROP COLUMN admin", "ALTER TABLE keys DROP COLUMN admin", "ALTER TABLE collections DROP COLUMN shared")
 TWENTYTHREE = (*NEWER, "ALTER TABLE comics DROP COLUMN stars", "ALTER TABLE comics DROP COLUMN splits",)
 TWENTYTWO = (*TWENTYTHREE, "ALTER TABLE progress DROP COLUMN share", "ALTER TABLE progress DROP COLUMN upto")
 TWENTYONE = (*TWENTYTWO, "DROP INDEX same_file", "DROP INDEX shelved", "ALTER TABLE comics DROP COLUMN kind")
