@@ -3,12 +3,13 @@ import { t } from "./i18n";
 import { useEffect, useState } from "preact/hooks";
 import { actingAs, api, coverUrl, pageUrl, Refused, refusedWith, track, unreachable } from "./api";
 import { type Job, move, overlay, Queue, QUEUE, dayOf } from "./queue";
-import { sharpFor, widestOf, widthFor } from "./reader/width";
+import { hasColumns } from "./down";
+import { widthFor, widthToKeep } from "./reader/width";
 import type { Contents } from "./book";
 import { unshown } from "./text";
 import type { Light, Me, OpenComic } from "./types";
 
-export type Entry = { id: string; title: string; bytes: number; version: string; cover_version: string; book?: boolean; /** Its pages are kept wider then. */ magazine?: boolean };
+export type Entry = { id: string; title: string; bytes: number; version: string; cover_version: string; book?: boolean; /** Its pages are kept wider then. */ magazine?: boolean; /** And wider still for these. */ columns?: boolean };
 type Index = { me: Me | null; comics: Entry[] };
 type Doing = { done: number; of: number; stop: () => void };
 
@@ -163,7 +164,7 @@ async function download(id: string, me: Me) {
     let bytes = 0;
     const book = comic.kind === "book", pictures = new Map<string, string>();
     const files = [[coverUrl(comic, 800), "cover"], ...(book ? [[`/api/${pathOf(id)}/contents`, "contents"]] : []),
-      ...comic.pages.map((p, i) => (book ? [`/api/${pathOf(id)}/chapters/${i}`, `chapters/${i}`] : [pageUrl(comic, i, comic.magazine ? sharpFor(p, widestOf()) : widthFor(p, false)), `pages/${i}`]))] as [string, string][];
+      ...comic.pages.map((p, i) => (book ? [`/api/${pathOf(id)}/chapters/${i}`, `chapters/${i}`] : [pageUrl(comic, i, comic.magazine ? widthToKeep(p) : widthFor(p, false)), `pages/${i}`]))] as [string, string][];
     state.of = files.length;
     const load = async () => {
       for (let next = files.shift(); next; next = files.shift()) {
@@ -196,7 +197,7 @@ async function download(id: string, me: Me) {
     stored.add(at(id, "comic"));
     if (had) await drop(id, stored);
     left();      // removed, or signed out, meanwhile
-    write({ me, comics: [...mine().filter((c) => c.id !== id), { id, title: comic.title, bytes, version: comic.version, cover_version: comic.cover_version, book: comic.kind === "book", magazine: !!comic.magazine }] });
+    write({ me, comics: [...mine().filter((c) => c.id !== id), { id, title: comic.title, bytes, version: comic.version, cover_version: comic.cover_version, book: comic.kind === "book", magazine: !!comic.magazine, columns: hasColumns(comic) }] });
   } catch (e) {
     const stopped = abort.signal.aborted;
     abort.abort();
@@ -346,6 +347,9 @@ export async function setLight(comic: string, id: string, light: Light | null) {
   void sendWaiting();
 }
 
+/** What a kept comic could not be renewed to. That is not tried again at every page, but after a while or with the next connection. */
+const failed = new Map<string, { what: string; at: number }>(), LATER = 10 * 60_000;
+
 /** Takes over what changed about a kept comic. */
 export async function renew(id: string) {
   if (!isKept(id)) return;
@@ -353,7 +357,14 @@ export async function renew(id: string) {
     const c = await api<OpenComic>(pathOf(id), { timeout: 15_000 });
     const entry = mine().find((k) => k.id === id), me = keeperOf();
     if (!entry || !me) return;
-    if (c.version !== entry.version || c.cover_version !== entry.cover_version || !!c.magazine !== !!entry.magazine) await keep(id, me);
+    if (c.version !== entry.version || c.cover_version !== entry.cover_version || !!c.magazine !== !!entry.magazine || hasColumns(c) && !entry.columns) {
+      const what = [c.version, c.cover_version, !!c.magazine, hasColumns(c)].join();
+      const before = failed.get(id);
+      if (doing.has(id) || before?.what === what && Date.now() - before.at < LATER) return;
+      await keep(id, me);
+      const now = mine().find((k) => k.id === id);
+      if (now && [now.version, now.cover_version, !!now.magazine, !!now.columns].join() !== what) failed.set(id, { what, at: Date.now() });
+    }
     else {
       await save(c);
       if (c.kind === "book") await saveContents(id, await api<Contents>(`${pathOf(id)}/contents`, { timeout: 15_000 }));
@@ -402,5 +413,6 @@ export async function connected(me: Me) {
   if (!POSSIBLE) return;
   await navigator.serviceWorker.register("/sw.js").catch(() => {});
   await sendWaiting();
+  failed.clear();
   for (const c of comics) await renew(c.id);
 }

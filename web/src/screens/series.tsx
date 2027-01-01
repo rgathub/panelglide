@@ -102,7 +102,7 @@ export function OneSeries({ series }: { series: string }) {
       {more && (
         <MenuWindow title={first.series} onClose={close}>
           {me.fix && <Direction value={volumes.every((c) => c.direction === first.direction) ? first.direction : null} onChange={(direction) => send("direction", { direction })} />}
-          {first.opens && <button type="button" class="button" onClick={asUsual}>{t("Always opens in {{opening}}. Open as usual again", { opening: { ...MAGAZINES, ...OPENINGS }[first.opens] })}</button>}
+          {first.opens && <button type="button" class="button" onClick={asUsual}>{t("Always opens in {{opening}}. Open as usual again", { opening: { ...MAGAZINES, ...OPENINGS, columns: t("Columns") }[first.opens] })}</button>}
           {first.series_hidden && <button type="button" class="button" onClick={() => send("hidden", { hidden: false })}>{t("Show on Home")}</button>}
           <Marks comics={here} reload={reload} all={close} />
           {me.admin && <TagPicker comics={volumes} onChange={reload} />}

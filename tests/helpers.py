@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from panelglide import accounts, worker
+from panelglide.columns import Block
 from panelglide.detect import Detection
 from panelglide.fetch import FetchError
 from panelglide.finders import FILES, PAIR
@@ -60,6 +61,18 @@ class Detector:
     def detect(self, rgb):
         self.hook()
         return Detection([Box(0, 0, .5, 1), Box(.5, 0, .5, 1)], .9, "panels")
+
+
+class Looker:
+    """Stands in for the layout model: two columns on every page, or what `says` gives for a page with this much green, which is its number."""
+    device = "cpu"
+
+    def __init__(self, says=lambda number: None, hook=lambda: None):
+        self.says, self.hook = says, hook
+
+    def detect(self, rgb):
+        self.hook()
+        return self.says(int(rgb[0, 0, 1])) or ([Block("text", .9, .1, .1, .48, .9), Block("text", .9, .52, .1, .9, .9)], 0.0)
 
 
 def model_files(store):

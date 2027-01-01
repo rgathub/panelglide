@@ -1,4 +1,5 @@
-import { across as laid, down as lower, type Hold } from "../across";
+import { across as laid, down as lower, type Hold, STEP } from "../across";
+import { clearOf } from "../down";
 import { t } from "../i18n";
 import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
@@ -15,7 +16,7 @@ type Free = { x: number; y: number; scale: number };
 /** `cut` is what is shown of it: all with null, and undefined until its margins are known. */
 export type Sheet = { page: Page | undefined; number: number; cut?: Box | null };
 type Props = {
-  comic: Comic; /** The pages from left to right: one, or two side by side. */ sheets: Sheet[]; box: Box | null; full: boolean; /** Whether the controls show, which a whole page is not to be behind. */ bars: boolean;
+  comic: Comic; /** The pages from left to right: one, or two side by side. */ sheets: Sheet[]; box: Box | null; /** The box is a part of a column, and no line of it is to be passed unseen behind the controls. */ lines?: boolean; full: boolean; /** Whether the controls show, which a whole page is not to be behind. */ bars: boolean;
   /** How dark it is around the box, in percent. */ around: number; /** Whether all that is to be seen has loaded, or cannot be. */ onReady: (ready: Ready) => void;
   /** The size of a page that came without one. */ onSize: (number: number, size: Size) => void;
   /** What is left of a page without its margins. */ onCut: (number: number, cut: Box | null) => void;
@@ -23,7 +24,7 @@ type Props = {
   onTap: (x: number) => void; onInput: () => void; onSkip: () => void; onBack: () => void; onClose: () => void;
 };
 
-/** Goes down the page by this part of a screen, or up. False if it is at its end already, or has none below. */
+/** Goes down the page by this part of a screen, or up. False if it is at its end already, or has none below. In a part of a column, to what the controls cover. */
 export type Staged = { /** Goes down by this part of a screen. `covered`: the controls stay over the page. False at its end. */ by: (part: number, covered: boolean) => boolean; /** Back to the top of the page. */ start: () => void };
 
 /** The picture of one page. Without a page, for the second of only one, it does nothing. */
@@ -90,7 +91,7 @@ export function useSharp(comic: Comic, { sheet, width, setWidth, setSource, stat
 }
 
 /** One page, or two side by side: glides to the box, and can be zoomed and moved by hand. Give it a new key for other pages. */
-export function Stage({ comic, sheets, box, full, bars, around, wide, handle, onReady, onSize, onCut, onTap, onInput, onSkip, onBack, onClose }: Props) {
+export function Stage({ comic, sheets, box, lines, full, bars, around, wide, handle, onReady, onSize, onCut, onTap, onInput, onSkip, onBack, onClose }: Props) {
   const [screen, setScreen] = useState(screenSize);
   const pair = sheets.length > 1;
   const one = usePicture(comic, sheets[0], full, pair, onSize, wide && wideOf(wide.hold.scale)), other = usePicture(comic, sheets[1], full, pair, onSize);
@@ -106,6 +107,8 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
   const natural: Size | null = !known ? null : pair ? { w: broad * known.h, h: known.h } : known;
   const [free, setFree] = useState<Free | null>(null);
   const [from, setFrom] = useState<number | null>(null);
+  /** How far a part of a column was moved, to show what the controls cover. */
+  const [shift, setShift] = useState(0);
   const [glide, setGlide] = useState(false);
   const layer = useRef<HTMLDivElement>(null);
 
@@ -136,7 +139,10 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
   }, [bars, screen, byHand]);
   const clear = { w: screen.w, h: Math.max(1, screen.h - between.top - between.bottom) };
   const fitted = natural && (wide ? laid(natural, clear, wide.hold, wide.end, from) : frame(natural, box, box ? screen : clear));
-  const target: Frame | null = fitted && (box ? fitted : { ...fitted, y: fitted.y + between.top });
+  /** Where the box is on the screen, from top to bottom. */
+  const spans = (f: Frame) => ({ top: f.y + box!.y * f.h * f.scale, high: box!.h * f.h * f.scale });
+  const moved = fitted && box && lines && bars ? clearOf(spans(fitted).top, spans(fitted).high, screen.h, between) + shift : 0;
+  const target: Frame | null = fitted && (box ? { ...fitted, y: fitted.y + moved } : { ...fitted, y: fitted.y + between.top });
   const view = target && { ...target, ...free };
   const now = useRef(view);
   now.current = view;
@@ -150,6 +156,7 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
     setFree(null);
     setFrom(null);
   }, [spot, full, !!wide]);
+  useLayoutEffect(() => setShift(0), [spot, bars, screen]);
 
   const holding = useRef(wide), hidden = useRef(behind);
   holding.current = wide;
@@ -161,6 +168,19 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
         const v = now.current;
         // A page that is not there yet has steps nobody knows of, and must not be passed unseen
         if (wide && !v) return part > 0 && ready === "loading";
+        if (box && lines && bars && v) {
+          const from = free && target ? target : v;       // a zoom by hand ends with the step
+          const over = behind(), { top, high } = spans(from), room = innerHeight - over.top - over.bottom;
+          const unseen = part > 0 ? top + high - (innerHeight - over.bottom) : over.top - top;
+          if (unseen <= 1) return false;
+          if (!covered) return true;       // the controls go, and it is all there
+          const more = -Math.sign(part) * Math.min(unseen, STEP * room);
+          now.current = { ...from, y: from.y + more };
+          setGlide(true);
+          setFree(null);
+          setShift(shift + more);
+          return true;
+        }
         if (!wide || !v) return false;
         const over = behind(), y = lower(v, screenSize(), part, over, covered ? over : { top: 0, bottom: 0 });
         if (y === null) return false;

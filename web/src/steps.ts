@@ -40,7 +40,7 @@ export function frame(page: Size, box: Box | null, screen: Size): Frame {
   const fit = Math.min(screen.w / page.w, screen.h / page.h);
   const w = page.w * fit, h = page.h * fit;
   const b = box ?? { x: 0, y: 0, w: 1, h: 1 };
-  const scale = box ? Math.min((screen.w * 0.95) / (b.w * w), (screen.h * 0.93) / (b.h * h), MAX_SCALE) : 1;
+  const scale = box ? box.scale ?? Math.min((screen.w * 0.95) / (b.w * w), (screen.h * 0.93) / (b.h * h), MAX_SCALE) : 1;
   return { w, h, scale, x: screen.w / 2 - (b.x + b.w / 2) * w * scale, y: screen.h / 2 - (b.y + b.h / 2) * h * scale };
 }
 

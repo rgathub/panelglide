@@ -86,7 +86,7 @@ export function ComicPage({ id }: { id: string }) {
   const [problem, setProblem] = useState(""), [asking, setAsking] = useState(false), [deleting, setDeleting] = useState(false), [busy, setBusy] = useState(false), [pressed, setPressed] = useState(false);
   const { me, library, pick } = useMe(), unread = useReturn(asking), remover = useReturn(deleting);
   const [loading, setLoading] = useState(false), loader = useReturn(loading);
-  const coming = !!c && !c.missing && c.finding && (c.state === "queued" || c.state === "processing");
+  const coming = !!c && !c.missing && (c.finding && (c.state === "queued" || c.state === "processing") || c.guided?.state === "waiting" || c.guided?.state === "processing");
   useEffect(() => {
     if (!coming || deleting) return;       // it can be gone by then
     const timer = setInterval(() => { if (!document.hidden) void reload(); }, 5_000);
@@ -174,6 +174,7 @@ export function ComicPage({ id }: { id: string }) {
             {c.state === "failed" && me.fix && <button class="button" onClick={() => send("process", "POST")}>{t("Try again")}</button>}
             {waits && !c.finding && me.fix && <button class="button" onClick={() => send("process", "POST")}>{t("Find panels")}</button>}
             {c.state === "done" && !book && !c.magazine && !c.missing && me.fix && <button class="button" onClick={() => { setPressed(true); void send("process", "POST"); }}>{t("Find panels again")}</button>}
+            {c.magazine && !c.missing && me.fix && c.guided?.state !== "waiting" && c.guided?.state !== "processing" && (c.guided || me.admin) && <button class="button" onClick={() => send("guided", "POST")}>{c.guided?.state === "done" ? t("Find columns again") : t("Find columns")}</button>}
             {!c.finished && <button class="button" disabled={busy} onClick={() => finish(true)}>{t("Mark as finished")}</button>}
             {c.place && <button class="button" ref={unread} disabled={busy} onClick={() => { setDeleting(false); setAsking(true); }}>{t("Mark as unread")}</button>}
             {c.hidden && <button class="button" onClick={() => send("hidden", "PUT", { hidden: false })}>{t("Show on Home")}</button>}
@@ -224,6 +225,12 @@ export function ComicPage({ id }: { id: string }) {
             {c.age !== null && <Fact name={t("Age rating")}>{ageName(c.age)}</Fact>}
             {c.magazine && <Fact name={t("Kind")}>{t("Magazine")}</Fact>}
             {book ? (within?.entries ?? 0) > 1 && <Fact name={t("Chapters")}>{within!.entries}</Fact> : !!pages && <Fact name={t("Pages")}>{c.unsure_pages ? t("{{pages}}, {{count}} shown whole", { pages: String(pages), count: c.unsure_pages }) : pages}</Fact>}
+            {c.magazine && c.guided && (
+              <Fact name={t("Columns")}>
+                {c.guided.state === "done" ? t("Found.") : c.guided.state === "failed" ? <span class="problem">{t("The columns could not be found: {{why}}.", { why: heard(c.guided.error).replace(/\.$/, "") })}</span>
+                  : c.guided.state === "processing" && c.guided.count ? t("Being found, {{done}} of {{count}} pages.", { done: String(c.guided.done), count: String(c.guided.count) }) : t("Waiting to be found.")}
+              </Fact>
+            )}
             {waits && (
               <Fact name={t("Panels")}>
                 {before ? (c.finding ? t("Being found again.") : t("Not found again yet.")) : !c.finding ? t("Not found yet.") : c.state === "queued" ? t("Waiting to be found.") : t("Being found, {{done}} of {{count}} pages.", { done: String(c.pages_done), count: String(pages) })}

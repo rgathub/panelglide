@@ -75,6 +75,8 @@ In `src/panelglide`:
 | `details.py`, `codes.py` | The details of a comic, and the corrections to them. One form for languages and ISBNs |
 | `worker.py` | Finds panels, one comic and one page at a time |
 | `finders.py` | The two ways to find panels, their model files, and which one is chosen |
+| `layout.py` | The model for magazines: whether its file is there and right, downloading and removing it, and looking at a page with it |
+| `columns.py` | The pieces of a magazine's page in reading order, and which pages are comics. Only rules, without a model |
 | `model.py`, `combine.py` | Runs the ONNX models, and joins what two of them found |
 | `detect.py`, `leftover.py` | Classic detection from the gutters, and artwork the panels leave out |
 | `order.py` | The reading order of panels |
@@ -151,6 +153,7 @@ of panels, so places, bookmarks and the offline queue work the same for both.
 A magazine is a comic in all of this, with `magazine=1`: only the panel queue, the reader and what titles are called look
 at it. Only a CBZ or CBR can be one, and only a person says so. `magazines` has the fingerprints of their files, so it stays
 through moves, scans and the trash. Panels that were found before stay on the disk, and count again once it is a comic.
+Its columns are something else, see [Finding columns](#finding-columns).
 
 When a book's own contents table has at most two entries, `contents.py` can make one from its cleaned text, when
 asked. It is kept in `made_contents` under the file's fingerprint, never in the file. An empty list there means that nothing
@@ -195,6 +198,24 @@ memory back.
 
 `PANELGLIDE_DEVICE` chooses an NVIDIA GPU (CUDA), an Intel GPU (OpenVINO) or the CPU. A GPU that
 cannot be used leads to the CPU, with a warning in the app.
+
+## Finding columns
+
+The worker looks at a magazine when no comic waits, and stops at a page when one comes. `columns` in the database is the
+queue, by the fingerprint of a file, so copies are done once. A library's switch is `guided`; a single magazine can be asked
+for as well. Nothing is done without the model, which is in no image: `layout.py` downloads it when the admin asks, and takes
+only the file whose checksum it knows. For each page:
+
+1. The model says where text, titles and pictures are, and in which order they are read.
+2. `columns.py` joins these to pieces that are as wide as a column. If they cover each other, leave much of the page out or are
+   too many, the page is "not sure", and is shown in page width.
+3. A page with little text may be a comic. PanelGlide's own panel model then looks at it, and it is one if the
+   panels fill it. Its panels have a percentage, as in comics.
+
+The result is one JSON file for each magazine, beside those with panels. Opening it gives each page `flow`, which is
+`columns` or `panels`, and `boxes`. The web app makes the steps from these for its screen (`down.ts`): a piece that is higher
+than the screen is gone down. The reader then takes them for panels. As the steps depend on the screen, a place or a
+bookmark is only the page. None of this is in the API for other apps, where a magazine has no panels.
 
 ## Storage
 

@@ -1,7 +1,7 @@
 """The addresses that the web app asks, by topic. Each module has an `add(app, parts)`."""
 from types import SimpleNamespace
 
-from . import accounts, books, details, exchange, files, labels, libraries, matching, reading, titles
+from . import accounts, books, columns, details, exchange, files, labels, libraries, matching, reading, titles
 
 
 class Parts(SimpleNamespace):
@@ -9,5 +9,5 @@ class Parts(SimpleNamespace):
 
 
 def add(app, parts):
-    for topic in (accounts, labels, libraries, titles, books, reading, details, matching, files, exchange):
+    for topic in (accounts, labels, libraries, columns, titles, books, reading, details, matching, files, exchange):
         topic.add(app, parts)

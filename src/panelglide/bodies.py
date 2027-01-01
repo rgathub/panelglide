@@ -86,6 +86,7 @@ class Running(BaseModel):
     running: bool
 class Splitting(BaseModel):
     sure: int = Field(ge=min(LEAST.values()), le=MOST)
+    finder: Literal["own", "pair"] | None = None       # else the chosen one
 class ChosenFinder(BaseModel):
     finder: Literal["own", "pair"]
 class Direction(BaseModel):
@@ -94,7 +95,7 @@ class Preferences(BaseModel):
     """Only what was sent changes."""
     whole_page: bool = Field(None)      # shown after the last panel of a page
     near_end: bool = Field(None)        # closing a comic on its last pages finishes it
-Opening = Literal["panels", "full", "two", "scroll", "width"]       # the last is for magazines
+Opening = Literal["panels", "full", "two", "scroll", "width", "columns"]       # the last two are for magazines
 LookName = Annotated[str, Field(pattern="^[a-z0-9]{1,40}$")]        # of a look in the web app, or the id of one's own
 Color = Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$"), AfterValidator(str.lower)]
 class BookSettings(BaseModel, extra="forbid"):
@@ -113,6 +114,7 @@ class OwnSettings(BaseModel, extra="forbid"):
     night: LookName = Field(None)
     view: Literal["panels", "full", "two", "scroll"] = Field(None)
     magazines: Literal["width", "full", "two", "scroll"] = Field(None)
+    columns: bool = Field(None)     # magazines that would open in page width go down their columns, where these were found
     ask: bool = Field(None)     # whether to start over, after a long time
     strips: Literal["panels", "scroll"] | None = Field(None)
     book: BookSettings = Field(None)

@@ -11,7 +11,7 @@ from ..answers import listing, saved
 from ..archive import ArchiveError
 from ..bodies import Apart, ChosenFinder, Column, Comics, Forget, Kind, Magazines, Named, NewLibrary, Often, Running, Seen, Splitting
 from ..checkup import checkup, keep, keep_apart
-from ..finders import DONE_BY, FILES, LEAST, MOST
+from ..finders import DONE_BY, FILES, LEAST, MOST, OWN
 from ..libraries import NameTooLong
 from ..scan import ignored, reclassify
 from ..scanner import SCAN_HOURS
@@ -35,9 +35,9 @@ def gone(folders):
     return check
 
 
-def finder_that_sure(store, finders, sure):
-    """The finder that the admin chose, if it can be told to be only this sure of a page before it is split."""
-    finder = finders.chosen(store)
+def finder_that_sure(store, finders, sure, finder=None):
+    """This finder, or the one that the admin chose, if it can be told to be only this sure of a page before it is split."""
+    finder = finder or finders.chosen(store)
     if sure < LEAST[finder]:
         raise HTTPException(422, "This panel finder cannot be set that low")
     return finder
@@ -150,7 +150,7 @@ def add(app, parts):
     @app.put("/api/libraries/{library_id}/splitting", status_code=204, dependencies=admins)
     def set_sureness(body: Splitting, key=Depends(shelf)):
         """How sure the finder must be of a page in this library to split it, in percent."""
-        store.set_sureness(key, finder_that_sure(store, finders, body.sure), body.sure)
+        store.set_sureness(key, finder_that_sure(store, finders, body.sure, body.finder), body.sure)
 
     @app.put("/api/finder", status_code=204, dependencies=admins)
     def choose_finder(body: ChosenFinder):
@@ -221,12 +221,15 @@ def add(app, parts):
                                     "GROUP BY c.library", (DONE_BY[chosen], *values)).fetchall()) if not finders.missing(chosen) else {}
             later = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND c.magazine=0 AND {LATER} AND NOT {ASKED} AND {shown} "
                                     "GROUP BY c.library", values).fetchall())
+            magazines = {r[0]: r[1:] for r in db.execute("SELECT c.library, count(*), sum(k.finder IS NOT NULL) FROM comics c LEFT JOIN columns k ON k.fingerprint=c.fingerprint "
+                                                         f"WHERE c.magazine=1 AND c.missing=0 AND {shown} GROUP BY c.library", values)}
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
-        errors, finding = (store.get("scan") or {}).get("errors") or {}, store.get("worker")
+        errors, finding, guide = (store.get("scan") or {}).get("errors") or {}, store.get("worker"), store.get("guide")
         named = store.named_libraries(me)
         # That a library waits for one they do not know of would tell that there is one
         told = all_of_it or scanner.now is None or scanner.now in {one["id"] for one in named}
         return {"libraries": [{"id": one["id"], "name": one["name"], "running": bool(one["finding"]), "sure": store.sureness(one["id"], chosen), "older": older.get(one["id"], 0), "later": later.get(one["id"], 0), "counts": counts.get(one["id"], {}),
+                               "guided": dict(zip(("count", "done"), magazines.get(one["id"], (0, 0))), running=bool(one["guided"]), sure=store.sureness(one["id"], OWN)),
                                "missing": missing.get(one["id"], 0), "scanning": told and scanner.waits(one["id"]), "in_line": told and scanner.in_line(one["id"]),
                                # Its comics are not taken while its folder is not there, see `worker.take`
                                "away": bool(all_of_it and counts.get(one["id"], {}).get("queued")) and not folders.there(one["folder"]),
@@ -234,7 +237,8 @@ def add(app, parts):
                 "least": LEAST[chosen], "most": MOST,
                 "finders": [{"id": finder, "chosen": finder == chosen, "missing": finders.missing(finder), "with_app": finders.comes_with_the_app(finder)} for finder in FILES] if all_of_it else None,
                 "current": {k: current[k] for k in (*PUBLIC, "library")} if current else None,
-                "pages_per_minute": store.get("speed"), "worker": finding if all_of_it or not finding else {"device": finding.get("device")}}
+                "pages_per_minute": store.get("speed"), "worker": finding if all_of_it or not finding else {"device": finding.get("device")},
+                "guide": guide if all_of_it or not guide else {"device": guide.get("device")}}
 
     @app.post("/api/scan", status_code=202, dependencies=admins)
     def start_scan():

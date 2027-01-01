@@ -15,10 +15,11 @@ import { Dots } from "../picking";
 import { isStrips } from "../scrolling";
 import { type Opening, openStrips, remember, rememberShifted, settings } from "../settings";
 import { nearEnd, shift, spreadOf, spreads } from "../spreads";
+import { again, guided, hasColumns } from "../down";
 import { back, count, next, open, type Size, stops, type View } from "../steps";
 import { sorted } from "../queue";
 import { NoteForm } from "../screens/bookmarks";
-import type { Box, Direction as Reads, OpenComic, Spot } from "../types";
+import type { Box, Direction as Reads, OpenComic, Page, Spot } from "../types";
 import { BookReading } from "./book";
 import { Comforts, Dimmer, Keys, Slide, StartOver, Turn, useDim } from "./comforts";
 import { Editor } from "./editor";
@@ -26,11 +27,13 @@ import { End } from "./end";
 import { useKeeper } from "./keeping";
 import { Roll, type Rolling } from "./roll";
 import { type Ready, Stage, type Staged } from "./stage";
-import { sharpFor, wideOf, widthFor } from "./width";
+import { screenSize, sharpFor, wideOf, widthFor } from "./width";
 
 const AHEAD = 2;
 /** Two taps in this time are one double tap. */
 const TWICE = 280;
+/** In Columns a zoom by hand lasts until the next step. */
+const FRESH: Hold = { scale: 1, x: 0.5 };
 const waiting = (c: OpenComic) => c.state !== "done" && c.state !== "failed";
 
 export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean; /** A bookmark to open. */ mark: Spot | null }) {
@@ -76,19 +79,24 @@ export function Reader({ id, fromStart, mark }: { id: string; fromStart: boolean
 
 function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /** Nothing is saved, as in the one before. */ unsaving: boolean; onRate: (stars: number | null) => void; comic: OpenComic; /** From the beginning. */ anew: boolean; /** Open there. The place is saved from the next step on. */ marked: Spot | null; reload: () => Promise<OpenComic>; onGone: () => void }) {
   const { me } = useMe();
-  const { pages } = comic;
   const [at, setAt] = useState<Spot>(() => {
+    const { pages } = comic;
     if (anew) return open(pages, null, false);
     if (marked) return open(pages, marked, false, me.whole_page);
     const newer = unsaved(comic.id);
     return newer === "finished" ? open(pages, null, true) : open(pages, newer ?? comic.place, !newer && !!comic.finished, me.whole_page);
   });
-  const { magazine = false } = comic;
-  const [strips] = useState(() => !magazine && isStrips(pages.map((p) => (p.width && p.height ? { w: p.width, h: p.height } : undefined))));
-  const [chosen, setChosen] = useState<Opening>(() => (magazine ? (comic.opens && comic.opens !== "panels" ? comic.opens : settings.magazines)
-    : comic.opens && comic.opens !== "width" && (!strips || comic.opens === "panels" || comic.opens === "scroll") ? comic.opens : strips ? openStrips() : settings.view)), [opens, setOpens] = useState(comic.opens), [broad, setBroad] = useState(innerWidth > innerHeight);
+  const { magazine = false } = comic, found = hasColumns(comic);
+  const [strips] = useState(() => !magazine && isStrips(comic.pages.map((p) => (p.width && p.height ? { w: p.width, h: p.height } : undefined))));
+  const [chosen, setChosen] = useState<Opening>(() => (magazine ? (comic.opens && comic.opens !== "panels" ? comic.opens : found && settings.columns && settings.magazines === "width" ? "columns" : settings.magazines)
+    : comic.opens && comic.opens !== "width" && comic.opens !== "columns" && (!strips || comic.opens === "panels" || comic.opens === "scroll") ? comic.opens : strips ? openStrips() : settings.view)), [opens, setOpens] = useState(comic.opens), [broad, setBroad] = useState(innerWidth > innerHeight);
   // Two pages need a screen that is wider than high. On another one, one is shown
-  const scroll = chosen === "scroll", two = chosen === "two" && broad, wide = chosen === "width", view: View = chosen === "panels" ? "panels" : "full";
+  const scroll = chosen === "scroll", two = chosen === "two" && broad, columns = chosen === "columns" && found, view: View = chosen === "panels" || columns ? "panels" : "full";
+  const [screen, setScreen] = useState(screenSize), pages = useMemo(() => (columns ? guided(comic.pages, screen) : comic.pages), [columns, comic, screen]);
+  /** Whether this page is shown in page width: all of them in that view, and those without steps in Columns. */
+  const widely = (page: Page | undefined) => chosen === "width" || (chosen === "columns" && !stops(page).length), wide = widely(pages[at.page]);
+  const lines = columns && pages[at.page]?.flow === "columns" && !wide;
+  const extra = me.whole_page && !columns;       // the whole page after its last panel
   const [seen, setSeen] = useState<Record<number, Size>>({}), [shifted, setShifted] = useState(settings.shifted[comic.id] ?? []);
   const sizes = useMemo(() => pages.map((p, i) => (p.width && p.height ? { w: p.width, h: p.height } : seen[i])), [pages, seen]);
   const pairs = useMemo(() => (two ? spreads(sizes, shifted) : null), [two, sizes, shifted]);
@@ -107,7 +115,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const settle = () => { clearTimeout(waited.current); waited.current = undefined; };
   /** Came here from Scroll, and may go back with a double tap. */
   const scrolling = useRef(false);
-  const change = (next: Opening) => { settle(); scrolling.current = scroll && next !== "scroll"; setChosen(next); setWritingAt(""); };
+  const change = (next: Opening) => { settle(); went.current = null; scrolling.current = scroll && next !== "scroll"; setChosen(next); setWritingAt(""); };
   const [menu, setMenu] = useState(true);
   const [more, setMore] = useState(false), opener = useRef<HTMLButtonElement>(null);
   const [ended, setEnded] = useState(false);
@@ -123,16 +131,16 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const panels = stops(page);
   const none = !pages.some((p) => stops(p).length);
   /** What View says. */
-  const viewed: Opening = scroll ? "scroll" : two ? "two" : wide ? "width" : none ? "full" : view;
-  const trims = trim && viewed !== "panels", cutOf = (number: number) => (trims ? cuts[number] : null);
+  const viewed: Opening = scroll ? "scroll" : two ? "two" : columns ? "columns" : wide ? "width" : none ? "full" : view;
+  const trims = trim && viewed !== "panels", cutOf = (number: number) => (trims && !(columns && stops(pages[number]).length) ? cuts[number] : null);
   const left = useMemo(() => (trims ? sizes.map((s, i) => { const cut = cuts[i]; return s && cut ? { w: s.w * cut.w, h: s.h * cut.h } : s; }) : sizes), [trims, sizes, cuts]);
   const leftPages = useMemo(() => (trims ? pages.map((p, i) => (cuts[i] && p.panels ? { ...p, panels: p.panels.map((b) => inside(b, cuts[i])) } : p)) : pages), [trims, pages, cuts]);
   // After a reload with other panels, the one that was open may be gone
-  const panel = at.panel < count(page, "panels", me.whole_page) ? at.panel : 0;
+  const panel = at.panel < count(page, "panels", extra) ? at.panel : 0;
   const shown = around(at.page), first = shown[0]!, last = shown.at(-1)!;
-  const spot = first === at.page ? { page: at.page, panel } : { page: first, panel: 0 };
+  const spot = first === at.page ? { page: at.page, panel } : { page: first, panel: 0 }, kept = (on: Spot) => (columns ? { ...on, panel: 0 } : on);       // the steps of Columns depend on the screen
   // A bookmark is where it opens, also after the file or its panels changed
-  const mine = marks.find((m) => { const o = open(pages, m, false, me.whole_page); return shown.includes(o.page) && (o.panel === panel || view === "full"); });
+  const mine = marks.find((m) => { const o = open(pages, m, false, extra); return shown.includes(o.page) && (o.panel === panel || view === "full" || columns); });
   // Only while this spot is shown
   const here = `${at.page}/${panel}`, writing = writingAt === here, setWriting = (on: boolean) => setWritingAt(on ? here : "");
   const setMark = async (on: Spot, note: string | null) => {
@@ -155,7 +163,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
     setMenu(true);
     setWriting(!mine);
     if (mine) root.current?.focus();
-    void setMark(mine ?? spot, mine ? null : "");
+    void setMark(mine ?? kept(spot), mine ? null : "");
   };
 
   useKeeper(keeper, comic.id, {
@@ -201,12 +209,20 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
     ahead.current = pages.slice(last + 1, last + 1 + AHEAD * (two ? 2 : 1)).map((p, i) => {
       const image = new Image(), number = last + 1 + i;
       if (!p.width) image.onload = () => noteSize(number, { w: image.naturalWidth, h: image.naturalHeight });
-      image.src = pageUrl(comic, number, wide ? sharpFor(p, wideOf(hold.current.scale)) : widthFor(p, view === "full", around(number).length > 1));
+      image.src = pageUrl(comic, number, widely(p) ? sharpFor(p, wideOf(hold.current.scale)) : widthFor(p, view === "full", around(number).length > 1));
       return image;
     });
-  }, [last, view, two, wide, scroll, comic]);
+  }, [last, view, two, wide, scroll, comic, pages]);
+  /** What the reader went to in Columns, which stays on the screen however often that changes. */
+  const went = useRef<Box | null>(null);
   useEffect(() => {
-    const resize = () => setBroad(innerWidth > innerHeight);
+    const resize = () => {
+      const now = screenSize(), { comic, page, pages, panel, columns } = latest.current, was = stops(pages[page])[panel];
+      setBroad(innerWidth > innerHeight);
+      setScreen(now);
+      // The same lines stay on the screen
+      if (columns && was && pages[page]!.flow === "columns") setAt({ page, panel: again(stops(guided([comic.pages[page]!], now)[0]), went.current ??= was) });
+    };
     addEventListener("resize", resize);
     return () => removeEventListener("resize", resize);
   }, []);
@@ -217,8 +233,9 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   /** The last place that was read, not only looked at with the slider. None of what was read without saving. */
   const reached = useRef<Spot | null>(null);
   const move = (to: Spot, read = true, /** How many pages went by on the way. */ passed = 0) => {
-    const together = around(to.page), place = { page: together[0]!, panel: to.panel }, end = together.at(-1)!;
+    const together = around(to.page), place = kept({ page: together[0]!, panel: to.panel }), end = together.at(-1)!;
     setAt(to);
+    went.current = null;
     fromEnd.current = false;
     setWritingAt("");
     reached.current = read && !silent ? place : null;
@@ -258,15 +275,15 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       const to = pairs[spreadOf(pairs, at.page) + (forward ? 1 : -1)];
       return to ? move({ page: to[0]!, panel: 0 }) : forward ? end() : undefined;
     }
-    if (wide && staged.current?.by(forward ? STEP : -STEP, covered)) return setSteps((n) => n + 1);
+    if ((wide || lines) && staged.current?.by(forward ? STEP : -STEP, covered)) return setSteps((n) => n + 1);
     if (!forward) {
-      const to = back(pages, spot, view, me.whole_page);
+      const to = back(pages, spot, view, extra);
       if (to.page === spot.page && to.panel === spot.panel) return;
       move(to);
       fromEnd.current = true;
       return;
     }
-    const to = next(pages, spot, view, me.whole_page);
+    const to = next(pages, spot, view, extra);
     if (to !== "end") return move(to);
     end();
   };
@@ -315,7 +332,8 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   // The sign-in, which can come over the reader at any time, makes it inert. After each render, as it is not of the reader
   const covering = () => !!root.current?.closest("[inert]");
   useEffect(() => { if (playing && covering()) setPlaying(false); });
-  const wait = stay(shown.map((n) => pages[n]), panel, view, speed);
+  // A step down a column takes as long as one down the page: it is text, whatever its size
+  const wait = columns && page?.flow === "columns" ? stay([undefined], 0, "full", speed) : stay(shown.map((n) => pages[n]), panel, view, speed);
   useEffect(() => {
     if (!playing || ready !== "shown") return;
     const timer = setTimeout(() => (covering() ? setPlaying(false) : latest.current.playing && latest.current.step(true)), wait * 1000);
@@ -331,8 +349,8 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
     return () => { over = true; void lock?.release(); document.removeEventListener("visibilitychange", hidden); };
   }, [playing]);
   const closeMore = more && (() => { setMore(false); opener.current?.focus(); });
-  const latest = useRef({ silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play, wide });
-  latest.current = { silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play, wide };
+  const latest = useRef({ silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play, wide, comic, pages, panel, columns });
+  latest.current = { silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play, wide, comic, pages, panel, columns };
   useEffect(() => () => clearTimeout(waited.current), []);
   /** Waits for a second tap before it takes one for a single one. */
   const tapped = useCallback((once: () => void, twice: () => void) => {
@@ -392,10 +410,10 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const whole = view === "full" || panel >= panels.length;      // also the step after the last panel
   const numbers = { page: String(at.page + 1), total: String(pages.length) };
   const position = shown.length > 1 ? t("Pages {{first}}–{{last}} of {{total}}", { first: String(first + 1), last: String(last + 1), total: String(pages.length) })
-    : view === "full" || !panels.length ? t("Page {{page}} of {{total}}", numbers) : whole ? t("Page {{page}} of {{total}}, whole page", numbers)
+    : view === "full" || columns || !panels.length ? t("Page {{page}} of {{total}}", numbers) : whole ? t("Page {{page}} of {{total}}, whole page", numbers)
     : panels.length > 1 ? t("Page {{page}} of {{total}}, panel {{panel}} of {{panels}}", { ...numbers, panel: String(panel + 1), panels: String(panels.length) }) : t("Page {{page}} of {{total}}", numbers);
   const sheets = (rtl ? [...shown].reverse() : shown).map((number) => ({ page: pages[number], number, cut: cutOf(number) }));
-  const choices = { ...(magazine && { width: t("Page width") }), ...(!none && { panels: t("Panels") }), ...((!strips || none) && { full: t("Full page") }), ...(!strips && broad && { two: t("Two pages") }), scroll: t("Scroll") } as Record<Opening, string>;
+  const choices = { ...(found && { columns: t("Columns") }), ...(magazine && { width: t("Page width") }), ...(!none && !magazine && { panels: t("Panels") }), ...((!strips || none) && { full: t("Full page") }), ...(!strips && broad && { two: t("Two pages") }), scroll: t("Scroll") } as Record<Opening, string>;
   const fixing = me.fix && !magazine && comic.state === "done" && !ended ? shown.filter((n) => pages[n]?.width && pages[n]?.height) : [];
   // Those who could fix the panels see why they cannot yet
   const finding = !me.fix || ended || !comic.finding ? "" : comic.state === "queued" ? t("Waiting to find panels") : comic.state !== "processing" ? ""
@@ -408,8 +426,8 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       {scroll ? <Roll comic={comic} pages={leftPages} sizes={left} cut={cutOf} onCut={noteCut} at={spot} handle={roll} onSize={noteSize} onInput={active} onTap={toggle} tapped={tapped}
         onMove={(to) => { hush(); move(to, true, Math.max(1, to.page - at.page)); }} onEnd={() => { if (!ended) end(); }}
         onTwice={(to) => { move(to); change("panels"); setMenu(false); }} />
-      : <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} onCut={noteCut} box={whole ? null : panels[panel]!} full={view === "full"} bars={menu && !ended} around={dark} handle={staged}
-        wide={wide ? { hold: hold.current, end: fromEnd.current, onHold: (next) => { hold.current = next; } } : undefined} onReady={setReady}
+      : <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} onCut={noteCut} box={whole ? null : panels[panel]!} lines={lines} full={view === "full"} bars={menu && !ended} around={dark} handle={staged}
+        wide={wide ? { hold: columns ? FRESH : hold.current, end: fromEnd.current, onHold: (next) => { if (!columns) hold.current = next; } } : undefined} onReady={setReady}
         onTap={tap} onInput={active} onSkip={skip} onBack={() => step(false)} onClose={close} />}
       <Dimmer dim={dim} />
       {ended && <End comic={comic} onRate={onRate} onNext={() => carry(silent)} onBack={() => step(false)} onClose={close} />}
@@ -467,7 +485,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
               }}>{t("Shift pages by one")}</button>}
               {viewed !== "panels" && <label class="always"><input type="checkbox" checked={trim} onChange={(e) => { remember({ trim: e.currentTarget.checked }); setTrim(e.currentTarget.checked); }} />{t("Trim white margins")}</label>}
               {!scroll && <Slide name={t("Auto-read speed")} says={`${speed}×`} min={SLOWEST} max={FASTEST} step={.25} value={speed} onChange={(next) => { remember({ speed: next }); setSpeed(next); }} />}
-              {viewed === "panels" && <Slide name={t("Dark around the panel")} says={`${dark}%`} min={0} max={100} step={5} value={dark} onChange={(next) => { remember({ around: next }); setDark(next); }} />}
+              {(viewed === "panels" || columns) && <Slide name={columns ? t("Dark around the column") : t("Dark around the panel")} says={`${dark}%`} min={0} max={100} step={5} value={dark} onChange={(next) => { remember({ around: next }); setDark(next); }} />}
               <Comforts dim={dim} onDim={setDim} silent={silent} onSilent={setSilent} onKeys={() => { setMore(false); setKeys(true); }} />
               {me.fix && <Direction value={comic.direction} onChange={turn} />}
             </span>
@@ -475,7 +493,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
         </span>
       </div>
       </div>
-      {asking && <StartOver comic={comic} onContinue={() => setAsking(false)} onAgain={() => { const first = open(pages, null, false); setAsking(false); setAt(first); roll.current?.go(first); }} />}
+      {asking && <StartOver comic={comic} onContinue={() => setAsking(false)} onAgain={() => { const first = open(pages, null, false); setAsking(false); setAt(first); went.current = null; roll.current?.go(first); }} />}
       {keys && <Keys book={false} rtl={rtl} onClose={() => setKeys(false)} />}
       {editing !== null && <Editor comic={comic} number={editing} onDone={async (changed) => {
         if (changed) {

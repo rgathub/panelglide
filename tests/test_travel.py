@@ -7,7 +7,7 @@ from helpers import give, rows, sign_in
 from panelglide.store import Store
 
 GOOD, OTHER = "Good, Vol. 1", "Other Vol. 3"
-SETTINGS = {"shelves": "midnight", "follow": True, "day": "daylight", "night": "midnight", "view": "scroll", "magazines": "two", "strips": None,
+SETTINGS = {"shelves": "midnight", "follow": True, "day": "daylight", "night": "midnight", "view": "scroll", "magazines": "two", "columns": False, "strips": None,
             "book": {"font": "lora", "align": "start", "lines": "normal", "margins": "wide", "paper": "sepia", "flow": "pages"}}
 LOOK = {"name": "Mine", "background": "#262b34", "text": "#eeebe3", "accent": "#8fd0ea", "shelf": "#3d4654"}
 
@@ -38,7 +38,7 @@ def test_only_what_was_sent_changes(client):
     assert client.put("/api/me/settings", json={"shelves": None}).status_code == 422
 
 
-@pytest.mark.parametrize("change", [{"view": "sideways"}, {"view": "width"}, {"magazines": "panels"}, {"shelves": "url(x)"}, {"shelves": "x" * 41}, {"strips": "two"}, {"book": {**SETTINGS["book"], "font": "comic sans"}}, {"css": "x"}])
+@pytest.mark.parametrize("change", [{"view": "sideways"}, {"view": "width"}, {"magazines": "panels"}, {"columns": "sideways"}, {"shelves": "url(x)"}, {"shelves": "x" * 41}, {"strips": "two"}, {"book": {**SETTINGS["book"], "font": "comic sans"}}, {"css": "x"}])
 def test_only_known_settings_are_kept(client, change):
     sign_in(client)
     assert client.put("/api/me/settings", json={**SETTINGS, **change}).status_code == 422
@@ -117,11 +117,12 @@ def test_the_upgrade_from_27(store):
         db.execute("ALTER TABLE keys DROP COLUMN admin")
         db.execute("ALTER TABLE collections DROP COLUMN shared")
         db.execute("ALTER TABLE comics DROP COLUMN magazine")
+        db.execute("ALTER TABLE libraries DROP COLUMN guided")
         db.execute("PRAGMA user_version=27")
         before = db.execute("SELECT count(*) FROM comics").fetchone()[0]
     again = Store(store.data)
     with again.db() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 43 and db.execute("SELECT count(*) FROM comics").fetchone()[0] == before
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 44 and db.execute("SELECT count(*) FROM comics").fetchone()[0] == before
     again.save_settings("admin", SETTINGS)
     assert again.own_settings("admin") == SETTINGS
-    assert sqlite3.connect(store.data / "panelglide-before-v43.db").execute("PRAGMA user_version").fetchone()[0] == 27
+    assert sqlite3.connect(store.data / "panelglide-before-v44.db").execute("PRAGMA user_version").fetchone()[0] == 27

@@ -193,6 +193,7 @@ def test_a_database_from_before_matches_were_remembered(tmp_path):
     with Store(tmp_path).db() as db:
         db.execute("DROP TABLE matched")
         db.execute("ALTER TABLE comics DROP COLUMN magazine")
+        db.execute("ALTER TABLE libraries DROP COLUMN guided")
         db.execute("PRAGMA user_version=41")
     assert Store(tmp_path).matched("x") is None
 
