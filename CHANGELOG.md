@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.2.1] - 2027-01-01
+
 Fixed:
 
 - While panels or columns are found, the page of a title shows how far that is right under the buttons, with a bar. It was far down, and did not say how far when panels were found again.
