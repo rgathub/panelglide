@@ -10,6 +10,8 @@ export const ROOM = { w: 0.95, h: 0.93 };
 /** A text piece at least this high is a column, whose zoom smaller ones do not go over. */
 const COLUMN = 0.15;
 const SPARE = 0.01;
+/** A piece that is higher than the screen by no more than this part is made to fit, so that no step moves by hardly anything. */
+const LITTLE = 0.05;
 
 /** The box around both. */
 function around(a: Box, b: Box): Box {
@@ -18,7 +20,7 @@ function around(a: Box, b: Box): Box {
 }
 const below = (a: Box, b: Box) => b.y >= a.y + a.h - SPARE && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) >= Math.min(a.w, b.w) / 2;
 
-/** What each step on this page shows, with its scale. A piece that is higher than the screen is gone down, and small ones below each other are one step. */
+/** What each step on this page shows, with its scale. A piece that is higher than the screen is gone down in even steps, and small ones below each other are one step. */
 export function route(page: Size, pieces: Piece[], screen: Size): Box[] {
   const fit = frame(page, null, screen), filling = (p: Piece) => Math.min(ROOM.w * screen.w, WIDEST_COLUMN) / (p.w * fit.w);
   const text = pieces.filter((p) => p.text && p.h >= COLUMN).map(filling), most = Math.min(MAX_SCALE, text.length ? Math.max(...text) : MAX_SCALE);
@@ -27,10 +29,11 @@ export function route(page: Size, pieces: Piece[], screen: Size): Box[] {
   const steps: (Box & { scale: number })[] = [];
   let last: (Box & { scale: number }) | null = null;       // one that others can join
   for (const piece of pieces) {
-    const { x, y, w, h } = piece, scale = Math.max(1, Math.min(most, filling(piece))), high = seen(scale).h;
+    const { x, y, w, h } = piece, filled = Math.max(1, Math.min(most, filling(piece))), fits = (filled * seen(filled).h) / h;
+    const scale = fits < filled && fits * (1 + LITTLE) >= filled ? Math.max(1, fits) : filled, high = seen(scale).h;
     if (h > high + 1e-6) {
       const windows = Math.ceil((h - high) / (STEP * high) - 1e-6) + 1;
-      for (let i = 0; i < windows; i++) steps.push({ x, y: i < windows - 1 ? y + i * STEP * high : y + h - high, w, h: high, scale });
+      for (let i = 0; i < windows; i++) steps.push({ x, y: y + (i * (h - high)) / (windows - 1), w, h: high, scale });
       last = null;
       continue;
     }
@@ -44,6 +47,13 @@ export function route(page: Size, pieces: Piece[], screen: Size): Box[] {
     steps.push(last = { x, y, w, h, scale });
   }
   return steps;
+}
+
+/** How far to move a step, so that the controls do not cover it: between them if it fits there, else with its top below the upper ones. */
+export function clearOf(top: number, high: number, screen: number, covered: { top: number; bottom: number }): number {
+  const room = screen - covered.top - covered.bottom;
+  if (top >= covered.top && top + high <= screen - covered.bottom) return 0;
+  return covered.top + Math.max(0, (room - high) / 2) - top;
 }
 
 /** The step that shows the top of what was on the screen, after the screen changed. */

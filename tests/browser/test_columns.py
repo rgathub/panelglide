@@ -123,6 +123,11 @@ def step(page):
     return None if "off" in hole.get_attribute("class") else tuple(round(float(hole.evaluate(f"e => e.style.{side}").rstrip("%"))) for side in ("left", "top"))
 
 
+def hush(page):
+    page.mouse.click(page.viewport_size["width"] / 2, page.viewport_size["height"] / 2)
+    expect(page.locator(".reader.hushed")).to_have_count(1)
+
+
 def view(page):
     return page.get_by_role("group", name="View")
 
@@ -134,6 +139,7 @@ def chosen(page):
 def test_it_goes_down_each_column_and_back(page, server, found):
     read(page, server, "Quarterly")
     expect(chosen(page)).to_have_text("Columns")
+    hush(page)
     way = [(where(page), step(page))]
     assert way[0] == ("Page 1 of 3", (8, 10))
     column = page.locator(".hole").bounding_box()
@@ -150,6 +156,7 @@ def test_it_goes_down_each_column_and_back(page, server, found):
 
 def test_back_goes_to_the_end_of_the_page_before(page, server, found):
     read(page, server, "Quarterly")
+    hush(page)
     for _ in range(6):
         page.keyboard.press("ArrowRight")
         step(page)
@@ -164,9 +171,39 @@ def test_back_goes_to_the_end_of_the_page_before(page, server, found):
     assert step(page) == (8, top)
 
 
+def test_the_buttons_leave_no_line_out(page, server, found):
+    """The controls stay with them, and cover some of a step."""
+    page.set_viewport_size({"width": 390, "height": 844})
+    read(page, server, "Quarterly")
+    seen = []
+    for _ in range(12):
+        step(page)
+        sheet, upper, lower = (page.locator(one).bounding_box() for one in (".stage", ".controls.upper", ".controls.lower"))
+        hole = page.locator(".hole").bounding_box()
+        if where(page) != "Page 1 of 3" or step(page)[0] != 8:
+            break
+        top, bottom = max(hole["y"], upper["y"] + upper["height"]), min(hole["y"] + hole["height"], lower["y"])
+        seen.append(((top - sheet["y"]) / sheet["height"], (bottom - sheet["y"]) / sheet["height"]))
+        page.get_by_role("button", name="Next", exact=True).click()
+    assert seen[0][0] <= .101 and seen[-1][1] >= .899
+    assert all(after[0] <= before[1] for before, after in zip(seen, seen[1:]))
+
+
+def test_a_first_step_only_puts_the_controls_away_if_they_cover_lines(page, server, found):
+    page.set_viewport_size({"width": 390, "height": 844})
+    read(page, server, "Quarterly")
+    first = step(page)
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".reader.hushed")).to_have_count(1)
+    assert step(page) == first
+    page.keyboard.press("ArrowRight")
+    assert step(page) != first
+
+
 def test_the_same_lines_stay_when_the_screen_is_turned(page, server, found):
     page.set_viewport_size({"width": 844, "height": 390})
     read(page, server, "Quarterly")
+    hush(page)
     for _ in range(4):
         page.keyboard.press("ArrowRight")
         before = step(page)
@@ -180,6 +217,7 @@ def test_the_same_lines_stay_when_the_screen_is_turned(page, server, found):
 
 def test_the_place_is_the_page(page, server, found):
     read(page, server, "Quarterly")
+    hush(page)
     for _ in range(2):
         page.keyboard.press("ArrowRight")
         step(page)
@@ -242,6 +280,7 @@ def test_an_offline_copy_has_the_columns(page, server, found):
     page.goto(f"{server.url}/#/read/{found}")
     listening(page)
     expect(chosen(page)).to_have_text("Columns")
+    hush(page)
     assert step(page) == (8, 10)
     page.keyboard.press("ArrowRight")
     assert step(page)[1] > 10

@@ -95,6 +95,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const [screen, setScreen] = useState(screenSize), pages = useMemo(() => (columns ? guided(comic.pages, screen) : comic.pages), [columns, comic, screen]);
   /** Whether this page is shown in page width: all of them in that view, and those without steps in Columns. */
   const widely = (page: Page | undefined) => chosen === "width" || (chosen === "columns" && !stops(page).length), wide = widely(pages[at.page]);
+  const lines = columns && pages[at.page]?.flow === "columns" && !wide;
   const extra = me.whole_page && !columns;       // the whole page after its last panel
   const [seen, setSeen] = useState<Record<number, Size>>({}), [shifted, setShifted] = useState(settings.shifted[comic.id] ?? []);
   const sizes = useMemo(() => pages.map((p, i) => (p.width && p.height ? { w: p.width, h: p.height } : seen[i])), [pages, seen]);
@@ -271,7 +272,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       const to = pairs[spreadOf(pairs, at.page) + (forward ? 1 : -1)];
       return to ? move({ page: to[0]!, panel: 0 }) : forward ? end() : undefined;
     }
-    if (wide && staged.current?.by(forward ? STEP : -STEP, covered)) return setSteps((n) => n + 1);
+    if ((wide || lines) && staged.current?.by(forward ? STEP : -STEP, covered)) return setSteps((n) => n + 1);
     if (!forward) {
       const to = back(pages, spot, view, extra);
       if (to.page === spot.page && to.panel === spot.panel) return;
@@ -422,7 +423,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       {scroll ? <Roll comic={comic} pages={leftPages} sizes={left} cut={cutOf} onCut={noteCut} at={spot} handle={roll} onSize={noteSize} onInput={active} onTap={toggle} tapped={tapped}
         onMove={(to) => { hush(); move(to, true, Math.max(1, to.page - at.page)); }} onEnd={() => { if (!ended) end(); }}
         onTwice={(to) => { move(to); change("panels"); setMenu(false); }} />
-      : <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} onCut={noteCut} box={whole ? null : panels[panel]!} full={view === "full"} bars={menu && !ended} around={dark} handle={staged}
+      : <Stage key={sheets.map((s) => s.number).join()} comic={comic} sheets={sheets} onSize={noteSize} onCut={noteCut} box={whole ? null : panels[panel]!} lines={lines} full={view === "full"} bars={menu && !ended} around={dark} handle={staged}
         wide={wide ? { hold: columns ? FRESH : hold.current, end: fromEnd.current, onHold: (next) => { if (!columns) hold.current = next; } } : undefined} onReady={setReady}
         onTap={tap} onInput={active} onSkip={skip} onBack={() => step(false)} onClose={close} />}
       <Dimmer dim={dim} />

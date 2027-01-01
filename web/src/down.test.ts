@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { again, guided, ROOM, route, WIDEST_COLUMN } from "./down";
+import { again, clearOf, guided, ROOM, route, WIDEST_COLUMN } from "./down";
 import { back, frame, MAX_SCALE, next, type Size } from "./steps";
 import type { Box, Page, Piece } from "./types";
 
@@ -22,7 +22,7 @@ describe("two columns", () => {
       mine.slice(1).forEach((s, i) => {
         const before = mine[i]!, seen = (before.y + before.h - s.y) / s.h;
         expect(seen).toBeGreaterThan(.099);
-        if (i < mine.length - 2) expect(seen).toBeCloseTo(.1);
+        expect(s.y - before.y).toBeCloseTo(mine[1]!.y - mine[0]!.y);
       });
       for (const s of mine) {
         const on = shown(PAGE, s, screen);
@@ -40,6 +40,14 @@ describe("two columns", () => {
     expect(wide(PHONE)).toBeCloseTo(390 * ROOM.w);
     expect(wide(DESK)).toBeCloseTo(WIDEST_COLUMN);
   });
+});
+
+test("no step moves by hardly anything", () => {
+  for (const screen of [PHONE, TURNED, DESK]) for (let h = .05; h <= .95; h += .005) {
+    const steps = route(PAGE, [{ ...LEFT, y: .02, h }], screen);
+    steps.slice(1).forEach((s, i) => expect((s.y - steps[i]!.y) / s.h).toBeGreaterThan(.04));
+    expect(steps.at(-1)!.y + steps.at(-1)!.h).toBeCloseTo(.02 + h);
+  }
 });
 
 test("a title over a picture is one step", () => {
@@ -95,4 +103,12 @@ test("steps go through both columns, over a page without them, panel to panel, a
   const home = [way.at(-1)!];
   while (home.length < way.length) home.push(back(pages, home.at(-1)!, "panels"));
   expect(home.reverse()).toEqual(way);
+});
+
+test("the controls do not cover the beginning of a step", () => {
+  const covered = { top: 60, bottom: 150 };
+  expect(clearOf(100, 400, 844, covered)).toBe(0);
+  expect(clearOf(40, 500, 844, covered)).toBe(60 + (634 - 500) / 2 - 40);      // in the middle between them
+  expect(clearOf(30, 785, 844, covered)).toBe(30);
+  expect(clearOf(30, 785, 844, { top: 0, bottom: 0 })).toBe(0);
 });
