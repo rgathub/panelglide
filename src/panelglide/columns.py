@@ -1,7 +1,7 @@
 """Columns on a page of a magazine, from the blocks that the layout model found on it. Nothing here loads a model.
 
 The blocks are painted on an empty page, and the empty strips between them cut it again and again into pieces. All numbers
-are from a trial with 200 pages of 200 magazines: 177 were right, 16 not sure, and 7 wrong, of which 4 were comic pages.
+are from a trial with 200 pages of 200 magazines: 182 were right, 15 not sure, and 3 wrong.
 The rule for comic pages was chosen on 764 pages, and found 132 of 134 others, and none among 261 pages that were none."""
 from typing import NamedTuple
 

@@ -438,7 +438,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
       </section>
       <section>
         <h2>{t("Very large pages")}</h2>
-        <p>{t("Larger pages are not read. Choose more for large books that were scanned at a high resolution: 1000 megapixels are one gigapixel. Opening a page takes 7 to 12 MB of the server's memory for each megapixel, so up to 1.2 GB for 100 and 12 GB for 1000. With too little memory the server can stop. Afterwards, press Find panels again on the page of a title that had pages it could not read.")}</p>
+        <p>{t("Larger pages are not read. Choose more for large books that were scanned at a high resolution: 1000 megapixels are one gigapixel. Opening a page takes 7 to 12 MB of the server's memory for each megapixel, so up to 1.2 GB for 100 and 12 GB for 1000. With too little memory the server can stop. Afterwards, press Find panels again, or Find columns again for a magazine, on the page of a title that had pages it could not read.")}</p>
         <form class="often" onSubmit={(e) => { e.preventDefault(); void choose("largest-page", { megapixels: Number(largest.current!.value) }); }}>
           <label class="often">{t("Largest page, in megapixels")}<input ref={largest} class="field" type="number" min={10} max={10000} step={1} required defaultValue={String(data.largest_page)} /></label>
           <button class="button main">{t("Save")}</button>

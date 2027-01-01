@@ -144,7 +144,7 @@ VERSION = 44    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 33: what a scan saw of a title, so that it is only read again when that changes
                 # 34: who may see how scans go. 35: which panel finder did a comic
                 # 36: an index. 37: contents that were made, by title, and where a password was right. 38: more admins
-                # 41: who changed what. 42: where the details of a title were looked up, and when. 43: magazines
+                # 41: who changed what. 42: where the details of a title were looked up, and when. 43: magazines. 44: their columns
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';

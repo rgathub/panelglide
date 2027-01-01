@@ -164,7 +164,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 
 The first two come with PanelGlide's own panel model and find panels at once. The slim ones are the same without it, for those who choose and download the [panel models](#panel-models) themselves.
 
-These are the newest release. A release such as `v2.1.5` also has `2.1.5` and `2.1`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
+These are the newest release. A release such as `v2.2.0` also has `2.2.0` and `2.2`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
 
 To build them yourself:
 
@@ -178,8 +178,8 @@ With `--build-arg MODEL=none` they are the slim ones.
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda`, `-slim` or `-cuda-slim` after it in the first line for the other images:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:2.1.5
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.1.5
+image=ghcr.io/rgathub/panelglide:2.2.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.2.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -219,7 +219,7 @@ Good to know:
 - Unraid: see [below](#unraid).
 - If `/data` is a host folder, it must be writable by the container user; set one with `--user`. Locked down as above, `root` too needs folders that it may write to: use `--user` with their owner instead.
 - New and changed files, and changed details in `metadata.opf` or `ComicInfo.xml`, are found by a scan, when the app starts and once a day. In Settings, under Libraries, choose another time, from every hour to never, or press Rescan to have them now. Where the panel finder is on, Rescan also finds the panels again of comics that another finder did, or one from before version 1.4. Rescan without panels, next to it, takes in only files and details: the panels of the new and changed comics wait until you press Rescan, or Find panels on the page of one. Until then they open as whole pages. On a server whose disks sleep, a scan can wake them. Why it scans at every start, and longer after an update, is [below](#when-it-scans).
-- Pages of more than 100 megapixels are not read, to spare the memory of the server. For large books that were scanned at a high resolution, the admin can allow more in Settings, under Libraries, Very large pages, up to 10,000. Opening a page takes 7 to 12 MB of memory for each megapixel, so up to 12 GB for a gigapixel, and the panel finder needs as much at the same time. With too little memory the container can stop. Then press Find panels again on the page of each title that had pages it could not read.
+- Pages of more than 100 megapixels are not read, to spare the memory of the server. For large books that were scanned at a high resolution, the admin can allow more in Settings, under Libraries, Very large pages, up to 10,000. Opening a page takes 7 to 12 MB of memory for each megapixel, so up to 12 GB for a gigapixel, and the panel finder needs as much at the same time. With too little memory the container can stop. Then press Find panels again, or Find columns again for a magazine, on the page of each title that had pages it could not read.
 - `/data` must be on a local disk, because it holds a SQLite database.
 
 ### Unraid
@@ -525,7 +525,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start? For a slim one, add: none
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.1.5`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.2.0`. The published images are exactly the ones that were checked.
 
 ## License
 

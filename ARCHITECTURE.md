@@ -201,7 +201,7 @@ cannot be used leads to the CPU, with a warning in the app.
 
 ## Finding columns
 
-The worker looks at a magazine when no comic waits, and stops at a page when one comes. `columns` in the database is the
+The worker looks at a magazine when no comic waits, and finishes it before it takes the next comic. `columns` in the database is the
 queue, by the fingerprint of a file, so copies are done once. A library's switch is `guided`; a single magazine can be asked
 for as well. Nothing is done without the model, which is in no image: `layout.py` downloads it when the admin asks, and takes
 only the file whose checksum it knows. For each page:
@@ -309,7 +309,7 @@ Each action is pinned to a commit.
 
 - **`ci.yml`** runs all tests, the browser tests in four parts, and meanwhile builds the four images and checks that they start
   (`tools/check_image.sh`).
-- **`release.yml`** runs on a tag such as `v2.1.5`, which must match the version in
+- **`release.yml`** runs on a tag such as `v2.2.0`, which must match the version in
   `pyproject.toml`. It runs `ci.yml` with a read-only token. A separate job, which runs none of
   the project's code, then publishes exactly the images that were checked and signs where they
   were built. The last job creates the GitHub release from the changelog.
