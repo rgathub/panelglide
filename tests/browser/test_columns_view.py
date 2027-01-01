@@ -260,7 +260,7 @@ def test_the_place_is_the_page(page, server, found):
     page.keyboard.press("Escape")
     expect(page.locator(".reader")).to_have_count(0)
     with server.store.db() as db:
-        assert [tuple(r) for r in db.execute("SELECT page, panel FROM progress WHERE comic_id=?", (found,))] == [(0, 0)]
+        wait_until(lambda: [tuple(r) for r in db.execute("SELECT page, panel FROM progress WHERE comic_id=?", (found,))] == [(0, 0)])
     read(page, server, "Quarterly")
     assert step(page) == (8, 10)
 
