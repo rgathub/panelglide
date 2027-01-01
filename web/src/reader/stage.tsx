@@ -24,7 +24,7 @@ type Props = {
 };
 
 /** Goes down the page by this part of a screen, or up. False if it is at its end already, or has none below. */
-export type Staged = { /** Goes down by this part of a screen. `covered`: the controls stay over the page. False at its end. */ by: (part: number, covered: boolean) => boolean };
+export type Staged = { /** Goes down by this part of a screen. `covered`: the controls stay over the page. False at its end. */ by: (part: number, covered: boolean) => boolean; /** Back to the top of the page. */ start: () => void };
 
 /** The picture of one page. Without a page, for the second of only one, it does nothing. */
 export function usePicture(comic: Comic, sheet: Sheet | undefined, full: boolean, half: boolean, onSize: Props["onSize"], /** How wide it is shown, if that does not follow from the screen. */ across?: number) {
@@ -105,11 +105,18 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
   const broad = shapes.reduce((sum, s) => sum + s, 0);
   const natural: Size | null = !known ? null : pair ? { w: broad * known.h, h: known.h } : known;
   const [free, setFree] = useState<Free | null>(null);
+  const [from, setFrom] = useState<number | null>(null);
   const [glide, setGlide] = useState(false);
   const layer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const resize = () => { setGlide(false); setFree(null); setScreen(screenSize()); };
+    const resize = () => {
+      const v = now.current;
+      if (holding.current && v) setFrom((hidden.current().top - v.y) / (v.h * v.scale));      // the same lines stay on the screen
+      setGlide(false);
+      setFree(null);
+      setScreen(screenSize());
+    };
     addEventListener("resize", resize);
     return () => removeEventListener("resize", resize);
   }, []);
@@ -128,7 +135,7 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
     setBetween(behind());
   }, [bars, screen, byHand]);
   const clear = { w: screen.w, h: Math.max(1, screen.h - between.top - between.bottom) };
-  const fitted = natural && (wide ? laid(natural, clear, wide.hold, wide.end) : frame(natural, box, box ? screen : clear));
+  const fitted = natural && (wide ? laid(natural, clear, wide.hold, wide.end, from) : frame(natural, box, box ? screen : clear));
   const target: Frame | null = fitted && (box ? fitted : { ...fitted, y: fitted.y + between.top });
   const view = target && { ...target, ...free };
   const now = useRef(view);
@@ -141,6 +148,7 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
     if (opened.current) setGlide(true);
     opened.current = true;
     setFree(null);
+    setFrom(null);
   }, [spot, full, !!wide]);
 
   const holding = useRef(wide), hidden = useRef(behind);
@@ -152,15 +160,16 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
       by: (part, covered) => {
         const v = now.current;
         // A page that is not there yet has steps nobody knows of, and must not be passed unseen
-        if (wide && !v) return ready === "loading";
+        if (wide && !v) return part > 0 && ready === "loading";
         if (!wide || !v) return false;
-        const { top, bottom } = covered ? behind() : { top: 0, bottom: 0 }, y = lower({ ...v, y: v.y - top }, { w: innerWidth, h: Math.max(1, innerHeight - top - bottom) }, part);
+        const over = behind(), y = lower(v, screenSize(), part, over, covered ? over : { top: 0, bottom: 0 });
         if (y === null) return false;
-        now.current = { ...v, y: y + top };
+        now.current = { ...v, y };
         setGlide(true);
-        setFree({ x: v.x, y: y + top, scale: v.scale });
+        setFree({ x: v.x, y, scale: v.scale });
         return true;
       },
+      start: () => { setGlide(true); setFree(null); setFrom(null); },
     };
   });
 

@@ -232,7 +232,11 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   };
   const end = () => { setEnded(true); if (!silent) forgetEarly(comic.id); done.current = finished.current = true; keeper.current?.finish(); };
   /** Goes to a page, wherever pages are scrolled too. */
-  const show = (to: Spot, read = true) => { move(to, read); roll.current?.go(to); };
+  const show = (to: Spot, read = true) => {
+    move(to, read);
+    roll.current?.go(to);
+    if (wide && to.page === at.page) staged.current?.start();
+  };
   /** Hides the controls, unless the keyboard is in them. Says whether they stay. */
   const hush = () => {
     settle();
@@ -240,8 +244,8 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
     setMenu(false);
     return false;
   };
-  const step = (forward: boolean) => {
-    const covered = hush();
+  const step = (forward: boolean, /** Whether the controls stay, as it was one of them. */ stay = false) => {
+    const covered = hush() || stay;
     if (ended) {
       if (!forward) { setEnded(false); roll.current?.up(); }
       return;
@@ -435,8 +439,8 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
         )}
       </div>
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={clicked} style={{ direction: rtl ? "rtl" : "ltr" }}>
-        <button class="button turn" onClick={() => { step(false); setMenu(true); }} disabled={!first && !wide && (two || scroll || !panel)}><Turn name={t("Back")} left={!rtl} /></button>
-        <button class="button turn" onClick={() => { step(true); setMenu(true); }}><Turn name={t("Next")} left={rtl} /></button>
+        <button class="button turn" onClick={() => { step(false, true); setMenu(true); }} disabled={!first && !wide && (two || scroll || !panel)}><Turn name={t("Back")} left={!rtl} /></button>
+        <button class="button turn" onClick={() => { step(true, true); setMenu(true); }}><Turn name={t("Next")} left={rtl} /></button>
         <span class="slide"><input type="range" min={0} max={pages.length - 1} value={at.page} aria-label={t("Page")} aria-valuetext={t("Page {{number}}", { number: String(at.page + 1) })}
           onInput={(e) => { setEnded(false); show({ page: Number(e.currentTarget.value), panel: 0 }, false); }}
           onPointerUp={() => root.current?.focus()} />

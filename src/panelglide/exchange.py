@@ -533,7 +533,7 @@ class Exchange:
         was = None
         for _ in range(TRIES):      # the worker can finish it at this moment, or a scan find another file
             now = self.store.comic(comic["id"])
-            if not now or now["missing"] or now["fingerprint"] != comic["fingerprint"]:
+            if not now or now["missing"] or now["magazine"] or now["fingerprint"] != comic["fingerprint"]:
                 break
             plan = self.plan(now, one, how, was=was)
             if turn and one.direction != now["direction"] and plan["matched"]:

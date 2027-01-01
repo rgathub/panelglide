@@ -220,3 +220,45 @@ def test_an_epub_that_is_the_same_file_stays_a_comic(client, store, library, goo
         db.execute("UPDATE comics SET magazine=1 WHERE id=?", (other,))
         scanning._set_kind(db, other, {"kind": "comic"}, None)
         assert not db.execute("SELECT magazine FROM comics WHERE id=?", (other,)).fetchone()[0]
+
+
+def test_a_file_it_had_before_says_nothing_later(client, store, library, good):
+    path = library / store.comic(good)["path"]
+    first = path.read_bytes()
+    say(client, good, "magazine")
+    make_comic(path, pages=3, colour=5)
+    scan(store, library.parent)
+    say(client, good, "comic")
+    path.write_bytes(first)
+    scan(store, library.parent)
+    assert not store.comic(good)["magazine"]
+    with store.db() as db:
+        assert not db.execute("SELECT 1 FROM magazines").fetchone()
+
+
+def test_a_file_that_others_have_makes_them_magazines_at_once(client, store, library, good):
+    """As when the admin says it of one of them."""
+    make_comic(library / "Plain.cbz", pages=3, colour=99)
+    scan(store, library.parent)
+    plain = by_title(client)["Plain"]["id"]
+    say(client, good, "magazine")
+    assert not store.comic(plain)["magazine"]
+    shutil.copyfile(library / "Plain.cbz", library / store.comic(good)["path"])
+    scan(store, library.parent)
+    assert store.comic(good)["magazine"] and store.comic(plain)["magazine"]
+
+
+def test_nothing_waits_for_one_that_was_marked_meanwhile(client, store, good):
+    store.set_finding(True)
+    finish(store, good)
+    store.set_finding(False)
+    with store.db() as db:      # after whoever asks has looked at it
+        db.execute("UPDATE comics SET magazine=1 WHERE id=?", (good,))
+        db.execute("INSERT OR REPLACE INTO settings VALUES (?, 'true')", (f"asked:{good}",))
+    store.retry(good)
+    assert store.comic(good)["state"] == "done"
+    with store.db() as db:
+        db.execute("UPDATE comics SET state='queued' WHERE id=?", (good,))
+    assert not store.wanted()
+    before = {**dict(store.comic(good)), "magazine": 0}
+    assert not store.take_panels(before, {"done": False, "whole": True, "pages": {}, "names": [], "fixes": {}, "again": {}, "finder": "pair-1"})

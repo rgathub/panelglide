@@ -40,3 +40,26 @@ test("one that was dragged past its edge comes back", () => {
   expect(down({ ...at, y: 200 }, screen, STEP)).toBe(-340);
   expect(down({ ...at, y: -700 }, screen, STEP)).toBeNull();
 });
+
+test("what was behind the controls is seen before the page is turned", () => {
+  const screen = { w: 800, h: 600 }, over = { top: 60, bottom: 40 }, at = { ...across(PAGE, screen, PLAIN), y: 60 };
+  // They stay: each step is .9 of the 500 that are free, and the end is above them
+  const first = down(at, screen, STEP, over)!, second = down({ ...at, y: first }, screen, STEP, over)!;
+  expect([first, second]).toEqual([-390, 600 - 40 - 1120]);
+  expect(down({ ...at, y: second }, screen, STEP, over)).toBeNull();
+  expect(down({ ...at, y: second }, screen, -STEP, over)).toBe(-110);
+  // They go: the line at .9 of what was free is at the top of the screen
+  const open = { top: 0, bottom: 0 };
+  expect(down(at, screen, STEP, over, open)).toBe(-450);
+  expect(down({ ...at, y: -500 }, screen, STEP, over, open)).toBe(600 - 1120);
+  // One that fits on the screen, but not between them
+  const fits = { ...at, h: 560, y: 60 };
+  expect(down(fits, screen, STEP, over, open)).toBe(20);
+  expect(down(fits, screen, STEP, over)).toBe(0);
+});
+
+test("the same lines stay when the screen changes", () => {
+  expect(across(PAGE, { w: 800, h: 600 }, PLAIN, true, 0.25).y).toBe(-280);
+  expect(across(PAGE, { w: 400, h: 200 }, PLAIN, true, 0.25).y).toBe(-140);
+  expect(across(PAGE, { w: 800, h: 600 }, PLAIN, false, 0.9).y).toBe(-520);
+});

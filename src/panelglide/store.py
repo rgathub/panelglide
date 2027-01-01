@@ -535,7 +535,7 @@ class Store:
         with self.db() as db:
             # From the few settings, not from all the comics: this runs every second
             asked = db.execute("SELECT 1 FROM settings s JOIN comics c ON c.id=substr(s.key, 7) JOIN libraries l ON l.id=c.library "
-                               "WHERE s.key>='asked:' AND s.key<'asked;' AND c.state='queued' AND c.missing=0 AND l.removed=0").fetchone()
+                               "WHERE s.key>='asked:' AND s.key<'asked;' AND c.state='queued' AND c.magazine=0 AND c.missing=0 AND l.removed=0").fetchone()
         return asked is not None or self.finding()
 
     def asked(self, comic_id):
@@ -668,7 +668,7 @@ class Store:
             if db.execute("SELECT 1 FROM comics WHERE id=? AND state='done'", (comic_id,)).fetchone():
                 self.drop_given(comic_id)       # all pages are looked at now. After a failure, those that wait are still to be used
             db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0 "
-                       "WHERE id=? AND kind='comic' AND state IN ('failed','done')", (comic_id,))
+                       "WHERE id=? AND kind='comic' AND magazine=0 AND state IN ('failed','done')", (comic_id,))
 
     def bump(self, comic_id):
         with self.db() as db:
@@ -1676,7 +1676,7 @@ class Store:
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             for one in old:
-                asked += db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, priority=-1 WHERE id=? AND state='done' "
+                asked += db.execute("UPDATE comics SET state='queued', attempts=0, error='', pages_done=0, priority=-1 WHERE id=? AND state='done' AND magazine=0 "
                                     "RETURNING 'asked:' || id", (one["id"],)).fetchall()
             db.executemany("INSERT OR REPLACE INTO settings VALUES (?, 'true')", asked)
         return len(asked)
@@ -1706,7 +1706,7 @@ class Store:
         with CORRECTING, self.db() as db:
             db.execute("BEGIN IMMEDIATE")       # the worker is another process, and saves before or after all of this
             now = db.execute("SELECT * FROM comics WHERE id=?", (key,)).fetchone()
-            if not now or now["missing"] or any(now[k] != comic[k] for k in ("size", "mtime", "fingerprint", "direction", "state")):
+            if not now or now["missing"] or any(now[k] != comic[k] for k in ("size", "mtime", "fingerprint", "direction", "state", "magazine")):
                 return False
             before = {p["name"]: p for p in self.read_panels(key)["pages"]} if plan["done"] else {}
             pages = [plan["pages"].get(n) or before.get(n) for n in plan["names"]]

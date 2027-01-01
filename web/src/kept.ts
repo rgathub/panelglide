@@ -3,7 +3,7 @@ import { t } from "./i18n";
 import { useEffect, useState } from "preact/hooks";
 import { actingAs, api, coverUrl, pageUrl, Refused, refusedWith, track, unreachable } from "./api";
 import { type Job, overlay, Queue, QUEUE, dayOf } from "./queue";
-import { widthFor } from "./reader/width";
+import { sharpFor, widestOf, widthFor } from "./reader/width";
 import type { Contents } from "./book";
 import { unshown } from "./text";
 import type { Light, Me, OpenComic } from "./types";
@@ -155,7 +155,7 @@ async function download(id: string, me: Me) {
     let bytes = 0;
     const book = comic.kind === "book", pictures = new Map<string, string>();
     const files = [[coverUrl(comic, 800), "cover"], ...(book ? [[`/api/${pathOf(id)}/contents`, "contents"]] : []),
-      ...comic.pages.map((p, i) => (book ? [`/api/${pathOf(id)}/chapters/${i}`, `chapters/${i}`] : [pageUrl(comic, i, widthFor(p, false)), `pages/${i}`]))] as [string, string][];
+      ...comic.pages.map((p, i) => (book ? [`/api/${pathOf(id)}/chapters/${i}`, `chapters/${i}`] : [pageUrl(comic, i, comic.magazine ? sharpFor(p, widestOf()) : widthFor(p, false)), `pages/${i}`]))] as [string, string][];
     state.of = files.length;
     const load = async () => {
       for (let next = files.shift(); next; next = files.shift()) {

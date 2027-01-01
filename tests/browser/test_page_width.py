@@ -167,3 +167,44 @@ def test_what_is_behind_the_controls_is_shown_first(page, server, magazine):
     assert abs(top + 1467 - lower["y"]) <= 2
     page.keyboard.press("Enter")
     expect(page.locator(".where")).to_have_text("Page 2 of 3")
+
+
+def test_the_buttons_leave_nothing_out(page, server, magazine):
+    """The controls stay with them, so less of the page is seen at a time."""
+    page.set_viewport_size({"width": 844, "height": 390})
+    read(page, server, "Monthly")
+    seen, high = [], 844 * 1200 / 900
+    for _ in range(12):
+        _, top, _ = frame(page)
+        upper, lower = (page.locator(f".controls.{one}").bounding_box() for one in ("upper", "lower"))
+        seen.append((upper["y"] + upper["height"] - top, lower["y"] - top))
+        page.get_by_role("button", name="Next", exact=True).click()
+        if page.locator(".where").inner_text() == "Page 2 of 3":
+            break
+    assert seen[0][0] <= 2 and seen[-1][1] >= high - 2
+    assert all(after[0] <= before[1] for before, after in zip(seen, seen[1:]))
+
+
+def test_the_place_on_the_page_stays_when_the_screen_changes(page, server, magazine):
+    read(page, server, "Monthly")
+    hush(page)
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    assert frame(page) == (170, -172, 1100)
+    page.set_viewport_size({"width": 1440, "height": 700})
+    assert frame(page) == (170, -172, 1100)
+    page.set_viewport_size({"width": 550, "height": 500})
+    assert frame(page) == (0, -86, 550)
+    page.keyboard.press("Home")
+    assert frame(page) == (0, 0, 550)
+
+
+def test_one_can_go_back_while_a_page_loads(page, server, magazine):
+    page.route("**/pages/1?*", lambda route: None)
+    read(page, server, "Monthly")
+    hush(page)
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".where")).to_have_text("Page 2 of 3")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator(".where")).to_have_text("Page 1 of 3")
