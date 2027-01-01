@@ -73,9 +73,16 @@ class Layout:
             return found
         except OSError as e:
             return {**found, "state": "wrong", "problem": f"{NAME} cannot be read: {e.strerror or e}"}
-        if abs(time.time() - stat.st_mtime) < COPYING:
+        if self.arriving():
             return {**found, "state": "wrong", "problem": f"{NAME} is not complete, or is still being copied"}
         return {**found, "state": "wrong", "problem": f"{NAME} in the models folder is not the version that PanelGlide needs"}
+
+    def arriving(self):
+        """Whether the file changed a moment ago, so that it may not be complete yet."""
+        try:
+            return abs(time.time() - self.file().stat().st_mtime) < COPYING
+        except OSError:
+            return False
 
     def ready(self):
         return self.state()["state"] == "ready"
