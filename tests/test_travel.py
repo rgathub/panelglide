@@ -7,7 +7,7 @@ from helpers import give, rows, sign_in
 from panelglide.store import Store
 
 GOOD, OTHER = "Good, Vol. 1", "Other Vol. 3"
-SETTINGS = {"shelves": "midnight", "follow": True, "day": "daylight", "night": "midnight", "view": "scroll", "magazines": "two", "strips": None,
+SETTINGS = {"shelves": "midnight", "follow": True, "day": "daylight", "night": "midnight", "view": "scroll", "magazines": "two", "columns": False, "strips": None,
             "book": {"font": "lora", "align": "start", "lines": "normal", "margins": "wide", "paper": "sepia", "flow": "pages"}}
 LOOK = {"name": "Mine", "background": "#262b34", "text": "#eeebe3", "accent": "#8fd0ea", "shelf": "#3d4654"}
 
@@ -38,7 +38,7 @@ def test_only_what_was_sent_changes(client):
     assert client.put("/api/me/settings", json={"shelves": None}).status_code == 422
 
 
-@pytest.mark.parametrize("change", [{"view": "sideways"}, {"view": "width"}, {"magazines": "panels"}, {"shelves": "url(x)"}, {"shelves": "x" * 41}, {"strips": "two"}, {"book": {**SETTINGS["book"], "font": "comic sans"}}, {"css": "x"}])
+@pytest.mark.parametrize("change", [{"view": "sideways"}, {"view": "width"}, {"magazines": "panels"}, {"columns": "sideways"}, {"shelves": "url(x)"}, {"shelves": "x" * 41}, {"strips": "two"}, {"book": {**SETTINGS["book"], "font": "comic sans"}}, {"css": "x"}])
 def test_only_known_settings_are_kept(client, change):
     sign_in(client)
     assert client.put("/api/me/settings", json={**SETTINGS, **change}).status_code == 422

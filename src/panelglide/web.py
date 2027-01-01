@@ -17,6 +17,7 @@ from .busy import Busy
 from .contents import Finder
 from .exchange import Exchange
 from .guard import Ended, Measured, guard
+from .layout import Layout
 from .libraries import Folders
 from .lookup import Lookup
 from .match import Providers
@@ -54,9 +55,10 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
     trash = Trash(store, folders, scanner, uploads.finishing)
     trash.tidy()
     finder = Finder(store, folders)
+    layout = Layout(scanner.finders.folder)
     checks = guard(store, uploads)
     app = FastAPI(title="PanelGlide", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(audit.watch)])
-    app.state.library, app.state.trash, app.state.store = folders.mount, trash, store
+    app.state.library, app.state.trash, app.state.store, app.state.layout = folders.mount, trash, store, layout
 
     def may_send_much(request):
         """Whoever is signed in, and an admin key, which can upload."""
@@ -147,7 +149,7 @@ def create_app(store, library, password=None, cache_bytes=5 * 1024 ** 3, scanner
         if not tongues.delete(code):
             raise HTTPException(404, "There is no such language")
 
-    parts = routes.Parts(**checks, store=store, folders=folders, cache=cache, scanner=scanner, uploads=uploads, exchange=Exchange(store, folders), trash=trash, finder=finder,
+    parts = routes.Parts(**checks, store=store, folders=folders, cache=cache, scanner=scanner, layout=layout, uploads=uploads, exchange=Exchange(store, folders), trash=trash, finder=finder,
                                  people=people, tongues=tongues, updates=updates, providers=providers, lookup=lookup)
     routes.add(app, parts)
     apps.add(app, parts)

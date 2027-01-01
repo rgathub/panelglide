@@ -1,0 +1,98 @@
+import { describe, expect, test } from "vitest";
+import { again, guided, ROOM, route, WIDEST_COLUMN } from "./down";
+import { back, frame, MAX_SCALE, next, type Size } from "./steps";
+import type { Box, Page, Piece } from "./types";
+
+const PAGE = { w: 1000, h: 1400 }, PHONE = { w: 390, h: 844 }, TURNED = { w: 844, h: 390 }, DESK = { w: 1440, h: 860 };
+const LEFT: Piece = { x: .08, y: .1, w: .4, h: .8, text: true }, RIGHT: Piece = { x: .52, y: .1, w: .4, h: .8, text: true };
+/** Of the screen: left, right, top and bottom of a box. */
+const shown = (page: Size, box: Box, screen: Size) => {
+  const f = frame(page, box, screen), w = f.w * f.scale, h = f.h * f.scale;
+  return { left: f.x + box.x * w, right: f.x + (box.x + box.w) * w, top: f.y + box.y * h, bottom: f.y + (box.y + box.h) * h };
+};
+
+describe("two columns", () => {
+  test.each([["a phone", PHONE], ["a phone on its side", TURNED], ["a desktop", DESK]])("are gone down without a gap on %s", (_, screen) => {
+    const steps = route(PAGE, [LEFT, RIGHT], screen);
+    for (const piece of [LEFT, RIGHT]) {
+      const mine = steps.filter((s) => s.x === piece.x);
+      expect(mine.length).toBeGreaterThan(1);
+      expect(mine[0]!.y).toBe(piece.y);
+      expect(mine.at(-1)!.y + mine.at(-1)!.h).toBeCloseTo(piece.y + piece.h);
+      mine.slice(1).forEach((s, i) => {
+        const before = mine[i]!, seen = (before.y + before.h - s.y) / s.h;
+        expect(seen).toBeGreaterThan(.099);
+        if (i < mine.length - 2) expect(seen).toBeCloseTo(.1);
+      });
+      for (const s of mine) {
+        const on = shown(PAGE, s, screen);
+        expect(on.left).toBeGreaterThanOrEqual(0);
+        expect(on.right).toBeLessThanOrEqual(screen.w);
+        expect(on.top).toBeGreaterThanOrEqual(0);
+        expect(on.bottom).toBeLessThanOrEqual(screen.h);
+      }
+    }
+    expect(steps.map((s) => s.x)).toEqual([...steps.map((s) => s.x)].sort());     // all of the left one first
+  });
+
+  test("fill a phone, and are no wider than is good to read on a desktop", () => {
+    const wide = (screen: Size) => { const on = shown(PAGE, route(PAGE, [LEFT], screen)[0]!, screen); return on.right - on.left; };
+    expect(wide(PHONE)).toBeCloseTo(390 * ROOM.w);
+    expect(wide(DESK)).toBeCloseTo(WIDEST_COLUMN);
+  });
+});
+
+test("a title over a picture is one step", () => {
+  const steps = route(PAGE, [{ x: .1, y: .05, w: .8, h: .06 }, { x: .1, y: .13, w: .8, h: .3 }], PHONE);
+  expect(steps).toHaveLength(1);
+  expect(steps[0]).toMatchObject({ x: .1, y: .05, w: .8 });
+  expect(steps[0]!.h).toBeCloseTo(.38);
+});
+
+test("pieces beside each other, or that do not fit together, are steps of their own", () => {
+  const beside = route(PAGE, [{ x: .1, y: .1, w: .35, h: .1 }, { x: .55, y: .1, w: .35, h: .1 }], PHONE);
+  expect(beside).toHaveLength(2);
+  expect(route(PAGE, [{ x: .1, y: .02, w: .8, h: .45 }, { x: .1, y: .5, w: .8, h: .45 }], DESK).length).toBeGreaterThan(1);
+});
+
+test("a caption is enlarged no more than the text", () => {
+  const steps = route(PAGE, [LEFT, { x: .6, y: .2, w: .1, h: .03, text: true }], PHONE);
+  expect(steps.at(-1)!.scale).toBe(steps[0]!.scale);
+  expect(route(PAGE, [{ x: .6, y: .2, w: .05, h: .03, text: true }], PHONE)[0]!.scale).toBe(MAX_SCALE);      // where there is no text to go by
+});
+
+test.each([["one wide column", PAGE], ["a spread", { w: 2000, h: 1400 }]])("%s is never smaller than the whole page, nor larger than five times", (_, page) => {
+  for (const screen of [PHONE, TURNED, DESK]) for (const w of [.02, .2, .96]) {
+    for (const s of route(page, [{ x: .02, y: .05, w, h: .9, text: true }], screen)) {
+      expect(s.scale).toBeGreaterThanOrEqual(1);
+      expect(s.scale).toBeLessThanOrEqual(MAX_SCALE);
+    }
+  }
+});
+
+test("no pieces, no steps", () => expect(route(PAGE, [], PHONE)).toEqual([]));
+
+test("the same lines are on the screen after it was turned", () => {
+  const upright = route(PAGE, [LEFT, RIGHT], PHONE), turned = route(PAGE, [LEFT, RIGHT], TURNED);
+  for (const [from, to] of [[upright, turned], [turned, upright]] as const) for (const before of from) {
+    const now = to[again(to, before)]!;
+    expect(now.x).toBe(before.x);
+    expect(now.y).toBeLessThanOrEqual(before.y + .001);
+    expect(now.y + now.h).toBeGreaterThan(before.y);
+  }
+});
+
+test("steps go through both columns, over a page without them, panel to panel, and back", () => {
+  const box = { x: 0, y: 0, w: 1, h: .5 }, base = { width: 1000, height: 1400, mode: "full" as const, panels: [] };
+  const pages: Page[] = guided([{ name: "a", ...base, flow: "columns", boxes: [LEFT, RIGHT] }, { name: "b", ...base, flow: "", boxes: [] },
+    { name: "c", ...base, flow: "panels", boxes: [box, { ...box, y: .5 }] }, { name: "d" }], PHONE);
+  const many = pages[0]!.panels!.length;
+  expect(many).toBeGreaterThan(2);
+  expect(pages.slice(1).map((p) => p.mode)).toEqual(["full", "panels", "full"]);
+  const way = [{ page: 0, panel: 0 }];
+  for (let at = next(pages, way[0]!, "panels"); at !== "end"; at = next(pages, at, "panels")) way.push(at);
+  expect(way).toHaveLength(many + 1 + 2 + 1);
+  const home = [way.at(-1)!];
+  while (home.length < way.length) home.push(back(pages, home.at(-1)!, "panels"));
+  expect(home.reverse()).toEqual(way);
+});

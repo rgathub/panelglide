@@ -964,3 +964,7 @@ body.windowed { overflow: hidden; }
 .titled { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 @media (max-width: 720px), (max-height: 520px) { .bar.of-library .to-file { display: none; } }
 .key-code { margin: 0 0 16px; } .key-code svg { display: block; width: min(240px, 100%); height: auto; margin-bottom: 8px; }
+
+/* Columns in magazines: its model, then a row for each library */
+.model { display: grid; gap: 8px; justify-items: start; margin: 12px 0 16px; }
+.model p { margin: 0; } .model small { max-width: 70ch; color: var(--soft); } .model a { text-decoration: underline; }

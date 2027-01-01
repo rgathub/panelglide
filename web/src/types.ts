@@ -2,7 +2,9 @@ import type { Own as Look } from "./looks";
 import type { Opening } from "./settings";
 import type { Traveled } from "./travel";
 export type Direction = "ltr" | "rtl";
-export type Box = { x: number; y: number; w: number; h: number };
+export type Box = { x: number; y: number; w: number; h: number; /** How large it is shown, where that does not follow from its size. */ scale?: number };
+/** A piece of a magazine’s page between its gaps, such as a column. */
+export type Piece = Box & { text?: boolean };
 export type Spot = { page: number; panel: number; /** Of a book: how far in all its text, from 0 to 1. */ share?: number | null; /** And the last paragraph that begins on the screen. */ upto?: number; /** Kept in place of having finished by closing it near the end. */ undo?: boolean };
 
 export type Comic = {
@@ -27,8 +29,11 @@ export type Shelf = { name: string; comics: (Comic & { stop?: Stop })[] };
 /** A page of a comic that is not processed yet has only a name. */
 export type Page = { name: string; width?: number; height?: number; mode?: "panels" | "full"; panels?: Box[]; corrected?: boolean;
   /** Boxes found on a page that is shown whole because they are unsure. */
-  maybe?: Box[] };
+  maybe?: Box[];
+  /** In a magazine: what guides through the page, and its columns or panels in order. "" where nothing does. */
+  flow?: "columns" | "panels" | ""; boxes?: Piece[] };
 export type OpenComic = Comic & { isbn: string; /** Its numbers elsewhere, such as at Goodreads. */ ids?: Record<string, string>; web?: string; /** Of issues in its series. */ count?: number; /** Its place in each story arc. */ arc_numbers?: Record<string, string>; /** Of the file. */ version: string; /** Its file came through the browser, so it can be deleted. */ uploaded: boolean; description: string; /** What each author did, by name, from ComicInfo.xml. */ roles: Record<string, string[]>; pages: Page[]; next: string | null; bookmarks: Mark[]; highlights: Light[];
+  /** How far its columns are. Null for what is no magazine, and where nobody wants them. */ guided?: { state: "waiting" | "processing" | "done" | "failed"; done: number; count: number; error: string } | null;
   /** Its panels are looked for: in its library, or because someone asked for this one. */ finding: boolean; /** Why the panel finder did not start, for those who may fix panels. */ finder_problem: string | null };
 /** A bookmark of this user. */
 export type Mark = Spot & { note: string; created: number };
@@ -144,11 +149,15 @@ export type Year = {
 export type Status = {
   /** `running` while panels are looked for in it. */
   /** `sure`: how sure the finder must be of a page to split it, in percent. `older`: comics that another finder did, or an older version of this one. `later`: those that a Rescan without panels found. */
-  libraries: { id: string; name: string; running: boolean; sure: number; older: number; later: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean; /** Its comics wait for its folder, which is not there. */ away?: boolean; /** It is scanned after another library. */ in_line: boolean; /** For the admin. */ error: string | null }[];
+  libraries: { id: string; name: string; running: boolean; sure: number; older: number; later: number; counts: Partial<Record<Comic["state"], number>>; missing: number; scanning: boolean;
+    /** Its magazines: whether columns are looked for, how many have them, and how sure PanelGlide’s own model must be of a comic page in them. */ guided: { running: boolean; done: number; count: number; sure: number }; /** Its comics wait for its folder, which is not there. */ away?: boolean; /** It is scanned after another library. */ in_line: boolean; /** For the admin. */ error: string | null }[];
   /** The one comic that is worked on now, of all libraries. */
   current: (Pick<Comic, "id" | "title" | "page_count" | "pages_done"> & { library: string }) | null; pages_per_minute: number | null;
   worker: { device?: string; warning?: string } | null;
+  /** The same for the model that finds columns in magazines. */ guide: { device?: string; warning?: string } | null;
   /** How low and high `sure` can be set for the chosen finder. */ least: number; most: number;
   /** For the admin. `missing`: model files that are not in the models folder. `with_app`: its model comes with the app. */
   finders: { id: "own" | "pair"; chosen: boolean; missing: string[]; with_app: boolean }[] | null;
 };
+/** The optional model for magazines. `done` and `size` in bytes. */
+export type Layout = { state: "missing" | "downloading" | "ready" | "wrong"; done: number; size: number; /** Whether the models folder can be written to. */ writable: boolean; problem: string };

@@ -1,0 +1,65 @@
+/** Columns, the view that goes down each column of a magazine: from its pieces in reading order to what each step shows on this screen. */
+import { STEP } from "./across";
+import { frame, MAX_SCALE, panelNear, type Size } from "./steps";
+import type { Box, OpenComic, Page, Piece } from "./types";
+
+/** On a large screen a column is no wider than this, or its lines are too long to follow. */
+export const WIDEST_COLUMN = 700;
+/** How much of the screen a step can fill, as with panels. */
+export const ROOM = { w: 0.95, h: 0.93 };
+/** A text piece at least this high is a column, whose zoom smaller ones do not go over. */
+const COLUMN = 0.15;
+const SPARE = 0.01;
+
+/** The box around both. */
+function around(a: Box, b: Box): Box {
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
+const below = (a: Box, b: Box) => b.y >= a.y + a.h - SPARE && Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) >= Math.min(a.w, b.w) / 2;
+
+/** What each step on this page shows, with its scale. A piece that is higher than the screen is gone down, and small ones below each other are one step. */
+export function route(page: Size, pieces: Piece[], screen: Size): Box[] {
+  const fit = frame(page, null, screen), filling = (p: Piece) => Math.min(ROOM.w * screen.w, WIDEST_COLUMN) / (p.w * fit.w);
+  const text = pieces.filter((p) => p.text && p.h >= COLUMN).map(filling), most = Math.min(MAX_SCALE, text.length ? Math.max(...text) : MAX_SCALE);
+  /** How much of the page is seen at once. */
+  const seen = (scale: number) => ({ w: (ROOM.w * screen.w) / (fit.w * scale), h: (ROOM.h * screen.h) / (fit.h * scale) });
+  const steps: (Box & { scale: number })[] = [];
+  let last: (Box & { scale: number }) | null = null;       // one that others can join
+  for (const piece of pieces) {
+    const { x, y, w, h } = piece, scale = Math.max(1, Math.min(most, filling(piece))), high = seen(scale).h;
+    if (h > high + 1e-6) {
+      const windows = Math.ceil((h - high) / (STEP * high) - 1e-6) + 1;
+      for (let i = 0; i < windows; i++) steps.push({ x, y: i < windows - 1 ? y + i * STEP * high : y + h - high, w, h: high, scale });
+      last = null;
+      continue;
+    }
+    if (last && below(last, piece)) {
+      const both: Box & { scale: number } = { ...around(last, piece), scale: Math.min(last.scale, scale) }, room = seen(both.scale);
+      if (both.h <= room.h + 1e-6 && both.w <= room.w + 1e-6) {
+        steps[steps.length - 1] = last = both;
+        continue;
+      }
+    }
+    steps.push(last = { x, y, w, h, scale });
+  }
+  return steps;
+}
+
+/** The step that shows the top of what was on the screen, after the screen changed. */
+export function again(steps: Box[], before: Box): number {
+  const x = before.x + before.w / 2, y = before.y + 1e-6;
+  const at = steps.findLastIndex((s) => s.x <= x && x <= s.x + s.w && s.y <= y && y < s.y + s.h);
+  return at >= 0 ? at : panelNear(steps, x, y);
+}
+
+/** Whether there is anything to go down, or panel to panel, in this magazine. */
+export const hasColumns = (comic: OpenComic) => !!comic.magazine && comic.pages.some((p) => p.flow);
+
+/** The pages as the reader takes them in this view: the steps down a column are its panels. */
+export function guided(pages: Page[], screen: Size): Page[] {
+  return pages.map((p) => {
+    const steps = !p.width || !p.height || !p.boxes?.length ? [] : p.flow === "columns" ? route({ w: p.width, h: p.height }, p.boxes, screen) : p.flow === "panels" ? p.boxes : [];
+    return { ...p, mode: steps.length ? "panels" : "full", panels: steps };
+  });
+}

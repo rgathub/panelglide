@@ -36,8 +36,8 @@ class Cannot(Exception):
 class Layout:
     """The file in the models folder, and its download, of which there is one at a time."""
 
-    def __init__(self, folder, source=SOURCE, download=fetch.download):
-        self.folder, self.source, self.download = Path(folder), source, download
+    def __init__(self, folder, source=None, download=None):
+        self.folder, self.source, self.download = Path(folder), source or SOURCE, download or fetch.download
         self._lock, self._stop, self._thread = threading.Lock(), threading.Event(), None
         self._done, self._problem, self._checked = 0, "", None
 

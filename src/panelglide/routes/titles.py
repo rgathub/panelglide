@@ -41,7 +41,8 @@ def add(app, parts):
     def open_comic(comic=Depends(readable), me=Depends(user)):
         """Opening a comic that is still waiting moves it to the front of the queue."""
         store.bump(comic["id"])
-        found = store.ready_pages(comic["id"])
+        store.bump_columns(comic["id"])
+        found = store.guided_pages(comic) or store.ready_pages(comic["id"])
         if comic["kind"] == "book":
             found = [{"name": str(n + 1)} for n in range(comic["page_count"])]
         try:
@@ -67,7 +68,7 @@ def add(app, parts):
         more = json.loads(comic["more"]) if comic["more"] else {}
         return {**entry, **more, "isbn": comic["isbn"], "finding": bool(store.finds(comic)),
                 "finder_problem": stopped, "roles": roles, "description": comic["description"], "version": comic["fingerprint"], "uploaded": bool(comic["uploaded"]), "pages": pages,
-                "bookmarks": store.bookmarks(me["id"], comic["id"]), "highlights": store.highlights(me["id"], comic["id"]),
+                "guided": store.columns_state(comic), "bookmarks": store.bookmarks(me["id"], comic["id"]), "highlights": store.highlights(me["id"], comic["id"]),
                 "next": following(everything, comic["id"])}
 
     @app.get("/api/comics/{comic_id}/pages/{number}", dependencies=private)
