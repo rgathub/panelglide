@@ -185,7 +185,7 @@ class AllDetails(BaseModel):
     age: int | None = Field(description="For what age it is, as set here or as the file says: 0, 10, 13, 17 or 18")
     age_set: bool = Field(description="Whether that was set here")
     access_tags: list[str] = Field(description="The ids of its access tags")
-    panels: str | None = Field(description="Whether its panels are `waiting`, `working`, `done` or `failed`. Null for a book")
+    panels: str | None = Field(description="Whether its panels are `waiting`, `working`, `done` or `failed`. Null for a book or a magazine")
     error: str | None = Field(description="Why the panels could not be found")
     match: MatchedWith | None = Field(description="Where its details were looked up the last time. Null if they were not, or if that is not known")
 

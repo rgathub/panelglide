@@ -7696,7 +7696,7 @@
               }
             ],
             "title": "Panels",
-            "description": "Whether its panels are `waiting`, `working`, `done` or `failed`. Null for a book"
+            "description": "Whether its panels are `waiting`, `working`, `done` or `failed`. Null for a book or a magazine"
           },
           "error": {
             "anyOf": [

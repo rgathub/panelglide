@@ -4,9 +4,11 @@
 
 ## [2.1.4] - 2027-01-01
 
+The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v43.db` in `/data`. The first scan after the update reads every title once, so it takes longer in a large library.
+
 Added:
 
-- A CBZ or CBR can be a magazine. No panels are looked for in it, and it opens in a view of its own, Page width: the page is as wide as the screen, and each step goes down by nearly a screen. A zoom by hand stays from page to page there, which helps on a phone. The admin says so in Edit details, or for many at once with Select, then Kind. Settings, Reading has "Open magazines in".
+- A CBZ or CBR can be a magazine. No panels are looked for in it, and it opens in a view of its own, Page width: the page is as wide as the screen, up to a width that is good to read, and each step goes down by nearly a screen. A zoom by hand stays from page to page there, which helps on a phone. The admin says so in Edit details, or for many at once with Select, then Kind. Settings, Reading has "Open magazines in".
 - The library has a filter for magazines, and the stats and the list as CSV tell them apart.
 - In the API: `magazine` on each title and as a filter, and `"kind": "magazine"` for `PUT /api/v1/comics/{comic_id}/kind`. The `kind` of a magazine stays `comic`.
 
