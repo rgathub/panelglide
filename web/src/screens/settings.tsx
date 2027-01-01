@@ -8,7 +8,7 @@ import { heard } from "../heard";
 import { useMe } from "../me";
 import { replace, to, useScroll } from "../route";
 import { Say } from "../say";
-import { OPENINGS, openStrips, remember, settings, type Settings } from "../settings";
+import { MAGAZINES, OPENINGS, openStrips, remember, settings, type Settings } from "../settings";
 import { setApart, share } from "../travel";
 import { LookUpAuthors } from "./author";
 import { Looks } from "./look";
@@ -191,7 +191,7 @@ function PanelFinder() {
       <ul class="rows finder">
         {s?.libraries.map((l) => {
           const total = Object.values(l.counts).reduce((x, y) => x + y, 0), done = l.counts.done ?? 0, waits = l.running ? l.later : 0, left = total - done - (l.counts.failed ?? 0) - waits, current = s.current?.library === l.id ? s.current : null;
-          const books = !total && !l.missing && comics.some((c) => c.library === l.id && c.kind === "book");
+          const books = !total && !l.missing && comics.some((c) => c.library === l.id && (c.kind === "book" || c.magazine));
           const doing = current ? t("{{title}}: page {{page}} of {{pages}}.", { title: current.title, page: current.pages_done, pages: current.page_count || "?" })
             : !l.running ? (!left ? t("Off, so new comics get no panels.") : t("Off, {{count}} comics without panels.", { count: left }))
             : !left ? (total && !waits && !l.scanning ? t("Nothing left to do.") : "") : s.current ? t("Waiting for another library.") : me.admin ? t("Getting ready.") : t("Waiting for its turn.");
@@ -203,7 +203,7 @@ function PanelFinder() {
             <li key={l.id} role="group" aria-label={l.name}>
               <span>
                 {l.name}
-                <small aria-live="polite">{[total ? t("{{done}} of {{count}} comics done.", { done, count: total }) : l.missing ? t("No comics here now.") : books ? t("Only books, which need no panels.") : !l.scanning && t("No comics yet."), !books && doing, !!waits && (me.admin ? t("{{count}} comics wait until you press Rescan.", { count: waits }) : t("{{count}} comics wait until the admin presses Rescan.", { count: waits }))].filter(Boolean).join(" ")}{!!l.missing && <> <Say text="<a>{{count}} files missing</a>." values={{ count: l.missing }} a={(inside: string) => <a href="#/library/show/missing" onClick={() => pick(l.id)}>{inside}</a>} /></>}</small>
+                <small aria-live="polite">{[total ? t("{{done}} of {{count}} comics done.", { done, count: total }) : l.missing ? t("No comics here now.") : books ? (comics.some((c) => c.library === l.id && c.magazine) ? t("Only magazines and books, which need no panels.") : t("Only books, which need no panels.")) : !l.scanning && t("No comics yet."), !books && doing, !!waits && (me.admin ? t("{{count}} comics wait until you press Rescan.", { count: waits }) : t("{{count}} comics wait until the admin presses Rescan.", { count: waits }))].filter(Boolean).join(" ")}{!!l.missing && <> <Say text="<a>{{count}} files missing</a>." values={{ count: l.missing }} a={(inside: string) => <a href="#/library/show/missing" onClick={() => pick(l.id)}>{inside}</a>} /></>}</small>
                 {/* Its files, not its panels: these are found meanwhile */}
                 <small aria-live="polite">{l.in_line ? t("New files are looked for after those of another library.") : l.scanning && t("Looking for new, changed and moved files.")}</small>
                 {!!total && <progress max={total} value={done} aria-label={t("Comics done in {{name}}", { name: l.name })} />}
@@ -302,6 +302,11 @@ function Reading() {
           <b>{t("Comics")}</b>
           <Choose label={t("Open comics in")} value={settings.view} choices={OPENINGS} onChange={(view) => change({ view })} />
           <small>{t("Panels goes from panel to panel. Two pages are side by side, as in the printed comic; an upright phone or a narrow window shows one. Scroll has the pages below each other.")}</small>
+        </div>
+        <div class="opening">
+          <b>{t("Magazines")}</b>
+          <Choose label={t("Open magazines in")} value={settings.magazines} choices={MAGAZINES} onChange={(magazines) => change({ magazines })} />
+          <small>{t("Page width makes the page as wide as the screen, and goes down it in steps. A zoom by hand stays from page to page there, which helps on a phone.")}</small>
         </div>
         <div class="opening">
           <b>{t("Strips")}</b>

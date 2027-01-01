@@ -15,7 +15,7 @@ import { StarPicker } from "../stars";
 import type { Comic } from "../types";
 import { Collect } from "./collections";
 import { LookUpThem } from "./lookup";
-import { AgePicker, TagPicker } from "./tags";
+import { AgePicker, KindsPicker, TagPicker } from "./tags";
 import { DeleteThem } from "./trash";
 
 const begun = (c: Comic) => !!(c.place || c.finished);
@@ -188,6 +188,7 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           {me.edit && <LookUpThem comics={chosen.map((c) => c.id)} />}
           {me.admin && <TagPicker comics={chosen} onChange={reload} />}
           {me.admin && <AgePicker comics={chosen} onChange={reload} />}
+          {me.admin && <KindsPicker comics={chosen} onChange={reload} />}
           <StarPicker comics={chosen} onChange={reload} />
           <Collect comics={chosen.map((c) => c.id)} onChange={reload} />
           <Marks comics={chosen} reload={reload} />

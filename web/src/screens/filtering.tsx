@@ -5,7 +5,7 @@ import { AGES, ageName } from "../ages";
 import { type Category, type Choice, Dropdown } from "../dropdown";
 import { columnsOf, ownFilter, ownName, said } from "../finding";
 import { named } from "../languages";
-import { byName, compare, countNames, decade, type Filter, type Lack, LACKS, ownOf, READ, sameFilter, SHOWS, type Sort, SORTS, withFilter } from "../library";
+import { byName, compare, countNames, decade, type Filter, type Lack, LACKS, ownOf, READ, sameFilter, SHOWS, type Sort, sortOf, SORTS, withFilter } from "../library";
 import type { Comic, SavedFilter, Tag } from "../types";
 import { Years } from "./saving";
 
@@ -23,7 +23,7 @@ const sentence = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 export const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
   switch (kind) {
     case "show": return SHOWN[value];
-    case "kind": return value === "book" ? t("Books") : t("Comics");
+    case "kind": return value === "book" ? t("Books") : value === "magazine" ? t("Magazines") : t("Comics");
     case "direction": return value === "ltr" ? t("Left to right") : t("Right to left");
     case "age": return value ? ageName(Number(value)) : t("No rating");
     case "stars": return STARS[value];
@@ -48,7 +48,7 @@ export function FilterMenu({ comics: all, tags, admin, saved, filters, onFilters
       : unique(all.flatMap((c) => NAMES[kind][2](c) as string[]), byName)] as const).filter(([, names]) => names.length),
     language: unique(all.map((c) => c.language ?? "")).sort((a, b) => compare(named(a), named(b))), own: columnsOf(all), decade: unique(all.map((c) => (c.year === null ? "" : decade(c.year)))).reverse(),
     lacks: (Object.keys(LACKS) as Lack[]).filter((l) => all.some((c) => c.lacks.includes(l))),
-    books: all.some((c) => c.kind === "book"), comics: all.some((c) => c.kind === "comic"),
+    kinds: (["comic", "magazine", "book"] as const).filter((kind) => all.some((c) => sortOf(c) === kind)),
   }), [all]);
   // Choosing what is on already takes it off
   const choice = (f: Filter, name = nameOf(f, tags)): Choice => {
@@ -64,13 +64,13 @@ export function FilterMenu({ comics: all, tags, admin, saved, filters, onFilters
   const own: Filter[] = admin ? tags.map(({ id }) => ({ kind: "tag", value: id })) : [];
   const labels = (options.names.find(([kind]) => kind === "label")?.[1] ?? []).map((value): Filter => ({ kind: "label", value }));
   const some = (...list: (Category | false | undefined)[]) => list.filter((c) => !!c);
-  const everything = !options.books ? t("All comics") : options.comics ? t("All comics and books") : t("All books");
+  const everything = options.kinds.length > 1 ? (options.kinds.includes("magazine") ? t("All titles") : t("All comics and books")) : options.kinds[0] === "book" ? t("All books") : options.kinds[0] === "magazine" ? t("All magazines") : t("All comics");
   const rows: (Choice | Category)[] = [
     { key: "", name: everything, checked: !filters.length, pick: () => onFilters([]) },
     ...some(
       !!saved.length && { key: "saved", name: t("Saved"), find: t("Search"), choices: () => saved.map((f) => ({ key: `saved:${f.id}`, name: f.name, pick: () => onSaved(f) })) },
       category(["show"], t("Status"), () => SHOWS.map((value) => ({ kind: "show", value }))),
-      ((options.books && options.comics) || filters.some((f) => f.kind === "kind")) && category(["kind"], t("Kind"), () => [{ kind: "kind", value: "comic" }, { kind: "kind", value: "book" }]),
+      (options.kinds.length > 1 || filters.some((f) => f.kind === "kind")) && category(["kind"], t("Kind"), () => options.kinds.map((value) => ({ kind: "kind", value }))),
       names.get("genre"),
       !!(own.length || labels.length) && { ...category(["tag", "label"], t("Tag"), () => [], t("Find a tag")),
         choices: () => [...[...own, ...labels].sort((a, b) => byName(nameOf(a, tags), nameOf(b, tags))).map((f) => choice(f, f.kind === "tag" ? t("{{name}} (your own)", { name: nameOf(f, tags) }) : f.value)), ...(own.length ? [choice({ kind: "tag", value: "" })] : [])] },

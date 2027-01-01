@@ -61,7 +61,7 @@ def add(app, parts):
     @app.get("/api/comics/{comic_id}/details", dependencies=editors)
     def details(comic=Depends(wanted)):
         (values, found), matched = store.details(comic["id"]), store.matched(comic["id"])
-        return {"kind": comic["kind"], "epub": comic["path"].lower().endswith(".epub"), "values": named(values), "found": named(found), "cover_page": comic["cover_page"], "own_cover": bool(comic["own_cover"]),
+        return {"kind": comic["kind"], "magazine": bool(comic["magazine"]), "epub": comic["path"].lower().endswith(".epub"), "values": named(values), "found": named(found), "cover_page": comic["cover_page"], "own_cover": bool(comic["own_cover"]),
                 "pages": pages_of(folders, comic), "version": comic["fingerprint"], "matched": matched and {"name": PROVIDERS[matched["provider"]], "at": matched["at"]}}
 
     @app.put("/api/comics/{comic_id}/details", status_code=204, dependencies=editors)

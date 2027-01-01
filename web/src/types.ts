@@ -6,7 +6,7 @@ export type Box = { x: number; y: number; w: number; h: number };
 export type Spot = { page: number; panel: number; /** Of a book: how far in all its text, from 0 to 1. */ share?: number | null; /** And the last paragraph that begins on the screen. */ upto?: number; /** Kept in place of having finished by closing it near the end. */ undo?: boolean };
 
 export type Comic = {
-  id: string; /** A book has text, and its chapters are its pages. */ kind: "comic" | "book"; title: string; authors: string[]; series: string; /** As it is on this comic. The series has the spelling of most. */ series_spelled: string; series_key: string; series_index: number | null;
+  id: string; /** A book has text, and its chapters are its pages. */ kind: "comic" | "book"; /** A comic by its kind, but without panels. */ magazine?: boolean; title: string; authors: string[]; series: string; /** As it is on this comic. The series has the spelling of most. */ series_spelled: string; series_key: string; series_index: number | null;
   position: number; direction: Direction; state: "queued" | "processing" | "done" | "failed"; missing: boolean;
   error: string; page_count: number; pages_done: number; unsure_pages: number; publisher: string; year: number | null;
   library: string; genres: string[]; /** The tags of its file or of Calibre, when it has some. They decide nothing. */ labels?: string[]; /** The admin's own, by id. Empty for everyone else. */ tags: string[]; added: number; /** Of its file, in bytes. */ size: number; /** The details it is without. */ lacks: string[]; cover_version: string; place: Spot | null; started: number | null;
@@ -48,7 +48,7 @@ export type Provider = { id: string; name: string; ready: boolean; needs: string
 /** What a provider found. `full` is false when `match/<provider>/<id>` has more. */
 export type Result = Omit<Values, "roles" | "labels"> & { /** The websites have genres only. */ labels?: string[]; provider: string; id: string; roles: [string, string][]; cover: string | null; full: boolean };
 /** `found` is what the scan found for the fields that were corrected. `version` is of the file. */
-export type Details = { kind: Comic["kind"]; /** Only these can be the other kind. */ epub: boolean; values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string; /** Where the details were looked up the last time. */ matched: { name: string; at: number } | null };
+export type Details = { kind: Comic["kind"]; magazine: boolean; /** These are a comic or a book, others a comic or a magazine. */ epub: boolean; values: Values; found: Partial<Values>; cover_page: number | null; /** An uploaded picture, which comes before the page. */ own_cover: boolean; pages: number; version: string; /** Where the details were looked up the last time. */ matched: { name: string; at: number } | null };
 
 /** `modified` is in milliseconds. Only an `other` file can be deleted. `unknown`: it could be a book. */
 export type BesideFile = { name: string; kind: "comic" | "book" | "unknown" | "other"; size: number; modified: number; picture: boolean };
@@ -129,7 +129,7 @@ export type Entry = { id: number; at: number; action: string; who: string | null
 export type Activity = { entries: Entry[]; next: number | null };
 export type Past = { days: { day: string; titles: { id: string; title: string; cover_version: string; /** By the admin. */ deleted: boolean; seconds: number; pages: number; finished: boolean }[] }[]; next: string | null };
 export type Stats = {
-  /** With the books. */ comics: number; books: number; pages: number; /** Comics whose pages are known. */ counted: number; bytes: number; series: number; authors: number; today: string; days: Day[];
+  /** With the books and magazines. */ comics: number; books: number; magazines: number; pages: number; /** Comics whose pages are known. */ counted: number; bytes: number; series: number; authors: number; today: string; days: Day[];
   top_genres: [string, number][]; top_tags: [string, number][]; top_authors: [string, number][];
   finished: { all: number; year: number }; run: { now: number; longest: number };
 };

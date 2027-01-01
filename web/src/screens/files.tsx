@@ -7,7 +7,7 @@ import { api } from "../api";
 import { Asking } from "../cards";
 import { useComics, useMe } from "../me";
 import { size } from "../time";
-import type { BesideFile, BesideFiles, Comic } from "../types";
+import type { BesideFile, BesideFiles } from "../types";
 import { ImportPanels } from "./panels";
 
 const DAY = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
@@ -25,7 +25,7 @@ function Small({ from }: { from: string }) {
 }
 
 /** `onDeleted`: what is found about the comic can be different then. */
-export function FilesTab({ id, kind, onDeleted }: { id: string; kind: Comic["kind"]; onDeleted: () => void }) {
+export function FilesTab({ id, panels, onDeleted }: { id: string; /** It can have panels. */ panels: boolean; onDeleted: () => void }) {
   const [found, setFound] = useState<BesideFiles | null>(null), [error, setError] = useState(""), heading = useRef<HTMLHeadingElement>(null);
   const { me } = useMe(), { data: comics } = useComics(), here = `comics/${encodeURIComponent(id)}/files`;
   const load = () => api<BesideFiles>(here).then((f) => { setFound(f); setError(""); }, (e: Error) => setError(e.message));
@@ -69,7 +69,7 @@ export function FilesTab({ id, kind, onDeleted }: { id: string; kind: Comic["kin
           </>
         )}
       </div>
-      {me.admin && kind === "comic" && (
+      {me.admin && panels && (
         <div class="detail files" role="group" aria-label={t("Panels")}>
           <h2>{t("Panels")}</h2>
           <p>{t("Take the panels and corrections of this comic to another PanelGlide, or use those that another one exported.")}</p>

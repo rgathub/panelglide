@@ -702,7 +702,7 @@ def test_nothing_waits_of_a_comic_that_was_a_book_meanwhile(found, store, folder
     quietly(found)
     one = next(c for c in found.get("/api/comics").json() if c["state"] == "queued")["id"]
     with store.db() as db:
-        _set_kind(db, one, {"kind": "book", "chapters": 1}, {"kind": "comic"})
+        _set_kind(db, one, {"kind": "book", "chapters": 1}, {"kind": "comic", "magazine": 0})
     assert not store.get(f"later:{one}")
 
 

@@ -209,7 +209,7 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
           ))}
           {text("isbn")}
         </div>
-        {details.epub && <KindPicker id={id} kind={details.kind} changed={any} onChange={onSaved} />}
+        {details.epub ? <KindPicker id={id} kind={details.kind} changed={any} onChange={onSaved} /> : <MagazineSwitch id={id} magazine={details.magazine} changed={any} onChange={onSaved} />}
         {row("description", <textarea class="field" aria-label={t("Description")} rows={8} maxLength={20_000} value={draft.description} onInput={(e) => set("description", e.currentTarget.value)} />)}
       </div>
       <div hidden={tab !== "cover"}>
@@ -230,7 +230,7 @@ function OneForm({ id, details, saved, tab, onTab, from, changed: report, onSave
           onTab("details");
         }} />
       </div>
-      {tab === "files" && <FilesTab id={id} kind={details.kind} onDeleted={onDeleted} />}
+      {tab === "files" && <FilesTab id={id} panels={details.kind === "comic" && !details.magazine} onDeleted={onDeleted} />}
       {problem && !(problem.field && problem.field in NAMES) && <Said problem={problem} />}
       <Leaving changed={any} />
       <div class="actions saving">
@@ -270,6 +270,30 @@ function KindPicker({ id, kind, changed, onChange }: { id: string; kind: Comic["
           <button type="button" class="button" onClick={() => setAsking(false)}>{t("Keep it")}</button>
         </p>
       )}
+      {problem && <p class="problem" role="alert">{problem}</p>}
+    </div>
+  );
+}
+
+/** Nothing is lost by changing it: the pages stay the same, and panels that were found are kept. */
+function MagazineSwitch({ id, magazine, changed, onChange }: { id: string; magazine: boolean; changed: boolean; onChange: () => void }) {
+  const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), { me } = useMe();
+  if (!me.admin) return null;
+  const change = async () => {
+    setBusy(true);
+    try {
+      await api(`comics/${id}/kind`, { method: "PUT", body: { kind: magazine ? "comic" : "magazine" } });
+      onChange();
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div class="detail" role="group" aria-label={t("Kind")}>
+      <h2>{t("Kind")}</h2>
+      <p>{magazine ? t("A magazine, which opens in page width.") : t("A comic, whose panels are found.")}</p>
+      <button type="button" class="button" disabled={changed || busy} title={changed ? t("Save your changes first") : undefined} onClick={change}>{magazine ? t("This is a comic") : t("This is a magazine")}</button>
       {problem && <p class="problem" role="alert">{problem}</p>}
     </div>
   );

@@ -94,7 +94,7 @@ class Preferences(BaseModel):
     """Only what was sent changes."""
     whole_page: bool = Field(None)      # shown after the last panel of a page
     near_end: bool = Field(None)        # closing a comic on its last pages finishes it
-Opening = Literal["panels", "full", "two", "scroll"]
+Opening = Literal["panels", "full", "two", "scroll", "width"]       # the last is for magazines
 LookName = Annotated[str, Field(pattern="^[a-z0-9]{1,40}$")]        # of a look in the web app, or the id of one's own
 Color = Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$"), AfterValidator(str.lower)]
 class BookSettings(BaseModel, extra="forbid"):
@@ -111,7 +111,8 @@ class OwnSettings(BaseModel, extra="forbid"):
     follow: bool = Field(None)
     day: LookName = Field(None)
     night: LookName = Field(None)
-    view: Opening = Field(None)
+    view: Literal["panels", "full", "two", "scroll"] = Field(None)
+    magazines: Literal["width", "full", "two", "scroll"] = Field(None)
     ask: bool = Field(None)     # whether to start over, after a long time
     strips: Literal["panels", "scroll"] | None = Field(None)
     book: BookSettings = Field(None)

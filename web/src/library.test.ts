@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arrange, arrangeAuthors, called, countNames, filterComics, groupSeries, groupsOf, letterOf, own, progress, readOf, sameFilter, search, sortComics, sortName, suggest, withFilter } from "./library";
+import { arrange, arrangeAuthors, called, countNames, type Filter, filterComics, groupSeries, groupsOf, kindsOf, letterOf, own, progress, readOf, sameFilter, search, sortComics, sortName, suggest, withFilter } from "./library";
 import type { Comic } from "./types";
 
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
@@ -201,6 +201,10 @@ test("comics and books can be told apart, and are called what they are", () => {
   const a = comic("a"), b = comic("b", { kind: "book" });
   expect(ids(filterComics([a, b], [{ kind: "kind", value: "book" }]))).toEqual(["b"]);
   expect([called([a]), called([a, a]), called([b]), called([b, b]), called([a, b]), called([])]).toEqual(["1 comic", "2 comics", "1 book", "2 books", "2 titles", "0 comics"]);
+  const m = comic("m", { magazine: true });
+  expect(["comic", "magazine", "book"].map((value) => ids(filterComics([a, b, m], [{ kind: "kind", value } as Filter])))).toEqual([["a"], ["m"], ["b"]]);
+  expect([called([m]), called([m, m]), called([a, m]), called([b, m])]).toEqual(["1 magazine", "2 magazines", "2 titles", "2 titles"]);
+  expect([[a], [m], [b], [a, b], [a, m], []].map((l) => kindsOf(l))).toEqual(["Comics", "Magazines", "Books", "Comics and books", "Titles", "Comics"]);
 });
 
 test("signs before a name do not decide its place", () => {

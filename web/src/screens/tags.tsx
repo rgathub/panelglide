@@ -80,3 +80,41 @@ export function AgePicker({ comics, onChange }: { comics: Pick<Comic, "id" | "ag
     </div>
   );
 }
+
+/** Says of several whether they are comics or magazines. */
+export function KindsPicker({ comics, onChange }: { comics: Pick<Comic, "id" | "kind" | "magazine">[]; onChange: () => Promise<void> }) {
+  const [open, setOpen] = useOnly(), [said, setSaid] = useState(""), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
+  const none = !comics.length, which = comics.map((c) => c.id).join();
+  useEffect(() => { if (none) setOpen(false); }, [none]);
+  useEffect(() => setSaid(""), [which]);
+  const put = async (magazine: boolean) => {
+    setBusy(true);
+    setSaid("");
+    try {
+      const { left } = await api<{ changed: number; left: number }>("magazines", { method: "PUT", body: { comics: comics.map((c) => c.id), magazine } });
+      setProblem("");
+      await onChange();
+      if (left) setSaid(t("{{count}} EPUB files stay as they are, as they can only be a comic or a book.", { count: left }));
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+    setBusy(false);
+  };
+  const choice = (magazine: boolean, name: string) => {
+    const on = comics.every((c) => c.kind === "comic" && !!c.magazine === magazine);
+    return <button type="button" class="button" aria-pressed={on} disabled={busy} onClick={() => { if (!on) void put(magazine); }}>{name}</button>;
+  };
+  return (
+    <div class="collect">
+      <button type="button" class="button" aria-expanded={open} disabled={none} onClick={() => setOpen(!open)}>{t("Kind")}</button>
+      {open && !none && (
+        <fieldset ref={enter} class="ages" aria-label={t("Kind")}>
+          {choice(false, t("Comics"))}
+          {choice(true, t("Magazines"))}
+          <p role="status">{said}</p>
+          {problem && <p class="problem" role="alert">{problem}</p>}
+        </fieldset>
+      )}
+    </div>
+  );
+}
