@@ -1,4 +1,6 @@
-"""Background process that finds panels, one comic and one page at a time, and after all comics the columns in magazines."""
+"""Background process that finds panels, one comic and one page at a time, and after all comics the columns in magazines.
+
+While the models look at a page, the next ones are made ready on threads, as most of the time goes into unpacking them."""
 import logging
 import math
 import multiprocessing
@@ -7,10 +9,14 @@ import signal
 import sys
 import threading
 import time
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from typing import NamedTuple
 
 import numpy as np
 
-from .archive import LARGE, ArchiveError, decode, list_pages, read_page, why
+from .archive import LARGE, ArchiveError, decode, list_pages, read_page, shape, why
 from .columns import page_of
 from .combine import combine
 from .detect import Detection
@@ -28,6 +34,11 @@ UNREADABLE = "unreadable page"
 IN_VAIN, READING = 600, 24 * 3600     # seconds that one comic gets for pages that cannot be read, and for reading all of them
 IDLE_SECONDS = 60  # keep the models loaded this long when the queue is empty
 LOOK = 1        # seconds between two looks for a comic, while a magazine is done
+TELL = 1        # seconds between two times that how far it is is saved
+AHEAD = 4       # pages that are made ready while the models look at one. More did not make it faster
+EARLY_PAGE = 25_000_000     # the most pixels of one that is decoded early. Larger ones are decoded in their turn, or several would take too much memory
+EARLY_FORMATS = ["JPEG", "PNG", "WEBP"]     # whose memory goes by those pixels. The parts of a TIFF can be far larger than itself
+IN_VAIN_EARLY = 3       # pages that could not be read early, after which the rest of the title is read in turn
 KINDS = {OWN: ("own",), PAIR: ("yolo", "rfdetr")}
 
 
@@ -82,13 +93,57 @@ class Guide:
         self.panels = own or (None if finders.missing(OWN) else Own(finders, device, threads))
 
 
-def _picture(path, name, spent, most):
-    """The page as a picture, with its width and height, or None, 0 and 0 if it cannot be read. The seconds that it took are added to `spent`.
+class Early(NamedTuple):
+    """What was done for a page before its turn: all, only its file, or nothing. The rest is done in its turn, one such page at a time."""
+    data: bytes | None = None
+    rgb: np.ndarray | None = None
 
-    The picture of a very large page is a smaller one: the finders need no more, and OpenCV has limits of its own."""
+
+def _early(path, name, most):
+    """Errors are not kept: they would hold on to the page. In its turn it is tried again, with more memory and time."""
+    data = None
+    try:
+        data = read_page(path, name, most, True)
+        width, height = shape(data, EARLY_FORMATS)
+        if width * height <= EARLY_PAGE:
+            return Early(rgb=decode(data, most))
+    except (ArchiveError, OSError, MemoryError):
+        pass
+    return Early(data)
+
+
+def _ahead(path, names, most, ahead):
+    """An `Early` for each page, in order, with so many more on their way. To be closed, which waits for those."""
+    pool, waiting, left, failed = ThreadPoolExecutor(ahead, "ahead"), deque(), deque(names), 0
+    try:
+        while left or waiting:
+            while left and len(waiting) <= ahead and failed < IN_VAIN_EARLY:
+                waiting.append(pool.submit(_early, path, left.popleft(), most))
+            if not waiting:
+                left.popleft()
+                yield Early()
+                continue
+            early = waiting.popleft().result()
+            failed += early.data is None and early.rgb is None
+            yield early
+            del early       # or it stays while the next one is waited for
+    finally:
+        pool.shutdown(cancel_futures=True)
+
+
+def pages_ahead(threads):
+    """Who allows few threads wants the computer for other things. With 0, all its cores are used."""
+    return min(AHEAD, threads or AHEAD)
+
+
+def _picture(path, name, spent, most, ahead):
+    """The page as a picture, with its width and height, or None, 0 and 0 if it cannot be read. `ahead` has it next.
+
+    The seconds that this was waited for are added to `spent`. The picture of a very large page is a smaller one: the finders need no more, and OpenCV has limits of its own."""
     began = time.monotonic()
     try:
-        rgb = decode(read_page(path, name, most), most)
+        early = next(ahead)
+        rgb = early.rgb if early.rgb is not None else decode(early.data or read_page(path, name, most), most)
         height, width = rgb.shape[:2]
         if (step := math.ceil(math.sqrt(height * width / LARGE))) > 1:
             rgb = np.ascontiguousarray(rgb[::step, ::step])
@@ -101,13 +156,27 @@ def _picture(path, name, spent, most):
         spent["all"] += time.monotonic() - began
 
 
+class Told:
+    """When how far it is was saved: for the first page, and then once a second, as that takes as long as a third of a page."""
+
+    def __init__(self):
+        self.at = None
+
+    def due(self):
+        now = time.monotonic()
+        if self.at is not None and now - self.at < TELL:
+            return False
+        self.at = now
+        return True
+
+
 def _too_long(spent):
     return spent["in vain"] > IN_VAIN or spent["all"] > READING       # those after it wait
 
 
-def find_page(path, name, direction, detector, spent=None, most=LARGE):
+def find_page(path, name, direction, detector, spent, most, ahead):
     """A damaged page is shown whole; it never stops the comic."""
-    rgb, width, height = _picture(path, name, spent if spent is not None else {"all": 0, "in vain": 0}, most)
+    rgb, width, height = _picture(path, name, spent, most, ahead)
     found = Detection(reason=UNREADABLE) if rgb is None else detector.detect(rgb)
     boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
     page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
@@ -125,23 +194,24 @@ def _still_there(path, comic):
         raise ArchiveError("the file changed while it was being read; scan the library again")
 
 
-def process(store, library, comic, detector, stopping=lambda: False):
+def process(store, library, comic, detector, stopping=lambda: False, ahead=AHEAD):
     """Returns the number of pages finished."""
     path, pages = Folders.of(library).path(comic), []
     try:
         names = list_pages(path)
         if not names:
             raise ArchiveError("no pages found")
-        given, spent, most = store.given_pages(comic, detector.name), {"all": 0, "in vain": 0}, store.largest_page()
-        for name in names:
-            if stopping() or not store.finds(comic):
-                store.release(comic["id"])
-                return len(pages)
-            pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent, most))
-            if _too_long(spent):
-                raise ArchiveError("its pages take too long to be read")
-            if not store.page_done(comic["id"], len(pages), len(names)):
-                return len(pages)
+        given, spent, most, told = store.given_pages(comic, detector.name), {"all": 0, "in vain": 0}, store.largest_page(), Told()
+        with closing(_ahead(path, [name for name in names if not given.get(name)], most, ahead)) as early:
+            for name in names:
+                if stopping() or not store.finds(comic):
+                    store.release(comic["id"])
+                    return len(pages)
+                pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent, most, early))
+                if _too_long(spent):
+                    raise ArchiveError("its pages take too long to be read")
+                if told.due() and not store.page_done(comic["id"], len(pages), len(names)):
+                    return len(pages)
         unreadable = sum(p["reason"] == UNREADABLE for p in pages)
         if unreadable * 2 > len(pages):
             raise ArchiveError(f"{unreadable} of {len(pages)} pages could not be read")
@@ -177,7 +247,7 @@ class Begun:
         return self.left.pop(mark, None) or ([], {"all": 0, "in vain": 0})
 
 
-def read_magazine(store, library, comic, looker, panels, stopping=lambda: False, others=lambda: False, begun=None):
+def read_magazine(store, library, comic, looker, panels, stopping=lambda: False, others=lambda: False, begun=None, ahead=AHEAD):
     """Finds how each page of a magazine is read. `panels` finds those of comic pages, or is None. Returns the number of pages finished.
 
     When `others` says that a comic waits, it is left, and goes on from what is in `begun` the next time."""
@@ -188,23 +258,26 @@ def read_magazine(store, library, comic, looker, panels, stopping=lambda: False,
         names = list_pages(path)
         if not names:
             raise ArchiveError("no pages found")
-        for name in names[len(pages):]:
-            if stopping() or not store.guides(comic):
-                store.release_columns(comic)
-                return len(pages)
-            if others():
-                begun.keep(mark, pages, spent)
-                store.release_columns(comic, left=True)
-                return len(pages)
-            rgb, width, height = _picture(path, name, spent, most)
-            if rgb is None:
-                page = {"mode": "full", "reason": UNREADABLE}
-            else:
-                page = page_of(*looker.detect(rgb), width, height, panels and (lambda rgb=rgb: panels.detect(rgb)))
-            pages.append({"name": name, "width": width, "height": height, **page})
-            if _too_long(spent):
-                raise ArchiveError("its pages take too long to be read")
-            store.columns_page_done(comic, len(pages), len(names))
+        left, told = names[len(pages):], Told()
+        with closing(_ahead(path, left, most, ahead)) as early:
+            for name in left:
+                if stopping() or not store.guides(comic):
+                    store.release_columns(comic)
+                    return len(pages)
+                if others():
+                    begun.keep(mark, pages, spent)
+                    store.release_columns(comic, left=True)
+                    return len(pages)
+                rgb, width, height = _picture(path, name, spent, most, early)
+                if rgb is None:
+                    page = {"mode": "full", "reason": UNREADABLE}
+                else:
+                    page = page_of(*looker.detect(rgb), width, height, panels and (lambda rgb=rgb: panels.detect(rgb)))
+                pages.append({"name": name, "width": width, "height": height, **page})
+                if _too_long(spent):
+                    raise ArchiveError("its pages take too long to be read")
+                if told.due():
+                    store.columns_page_done(comic, len(pages), len(names))
         _still_there(path, comic)
     except (ArchiveError, OSError) as e:
         if not Folders.of(library).there(comic["folder"]):      # not its fault
@@ -276,6 +349,7 @@ def _run(store, library, finders, device, threads):
     store.set("guide", {"device": None, "warning": None})
     layout = Layout(finders.folder)
     detector, guide, idle_since, begun, looked = None, None, time.monotonic(), Begun(), 0
+    ahead = pages_ahead(threads)
 
     def others():
         """Whether a comic waits. Pages can be quick, so this does not look before each."""
@@ -309,7 +383,7 @@ def _run(store, library, finders, device, threads):
                         store.set_guided(False)
                     continue
             started = time.perf_counter()
-            done = read_magazine(store, library, magazine, guide.looker, guide.panels, stopping, others, begun)
+            done = read_magazine(store, library, magazine, guide.looker, guide.panels, stopping, others, begun, ahead)
             idle_since = time.monotonic()
             state = (store.columns_state(store.comic(magazine["id"])) or {}).get("state", "let go")
             log.log(logging.WARNING if state == "failed" else logging.INFO, "columns %s: %s (%s pages in %.1f s)", state, magazine["path"], done, time.perf_counter() - started)
@@ -336,7 +410,7 @@ def _run(store, library, finders, device, threads):
             for warning in dict.fromkeys(detector.warnings):
                 log.warning("%s", warning)
         started = time.perf_counter()
-        done = process(store, library, comic, detector, stopping)
+        done = process(store, library, comic, detector, stopping, ahead)
         seconds = time.perf_counter() - started
         idle_since = time.monotonic()
         if done:

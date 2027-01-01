@@ -5,6 +5,7 @@ import os
 import shutil
 import threading
 import time
+import types
 import weakref
 
 import pytest
@@ -446,7 +447,7 @@ def test_the_page_says_why_the_finder_did_not_start(client, store, library, monk
     url = f"/api/comics/{rows(store)['Good, Vol. 1']['id']}"
     client.post(f"{url}/process")
     monkeypatch.setattr(worker, "Pair", Failing)
-    monkeypatch.setattr(worker.threading, "Event", Stop)
+    monkeypatch.setattr(worker, "threading", types.SimpleNamespace(Event=Stop))      # not for its threads
     monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
     worker.run(store, library.parent, Finders(store.data / "models"))
     found = client.get(url).json()
@@ -574,7 +575,7 @@ def test_models_are_loaded_only_while_there_is_work(store, library, monkeypatch)
 
     waits = []
     monkeypatch.setattr(worker, "Pair", Pair)
-    monkeypatch.setattr(worker.threading, "Event", Stop)
+    monkeypatch.setattr(worker, "threading", types.SimpleNamespace(Event=Stop))      # not for its threads
     monkeypatch.setattr(worker.signal, "signal", lambda *_: None)
     store.set_finding(True)
     scan(store, library.parent)

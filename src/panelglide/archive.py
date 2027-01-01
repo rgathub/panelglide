@@ -29,6 +29,8 @@ MAX_LIST = 16 * 1024 ** 2       # of what 7-Zip says about the files in an archi
 MAX_DIRECTORY = 4 * 1024 ** 2      # of the list of files in a ZIP, about a hundred bytes for each. In memory it is many times that
 MOST_PAGES = 10_000             # of a comic
 MEMORY = 1024 ** 2              # for 7-Zip, in KB. A RAR says itself how much it needs, up to many GB
+# For reading several pages at once: bytes of a page, KB for 7-Zip, and seconds. Few pages need more, and of those one is read at a time
+LIGHT_FILE, LIGHT_MEMORY, LIGHT_SECONDS = 50 * 1024 ** 2, MEMORY // 4, 30
 Image.init()
 # What a page can be, whatever its name. Not all that Pillow opens: for EPS it would start another program with what the file says
 FORMATS = [f for f in ("JPEG", "PNG", "GIF", "WEBP", "AVIF", "BMP", "TIFF", "JPEG2000") if f in Image.OPEN]
@@ -76,9 +78,9 @@ class TooLarge(ArchiveError):
     """The file of a page is larger than asked for."""
 
 
-def _run_7z(*args, most=MAX_PAGE_BYTES, seconds=120):
+def _run_7z(*args, most=MAX_PAGE_BYTES, seconds=120, memory=MEMORY):
     """Runs 7-Zip with a limit on its time and memory, reading no more than `most` of its output."""
-    limited = ["sh", "-c", 'ulimit -v "$0" 2>/dev/null; exec "$@"', str(MEMORY)] if os.name == "posix" else []
+    limited = ["sh", "-c", 'ulimit -v "$0" 2>/dev/null; exec "$@"', str(memory)] if os.name == "posix" else []
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
             [*limited, _seven_zip(), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors) as process:
         timer = threading.Timer(seconds, process.kill)
@@ -211,17 +213,19 @@ def checksums(path):
     return [(page, known.get(page)) for page in pages]
 
 
-def read_page(path, name, pixels=LARGE):
-    """The file of a page. With more pixels allowed, it can be larger too."""
-    most = max(MAX_PAGE_BYTES, 2 * pixels)
+def read_page(path, name, pixels=LARGE, light=False):
+    """The file of a page. With more pixels allowed, it can be larger too.
+
+    `light` is for several at once: one that needs more memory or time than most gives an error then, and can be read without it."""
+    most = LIGHT_FILE if light else max(MAX_PAGE_BYTES, 2 * pixels)
     if _is_zip(path):
         with _zip(path) as z:
             info = z.getinfo(name)
-            if info.file_size > most:
+            if info.file_size > most or light and info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):     # of others, all that is packed is read at once
                 raise TooLarge(f"page too large: {name}")
             return _member(z, info, most)
     # -spd: names are literal, so brackets are not treated as wildcards
-    return _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name, most=most)
+    return _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name, most=most, **({"seconds": LIGHT_SECONDS, "memory": LIGHT_MEMORY} if light else {}))
 
 
 STRIP = 256     # rows
@@ -252,10 +256,10 @@ def _on_white(im):
     return out
 
 
-def shape(data):
+def shape(data, formats=FORMATS):
     """Width and height of a page, without decoding all of it."""
     try:
-        with Image.open(io.BytesIO(data), formats=FORMATS) as im:
+        with Image.open(io.BytesIO(data), formats=formats) as im:
             return im.size
     except Exception as e:
         raise ArchiveError(f"cannot decode page: {e}") from e
