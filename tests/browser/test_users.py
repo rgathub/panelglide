@@ -238,7 +238,7 @@ def test_a_user_who_may_fix_panels_can_find_them_again(page, server, fix):
     expect(again).to_have_count(int(fix))
     if fix:
         again.click()
-        expect(page.get_by_text("Being found again. The ones from before are used meanwhile.")).to_be_visible()
+        expect(page.get_by_text("Waiting to find panels. The ones from before are used meanwhile.")).to_be_visible()
 
 
 def test_change_and_delete_a_user(page, server):

@@ -147,9 +147,6 @@
   "Back to the results": "नतीजों पर वापस",
   "Back to where you were": "जहाँ थे, वहीं वापस",
   "Background": "पृष्ठभूमि",
-  "Being found again.": "फिर से ढूँढे जा रहे हैं।",
-  "Being found, {{done}} of {{count}} pages._one": "ढूँढे जा रहे हैं, {{count}} में से {{done}} पृष्ठ।",
-  "Being found, {{done}} of {{count}} pages._other": "ढूँढे जा रहे हैं, {{count}} में से {{done}} पृष्ठ।",
   "Blue": "नीला",
   "Book: {{file}}, {{size}}": "किताब: {{file}}, {{size}}",
   "Book: {{file}}, {{size}}, with {{opf}}": "किताब: {{file}}, {{size}}, {{opf}} के साथ",
@@ -1388,7 +1385,6 @@
   "Waiting": "इंतज़ार में",
   "Waiting for another library.": "दूसरी लाइब्रेरी का इंतज़ार है।",
   "Waiting for its turn.": "अपनी बारी का इंतज़ार है।",
-  "Waiting to be found.": "ढूँढे जाने का इंतज़ार है।",
   "Waiting to find panels": "पैनल ढूँढे जाने का इंतज़ार है",
   "Waiting, {{size}}": "इंतज़ार में, {{size}}",
   "Want everyone to have it? <a>Send it to PanelGlide</a>, and it comes with the next version.": "चाहते हैं कि यह सबको मिले? <a>इसे PanelGlide को भेजें</a>, और यह अगले संस्करण के साथ आएगा।",
@@ -1806,5 +1802,12 @@
   "{{count}} pages could not be read._other": "{{count}} पृष्ठ पढ़े नहीं जा सके।",
   "Very large pages": "बहुत बड़े पृष्ठ",
   "Larger pages are not read. Choose more for large books that were scanned at a high resolution: 1000 megapixels are one gigapixel. Opening a page takes 7 to 12 MB of the server's memory for each megapixel, so up to 1.2 GB for 100 and 12 GB for 1000. With too little memory the server can stop. Afterwards, press Find panels again, or Find columns again for a magazine, on the page of a title that had pages it could not read.": "इससे बड़े पृष्ठ नहीं पढ़े जाते। ऊँचे रिज़ॉल्यूशन पर स्कैन की गई बड़ी किताबों के लिए ज़्यादा चुनें: 1000 मेगापिक्सल एक गीगापिक्सल होता है। एक पृष्ठ खोलने में हर मेगापिक्सल के लिए सर्वर की 7 से 12 MB मेमोरी लगती है, यानी 100 के लिए 1.2 GB तक और 1000 के लिए 12 GB तक। मेमोरी कम पड़ने पर सर्वर रुक सकता है। इसके बाद, जिस शीर्षक के कुछ पृष्ठ पढ़े नहीं जा सके, उसके पृष्ठ पर “पैनल फिर से ढूँढें”, या पत्रिका के लिए “कॉलम फिर से ढूँढें”, दबाएँ।",
-  "Largest page, in megapixels": "सबसे बड़ा पृष्ठ, मेगापिक्सल में"
+  "Largest page, in megapixels": "सबसे बड़ा पृष्ठ, मेगापिक्सल में",
+  "Finding panels, {{done}} of {{count}} pages._one": "पैनल ढूँढे जा रहे हैं, {{count}} में से {{done}} पृष्ठ।",
+  "Finding columns, {{done}} of {{count}} pages._one": "कॉलम ढूँढे जा रहे हैं, {{count}} में से {{done}} पृष्ठ।",
+  "Finding panels, {{done}} of {{count}} pages._other": "पैनल ढूँढे जा रहे हैं, {{count}} में से {{done}} पृष्ठ।",
+  "Finding columns, {{done}} of {{count}} pages._other": "कॉलम ढूँढे जा रहे हैं, {{count}} में से {{done}} पृष्ठ।",
+  "Finding columns": "कॉलम ढूँढे जा रहे हैं",
+  "Waiting to find panels.": "पैनल ढूँढे जाने का इंतज़ार है।",
+  "Waiting to find columns.": "कॉलम ढूँढे जाने का इंतज़ार है।"
 }

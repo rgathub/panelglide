@@ -4,6 +4,7 @@
 
 Fixed:
 
+- While panels or columns are found, the page of a title shows how far that is right under the buttons, with a bar. It was far down, and did not say how far when panels were found again.
 - A comic that is opened, or added, while columns are found in a magazine no longer waits for the whole magazine. That one goes on afterwards.
 - Covers of very large pages that the server was too busy to make come by themselves, a little later.
 
