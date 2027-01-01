@@ -5,6 +5,7 @@ import logging
 import cv2
 import numpy as np
 
+from .columns import LEAST_SCORE, Block
 from .detect import Detection
 from .order import Box
 
@@ -99,6 +100,26 @@ class RfDetrModel:
         return decide(np.stack([cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2], 1), score)
 
 
+class LayoutModel:
+    """PP-DocLayoutV4, which finds the blocks on a page of a magazine."""
+    SIZE = 800
+    KINDS = ("abstract algorithm aside_text chart content display_formula doc_title figure_title footer footer_image footnote formula_number header header_image image "
+             "inline_formula number paragraph_title reference reference_content seal table text vertical_text vision_footnote").split()
+
+    def __init__(self, session):
+        self.session = session
+
+    def detect(self, rgb):
+        """The blocks, and by how many degrees the page is turned."""
+        h, w = rgb.shape[:2]
+        small = cv2.resize(rgb, (self.SIZE, self.SIZE), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+        rows, *_, turned = self.session.run(None, {"image": small.transpose(2, 0, 1)[None], "im_shape": np.array([[self.SIZE] * 2], np.float32),
+                                                   "scale_factor": np.array([[self.SIZE / h, self.SIZE / w]], np.float32)})
+        # A row is the kind, the score, and the four corners
+        return [Block(self.KINDS[int(r[0])], float(r[1]), *(float(v) for v in (r[2::2].min() / w, r[3::2].min() / h, r[2::2].max() / w, r[3::2].max() / h)))
+                for r in rows if r[1] > LEAST_SCORE], float(turned[0][0])
+
+
 def same_panels(p, q):
     """True if two sets of boxes match one to one."""
     if len(p) != len(q):
@@ -163,7 +184,7 @@ def load(path, kind, device="auto", threads=0, warn=log.warning):
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = threads
     options.log_severity_level = 3  # errors only
-    make = {"yolo": YoloModel, "rfdetr": RfDetrModel, "own": lambda session: RfDetrModel(session, 0)}[kind]
+    make = {"yolo": YoloModel, "rfdetr": RfDetrModel, "own": lambda session: RfDetrModel(session, 0), "layout": LayoutModel}[kind]
     available = onnxruntime.get_available_providers()
     for name in ("nvidia", "intel") if device == "auto" else (device,):
         if name == "cpu":

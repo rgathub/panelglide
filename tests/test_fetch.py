@@ -1,4 +1,5 @@
 """Fetching pictures from the internet, never from inside the home network."""
+import hashlib
 import io
 import socket
 import threading
@@ -9,7 +10,7 @@ import pytest
 from PIL import Image
 
 from panelglide import fetch
-from panelglide.fetch import FetchError, get
+from panelglide.fetch import FetchError, Stopped, download, get
 
 
 @pytest.fixture
@@ -242,3 +243,50 @@ def test_connecting_and_its_encryption_share_the_time(monkeypatch):
         get(f"https://pictures.test:{silent.getsockname()[1]}/x", resolve=hosts, allow={"127.0.0.1"}, timeout=1)
     assert time.monotonic() - start < 1.5
     silent.close()
+
+
+FILE = b"x" * (21 * 1024 ** 2)      # as /big is
+
+
+def down(url, to, *, size=len(FILE), sha256=hashlib.sha256(FILE).hexdigest(), **more):
+    return download(url, to, size=size, sha256=sha256, resolve=hosts, allow={"127.0.0.1"}, **more)
+
+
+def test_a_download_is_written_as_it_comes(site, tmp_path):
+    told = []
+    down(f"{site}/big", tmp_path / "model", told=told.append)
+    assert (tmp_path / "model").read_bytes() == FILE and len(list(tmp_path.iterdir())) == 1
+    assert len(told) > 3 and told == sorted(told) and told[-1] == len(FILE)
+
+
+@pytest.mark.parametrize("more, says", [({"sha256": "0" * 64}, "not the file"), ({"size": 1000}, "larger"), ({"size": len(FILE) + 1}, "before its end")])
+def test_a_download_of_another_file_leaves_nothing(site, tmp_path, more, says):
+    with pytest.raises(FetchError, match=says):
+        down(f"{site}/big", tmp_path / "model", **more)
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_stopped_download_leaves_nothing(site, tmp_path):
+    told = []
+    with pytest.raises(Stopped):
+        down(f"{site}/big", tmp_path / "model", told=told.append, stopping=lambda: bool(told))
+    assert len(told) == 1 and not list(tmp_path.iterdir())
+
+
+def test_a_download_that_brings_nothing_for_a_while_ends(site, tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "QUIET", .1)
+    with pytest.raises(FetchError, match="too long"):
+        down(f"{site}/slow", tmp_path / "model")
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_download_never_goes_to_a_private_address(site, tmp_path):
+    for url in ("http://inside.test/x", f"{site}/away"):
+        with pytest.raises(FetchError, match="not on the internet"):
+            down(url, tmp_path / "model")
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_download_that_cannot_be_written_says_so(site, tmp_path):
+    with pytest.raises(FetchError, match="could not be written"):
+        down(f"{site}/big", tmp_path / "gone" / "model")

@@ -2,8 +2,10 @@
 
 Each name is looked up once, every address checked, and the connection made to the checked one, so a second lookup
 cannot point it elsewhere. Redirects are checked the same way."""
+import hashlib
 import http.client
 import ipaddress
+import os
 import socket
 import ssl
 import threading
@@ -18,6 +20,7 @@ LIMIT = 20 * 1024 ** 2
 REDIRECTS = 3
 HOME = 56       # bits that the addresses of one home share: providers give each one /56, or less
 AGENT = f"PanelGlide/{__version__}"
+QUIET = 15      # seconds that a download may bring nothing
 
 
 class FetchError(Exception):
@@ -26,6 +29,10 @@ class FetchError(Exception):
     def __init__(self, text, status=None):
         super().__init__(text)
         self.status = status
+
+
+class Stopped(FetchError):
+    """Somebody stopped this download."""
 
 
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
@@ -129,10 +136,8 @@ def _cut(sock, late):
         pass
 
 
-def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinfo, allow=frozenset()):
-    """The body and content type at `url`. `allow` lets tests reach addresses of their own.
-
-    `timeout` is for the whole fetch, redirects included, so a server sending a byte now and then cannot hold it."""
+def _take(url, receive, *, limit, headers, timeout, resolve, allow, quiet=None):
+    """Gives what is at `url` to `receive`, piece by piece, and returns its content type. `quiet`: how long one piece may take."""
     deadline = time.monotonic() + timeout
     origin = None
     for _ in range(REDIRECTS + 1):
@@ -156,6 +161,8 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
         if parts.query:
             path += "?" + parts.query
         connection = _connected(parts, port, addresses, deadline)
+        if quiet:
+            connection.sock.settimeout(min(quiet, max(.001, deadline - time.monotonic())))
         late = threading.Event()
         cut = threading.Timer(max(0, deadline - time.monotonic()), _cut, [connection.sock, late])      # for headers that never end
         cut.daemon = True
@@ -171,26 +178,69 @@ def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinf
                 continue
             if answer.status != 200:
                 raise FetchError(f"{parts.hostname} answered {answer.status}", answer.status)
-            chunks, size = [], 0
+            size = 0
             while chunk := answer.read1(min(65536, limit + 1 - size)):      # what has come, not a full chunk
-                chunks.append(chunk)
                 size += len(chunk)
                 if size > limit:
                     break
+                receive(chunk)
                 if time.monotonic() > deadline:
                     raise FetchError(f"{parts.hostname} took too long")
             if late.is_set():       # cut, so there can be more
                 raise FetchError(f"{parts.hostname} took too long")
-            body = b"".join(chunks)
-            if len(body) > limit:
+            if size > limit:
                 raise FetchError(f"This is larger than {limit // 1024 ** 2} MB")
-            return body, answer.getheader("Content-Type", "")
+            return answer.getheader("Content-Type", "")
         except (OSError, http.client.HTTPException) as e:
             raise FetchError(f"{parts.hostname} {'took too long' if late.is_set() or isinstance(e, TimeoutError) else 'could not be reached'}") from e
         finally:
             cut.cancel()
             connection.close()
     raise FetchError("Too many redirects")
+
+
+def get(url, *, limit=LIMIT, headers=None, timeout=10, resolve=socket.getaddrinfo, allow=frozenset()):
+    """The body and content type at `url`. `allow` lets tests reach addresses of their own.
+
+    `timeout` is for the whole fetch, redirects included, so a server sending a byte now and then cannot hold it."""
+    chunks = []
+    kind = _take(url, chunks.append, limit=limit, headers=headers, timeout=timeout, resolve=resolve, allow=allow)
+    return b"".join(chunks), kind
+
+
+def download(url, to, *, size, sha256, told=lambda done: None, stopping=lambda: False, timeout=3600, resolve=socket.getaddrinfo, allow=frozenset()):
+    """Writes the file at `url` to `to` as it comes. It gets its name only if it is this one, and else nothing stays. `told` hears how much is there."""
+    part, seen, done = to.with_name(to.name + ".part"), hashlib.sha256(), 0
+    try:
+        with open(part, "wb") as out:
+            def receive(chunk):
+                nonlocal done
+                if stopping():
+                    raise Stopped("The download was stopped")
+                try:
+                    out.write(chunk)
+                except OSError as e:        # or it would look like one of the connection
+                    raise _unwritten(e) from e
+                seen.update(chunk)
+                done += len(chunk)
+                told(done)
+            _take(url, receive, limit=size, headers=None, timeout=timeout, resolve=resolve, allow=allow, quiet=QUIET)
+        if done < size:
+            raise FetchError("The download ended before its end")
+        if seen.hexdigest() != sha256:
+            raise FetchError("What came is not the file that was expected")
+        os.replace(part, to)
+    except OSError as e:
+        raise _unwritten(e) from e
+    finally:
+        try:
+            part.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _unwritten(e):
+    return FetchError(f"The file could not be written: {e.strerror or e}")
 
 
 def picture(url):
