@@ -112,11 +112,11 @@ def test_other_views_and_the_setting(page, server, magazine):
 def test_several_at_once_and_the_filter(page, server):
     page.goto(f"{server.url}/#/library")
     button(page, "Select").click()
-    page.get_by_role("checkbox", name="West 1").check()
+    page.get_by_role("checkbox", name="Plain").check()
     bar = page.get_by_role("group", name="Selected comics")
     bar.get_by_role("button", name="Kind").click()
     bar.get_by_role("button", name="Magazines").click()
-    wait_until(lambda: server.store.comic(row(server, "West 1")["id"])["magazine"] == 1)
+    wait_until(lambda: server.store.comic(row(server, "Plain")["id"])["magazine"] == 1)
     bar.get_by_role("button", name="Done").click()
     show(page, "kind:magazine")
     expect(page.get_by_role("heading", name=re.compile(r"^1 of \d+ titles$"))).to_be_visible()
