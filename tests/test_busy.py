@@ -382,7 +382,7 @@ def test_a_comic_whose_pages_take_too_long(store, library, monkeypatch):
     monkeypatch.setattr(worker, "read_page", slow)
     monkeypatch.setattr(worker, "IN_VAIN", -1)
     worker.process(store, library.parent, comic, Detector())
-    assert len(tried) == 1
+    assert len(tried) <= 2 + worker.AHEAD       # of 50, with those that were read ahead
     failed = store.comic(comic["id"])
     assert failed["state"] == "failed" and "too long" in failed["error"]
 
