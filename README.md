@@ -352,7 +352,7 @@ PanelGlide can find the columns of a magazine, so that the reader goes down each
 
 Magazines wait until no comic does. Without a graphics card, a page takes about a second on four processor cores. They can be read meanwhile, and get their columns once all their pages are done.
 
-On 200 pages from many magazines, mostly old ones, 177 were right, 16 stayed in page width because the finder was not sure, and 7 had a wrong order or a wrong piece. Comic pages inside a magazine are found with PanelGlide's own panel model. If that one is not there, such a page is in page width.
+On 200 pages from many magazines, mostly old ones, 182 were right, 15 stayed in page width because the finder was not sure, and 3 had a wrong order or a wrong piece. Comic pages inside a magazine are found with PanelGlide's own panel model. If that one is not there, such a page is in page width.
 
 Remove the model takes the file away again. The columns that were found stay.
 
