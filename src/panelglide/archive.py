@@ -29,7 +29,7 @@ MAX_LIST = 16 * 1024 ** 2       # of what 7-Zip says about the files in an archi
 MAX_DIRECTORY = 4 * 1024 ** 2      # of the list of files in a ZIP, about a hundred bytes for each. In memory it is many times that
 MOST_PAGES = 10_000             # of a comic
 MEMORY = 1024 ** 2              # for 7-Zip, in KB. A RAR says itself how much it needs, up to many GB
-# For reading several pages at once: bytes of a page, KB for 7-Zip, and seconds. Few pages need more, and those are read alone
+# For reading several pages at once: bytes of a page, KB for 7-Zip, and seconds. Few pages need more, and of those one is read at a time
 LIGHT_FILE, LIGHT_MEMORY, LIGHT_SECONDS = 50 * 1024 ** 2, MEMORY // 4, 30
 Image.init()
 # What a page can be, whatever its name. Not all that Pillow opens: for EPS it would start another program with what the file says

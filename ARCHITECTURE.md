@@ -175,8 +175,8 @@ Emptying happens once a day too. If the app was off, or the library not there, f
 
 The worker takes one comic at a time from the queue, for the libraries where finding is on. The admin
 can also ask for a single comic, on its page, whatever its library's switch says. While the models look at a page, the next four are read and decoded on threads, as that
-takes longer than looking; fewer with a low `PANELGLIDE_THREADS`. What needs much memory or time waits for its turn, when it is
-alone: files over 50 MB, pages over 25 megapixels, and whatever could not be read early. How far it is is saved once a second. Magazines are done the same way. For each page:
+takes longer than looking; fewer with a low `PANELGLIDE_THREADS`. What needs much memory or time waits for its turn, so that
+only one such page is open: files over 50 MB, pages over 25 megapixels, and whatever could not be read early. How far it is is saved once a second. Magazines are done the same way. For each page:
 
 1. `archive.py` reads and decodes the page, within limits on its size and pixels.
 2. The finder that the admin chose looks for panels (`finders.py`; the worker asks which one before each comic).

@@ -94,13 +94,13 @@ class Guide:
 
 
 class Early(NamedTuple):
-    """What was done for a page before its turn: all, only its file, or nothing. The rest is done in its turn, when it has the memory for itself."""
+    """What was done for a page before its turn: all, only its file, or nothing. The rest is done in its turn, one such page at a time."""
     data: bytes | None = None
     rgb: np.ndarray | None = None
 
 
 def _early(path, name, most):
-    """Errors are not kept: they would hold on to the page. It fails again in its turn, or does not when it is alone."""
+    """Errors are not kept: they would hold on to the page. In its turn it is tried again, with more memory and time."""
     data = None
     try:
         data = read_page(path, name, most, True)
