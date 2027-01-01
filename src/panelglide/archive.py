@@ -221,10 +221,8 @@ def read_page(path, name, pixels=LARGE, light=False):
     if _is_zip(path):
         with _zip(path) as z:
             info = z.getinfo(name)
-            if info.file_size > most:
+            if info.file_size > most or light and info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):     # of others, all that is packed is read at once
                 raise TooLarge(f"page too large: {name}")
-            if light and info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):      # all that is packed is read at once
-                raise ArchiveError(f"packed in a way that can take much memory: {name}")
             return _member(z, info, most)
     # -spd: names are literal, so brackets are not treated as wildcards
     return _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name, most=most, **({"seconds": LIGHT_SECONDS, "memory": LIGHT_MEMORY} if light else {}))
