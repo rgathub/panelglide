@@ -543,10 +543,14 @@ def test_find_panels_again(page, server):
         open_comic()
         page.reload()
         again.click()
-        expect(page.get_by_text("Being found again. The ones from before are used meanwhile.")).to_be_visible()
+        expect(page.get_by_text("Waiting to find panels. The ones from before are used meanwhile.")).to_be_visible()
         expect(again).to_have_count(0)
         if finding:
-            worker.process(server.store, page_library(server), server.store.claim(), Detector())
+            claimed = server.store.claim()
+            server.store.page_done(comic, 1, 3)
+            expect(page.get_by_text("Finding panels, 1 of 3 pages. The ones from before are used meanwhile.")).to_be_in_viewport(timeout=20_000)
+            expect(page.get_by_role("progressbar", name="Finding panels")).to_have_js_property("value", 1)
+            worker.process(server.store, page_library(server), claimed, Detector())
             expect(again).to_be_visible(timeout=20_000)
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")
@@ -558,14 +562,14 @@ def test_why_the_panels_were_not_found_again(page, server):
     page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
     again = page.get_by_role("button", name="Find panels again")
     again.click()
-    expect(page.get_by_text("Being found again.")).to_be_visible()
+    expect(page.get_by_text("Waiting to find panels.")).to_be_visible()
     server.store.release(server.store.claim()["id"])            # what the worker does without its models
     server.store.set("worker", {"device": None, "warning": "Model files missing"})
     server.store.set_finding(False)
     page.clock.fast_forward(5000)
     expect(page.get_by_text("The panel finder did not start: Model files missing")).to_be_visible(timeout=20_000)
     again.click()
-    expect(page.get_by_text("Being found again.")).to_be_visible()
+    expect(page.get_by_text("Waiting to find panels.")).to_be_visible()
     server.store.fail(server.store.claim()["id"], "its pages could not be read")
     page.clock.fast_forward(5000)
     expect(page.get_by_text("The panels could not be found again: its pages could not be read. The ones from before are kept.")).to_be_visible(timeout=20_000)
@@ -581,7 +585,7 @@ def test_find_the_panels_of_one_comic(page, server):
     page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
     expect(page.get_by_text("Not found yet. You can read full pages meanwhile.")).to_be_visible()
     page.get_by_role("button", name="Find panels", exact=True).click()
-    expect(page.get_by_text("Waiting to be found. You can read full pages meanwhile.")).to_be_visible()
+    expect(page.get_by_text("Waiting to find panels. You can read full pages meanwhile.")).to_be_visible()
     expect(page.get_by_role("button", name="Find panels", exact=True)).to_have_count(0)
     page.route(f"**/api/comics/{comic}", lambda route: route.fulfill(status=502))
     with page.expect_response(lambda r: r.status == 502, timeout=20_000):
@@ -591,7 +595,7 @@ def test_find_the_panels_of_one_comic(page, server):
     page.problems.clear()
     worker.process(server.store, page_library(server), server.store.claim(), Detector())
     page.clock.fast_forward(5000)
-    expect(page.get_by_text("Waiting to be found.")).to_have_count(0, timeout=20_000)      # without loading the page again
+    expect(page.get_by_text("Waiting to find panels.")).to_have_count(0, timeout=20_000)      # without loading the page again
     assert server.store.comic(comic)["state"] == "done"
 
 

@@ -78,6 +78,14 @@ function Credits({ authors, roles }: { authors: string[]; roles: Record<string, 
   );
 }
 
+/** What goes on with this title, beside the buttons, as one of them started it. */
+const Going = ({ text, then, label, done = 0, of = 0 }: { text: string; then?: string; label?: string; done?: number; of?: number }) => (
+  <div class="going">
+    <p>{text}{then && ` ${then}`}</p>
+    {!!of && <progress max={of} value={done} aria-label={label} />}
+  </div>
+);
+
 /** The buttons and the question take each other's place, so the second click of a double one would land on something else. */
 const once = (e: MouseEvent) => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation(); } };
 
@@ -138,6 +146,8 @@ export function ComicPage({ id }: { id: string }) {
   };
   const pages = c.page_count || c.pages.length, unreadable = c.pages.filter((p) => p.width === 0).length, whole = c.unsure_pages - unreadable;       // those that could not be read are among the unsure ones
   const waits = !c.missing && (c.state === "queued" || c.state === "processing"), before = c.pages.some((p) => p.mode);
+  const columns = c.magazine && !c.missing && (c.guided?.state === "waiting" || c.guided?.state === "processing");
+  const meanwhile = before ? t("The ones from before are used meanwhile.") : t("You can read full pages meanwhile.");
   const readable = !!c.pages.length, book = c.kind === "book";
   const published = [c.publisher, c.published ? dayOf(c.published) : c.year].filter(Boolean).join(", ");
   return (
@@ -182,6 +192,12 @@ export function ComicPage({ id }: { id: string }) {
             {me.download && !c.missing && <button class="button" ref={loader} aria-haspopup="dialog" onClick={() => setLoading(true)}>{t("Download")}</button>}
           </div>
         )}
+        {waits && c.finding && (c.state === "processing"
+          ? <Going done={c.pages_done} of={pages} text={t("Finding panels, {{done}} of {{count}} pages.", { done: String(c.pages_done), count: String(pages) })} label={t("Finding panels")} then={meanwhile} />
+          : <Going text={t("Waiting to find panels.")} then={meanwhile} />)}
+        {columns && (c.guided!.state === "processing" && c.guided!.count
+          ? <Going done={c.guided!.done} of={c.guided!.count} text={t("Finding columns, {{done}} of {{count}} pages.", { done: String(c.guided!.done), count: String(c.guided!.count) })} label={t("Finding columns")} />
+          : <Going text={t("Waiting to find columns.")} />)}
         {loading && (
           <MenuWindow title={t("Download")} label={t("Download")} onClose={() => setLoading(false)}>
             <a class="button" href={`/api/comics/${c.id}/file`} download onClick={() => setLoading(false)}>{t("The file as it is")}</a>
@@ -226,17 +242,15 @@ export function ComicPage({ id }: { id: string }) {
             {c.magazine && <Fact name={t("Kind")}>{t("Magazine")}</Fact>}
             {book ? (within?.entries ?? 0) > 1 && <Fact name={t("Chapters")}>{within!.entries}</Fact> : !!pages && <Fact name={t("Pages")}>{whole > 0 ? t("{{pages}}, {{count}} shown whole", { pages: String(pages), count: whole }) : pages}
               {unreadable > 0 && <span class="problem"> {t("{{count}} pages could not be read.", { count: unreadable })}</span>}</Fact>}
-            {c.magazine && c.guided && (
+            {c.magazine && c.guided && !columns && (
               <Fact name={t("Columns")}>
-                {c.guided.state === "done" ? t("Found.") : c.guided.state === "failed" ? <span class="problem">{t("The columns could not be found: {{why}}.", { why: heard(c.guided.error).replace(/\.$/, "") })}</span>
-                  : c.guided.state === "processing" && c.guided.count ? t("Being found, {{done}} of {{count}} pages.", { done: String(c.guided.done), count: String(c.guided.count) }) : t("Waiting to be found.")}
+                {c.guided.state === "done" ? t("Found.") : <span class="problem">{t("The columns could not be found: {{why}}.", { why: heard(c.guided.error).replace(/\.$/, "") })}</span>}
               </Fact>
             )}
-            {waits && (
+            {waits && !c.finding && (
               <Fact name={t("Panels")}>
-                {before ? (c.finding ? t("Being found again.") : t("Not found again yet.")) : !c.finding ? t("Not found yet.") : c.state === "queued" ? t("Waiting to be found.") : t("Being found, {{done}} of {{count}} pages.", { done: String(c.pages_done), count: String(pages) })}
-                {" "}{before ? t("The ones from before are used meanwhile.") : t("You can read full pages meanwhile.")}
-                {!c.finding && c.finder_problem && <span class="problem"> {t("The panel finder did not start: {{why}}.", { why: heard(c.finder_problem).replace(/\.$/, "") })}</span>}
+                {before ? t("Not found again yet.") : t("Not found yet.")} {meanwhile}
+                {c.finder_problem && <span class="problem"> {t("The panel finder did not start: {{why}}.", { why: heard(c.finder_problem).replace(/\.$/, "") })}</span>}
               </Fact>
             )}
             {!book && <Fact name={t("Reads")}>{me.fix ? <Direction value={c.direction} onChange={(direction) => send("direction", "PUT", { direction })} />
