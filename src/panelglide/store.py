@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS comics (
   cover INTEGER NOT NULL DEFAULT 0, cover_page INTEGER, own_cover TEXT NOT NULL DEFAULT '',
   uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', stars REAL, splits TEXT, finder TEXT,
   language TEXT NOT NULL DEFAULT '', isbn TEXT NOT NULL DEFAULT '', published TEXT NOT NULL DEFAULT '',
-  sorts TEXT NOT NULL DEFAULT '', own TEXT NOT NULL DEFAULT '', more TEXT NOT NULL DEFAULT '', UNIQUE (library, path));
+  sorts TEXT NOT NULL DEFAULT '', own TEXT NOT NULL DEFAULT '', more TEXT NOT NULL DEFAULT '', magazine INTEGER NOT NULL DEFAULT 0, UNIQUE (library, path));
+CREATE TABLE IF NOT EXISTS magazines (fingerprint TEXT PRIMARY KEY);
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE INDEX IF NOT EXISTS same_file ON comics (size, fingerprint);
 CREATE INDEX IF NOT EXISTS shelved ON comics (library, missing, kind, state);
@@ -123,7 +124,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 42    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 43    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -139,7 +140,7 @@ VERSION = 42    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 33: what a scan saw of a title, so that it is only read again when that changes
                 # 34: who may see how scans go. 35: which panel finder did a comic
                 # 36: an index. 37: contents that were made, by title, and where a password was right. 38: more admins
-                # 41: who changed what. 42: where the details of a title were looked up, and when
+                # 41: who changed what. 42: where the details of a title were looked up, and when. 43: magazines
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -354,6 +355,7 @@ TO_VERSION_39 = "ALTER TABLE keys ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;" 
 TO_VERSION_40 = "CREATE TABLE IF NOT EXISTS sync_marks (id TEXT PRIMARY KEY, key_id TEXT NOT NULL, at REAL NOT NULL, marks BLOB NOT NULL);"      # what an app knew
 TO_VERSION_41 = "CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, action TEXT NOT NULL, who TEXT, key TEXT, about TEXT, count INTEGER NOT NULL DEFAULT 1, place TEXT);"      # what admins can look up, see audit.py
 TO_VERSION_42 = "CREATE TABLE IF NOT EXISTS matched (comic_id TEXT PRIMARY KEY, provider TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL);"
+TO_VERSION_43 = "ALTER TABLE comics ADD COLUMN magazine INTEGER NOT NULL DEFAULT 0;CREATE TABLE IF NOT EXISTS magazines (fingerprint TEXT PRIMARY KEY);"
 LISTING = Turns(1, 30, 20)     # several long lists at the same time take far longer than one after the other. Only some wait, as the threads they wait in are needed by all others
 MOST_FILTERS = 50
 MOST_BOOKMARKS, MOST_BOOKMARKS_IN_ALL = 2000, 50_000        # of one user, in one title and in all
@@ -440,7 +442,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40), (41, TO_VERSION_41), (42, TO_VERSION_42))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40), (41, TO_VERSION_41), (42, TO_VERSION_42), (43, TO_VERSION_43))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -517,7 +519,7 @@ class Store:
         with self.db() as db:
             row = db.execute(
                 "UPDATE comics SET state='processing', attempts=attempts+1, pages_done=0, error='' WHERE id="
-                "(SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' "
+                "(SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND c.magazine=0 "
                 f"AND l.removed=0 AND (l.finding=1 AND NOT {LATER} OR {ASKED}) AND l.id NOT IN ({','.join('?' * len(away))}) "
                 "ORDER BY c.priority DESC, c.path LIMIT 1) RETURNING id", tuple(away)).fetchone()
         return row and self.comic(row["id"])
@@ -539,7 +541,10 @@ class Store:
         return self.get(f"asked:{comic_id}", False)
 
     def finds(self, comic):
-        """Whether the panels of this comic are looked for now."""
+        """Whether the panels of this comic are looked for now. Never those of a magazine, which it can have become meanwhile."""
+        with self.db() as db:
+            if db.execute("SELECT 1 FROM comics WHERE id=? AND magazine=1", (comic["id"],)).fetchone():
+                return False
         return self.asked(comic["id"]) or (self.finding(comic["library"]) and not self.get(f"later:{comic['id']}", False))
 
     def not_later(self, library=None):
@@ -553,7 +558,7 @@ class Store:
         self._mark_file(self.comic(comic_id))
         self.retry(comic_id)
         with self.db() as db:
-            db.execute("INSERT OR REPLACE INTO settings SELECT 'asked:' || id, 'true' FROM comics WHERE id=? AND kind='comic'", (comic_id,))
+            db.execute("INSERT OR REPLACE INTO settings SELECT 'asked:' || id, 'true' FROM comics WHERE id=? AND kind='comic' AND magazine=0", (comic_id,))
         self.bump(comic_id)
 
     def set_finding(self, on, library=None):
@@ -750,8 +755,8 @@ class Store:
             # Not the descriptions themselves: they are longer than all the rest, and a list only tells whether there is one
             columns = ", ".join("c.description<>'' AS description" if d[0] == "description" else f"c.{d[0]}" for d in db.execute("SELECT * FROM comics LIMIT 0").description)
             rows = [dict(r) for r in db.execute(
-                f"SELECT {columns}, p.page, p.panel, p.share, p.upto, p.updated, p.started, p.finished, r.stars AS own_stars FROM comics c "
-                f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? LEFT JOIN ratings r ON r.comic_id=c.id AND r.user_id=? WHERE {allowed} "
+                f"SELECT {columns}, p.page, p.panel, p.share, p.upto, p.updated, p.started, p.finished, r.stars AS own_stars, f.pages AS counted FROM comics c "
+                f"LEFT JOIN progress p ON p.comic_id=c.id AND p.user_id=? LEFT JOIN ratings r ON r.comic_id=c.id AND r.user_id=? LEFT JOIN files f ON c.magazine=1 AND f.fingerprint=c.fingerprint WHERE {allowed} "
                 "ORDER BY c.title COLLATE NOCASE, c.id", (user["id"], user["id"], *values))]
             lists = {"tags": {}, **{name: {} for name in details.LISTS}}
             only = f" WHERE comic_id IN ({','.join('?' * len(rows))})" if len(rows) < FEW else ""     # else reading all is faster
@@ -769,6 +774,8 @@ class Store:
             ignored = {r["key"].partition(":")[2]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings WHERE key>='ignored:' AND key<'ignored;'")}
         some = limited(user)
         for r in rows:
+            if (counted := r.pop("counted")) and not r["page_count"]:      # the panel finder counts the pages of others
+                r["page_count"] = counted
             if some and r["uploaded"]:      # it counts for who sees it, but can be from a copy that they do not see
                 r["age_set"] = None
             if r["splits"]:
@@ -1610,6 +1617,25 @@ class Store:
         with self.db() as db:
             db.executemany("INSERT OR REPLACE INTO epub_kinds VALUES (?,?)", [(f, kind) for f in fingerprints])
 
+    def say_magazine(self, ids, on):
+        """These comics are magazines, or comics again, and so are other copies of their files. Returns the titles of those that were not so yet.
+
+        The pages are the same, so places, bookmarks and the panels that were found stay. Only the panel in a place goes, as a magazine has none."""
+        changed = []
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for comic_id in dict.fromkeys(ids):
+                row = db.execute("SELECT title, fingerprint, size, magazine FROM comics WHERE id=? AND kind='comic'", (comic_id,)).fetchone()
+                if not row or bool(row["magazine"]) == on:
+                    continue
+                db.execute("INSERT OR IGNORE INTO magazines VALUES (?)" if on else "DELETE FROM magazines WHERE fingerprint=?", (row["fingerprint"],))
+                same = [r[0] for r in db.execute("UPDATE comics SET magazine=? WHERE kind='comic' AND size=? AND fingerprint=? RETURNING id", (on, row["size"], row["fingerprint"])).fetchall()]
+                db.executemany("UPDATE progress SET panel=0 WHERE comic_id=?", [(one,) for one in same])
+                if on:
+                    db.executemany("DELETE FROM settings WHERE key IN ('asked:' || ?1, 'later:' || ?1)", [(one,) for one in same])
+                changed.append(row["title"])
+        return changed
+
     def remove_library(self, key):
         self._drop_asked(key)
         with self.db() as db:
@@ -1635,7 +1661,7 @@ class Store:
         """Find the panels again of the comics that another finder did, or an older version of this one, after all others, if finding is on
         in this library. Not of those where that failed before: their page says why, and can try again. Returns how many."""
         with self.db() as db:
-            old = db.execute("SELECT c.* FROM comics c JOIN libraries l ON l.id=c.library WHERE l.id=? AND l.finding=1 AND c.kind='comic' "
+            old = db.execute("SELECT c.* FROM comics c JOIN libraries l ON l.id=c.library WHERE l.id=? AND l.finding=1 AND c.kind='comic' AND c.magazine=0 "
                              "AND c.state='done' AND c.missing=0 AND c.finder IS NOT ? AND c.error=''", (library, DONE_BY[finder])).fetchall()
         for one in old:
             self._mark_file(one)
@@ -1754,7 +1780,10 @@ class Store:
             return None
         if comic["state"] != "done" and not self._same_file(comic):
             return None
-        return self.pages(comic_id)
+        pages = self.pages(comic_id)
+        if comic["magazine"] and pages:       # its panels stay, in case it is a comic again
+            return [{"name": p["name"], "width": p["width"], "height": p["height"], "mode": "full", "panels": []} for p in pages]
+        return pages
 
     def _unsure(self, comic_id):
         """How many pages are not split by themselves, in doubt, and for those that could be split how sure the finder is."""

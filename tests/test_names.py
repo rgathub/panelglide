@@ -161,6 +161,7 @@ def test_upgrade_from_30(tmp_path):
     db.execute("ALTER TABLE users DROP COLUMN admin")
     db.execute("ALTER TABLE keys DROP COLUMN admin")
     db.execute("ALTER TABLE collections DROP COLUMN shared")
+    db.execute("ALTER TABLE comics DROP COLUMN magazine")
     db.execute("PRAGMA user_version=30")
     db.commit()
     db.close()

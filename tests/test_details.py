@@ -137,6 +137,7 @@ def test_genres_corrected_before_the_tags_had_their_place(store, library):
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("ALTER TABLE users DROP COLUMN admin")
         db.execute("ALTER TABLE keys DROP COLUMN admin")
+        db.execute("ALTER TABLE comics DROP COLUMN magazine")
         db.execute("PRAGMA user_version=31")
     store = Store(store.data)
     for _ in range(2):
@@ -160,6 +161,7 @@ def test_a_correction_that_only_took_nothing_off_is_none_any_more(store, library
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("ALTER TABLE users DROP COLUMN admin")
         db.execute("ALTER TABLE keys DROP COLUMN admin")
+        db.execute("ALTER TABLE comics DROP COLUMN magazine")
         db.execute("PRAGMA user_version=31")
     store = Store(store.data)
     scan(store, library.parent)
@@ -179,6 +181,7 @@ def as_before(store, comic_id, genres, found):
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("ALTER TABLE users DROP COLUMN admin")
         db.execute("ALTER TABLE keys DROP COLUMN admin")
+        db.execute("ALTER TABLE comics DROP COLUMN magazine")
         db.execute("PRAGMA user_version=31")
     return Store(store.data)
 

@@ -1,0 +1,138 @@
+"""A CBZ or CBR can be a magazine: shown in whole pages, and never searched for panels."""
+import shutil
+
+import pytest
+from helpers import by_title, make_comic, rows, sign_in
+
+from panelglide.scan import scan
+from panelglide.store import Store
+
+GOOD = "Good, Vol. 1"
+
+
+def say(client, key, kind):
+    return client.put(f"/api/comics/{key}/kind", json={"kind": kind}).status_code
+
+
+def many(client, *keys, magazine=True):
+    return client.put("/api/magazines", json={"comics": keys, "magazine": magazine}).json()
+
+
+@pytest.fixture
+def good(client):
+    sign_in(client)
+    return by_title(client)[GOOD]["id"]
+
+
+def finish(store, key, panels=({"x": 0, "y": 0, "w": 1, "h": .5}, {"x": 0, "y": .5, "w": 1, "h": .5})):
+    """As the worker does."""
+    while (comic := store.claim())["id"] != key:
+        pass
+    pages = [{"name": f"{n}.png", "width": 900, "height": 1200, "mode": "panels", "panels": list(panels), "reason": ""} for n in range(2)]
+    assert store.finish(comic, {"pages": pages, "size": comic["size"], "mtime": comic["mtime"], "fingerprint": comic["fingerprint"]})
+
+
+def test_its_panels_are_never_looked_for(client, store, good):
+    store.set_finding(True)
+    assert say(client, good, "magazine") == 204 and by_title(client)[GOOD]["magazine"]
+    claimed = []
+    while one := store.claim():
+        claimed.append(one["id"])
+    assert claimed and good not in claimed
+    assert client.post(f"/api/comics/{good}/process").status_code == 409
+    store.ask(good)
+    assert not store.asked(good) and store.claim() is None
+    assert say(client, good, "comic") == 204 and "magazine" not in by_title(client)[GOOD]
+    assert store.claim()["id"] == good
+
+
+def test_one_that_is_worked_on_is_let_go(client, store, good):
+    store.set_finding(True)
+    while (comic := store.claim())["id"] != good:
+        pass
+    assert store.finds(comic)
+    say(client, good, "magazine")
+    assert not store.finds(comic)
+    store.release(good)
+    assert (store.claim() or {"id": None})["id"] != good and store.claim() is None
+
+
+def test_what_was_read_and_found_stays(client, store, good):
+    store.set_finding(True)
+    finish(store, good)
+    at = f"/api/comics/{good}"
+    assert client.put(f"{at}/place", json={"page": 1, "panel": 1}).status_code == 204
+    before = client.get(at).json()
+    say(client, good, "magazine")
+    now = client.get(at).json()
+    assert now["place"] == {"page": 1, "panel": 0} and now["page_count"] == 2
+    assert [(p["mode"], p["panels"], p["width"]) for p in now["pages"]] == [("full", [], 900)] * 2
+    assert client.put(f"{at}/pages/0/panels", params={"version": now["version"]}, json={"mode": "full", "panels": []}).status_code == 409
+    say(client, good, "comic")
+    assert client.get(at).json()["pages"] == before["pages"]
+
+
+def test_an_epub_is_a_comic_or_a_book_and_others_a_comic_or_a_magazine(books_client):
+    there = by_title(books_client)
+    epub, one = there["Epub comic"]["id"], there["one"]["id"]
+    assert say(books_client, epub, "magazine") == say(books_client, one, "book") == 409
+    assert say(books_client, one, "comic") == 204
+    assert many(books_client, epub, one, there["Novel"]["id"]) == {"changed": 1, "left": 2}
+    assert [t for t, c in by_title(books_client).items() if c.get("magazine")] == ["one"]
+    assert many(books_client, one, magazine=False) == {"changed": 1, "left": 0}
+
+
+def test_it_stays_one_through_scans_moves_and_a_better_file(client, store, library, good):
+    say(client, good, "magazine")
+    path = library / store.comic(good)["path"]
+
+    def marked():
+        scan(store, library.parent)
+        return {r["id"]: r["magazine"] for r in rows(store).values() if r["fingerprint"] == store.comic(good)["fingerprint"]}
+    assert marked() == {good: 1}
+    (library / "elsewhere").mkdir()
+    shutil.move(path, library / "elsewhere" / "other name.cbz")
+    assert marked() == {good: 1} and store.comic(good)["path"] == "elsewhere/other name.cbz"
+    make_comic(library / "elsewhere" / "other name.cbz", pages=5, colour=77)       # a better scan takes its name
+    assert marked() == {good: 1}
+    shutil.copy(library / "elsewhere" / "other name.cbz", library / "copy.cbz")
+    scan(store, library.parent)
+    with store.db() as db:
+        both = [r[0] for r in db.execute("SELECT id FROM comics WHERE magazine=1")]
+    assert len(both) == 2
+    say(client, good, "comic")
+    with store.db() as db:
+        assert not db.execute("SELECT 1 FROM comics WHERE magazine=1").fetchone()
+    scan(store, library.parent)
+    assert not any(r["magazine"] for r in rows(store).values())
+
+
+def test_a_failed_one_opens_and_shows_no_error(client, store, good):
+    store.set_finding(True)
+    while store.claim()["id"] != good:
+        pass
+    store.fail(good, "It did not work")
+    assert client.get(f"/api/comics/{good}").json()["state"] == "failed"
+    say(client, good, "magazine")
+    opened = client.get(f"/api/comics/{good}").json()
+    assert (opened["state"], opened["error"], opened["finding"]) == ("done", "", False) and opened["pages"]
+
+
+def test_figures_about_panels_leave_it_out(client, store, good):
+    def counts():
+        return sum(client.get("/api/status").json()["libraries"][0]["counts"].values())
+    before = counts()
+    say(client, good, "magazine")
+    store.know_file(store.comic(good)["fingerprint"], pages=7)
+    stats = client.get("/api/stats").json()
+    assert counts() == before - 1 and stats["magazines"] == 1 and stats["pages"] >= 7
+    assert by_title(client)[GOOD]["page_count"] == 7
+
+
+def test_the_mark_survives_an_upgrade(tmp_path):
+    with Store(tmp_path).db() as db:
+        db.execute("ALTER TABLE comics DROP COLUMN magazine")
+        db.execute("DROP TABLE magazines")
+        db.execute("PRAGMA user_version=42")
+    with Store(tmp_path).db() as db:
+        assert db.execute("SELECT count(*) FROM magazines").fetchone()[0] == 0 and not db.execute("SELECT magazine FROM comics").fetchall()

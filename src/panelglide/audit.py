@@ -30,7 +30,7 @@ WHAT = {
     "DELETE /api/v1/comics/{comic_id}/cover": "cover",
     "POST /api/comics/{comic_id}/contents": "contents", "DELETE /api/comics/{comic_id}/contents": "contents",
     "POST /api/libraries/{library_id}/contents": "contents", "DELETE /api/libraries/{library_id}/contents": "contents",
-    "PUT /api/comics/{comic_id}/kind": "details", "PUT /api/v1/comics/{comic_id}/kind": "details",
+    "PUT /api/comics/{comic_id}/kind": "details", "PUT /api/v1/comics/{comic_id}/kind": "details", "PUT /api/magazines": "details",
     "PUT /api/comics/{comic_id}/direction": "direction", "PUT /api/series/direction": "direction", "PUT /api/v1/comics/{comic_id}/direction": "direction",
     "POST /api/panels/files/{key}": "panels-import", "POST /api/v1/panels/imports/{import_id}": "panels-import",
     "PUT /api/comics/{comic_id}/pages/{number}/panels": "panels", "DELETE /api/comics/{comic_id}/pages/{number}/panels": "panels",

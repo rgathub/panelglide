@@ -243,6 +243,7 @@ def test_an_upgrade_parts_tags_and_genres(client, store, library):
         db.execute("ALTER TABLE users DROP COLUMN watch")
         db.execute("ALTER TABLE users DROP COLUMN admin")
         db.execute("ALTER TABLE keys DROP COLUMN admin")
+        db.execute("ALTER TABLE comics DROP COLUMN magazine")
         db.execute("PRAGMA user_version=31")
     Store(store.data)
     client.scanner.run()

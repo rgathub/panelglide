@@ -326,6 +326,7 @@ def test_the_copy_before_an_update_signs_nobody_in(tmp_path, before):
     with sqlite3.connect(tmp_path / "panelglide.db") as db:
         db.execute("ALTER TABLE users DROP COLUMN admin")
         db.execute("ALTER TABLE keys DROP COLUMN admin")
+        db.execute("ALTER TABLE comics DROP COLUMN magazine")
         db.execute(f"PRAGMA user_version={before}")
         db.execute("DROP TABLE made_contents")
         db.execute("CREATE TABLE made_contents (fingerprint TEXT PRIMARY KEY, entries TEXT NOT NULL)")

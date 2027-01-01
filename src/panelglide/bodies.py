@@ -369,7 +369,10 @@ class Rows(BaseModel):
 class Switch(BaseModel):
     on: bool
 class Kind(BaseModel):
-    kind: Literal["comic", "book"]
+    kind: Literal["comic", "book", "magazine"]
+class Magazines(BaseModel):
+    comics: list[str] = Field(max_length=100_000)
+    magazine: bool
 class Link(BaseModel):
     url: str = Field(max_length=4000)
 class Found(BaseModel):

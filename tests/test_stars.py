@@ -1,7 +1,6 @@
 """Star ratings: each user's own, and those in the files."""
 import json
 import sqlite3
-import time
 from datetime import date, datetime
 
 import pytest
@@ -116,7 +115,7 @@ def test_upgrade_from_23(tmp_path):
     with Store(tmp_path).db() as db:
         assert db.execute("SELECT count(*) FROM ratings").fetchone()[0] == 0 and not db.execute("SELECT stars FROM comics").fetchall()
         assert db.execute("SELECT count(*) FROM comic_info").fetchone()[0] == 0        # so each is read again
-    assert (tmp_path / "panelglide-before-v42.db").is_file()
+    assert (tmp_path / "panelglide-before-v43.db").is_file()
 
 
 def test_stars_inside_epubs_that_were_looked_into_before(tmp_path):

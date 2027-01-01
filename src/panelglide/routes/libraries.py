@@ -9,7 +9,7 @@ from ..access import rule
 from ..accounts import runs
 from ..answers import listing, saved
 from ..archive import ArchiveError
-from ..bodies import Apart, ChosenFinder, Column, Comics, Forget, Kind, Named, NewLibrary, Often, Running, Seen, Splitting
+from ..bodies import Apart, ChosenFinder, Column, Comics, Forget, Kind, Magazines, Named, NewLibrary, Often, Running, Seen, Splitting
 from ..checkup import checkup, keep, keep_apart
 from ..finders import DONE_BY, FILES, LEAST, MOST
 from ..libraries import NameTooLong
@@ -44,8 +44,14 @@ def finder_that_sure(store, finders, sure):
 
 
 def turn_into(store, folders, comic, kind):
+    """An EPUB is a comic or a book, and any other file a comic or a magazine."""
     if not comic["path"].lower().endswith(".epub"):
-        raise HTTPException(409, "Only an EPUB can be a comic or a book")
+        if kind == "book":
+            raise HTTPException(409, "Only an EPUB can be a book")
+        store.say_magazine([comic["id"]], kind == "magazine")
+        return
+    if kind == "magazine":
+        raise HTTPException(409, "Only a CBZ or CBR can be a magazine")
     try:
         reclassify(store, folders, comic, kind)
     except (ArchiveError, OSError) as e:
@@ -169,6 +175,15 @@ def add(app, parts):
     def set_kind(body: Kind, comic=Depends(wanted)):
         turn_into(store, folders, comic, body.kind)
 
+    @app.put("/api/magazines", dependencies=admins)
+    def set_magazines(body: Magazines, request: Request):
+        """Those that are EPUBs are left as they are."""
+        with store.db() as db:
+            ids = [i for i in dict.fromkeys(body.comics) if (r := db.execute("SELECT path FROM comics WHERE id=?", (i,)).fetchone()) and not r["path"].lower().endswith(".epub")]
+        changed = store.say_magazine(ids, body.magazine)
+        audit.several(request, changed)
+        return {"changed": len(changed), "left": len(set(body.comics)) - len(ids)}
+
     @app.post("/api/libraries/{library_id}/scan", status_code=202, dependencies=admins)
     def scan_library(panels: bool = True, key=Depends(shelf)):
         """Without `panels`, only files and details: the panels of what is new or changed wait for a scan with them."""
@@ -196,15 +211,15 @@ def add(app, parts):
         shown, values = rule(me)
         with store.db() as db:
             counts, missing = {}, {}
-            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND (c.missing OR c.kind='comic') AND {shown} "
+            for r in db.execute(f"SELECT c.library, c.state, c.missing, count(*) FROM comics c WHERE c.missing<2 AND (c.missing OR c.kind='comic' AND c.magazine=0) AND {shown} "
                                 "GROUP BY c.library, c.state, c.missing", values):
                 if r[2]:
                     missing[r[0]] = missing.get(r[0], 0) + r[3]
                 else:
                     counts.setdefault(r[0], {})[r[1]] = r[3]
-            older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.state='done' AND c.missing=0 AND c.finder IS NOT ? AND c.error='' AND {shown} "
+            older = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.kind='comic' AND c.magazine=0 AND c.state='done' AND c.missing=0 AND c.finder IS NOT ? AND c.error='' AND {shown} "
                                     "GROUP BY c.library", (DONE_BY[chosen], *values)).fetchall()) if not finders.missing(chosen) else {}
-            later = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND {LATER} AND NOT {ASKED} AND {shown} "
+            later = dict(db.execute(f"SELECT c.library, count(*) FROM comics c WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND c.magazine=0 AND {LATER} AND NOT {ASKED} AND {shown} "
                                     "GROUP BY c.library", values).fetchall())
             current = db.execute(f"SELECT * FROM comics c WHERE c.state='processing' AND {shown} LIMIT 1", values).fetchone()
         errors, finding = (store.get("scan") or {}).get("errors") or {}, store.get("worker")

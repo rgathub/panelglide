@@ -473,6 +473,9 @@ def _set_kind(db, comic_id, entry, before):
         db.execute("DELETE FROM bookmarks WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM highlights WHERE comic_id=?", (comic_id,))
         db.execute("DELETE FROM settings WHERE key='later:' || ?", (comic_id,))
+    if before and before["magazine"]:       # so is the file that took its place
+        db.execute("INSERT OR IGNORE INTO magazines SELECT fingerprint FROM comics WHERE id=? AND magazine=1", (comic_id,))
+    db.execute("UPDATE comics SET magazine=1 WHERE id=? AND kind='comic' AND fingerprint IN (SELECT fingerprint FROM magazines)", (comic_id,))
     if entry["kind"] == "book":
         db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0, splits=NULL, finder=NULL WHERE id=?", (entry["chapters"], comic_id))
 
