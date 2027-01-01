@@ -163,7 +163,64 @@ def test_comics_go_before_magazines(store, library, running):
         if title == "One":
             make_comic(library / "Z" / "New.cbz", colour=200)
             scan(store, library.parent)
-    assert running(hook=add)[2:] == ["One", "New", "Two"]
+    assert running(hook=add)[2:] == ["One", "New", "One", "Two"]
+
+
+def test_a_comic_does_not_wait_for_a_whole_magazine(store, library, running, monkeypatch):
+    monkeypatch.setattr(worker, "LOOK", 0)
+    one = magazine(store, library, "One", pages=5, colour=10)
+    store.set_finding(True)
+    store.ask_columns(one)
+    looked = []
+
+    def look():
+        looked.append(1)
+        if len(looked) == 2:
+            make_comic(library / "Z" / "New.cbz", colour=200)
+            scan(store, library.parent)
+    guide = types.SimpleNamespace(looker=Looker(hook=look), panels=None, device="cpu", warnings=[])
+    assert [t for t in running(guide=lambda *_: guide) if t in ("One", "New")] == ["One", "New", "One"]
+    assert len(looked) == 5 and flows(store, one) == ["columns"] * 5        # no page twice
+    assert state(store, one) == {"state": "done", "done": 5, "count": 5, "error": ""}
+
+
+def test_one_that_was_left_goes_on_also_when_another_came_between(store, library):
+    (one, two), begun, looked = (magazine(store, library, name, colour=n) for n, name in ((10, "One"), (60, "Two"))), worker.Begun(), []
+
+    def go(key, others):
+        store.ask_columns(key)
+        comic = store.claim_magazine()
+        assert comic["id"] == key
+        read_magazine(store, library.parent, comic, Looker(hook=lambda: looked.append(key)), None, others=others, begun=begun)
+    go(one, lambda: looked.count(one) == 2)
+    go(two, lambda: looked.count(two) == 1)
+    go(one, lambda: False)
+    go(two, lambda: False)
+    assert looked.count(one) == looked.count(two) == 3 and not begun.left
+
+
+def test_leaving_it_for_a_comic_does_not_hide_that_the_worker_ended_on_it(store, library):
+    key = magazine(store, library)
+    store.ask_columns(key)
+    for _ in range(2):      # it ended on it twice
+        store.claim_magazine()
+        store.recover()
+    read_magazine(store, library.parent, store.claim_magazine(), Looker(), None, others=lambda: True)
+    assert state(store, key)["state"] == "waiting"
+    store.claim_magazine()
+    store.recover()
+    assert state(store, key)["state"] == "failed"
+
+
+def test_pages_from_before_a_comic_came_are_not_used_with_another_limit(store, library):
+    key, begun, looked = magazine(store, library), worker.Begun(), []
+    store.ask_columns(key)
+
+    def go(others):
+        return read_magazine(store, library.parent, store.claim_magazine(), Looker(hook=lambda: looked.append(1)), None, others=others, begun=begun)
+    assert go(lambda: len(looked) == 2) == 2 and state(store, key)["state"] == "waiting"
+    store.set("largest_page", 50)
+    assert go(lambda: False) == 3 and len(looked) == 5
 
 
 def test_magazines_are_done_where_no_panels_are_looked_for(store, library, running):

@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 UNREADABLE = "unreadable page"
 IN_VAIN, READING = 600, 24 * 3600     # seconds that one comic gets for pages that cannot be read, and for reading all of them
 IDLE_SECONDS = 60  # keep the models loaded this long when the queue is empty
+LOOK = 1        # seconds between two looks for a comic, while a magazine is done
 KINDS = {OWN: ("own",), PAIR: ("yolo", "rfdetr")}
 
 
@@ -160,16 +161,40 @@ def process(store, library, comic, detector, stopping=lambda: False):
     return len(pages)
 
 
-def read_magazine(store, library, comic, looker, panels, stopping=lambda: False):
-    """Finds how each page of a magazine is read. `panels` finds those of comic pages, or is None. Returns the number of pages finished."""
-    path, pages, spent, most = Folders.of(library).path(comic), [], {"all": 0, "in vain": 0}, store.largest_page()
+class Begun:
+    """The pages of the last few magazines that were left for a comic, so that they go on from there. They are gone when the worker ends."""
+    MOST = 5
+
+    def __init__(self):
+        self.left = {}
+
+    def keep(self, mark, *done):
+        self.left[mark] = done
+        if len(self.left) > self.MOST:
+            del self.left[next(iter(self.left))]
+
+    def take(self, mark):
+        return self.left.pop(mark, None) or ([], {"all": 0, "in vain": 0})
+
+
+def read_magazine(store, library, comic, looker, panels, stopping=lambda: False, others=lambda: False, begun=None):
+    """Finds how each page of a magazine is read. `panels` finds those of comic pages, or is None. Returns the number of pages finished.
+
+    When `others` says that a comic waits, it is left, and goes on from what is in `begun` the next time."""
+    path, most, begun = Folders.of(library).path(comic), store.largest_page(), begun or Begun()
+    mark = comic["fingerprint"], most, panels is None
+    pages, spent = begun.take(mark)
     try:
         names = list_pages(path)
         if not names:
             raise ArchiveError("no pages found")
-        for name in names:
+        for name in names[len(pages):]:
             if stopping() or not store.guides(comic):
                 store.release_columns(comic)
+                return len(pages)
+            if others():
+                begun.keep(mark, pages, spent)
+                store.release_columns(comic, left=True)
                 return len(pages)
             rgb, width, height = _picture(path, name, spent, most)
             if rgb is None:
@@ -250,7 +275,16 @@ def _run(store, library, finders, device, threads):
     store.set("worker", {"device": None, "warning": None})
     store.set("guide", {"device": None, "warning": None})
     layout = Layout(finders.folder)
-    detector, guide, idle_since = None, None, time.monotonic()
+    detector, guide, idle_since, begun, looked = None, None, time.monotonic(), Begun(), 0
+
+    def others():
+        """Whether a comic waits. Pages can be quick, so this does not look before each."""
+        nonlocal looked
+        if time.monotonic() - looked < LOOK:
+            return False
+        looked = time.monotonic()
+        return store.wanted() and store.waits() and store.waits(_away(store, library))
+
     while not stopping():
         panels, columns = store.wanted(), store.guiding()
         if not panels and not columns:
@@ -275,7 +309,7 @@ def _run(store, library, finders, device, threads):
                         store.set_guided(False)
                     continue
             started = time.perf_counter()
-            done = read_magazine(store, library, magazine, guide.looker, guide.panels, stopping)
+            done = read_magazine(store, library, magazine, guide.looker, guide.panels, stopping, others, begun)
             idle_since = time.monotonic()
             state = (store.columns_state(store.comic(magazine["id"])) or {}).get("state", "let go")
             log.log(logging.WARNING if state == "failed" else logging.INFO, "columns %s: %s (%s pages in %.1f s)", state, magazine["path"], done, time.perf_counter() - started)

@@ -3,7 +3,7 @@ import io
 
 import pytest
 from PIL import Image
-from screen import expect, wait_until
+from screen import expect, row, wait_until
 
 pytestmark = pytest.mark.browser
 SIZES = [(400, 600), (400, 537), (400, 300), (640, 200)]
@@ -127,3 +127,36 @@ def test_a_cover_seen_before_has_its_place_at_once_on_the_comics_page(page, serv
 def test_the_whole_name_of_a_stack_is_shown_on_hover(page, server):
     page.goto(server.url + "/#/series")
     expect(page.locator(".fan-card").first).to_have_attribute("title", "East")
+
+
+def test_a_cover_comes_by_itself_when_the_server_is_less_busy(page, server, shapes):
+    (title, _), asked = shapes[0], []
+    key = row(server, title)["id"]
+
+    def busy(route):
+        asked.append(1)
+        return route.fulfill(status=429, body="{}") if len(asked) < 4 else route.fallback()
+    page.route(f"**/{key}/cover?*", busy)
+    page.goto(server.url + "/#/library")
+    page.reload()
+    expect(card(page, title).locator(".cover img")).to_have_js_property("naturalWidth", 400, timeout=20_000)
+    assert len(asked) >= 4 and card(page, title).locator(".no-cover").count() == 0
+    page.problems.clear()
+
+
+def test_covers_ask_a_busy_server_one_after_the_other(page, server, shapes):
+    page.clock.install()
+    asked = []
+
+    def busy(route):
+        asked.append(route.request.resource_type)
+        route.fulfill(status=429, body="{}")
+    page.route("**/cover?*", busy)
+    page.reload()
+    wait_until(lambda: page.wait_for_timeout(50) or asked.count("fetch") >= len(shapes))
+    page.wait_for_timeout(300)
+    once = asked.count("fetch")
+    page.clock.fast_forward(2100)
+    page.wait_for_timeout(500)
+    assert asked.count("fetch") == once + 1
+    page.problems.clear()

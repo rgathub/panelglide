@@ -201,7 +201,7 @@ cannot be used leads to the CPU, with a warning in the app.
 
 ## Finding columns
 
-The worker looks at a magazine when no comic waits, and finishes it before it takes the next comic. `columns` in the database is the
+The worker looks at a magazine when no comic waits, and leaves it between two pages when one comes. It goes on from there afterwards, unless the app was started again. `columns` in the database is the
 queue, by the fingerprint of a file, so copies are done once. A library's switch is `guided`; a single magazine can be asked
 for as well. Nothing is done without the model, which is in no image: `layout.py` downloads it when the admin asks, and takes
 only the file whose checksum it knows. For each page:

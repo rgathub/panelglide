@@ -529,14 +529,22 @@ class Store:
             db.execute("UPDATE columns SET state='failed', asked=0, error='The worker stopped unexpectedly on this magazine' WHERE state='processing' AND attempts>=?", (MAX_ATTEMPTS,))
             db.execute("UPDATE columns SET state='waiting', pages_done=0 WHERE state='processing'")
 
-    def claim(self, away=()):
+    @staticmethod
+    def _next(away):
         """The next comic to process: asked for, or from the libraries where panels are looked for, but not from those in `away`."""
+        return ("(SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND c.magazine=0 "
+                f"AND l.removed=0 AND (l.finding=1 AND NOT {LATER} OR {ASKED}) AND l.id NOT IN ({','.join('?' * len(away))}) "
+                "ORDER BY c.priority DESC, c.path LIMIT 1)")
+
+    def waits(self, away=()):
+        """Whether `claim` would give a comic."""
+        with self.db() as db:
+            return db.execute(f"SELECT {self._next(away)}", tuple(away)).fetchone()[0] is not None
+
+    def claim(self, away=()):
         with self.db() as db:
             row = db.execute(
-                "UPDATE comics SET state='processing', attempts=attempts+1, pages_done=0, error='' WHERE id="
-                "(SELECT c.id FROM comics c JOIN libraries l ON l.id=c.library WHERE c.state='queued' AND c.missing=0 AND c.kind='comic' AND c.magazine=0 "
-                f"AND l.removed=0 AND (l.finding=1 AND NOT {LATER} OR {ASKED}) AND l.id NOT IN ({','.join('?' * len(away))}) "
-                "ORDER BY c.priority DESC, c.path LIMIT 1) RETURNING id", tuple(away)).fetchone()
+                f"UPDATE comics SET state='processing', attempts=attempts+1, pages_done=0, error='' WHERE id={self._next(away)} RETURNING id", tuple(away)).fetchone()
         return row and self.comic(row["id"])
 
     def finding(self, library=None):
@@ -760,11 +768,11 @@ class Store:
         with self.db() as db:
             db.execute("UPDATE columns SET state='failed', asked=0, error=? WHERE fingerprint=? AND state='processing'", (str(error)[:500], comic["fingerprint"]))
 
-    def release_columns(self, comic):
-        """Put it back, because of a pause or a shutdown."""
+    def release_columns(self, comic, left=False):
+        """Put it back, because of a pause or a shutdown. Or it is `left` for a comic: then the times that the worker ended on it still count."""
         with self.db() as db:
-            db.execute("UPDATE columns SET state=CASE WHEN asked=0 AND finder IS NOT NULL THEN 'done' ELSE 'waiting' END, attempts=0, pages_done=0 "
-                       "WHERE fingerprint=? AND state='processing'", (comic["fingerprint"],))
+            db.execute("UPDATE columns SET state=CASE WHEN asked=0 AND finder IS NOT NULL THEN 'done' ELSE 'waiting' END, attempts=CASE WHEN ? THEN attempts-1 ELSE 0 END, pages_done=0 "
+                       "WHERE fingerprint=? AND state='processing'", (left, comic["fingerprint"]))
 
     def ask_columns(self, comic_id):
         """Find the columns of this magazine, or find them again, also where that is off for its library."""
