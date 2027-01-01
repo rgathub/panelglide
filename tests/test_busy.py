@@ -3,9 +3,11 @@ import threading
 import time
 import zipfile
 
+import numpy as np
 import pytest
 from epubs import book, epub
 from helpers import Detector, held, make_comic, sign_in
+from PIL import Image
 from pydantic import ValidationError
 
 from panelglide import archive, busy, carry, catalog, chapters, contents, epub as module, exports, fetch, lists, match, pages, worker, xmls
@@ -166,7 +168,7 @@ def test_a_folder_that_is_away_is_tried_again(tmp_path):
 def test_a_page_that_cannot_be_read_is_not_tried_again_at_once(tmp_path, monkeypatch):
     make_comic(tmp_path / "x.cbz", pages=2, bad=0)
     stat, tried, real = (tmp_path / "x.cbz").stat(), [], pages.read_page
-    monkeypatch.setattr(pages, "read_page", lambda path, name: tried.append(name) or real(path, name))
+    monkeypatch.setattr(pages, "read_page", lambda path, name, *_: tried.append(name) or real(path, name))
     comic, cache = {"id": "a", "size": stat.st_size, "mtime": int(stat.st_mtime), "fingerprint": "f" * 40}, PageCache(tmp_path / "cache", 10 ** 9)
     for _ in range(3):
         with pytest.raises(ArchiveError):
@@ -211,6 +213,77 @@ def test_one_comic_does_not_take_all_places_for_pages(tmp_path, monkeypatch):
     with cache._slot("a"):
         pass
     assert not cache.doing
+
+
+def scans(path, size):
+    """Two comics of one page."""
+    found = []
+    for name in "ab":
+        file = path / f"{name}.cbz"
+        with zipfile.ZipFile(file, "w") as z, z.open("0.png", "w") as f:
+            Image.new("1", size).save(f, "PNG")
+        found.append((file, {"id": name, "size": file.stat().st_size, "mtime": int(file.stat().st_mtime), "fingerprint": name * 40}))
+    return found
+
+
+@pytest.mark.parametrize("size, most", [((10_100, 10_000), 1), ((1000, 1000), 2)])
+def test_very_large_pages_are_made_one_at_a_time(tmp_path, monkeypatch, size, most):
+    cache, now, seen = PageCache(tmp_path / "cache", 10 ** 9, lambda: 125_000_000), [], []
+    def decode(data, most):
+        now.append(1)
+        time.sleep(.3)
+        seen.append(len(now))
+        now.pop()
+        return np.zeros((10, 10, 3), np.uint8)
+    monkeypatch.setattr(pages, "decode", decode)
+    both = [threading.Thread(target=cache.get, args=(file, comic, 0, 400)) for file, comic in scans(tmp_path, size)]
+    for one in both:
+        one.start()
+    for one in both:
+        one.join(30)
+    assert len(seen) == 2 and max(seen) == most
+
+
+def test_a_very_large_page_that_waits_too_long_can_be_asked_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(pages.LARGE_ONES, "wait", .05)
+    cache, (file, comic) = PageCache(tmp_path / "cache", 10 ** 9, lambda: 125_000_000), scans(tmp_path, (10_100, 10_000))[0]
+    end = held(pages.LARGE_ONES, 1)
+    with pytest.raises(Busy):
+        cache.get(file, comic, 0, 400)
+    end()
+    assert cache.get(file, comic, 0, 400)
+
+
+def test_very_large_pages_that_wait_hold_up_no_others(tmp_path, monkeypatch):
+    monkeypatch.setattr(pages, "PATIENCE", .5)
+    (tmp_path / "large").mkdir()
+    large, other = scans(tmp_path / "large", (10_100, 10_000)), scans(tmp_path, (1000, 1000))[0]
+    other[1]["id"] = "c"
+    cache, read, real = PageCache(tmp_path / "cache", 10 ** 9, lambda: 125_000_000), [], pages.read_page
+    monkeypatch.setattr(pages, "read_page", lambda path, name, pixels: read.append(pixels) or real(path, name, pixels))
+    end = held(pages.LARGE_ONES, 1)
+    waiting = [threading.Thread(target=cache.get, args=(*large[n], 0, width)) for n, width in ((0, 400), (0, 800), (1, 400))]
+    for one in waiting:
+        one.start()
+    while pages.LARGE_ONES.waiting._value:
+        time.sleep(.01)
+    assert not cache.doing and set(read) == {100_000_000}       # nor is any read with the higher limit before its turn
+    assert cache.get(*other, 0, 400)
+    with pytest.raises(Busy):       # enough wait
+        cache.get(*large[1], 0, 800)
+    end()
+    for one in waiting:
+        one.join(30)
+    assert read.count(125_000_000) == 3
+
+
+def test_a_page_is_read_as_soon_as_the_limit_allows_it(tmp_path):
+    limit = [100_000_000]
+    cache, (file, comic) = PageCache(tmp_path / "cache", 10 ** 9, lambda: limit[0]), scans(tmp_path, (10_100, 10_000))[0]
+    with pytest.raises(ArchiveError, match="too many pixels"):
+        cache.get(file, comic, 0, 400)
+    limit[0] = 125_000_000
+    assert cache.get(file, comic, 0, 400)
 
 
 def test_a_busy_server_says_so(client, store, monkeypatch):
@@ -302,7 +375,7 @@ def test_a_comic_whose_pages_take_too_long(store, library, monkeypatch):
     store.set_finding(True)
     comic, tried = store.claim(), []
 
-    def slow(path, name):
+    def slow(path, name, *_):
         tried.append(name)
         raise ArchiveError("7-Zip failed")
     monkeypatch.setattr(worker, "list_pages", lambda path: [f"{n}.jpg" for n in range(50)])

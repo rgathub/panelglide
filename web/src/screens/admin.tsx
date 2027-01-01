@@ -362,6 +362,7 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
     again();
     return () => { clearTimeout(timer); timer = undefined!; };
   }, []);
+  const largest = useRef<HTMLInputElement>(null), [saved, setSaved] = useState("");
   const row = useRef<HTMLLIElement>(null), [problem, setProblem] = useState(""), [asking, setAsking] = useState<string[]>([]);        // those one had scanned here
   useEffect(() => {
     if (!data || !row.current) return;
@@ -379,9 +380,11 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
     }
     await reload();
   };
-  const every = async (hours: number) => {
+  const choose = async (path: string, body: object) => {
+    setSaved("");
     try {
-      await api("scan", { method: "PUT", body: { hours } });
+      await api(path, { method: "PUT", body });
+      setSaved(path);
       setProblem("");
     } catch (e) {
       setProblem((e as Error).message);
@@ -429,9 +432,18 @@ export function LibrariesPage({ asked = "" }: { asked?: string }) {
       <section>
         <h2>{t("Scans")}</h2>
         <p>{t("A scan finds new, changed and moved files, and reads changed details. Every library is also scanned when PanelGlide starts, and when you press Rescan.")}</p>
-        <label class="often">{t("Scan all libraries")}<select class="field" value={data.scan_hours} onChange={(e) => every(Number(e.currentTarget.value))}>
+        <label class="often">{t("Scan all libraries")}<select class="field" value={data.scan_hours} onChange={(e) => choose("scan", { hours: Number(e.currentTarget.value) })}>
             {OFTEN.map(([hours, name]) => <option key={hours} value={hours}>{name}</option>)}
           </select></label>
+      </section>
+      <section>
+        <h2>{t("Very large pages")}</h2>
+        <p>{t("Larger pages are not read. Choose more for large books that were scanned at a high resolution: 1000 megapixels are one gigapixel. Opening a page takes 7 to 12 MB of the server's memory for each megapixel, so up to 1.2 GB for 100 and 12 GB for 1000. With too little memory the server can stop. Afterwards, press Find panels again on the page of a title that had pages it could not read.")}</p>
+        <form class="often" onSubmit={(e) => { e.preventDefault(); void choose("largest-page", { megapixels: Number(largest.current!.value) }); }}>
+          <label class="often">{t("Largest page, in megapixels")}<input ref={largest} class="field" type="number" min={10} max={10000} step={1} required defaultValue={String(data.largest_page)} /></label>
+          <button class="button main">{t("Save")}</button>
+          <span role="status">{saved === "largest-page" && t("Saved")}</span>
+        </form>
       </section>
       <AddLibrary data={data} onAdded={update} />
       <section>

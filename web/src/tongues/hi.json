@@ -1801,5 +1801,10 @@
   "{{hostname}} took too long": "{{hostname}} ने बहुत देर लगाई",
   "{{host}} could not be found": "{{host}} नहीं मिला",
   "{{host}} has only an IPv6 address, and whether that is on the internet cannot be told from here, so it is not fetched": "{{host}} का केवल IPv6 पता है, और यहाँ से नहीं बताया जा सकता कि वह इंटरनेट पर है या नहीं, इसलिए उससे कुछ नहीं लाया जाता",
-  "{{host}} is not on the internet, so it is not fetched": "{{host}} इंटरनेट पर नहीं है, इसलिए उससे कुछ नहीं लाया जाता"
+  "{{host}} is not on the internet, so it is not fetched": "{{host}} इंटरनेट पर नहीं है, इसलिए उससे कुछ नहीं लाया जाता",
+  "{{count}} pages could not be read._one": "{{count}} पृष्ठ पढ़ा नहीं जा सका।",
+  "{{count}} pages could not be read._other": "{{count}} पृष्ठ पढ़े नहीं जा सके।",
+  "Very large pages": "बहुत बड़े पृष्ठ",
+  "Larger pages are not read. Choose more for large books that were scanned at a high resolution: 1000 megapixels are one gigapixel. Opening a page takes 7 to 12 MB of the server's memory for each megapixel, so up to 1.2 GB for 100 and 12 GB for 1000. With too little memory the server can stop. Afterwards, press Find panels again on the page of a title that had pages it could not read.": "इससे बड़े पृष्ठ नहीं पढ़े जाते। ऊँचे रिज़ॉल्यूशन पर स्कैन की गई बड़ी किताबों के लिए ज़्यादा चुनें: 1000 मेगापिक्सल एक गीगापिक्सल होता है। एक पृष्ठ खोलने में हर मेगापिक्सल के लिए सर्वर की 7 से 12 MB मेमोरी लगती है, यानी 100 के लिए 1.2 GB तक और 1000 के लिए 12 GB तक। मेमोरी कम पड़ने पर सर्वर रुक सकता है। इसके बाद, जिस शीर्षक के कुछ पृष्ठ पढ़े नहीं जा सके, उसके पृष्ठ पर “पैनल फिर से ढूँढें” दबाएँ।",
+  "Largest page, in megapixels": "सबसे बड़ा पृष्ठ, मेगापिक्सल में"
 }

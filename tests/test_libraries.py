@@ -3,10 +3,12 @@ import os
 import shutil
 import threading
 import time
+import zipfile
 
 import pytest
 from fastapi.testclient import TestClient
 from helpers import Detector, make_comic, rows, sign_in
+from PIL import Image
 
 from panelglide import scanner as scanner_module, worker
 from panelglide.catalog import count_pages
@@ -53,7 +55,7 @@ def test_folders_that_can_be_added(client, folders, tmp_path):
     assert client.get("/api/libraries").json() == {
         "libraries": [{"id": "main", "name": "Comics", "folder": "comics", "comics": 2, "upload": True, "books": 0, "finding": False, "left_out": 0, "missing": 0, "skipped": 0, "scanning": False, "in_line": False, "chapters": None, "columns": [], "error": None}],
         "available": ["data", "empty", "manga"],
-        "writable": True, "scan_hours": 24}
+        "writable": True, "scan_hours": 24, "largest_page": 100}
     for folder in ("..", "../comics", "manga/S", ".hidden", "none", "", str(tmp_path), "loose.cbz", "/uploads"):
         assert add(client, folder) == 409, folder
     key = add(client)
@@ -507,6 +509,29 @@ def test_how_often_libraries_are_scanned(client, store, folders):
     assert client.put("/api/scan", json={"hours": 5}).status_code == client.put("/api/scan", json={"hours": -1}).status_code == 422
     assert hours() == 0
     assert Store(store.data).get("scan_hours") == 0      # kept
+
+
+def test_how_large_a_page_may_be(client, store, library):
+    with zipfile.ZipFile(library / "large.cbz", "w") as z:
+        for n, size in enumerate(((14_000, 13_000), (90, 120), (90, 120))):
+            with z.open(f"{n}.png", "w") as f:
+                Image.new("1", size).save(f, "PNG")
+    scan(store, library.parent)
+    key = rows(store)["large"]["id"]
+    largest = lambda: client.get("/api/libraries").json()["largest_page"]
+    page = lambda: client.get(f"/api/comics/{key}/pages/0?width=400").status_code
+    def widths():
+        client.post(f"/api/comics/{key}/process")
+        while (comic := store.claim())["id"] != key:
+            pass
+        worker.process(store, library.parent, comic, Detector())
+        return [p["width"] for p in store.read_panels(key)["pages"]]
+    assert largest() == 100 and page() == 422 and widths() == [0, 90, 90]
+    for wrong in (9, 10_001, 150.5, None):
+        assert client.put("/api/largest-page", json={"megapixels": wrong}).status_code == 422
+    assert client.put("/api/largest-page", json={"megapixels": 1000}).status_code == 204
+    assert largest() == 1000 and page() == 200 and widths() == [14_000, 90, 90]
+    assert Store(store.data).largest_page() == 1_000_000_000      # kept
 
 
 def test_the_next_scan_follows_the_setting(store, folders, monkeypatch):

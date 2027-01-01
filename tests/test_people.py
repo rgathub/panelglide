@@ -364,3 +364,10 @@ def test_the_status_never_misses_the_end(store, library, monkeypatch):
     people.start()
     now = people.status()
     assert now["running"] or now["looked"] == now["of"]
+
+
+def test_a_photo_with_very_many_pixels_is_refused(open_app):
+    out = io.BytesIO()
+    Image.new("1", (10_100, 10_000)).save(out, "PNG")
+    with pytest.raises(Image.DecompressionBombError):
+        open_app().people._keep("An Author", out.getvalue())

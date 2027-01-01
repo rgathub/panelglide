@@ -1,5 +1,6 @@
 """Background process that finds panels, one comic and one page at a time, and after all comics the columns in magazines."""
 import logging
+import math
 import multiprocessing
 import os
 import signal
@@ -7,7 +8,9 @@ import sys
 import threading
 import time
 
-from .archive import ArchiveError, decode, list_pages, read_page, why
+import numpy as np
+
+from .archive import LARGE, ArchiveError, decode, list_pages, read_page, why
 from .columns import page_of
 from .combine import combine
 from .detect import Detection
@@ -78,15 +81,21 @@ class Guide:
         self.panels = own or (None if finders.missing(OWN) else Own(finders, device, threads))
 
 
-def _picture(path, name, spent):
-    """The page as a picture, or None if it cannot be read. The seconds that it took are added to `spent`."""
+def _picture(path, name, spent, most):
+    """The page as a picture, with its width and height, or None, 0 and 0 if it cannot be read. The seconds that it took are added to `spent`.
+
+    The picture of a very large page is a smaller one: the finders need no more, and OpenCV has limits of its own."""
     began = time.monotonic()
     try:
-        return decode(read_page(path, name))
+        rgb = decode(read_page(path, name, most), most)
+        height, width = rgb.shape[:2]
+        if (step := math.ceil(math.sqrt(height * width / LARGE))) > 1:
+            rgb = np.ascontiguousarray(rgb[::step, ::step])
+        return rgb, width, height
     except ArchiveError as e:
         log.warning("%s %s: %s", path, name, e)
         spent["in vain"] += time.monotonic() - began
-        return None
+        return None, 0, 0
     finally:
         spent["all"] += time.monotonic() - began
 
@@ -95,15 +104,10 @@ def _too_long(spent):
     return spent["in vain"] > IN_VAIN or spent["all"] > READING       # those after it wait
 
 
-def find_page(path, name, direction, detector, spent=None):
+def find_page(path, name, direction, detector, spent=None, most=LARGE):
     """A damaged page is shown whole; it never stops the comic."""
-    width = height = 0
-    rgb = _picture(path, name, spent if spent is not None else {"all": 0, "in vain": 0})
-    if rgb is None:
-        found = Detection(reason=UNREADABLE)
-    else:
-        height, width = rgb.shape[:2]
-        found = detector.detect(rgb)
+    rgb, width, height = _picture(path, name, spent if spent is not None else {"all": 0, "in vain": 0}, most)
+    found = Detection(reason=UNREADABLE) if rgb is None else detector.detect(rgb)
     boxes = [dict(zip("xywh", (round(float(v), 4) for v in b))) for b in order(found.boxes, direction, width > height)]
     page = {"name": name, "width": width, "height": height, "mode": found.mode, "reason": found.reason,
             "confidence": round(float(found.confidence), 3), "panels": boxes if found.mode == "panels" else []}
@@ -127,12 +131,12 @@ def process(store, library, comic, detector, stopping=lambda: False):
         names = list_pages(path)
         if not names:
             raise ArchiveError("no pages found")
-        given, spent = store.given_pages(comic, detector.name), {"all": 0, "in vain": 0}
+        given, spent, most = store.given_pages(comic, detector.name), {"all": 0, "in vain": 0}, store.largest_page()
         for name in names:
             if stopping() or not store.finds(comic):
                 store.release(comic["id"])
                 return len(pages)
-            pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent))
+            pages.append(given.get(name) or find_page(path, name, comic["direction"], detector, spent, most))
             if _too_long(spent):
                 raise ArchiveError("its pages take too long to be read")
             if not store.page_done(comic["id"], len(pages), len(names)):
@@ -158,7 +162,7 @@ def process(store, library, comic, detector, stopping=lambda: False):
 
 def read_magazine(store, library, comic, looker, panels, stopping=lambda: False):
     """Finds how each page of a magazine is read. `panels` finds those of comic pages, or is None. Returns the number of pages finished."""
-    path, pages, spent = Folders.of(library).path(comic), [], {"all": 0, "in vain": 0}
+    path, pages, spent, most = Folders.of(library).path(comic), [], {"all": 0, "in vain": 0}, store.largest_page()
     try:
         names = list_pages(path)
         if not names:
@@ -167,11 +171,10 @@ def read_magazine(store, library, comic, looker, panels, stopping=lambda: False)
             if stopping() or not store.guides(comic):
                 store.release_columns(comic)
                 return len(pages)
-            rgb = _picture(path, name, spent)
+            rgb, width, height = _picture(path, name, spent, most)
             if rgb is None:
-                page, height, width = {"mode": "full", "reason": UNREADABLE}, 0, 0
+                page = {"mode": "full", "reason": UNREADABLE}
             else:
-                height, width = rgb.shape[:2]
                 page = page_of(*looker.detect(rgb), width, height, panels and (lambda rgb=rgb: panels.detect(rgb)))
             pages.append({"name": name, "width": width, "height": height, **page})
             if _too_long(spent):

@@ -20,6 +20,7 @@ from PIL import Image
 from . import fetch
 from .access import limited, rule
 from .accounts import ADMIN
+from .archive import LARGE
 from .match import Busy, MatchError, NotReady, TooMany, _split
 from .scan import plain
 from .shelves import steady
@@ -183,6 +184,8 @@ class People:
 
     def _keep(self, name, data):
         with Image.open(io.BytesIO(data)) as im:
+            if im.width * im.height > LARGE:
+                raise Image.DecompressionBombError("this photo is too large")
             im.thumbnail(PHOTO, Image.LANCZOS)
             out = io.BytesIO()
             im.convert("RGB").save(out, "JPEG", quality=88)

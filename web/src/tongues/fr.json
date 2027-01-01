@@ -1904,5 +1904,11 @@
   "{{hostname}} took too long": "{{hostname}} a mis trop de temps",
   "{{host}} could not be found": "{{host}} est introuvable",
   "{{host}} has only an IPv6 address, and whether that is on the internet cannot be told from here, so it is not fetched": "{{host}} n’a qu’une adresse IPv6, et on ne peut pas savoir d’ici si elle est sur internet, elle n’est donc pas consultée",
-  "{{host}} is not on the internet, so it is not fetched": "{{host}} n’est pas sur internet, il n’est donc pas consulté"
+  "{{host}} is not on the internet, so it is not fetched": "{{host}} n’est pas sur internet, il n’est donc pas consulté",
+  "{{count}} pages could not be read._many": "{{count}} de pages n’ont pas pu être lues.",
+  "{{count}} pages could not be read._one": "{{count}} page n’a pas pu être lue.",
+  "{{count}} pages could not be read._other": "{{count}} pages n’ont pas pu être lues.",
+  "Very large pages": "Très grandes pages",
+  "Larger pages are not read. Choose more for large books that were scanned at a high resolution: 1000 megapixels are one gigapixel. Opening a page takes 7 to 12 MB of the server's memory for each megapixel, so up to 1.2 GB for 100 and 12 GB for 1000. With too little memory the server can stop. Afterwards, press Find panels again on the page of a title that had pages it could not read.": "Les pages plus grandes ne sont pas lues. Choisissez plus pour les grands livres numérisés en haute résolution : 1000 mégapixels font un gigapixel. Ouvrir une page prend de 7 à 12 Mo de la mémoire du serveur par mégapixel, soit jusqu’à 1,2 Go pour 100 et 12 Go pour 1000. Avec trop peu de mémoire, le serveur peut s’arrêter. Ensuite, appuyez sur « Redétecter les cases » sur la page d’un titre dont des pages n’ont pas pu être lues.",
+  "Largest page, in megapixels": "Plus grande page, en mégapixels"
 }

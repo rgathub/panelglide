@@ -8,6 +8,11 @@ Added:
 
 - Columns, a view for magazines: it goes down one column after the other, in the order they are read, and from panel to panel on comic pages. A page that the finder is not sure of is in page width. Magazines whose columns were found open this way. Settings, Reading can turn that off, and "Always this view for this series" works with it too.
 - Finding columns needs a model that is in no image, by PaddlePaddle under the Apache License 2.0. The admin downloads it, 137 MB, in Settings, under Panel finder, and switches on finding for each library. Or for one magazine, with Find columns on its page. Nothing is downloaded or looked for until then.
+- The admin can choose how large a page may be, in Settings, Libraries, Very large pages: 100 megapixels as before, or any number up to 10,000. This is for large books that were scanned at a high resolution, whose pages could not be read. Opening a page takes 7 to 12 MB of memory for each megapixel, so those above 100 are opened one at a time. Afterwards, press "Find panels again" on the page of such a title.
+
+Changed:
+
+- The page of a title says how many of its pages could not be read. They were counted among those shown whole.
 
 ## [2.1.5] - 2027-01-01
 

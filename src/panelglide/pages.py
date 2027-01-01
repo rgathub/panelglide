@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 from . import epub
-from .archive import MAX_PIXELS, ArchiveError, decode, list_pages, read_page, why
+from .archive import LARGE, ArchiveError, TooLarge, decode, list_pages, read_page, shape, why
 from .busy import BUSY, ONLY_KEPT, Busy, NotKept, Turns
 
 log = logging.getLogger(__name__)
@@ -22,13 +22,26 @@ WIDTHS = (400, 800, 1200, 1600, 2400, 3200)
 COVER_WIDTHS = (200, 400, 800)
 MAX_COVER_BYTES = 50_000_000
 PICTURE_WIDTH = 1600
-TOO_LARGE = f"This picture has more than {MAX_PIXELS // 1_000_000} megapixels. Choose a smaller one"
+TOO_LARGE = f"This picture has more than {LARGE // 1_000_000} megapixels. Choose a smaller one"
 
 
 DECODING = Turns(2, 20, 4)       # a large one takes some hundred MB
 AGAIN, AT_LEAST = 600, 30       # seconds until what could not be read is tried again: twenty times as long as it took, within these
 LISTS, WAITING = 12, 6       # comics whose files are listed at the same time, and how many wait for that
 SLOTS, FOR_ONE, PATIENCE = 4, 3, 20      # pages made at the same time, those of one comic, and how many seconds others wait
+LARGE_ONES = Turns(1, 60, 3)     # very large pages, which take 7 to 12 MB for each megapixel, and some seconds. Those that wait have read nothing yet
+
+
+def small(read, most):
+    """The file of a page, or None if it is a very large one, to be read and decoded in a turn of LARGE_ONES. `read` gets how many pixels are allowed."""
+    try:
+        page = read(min(most, LARGE))
+    except TooLarge:
+        if most <= LARGE:
+            raise
+        return None
+    width, height = shape(page)
+    return None if LARGE < width * height <= most else page
 
 
 def picture(data):
@@ -40,13 +53,11 @@ def picture(data):
 def _picture(data):
     try:
         with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as im:
-            if im.width * im.height > MAX_PIXELS:
+            if im.width * im.height > LARGE:
                 raise ArchiveError(TOO_LARGE)
             im = ImageOps.exif_transpose(im).convert("RGBA")
     except ArchiveError:
         raise
-    except Image.DecompressionBombError as e:
-        raise ArchiveError(TOO_LARGE) from e
     except Exception as e:
         raise ArchiveError("This is not a JPEG, PNG or WebP picture that can be read") from e
     im.thumbnail((PICTURE_WIDTH, 2 * PICTURE_WIDTH), Image.LANCZOS)
@@ -145,8 +156,9 @@ def page_names(path, comic, patient=False):
 class PageCache:
     """The names have the id of the comic: another file can be made to have the same fingerprint, and its pages are not those of this one."""
 
-    def __init__(self, folder, limit):
-        self.folder, self.limit = Path(folder), limit
+    def __init__(self, folder, limit, largest=lambda: LARGE):
+        """`largest` tells how many pixels a page may have."""
+        self.folder, self.limit, self.largest = Path(folder), limit, largest
         self.folder.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
         self.turn, self.doing = threading.Condition(), Counter()      # a burst of page requests must not exhaust memory
@@ -166,13 +178,13 @@ class PageCache:
         names = page_names(path, comic)
         if not 0 <= number < len(names):
             raise IndexError(number)
-        return self._cached(name, widths, width, lambda: read_page(path, names[number]), path)
+        return self._cached(name, widths, width, lambda pixels: read_page(path, names[number], pixels), path)
 
     def cover(self, path, comic, width, found=False, own=None):
         """The own picture in the file `own`, or the page chosen as the cover. Without one, or with `found`, the cover.jpg beside the comic or its first page."""
         if own and not found:
             try:
-                return self._cached(f"{own.stem}-own", COVER_WIDTHS, width, own.read_bytes)
+                return self._cached(f"{own.stem}-own", COVER_WIDTHS, width, lambda _: own.read_bytes())
             except (ArchiveError, OSError):
                 pass
         if comic["cover_page"] is not None and comic["kind"] == "comic" and not found:
@@ -185,11 +197,11 @@ class PageCache:
             stat = file.stat()
             if stat.st_size <= MAX_COVER_BYTES:
                 return self._cached(f"{comic['id']}-cover-{stat.st_mtime_ns}-{stat.st_size}", COVER_WIDTHS, width,
-                                    file.read_bytes)
+                                    lambda _: file.read_bytes())
         except (ArchiveError, OSError):
             pass
         if comic["kind"] == "book":
-            return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda: epub.cover(path), path)
+            return self._cached(f"{comic['id']}-{comic['fingerprint'][:32]}-book", COVER_WIDTHS, width, lambda _: epub.cover(path), path)
         try:
             return self._page(f"{comic['id']}-{comic['fingerprint'][:32]}-cover", COVER_WIDTHS, width, path, comic, 0)
         except IndexError:
@@ -200,7 +212,7 @@ class PageCache:
         if file["size"] > MAX_COVER_BYTES:
             raise ArchiveError("this picture is too large")
         name = hashlib.sha256(f"{comic['id']}/{file['name']}/{file['size']}/{file['modified']}".encode()).hexdigest()[:32]
-        return self._cached(f"{name}-beside", COVER_WIDTHS, COVER_WIDTHS[0], path.read_bytes)
+        return self._cached(f"{name}-beside", COVER_WIDTHS, COVER_WIDTHS[0], lambda _: path.read_bytes())
 
     @contextmanager
     def _slot(self, comic):
@@ -234,24 +246,42 @@ class PageCache:
         if data := self._kept(name, widths, width):
             return data
         file, width = self._file(name, widths, width)
-        self.failed.check(name)
+        most = self.largest()
+        failed = name, most     # with another limit it may be read
+        self.failed.check(failed)
         if ONLY_KEPT.get():
             raise NotKept
-        with self._slot(name.partition("-")[0]):
-            self.failed.check(name)
-            began = time.monotonic()
-            try:
-                im = Image.fromarray(decode(read()))
-            except ArchiveError as e:
-                self.failed.add(name, e, path, began)
-                raise
-            if im.width > width:
-                im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
-            out = io.BytesIO()
-            im.save(out, "JPEG", quality=88)
-        data = out.getvalue()
+        with self._slot(name.partition("-")[0]), self._noted(failed, path):
+            page = small(read, most)
+            data = page and self._jpeg(page, most, width)
+        if data is None:        # waits without a slot, so that other pages go on
+            with LARGE_ONES.turn():
+                if data := self._kept(name, widths, width):
+                    return data
+                with self._noted(failed, path):
+                    data = self._jpeg(read(most), most, width)
         self._save(file, data)
         return data
+
+    @contextmanager
+    def _noted(self, key, path):
+        """What cannot be read is not tried again at once."""
+        self.failed.check(key)
+        began = time.monotonic()
+        try:
+            yield
+        except ArchiveError as e:
+            self.failed.add(key, e, path, began)
+            raise
+
+    @staticmethod
+    def _jpeg(page, most, width):
+        im = Image.fromarray(decode(page, most))
+        if im.width > width:
+            im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, "JPEG", quality=88)
+        return out.getvalue()
 
     def _save(self, file, data):
         temporary = self.folder / f"{uuid.uuid4().hex}.tmp"

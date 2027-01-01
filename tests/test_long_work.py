@@ -2,6 +2,7 @@
 import io
 import json
 import time
+import zipfile
 from types import SimpleNamespace
 
 import numpy as np
@@ -17,7 +18,7 @@ from panelglide.exchange import Exchange
 from panelglide.fetch import FetchError
 from panelglide.libraries import Folders
 from panelglide.match import _result
-from panelglide.pages import DECODING
+from panelglide.pages import DECODING, LARGE_ONES
 from panelglide.scan import scan
 from panelglide.uploads import Problem
 
@@ -88,7 +89,7 @@ def pages(store, tmp_path, monkeypatch):
     one = Exchange(store, Folders(tmp_path))
     one.comic, one.opened, real = next(iter(store.comic(r["id"]) for r in rows(store).values())), [], exchange.read_page
 
-    def read(path, name):
+    def read(path, name, *_):
         one.opened.append(name)
         return real(path, name)
     monkeypatch.setattr(exchange, "read_page", read)
@@ -96,6 +97,14 @@ def pages(store, tmp_path, monkeypatch):
 
 
 NAMES = [f"{n}.png" for n in range(6)]
+
+
+def test_shapes_are_looked_at_again_with_another_limit(pages, store, monkeypatch):
+    real = exchange.read_page
+    monkeypatch.setattr(exchange, "read_page", lambda path, name, pixels: real(path, name) if pixels > 100_000_000 else (_ for _ in ()).throw(ArchiveError("page too large")))
+    assert pages.shapes(pages.comic, ["0.png"]) == {"0.png": (0, 0)}
+    store.set("largest_page", 200)
+    assert pages.shapes(pages.comic, ["0.png"]) == {"0.png": (900, 1200)}
 
 
 def test_shapes_of_pages_are_kept_between_tries(pages):
@@ -106,7 +115,7 @@ def test_shapes_of_pages_are_kept_between_tries(pages):
 def test_pages_that_cannot_be_read_have_an_end(pages, monkeypatch):
     now = [0]
 
-    def slow(path, name):
+    def slow(path, name, *_):
         pages.opened.append(name)
         now[0] += 40
         raise ArchiveError("damaged")
@@ -122,7 +131,7 @@ def test_pages_that_cannot_be_read_have_an_end(pages, monkeypatch):
 def test_slow_pages_that_can_be_read_are_all_read(pages, monkeypatch):
     now = [0]
 
-    def slow(path, name, real=exchange.read_page):
+    def slow(path, name, *_, real=exchange.read_page):
         now[0] += 400
         return real(path, name)
     monkeypatch.setattr(exchange, "read_page", slow)
@@ -207,11 +216,28 @@ def test_copies_with_details_have_a_limit(client, store, monkeypatch):
 def test_reading_the_first_page_of_an_upload_takes_no_turn(uploads_client, monkeypatch):
     free = []
 
-    def read(path, name, real=uploads.read_page):
+    def read(path, name, *_, real=uploads.read_page):
         free.append(DECODING.free._value)
         return real(path, name)
     monkeypatch.setattr(uploads, "read_page", read)
     assert send(uploads_client, "x.cbz", comic(3)).status_code == 200 and free == [2]
+
+
+def test_a_very_large_first_page_of_an_upload_waits_for_other_large_ones(uploads_client, monkeypatch):
+    def comic_of(size):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z, z.open("0.png", "w") as f:
+            Image.new("1", size).save(f, "PNG")
+        return out.getvalue()
+    assert send(uploads_client, "large.cbz", comic_of((10_100, 10_000))).status_code == 422
+    assert uploads_client.put("/api/largest-page", json={"megapixels": 125}).status_code == 204
+    monkeypatch.setattr(LARGE_ONES, "wait", .1)
+    end = held(LARGE_ONES, 1)
+    try:
+        assert send(uploads_client, "large.cbz", comic_of((10_100, 10_000))).status_code == 429
+        assert send(uploads_client, "small.cbz", comic_of((1000, 1000))).status_code == 200
+    finally:
+        end()
 
 
 # --- what comes from the internet ---

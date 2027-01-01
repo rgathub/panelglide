@@ -88,6 +88,8 @@ export type Libraries = {
   available: string[];
   /** How often all are scanned. 0 is only when the app starts. */
   scan_hours: number;
+  /** In megapixels. Larger ones are not read. */
+  largest_page: number;
   /** The app may make folders in the comics folder. */
   writable: boolean;
 };

@@ -1904,5 +1904,11 @@
   "{{hostname}} took too long": "{{hostname}} ha tardado demasiado",
   "{{host}} could not be found": "No se ha encontrado {{host}}",
   "{{host}} has only an IPv6 address, and whether that is on the internet cannot be told from here, so it is not fetched": "{{host}} solo tiene una dirección IPv6 y desde aquí no se puede saber si está en internet, así que no se consulta",
-  "{{host}} is not on the internet, so it is not fetched": "{{host}} no está en internet, así que no se consulta"
+  "{{host}} is not on the internet, so it is not fetched": "{{host}} no está en internet, así que no se consulta",
+  "{{count}} pages could not be read._many": "No se han podido leer {{count}} de páginas.",
+  "{{count}} pages could not be read._one": "No se ha podido leer {{count}} página.",
+  "{{count}} pages could not be read._other": "No se han podido leer {{count}} páginas.",
+  "Very large pages": "Páginas muy grandes",
+  "Larger pages are not read. Choose more for large books that were scanned at a high resolution: 1000 megapixels are one gigapixel. Opening a page takes 7 to 12 MB of the server's memory for each megapixel, so up to 1.2 GB for 100 and 12 GB for 1000. With too little memory the server can stop. Afterwards, press Find panels again on the page of a title that had pages it could not read.": "Las páginas más grandes no se leen. Elige más para libros grandes escaneados en alta resolución: 1000 megapíxeles son un gigapíxel. Abrir una página ocupa de 7 a 12 MB de la memoria del servidor por megapíxel, es decir, hasta 1,2 GB para 100 y 12 GB para 1000. Con poca memoria, el servidor puede detenerse. Después, pulsa «Detectar viñetas de nuevo» en la página de un título con páginas que no se pudieron leer.",
+  "Largest page, in megapixels": "Página más grande, en megapíxeles"
 }

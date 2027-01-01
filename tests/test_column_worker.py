@@ -1,9 +1,11 @@
 """The worker finds columns in magazines, after all comics."""
 import threading
 import types
+import zipfile
 
 import pytest
 from helpers import Detector, Looker, make_comic, rows
+from PIL import Image
 
 from panelglide import worker
 from panelglide.columns import Block
@@ -41,6 +43,20 @@ def test_it_finds_the_columns_of_every_page(store, library):
     assert state(store, key) == {"state": "done", "done": 3, "count": 3, "error": ""}
     pages = store.guided_pages(store.comic(key))
     assert [(p["name"], p["width"], p["height"], len(p["boxes"])) for p in pages] == [(f"{n}.png", 900, 1200, 2) for n in range(3)]
+
+
+def test_a_very_large_page_is_read_when_the_admin_allows_it(store, library):
+    (library / "M").mkdir()
+    with zipfile.ZipFile(library / "M" / "Large.cbz", "w") as z, z.open("0.png", "w") as f:
+        Image.new("1", (10_100, 10_000)).save(f, "PNG")
+    scan(store, library.parent)
+    key = rows(store)["Large"]["id"]
+    store.say_magazine([key], True)
+    done(store, library, key)
+    assert state(store, key)["state"] == "failed" or flows(store, key) == [""]
+    store.set("largest_page", 125)
+    done(store, library, key)
+    assert [(p["width"], p["height"], p["flow"]) for p in store.guided_pages(store.comic(key))] == [(10_100, 10_000, "columns")]
 
 
 def test_a_comic_page_gets_its_panels(store, library):

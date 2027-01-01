@@ -14,6 +14,7 @@ from pathlib import Path
 from . import details, keys, names
 from .access import limited, rule
 from .accounts import ADMIN, STANDARD, hashed, made_up, runs
+from .archive import LARGE
 from .busy import Turns
 from .details import ABLE
 from .finders import DONE_BY, OWN, SURENESS, by
@@ -494,6 +495,10 @@ class Store:
         with self.db() as db:
             db.execute("INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                        (key, json.dumps(value)))
+
+    def largest_page(self):
+        """How many pixels a page may have."""
+        return self.get("largest_page", LARGE // 1_000_000) * 1_000_000
 
     def comic(self, comic_id):
         """For the app's own work. For a person, use `seen`."""

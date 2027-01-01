@@ -22,7 +22,9 @@ from PIL import Image
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 MAX_PAGE_BYTES = 200 * 1024 * 1024
 MAX_DICTIONARY = 128 * 1024 ** 2       # what unpacking LZMA may take. 7-Zip uses 64 MB at its strongest
-MAX_PIXELS = 100_000_000
+LARGE = 100_000_000     # pixels of a page, unless the admin allows more. Above it memory matters: Pillow alone takes 4 bytes for each
+Image.MAX_IMAGE_PIXELS = None       # Pillow's own limit is 179 million. Whatever opens a picture here has to look at its size itself
+PIECE = 1024 ** 2       # of what 7-Zip gives
 MAX_LIST = 16 * 1024 ** 2       # of what 7-Zip says about the files in an archive, some hundred bytes for each
 MAX_DIRECTORY = 4 * 1024 ** 2      # of the list of files in a ZIP, about a hundred bytes for each. In memory it is many times that
 MOST_PAGES = 10_000             # of a comic
@@ -70,6 +72,10 @@ def _seven_zip():
     raise ArchiveError("7-Zip is needed to read RAR files")
 
 
+class TooLarge(ArchiveError):
+    """The file of a page is larger than asked for."""
+
+
 def _run_7z(*args, most=MAX_PAGE_BYTES, seconds=120):
     """Runs 7-Zip with a limit on its time and memory, reading no more than `most` of its output."""
     limited = ["sh", "-c", 'ulimit -v "$0" 2>/dev/null; exec "$@"', str(MEMORY)] if os.name == "posix" else []
@@ -78,10 +84,12 @@ def _run_7z(*args, most=MAX_PAGE_BYTES, seconds=120):
         timer = threading.Timer(seconds, process.kill)
         timer.start()
         try:
-            out = process.stdout.read(most + 1)
-            if len(out) > most:
-                process.kill()
-                raise ArchiveError("page too large" if most == MAX_PAGE_BYTES else "too many files in it")
+            pieces, size = [], 0        # asking for all at once would take the memory for `most` before anything is read
+            while piece := process.stdout.read(PIECE):
+                pieces.append(piece)
+                if (size := size + len(piece)) > most:
+                    process.kill()
+                    raise ArchiveError("too many files in it") if most == MAX_LIST else TooLarge("page too large")
             code = process.wait()
         finally:
             timer.cancel()
@@ -89,7 +97,7 @@ def _run_7z(*args, most=MAX_PAGE_BYTES, seconds=120):
         message = errors.read(2000).decode("utf-8", "replace").strip()
     if code != 0:
         raise ArchiveError(message or f"7-Zip failed (code {code})")
-    return out
+    return b"".join(pieces)
 
 
 def natural_key(name):
@@ -141,7 +149,7 @@ def _member(z, info, most):
     raw = copy.copy(info)
     raw.compress_type, raw.file_size, raw.CRC = zipfile.ZIP_STORED, info.compress_size, None
     with z.open(raw) as f:
-        data = f.read(MAX_PAGE_BYTES)
+        data = f.read(max(most, MAX_PAGE_BYTES))
     if info.compress_type == zipfile.ZIP_BZIP2:
         unpack = bz2.BZ2Decompressor()
     else:
@@ -203,27 +211,29 @@ def checksums(path):
     return [(page, known.get(page)) for page in pages]
 
 
-def read_page(path, name):
+def read_page(path, name, pixels=LARGE):
+    """The file of a page. With more pixels allowed, it can be larger too."""
+    most = max(MAX_PAGE_BYTES, 2 * pixels)
     if _is_zip(path):
         with _zip(path) as z:
             info = z.getinfo(name)
-            if info.file_size > MAX_PAGE_BYTES:
-                raise ArchiveError(f"page too large: {name}")
-            return _member(z, info, MAX_PAGE_BYTES)
+            if info.file_size > most:
+                raise TooLarge(f"page too large: {name}")
+            return _member(z, info, most)
     # -spd: names are literal, so brackets are not treated as wildcards
-    return _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name)
+    return _run_7z("e", "-so", "-spd", "-sccUTF-8", "--", str(path), name, most=most)
 
 
 STRIP = 256     # rows
 
 
-def decode(data):
-    """Decode the first frame to RGB, with transparency shown on white."""
+def decode(data, most=LARGE):
+    """Decode the first frame to RGB, with transparency shown on white. `most` is how many pixels it may have."""
     try:
         with Image.open(io.BytesIO(data), formats=FORMATS) as im:
-            if im.width * im.height > MAX_PIXELS:
+            if im.width * im.height > most:
                 raise ArchiveError("page has too many pixels")
-            if im.mode in ("RGB", "L", "1") and "transparency" not in im.info:
+            if im.mode in ("RGB", "L", "1") and "transparency" not in im.info and im.width * im.height <= LARGE:
                 return np.asarray(im.convert("RGB"))
             return _on_white(im)
     except ArchiveError:

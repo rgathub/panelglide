@@ -340,13 +340,19 @@ def test_an_offline_copy_that_cannot_be_renewed_is_tried_again_only_later(page, 
             return route.fulfill(status=500)
         route.continue_()
     page.route("**/pages/0?*", refuse)
-    read(page, server, "Quarterly")
-    button(view(page), "Full page").click()
-    for key in ("ArrowRight", "ArrowRight", "ArrowLeft", "ArrowRight"):
-        turn(page, key)
+    def again(response):       # it comes after the place was saved and the comic was asked for, which can take a while
+        return "/pages/0?" in response.url and response.status == 500
+    with page.expect_response(again):
+        read(page, server, "Quarterly")
+        button(view(page), "Full page").click()
+        for key in ("ArrowRight", "ArrowRight", "ArrowLeft", "ArrowRight"):
+            turn(page, key)
+    answered(page)
     assert len(tried) == 1
     page.clock.fast_forward(11 * 60_000)
-    turn(page, "ArrowLeft")
+    with page.expect_response(again):
+        turn(page, "ArrowLeft")
+    answered(page)
     assert len(tried) == 2
     page.problems.clear()
 

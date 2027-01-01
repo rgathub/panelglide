@@ -136,7 +136,7 @@ export function ComicPage({ id }: { id: string }) {
     if (!finished) setAsking(false);      // not before, or the old buttons would show for a moment
     focusTitle();
   };
-  const pages = c.page_count || c.pages.length;
+  const pages = c.page_count || c.pages.length, unreadable = c.pages.filter((p) => p.width === 0).length, whole = c.unsure_pages - unreadable;       // those that could not be read are among the unsure ones
   const waits = !c.missing && (c.state === "queued" || c.state === "processing"), before = c.pages.some((p) => p.mode);
   const readable = !!c.pages.length, book = c.kind === "book";
   const published = [c.publisher, c.published ? dayOf(c.published) : c.year].filter(Boolean).join(", ");
@@ -224,7 +224,8 @@ export function ComicPage({ id }: { id: string }) {
             <Elsewhere comic={c} />
             {c.age !== null && <Fact name={t("Age rating")}>{ageName(c.age)}</Fact>}
             {c.magazine && <Fact name={t("Kind")}>{t("Magazine")}</Fact>}
-            {book ? (within?.entries ?? 0) > 1 && <Fact name={t("Chapters")}>{within!.entries}</Fact> : !!pages && <Fact name={t("Pages")}>{c.unsure_pages ? t("{{pages}}, {{count}} shown whole", { pages: String(pages), count: c.unsure_pages }) : pages}</Fact>}
+            {book ? (within?.entries ?? 0) > 1 && <Fact name={t("Chapters")}>{within!.entries}</Fact> : !!pages && <Fact name={t("Pages")}>{whole > 0 ? t("{{pages}}, {{count}} shown whole", { pages: String(pages), count: whole }) : pages}
+              {unreadable > 0 && <span class="problem"> {t("{{count}} pages could not be read.", { count: unreadable })}</span>}</Fact>}
             {c.magazine && c.guided && (
               <Fact name={t("Columns")}>
                 {c.guided.state === "done" ? t("Found.") : c.guided.state === "failed" ? <span class="problem">{t("The columns could not be found: {{why}}.", { why: heard(c.guided.error).replace(/\.$/, "") })}</span>
