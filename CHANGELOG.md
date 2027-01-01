@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v44.db` in `/data`.
+
+Added:
+
+- Columns, a view for magazines: it goes down one column after the other, in the order they are read, and from panel to panel on comic pages. A page that the finder is not sure of is in page width. Magazines whose columns were found open this way. Settings, Reading can turn that off, and "Always this view for this series" works with it too.
+- Finding columns needs a model that is in no image, by PaddlePaddle under the Apache License 2.0. The admin downloads it, 137 MB, in Settings, under Panel finder, and switches on finding for each library. Or for one magazine, with Find columns on its page. Nothing is downloaded or looked for until then.
+
 ## [2.1.5] - 2027-01-01
 
 Fixed:
