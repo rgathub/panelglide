@@ -2,7 +2,7 @@
 import { t } from "./i18n";
 import { useEffect, useState } from "preact/hooks";
 import { actingAs, api, coverUrl, pageUrl, Refused, refusedWith, track, unreachable } from "./api";
-import { type Job, overlay, Queue, QUEUE, dayOf } from "./queue";
+import { type Job, move, overlay, Queue, QUEUE, dayOf } from "./queue";
 import { sharpFor, widestOf, widthFor } from "./reader/width";
 import type { Contents } from "./book";
 import { unshown } from "./text";
@@ -209,15 +209,17 @@ export async function forget(id: string) {
 
 /** For signing out, here or from another device: also what was not sent. */
 export async function forgetAll() {
-  for (const id of [actingAs(), index().me?.id]) if (id) localStorage.removeItem(`${QUEUE}/${id}`);      // nobody is known yet when the app has just opened
-  localStorage.removeItem(QUEUE);
+  const ids = [actingAs(), index().me?.id], before = ownerBefore();      // nobody is known yet when the app has just opened
+  for (const id of ids) if (id) localStorage.removeItem(`${QUEUE}/${id}`);
+  if (!before || ids.includes(before)) for (const key of [QUEUE, OWNER]) localStorage.removeItem(key);
   await forgetKept();
 }
 
 /** When someone else signed in. What the one before did waits until they are back. */
 async function forgetKept() {
   for (const d of doing.values()) d.stop();
-  queueOf();
+  const before = ownerBefore();
+  if (before) localStorage.setItem(OWNER, before);      // the list can only be moved when no other tab sends
   write({ me: null, comics: [] });
   localStorage.setItem(OUT, String(Date.now()));
   if (POSSIBLE) await caches.delete(CACHE);      // the service worker stays, and has nothing to answer with
@@ -236,18 +238,21 @@ const NEVER = [400, 404, 422];
 const going = new Map<string, Promise<unknown>>();
 /** Done when no place of this kept comic is on its way to the server. */
 export const placeSent = (comic: string) => going.get(comic);
-/** Where the changes of this user wait. Before version 2.0 there was one place for all: those are of who kept the comics. */
-function queueOf() {
-  const who = actingAs(), owner = index().me?.id, store = globalThis.localStorage;
-  const before = owner ? store.getItem(QUEUE) : null;
-  if (before !== null) {
-    const theirs = `${QUEUE}/${owner}`;
-    try {
-      store.setItem(theirs, JSON.stringify({ ...JSON.parse(before), ...JSON.parse(store.getItem(theirs) ?? "{}") }));      // a tab of the old version can still add some
-    } catch { /* it cannot be read */ }
-    store.removeItem(QUEUE);
-  }
-  return who ? `${QUEUE}/${who}` : QUEUE;
+/** Where the changes of this user wait. */
+const queueOf = () => (actingAs() ? `${QUEUE}/${actingAs()}` : QUEUE);
+/** Whose the list from before version 2.0 is, once someone else has signed in. */
+const OWNER = `${QUEUE}-owner`;
+/** Before version 2.0 there was one list for all: it is of who kept the comics. A tab of the old version can still add to it. */
+const ownerBefore = () => (globalThis.localStorage?.getItem(QUEUE) != null ? localStorage.getItem(OWNER) ?? index().me?.id : undefined);
+/** Moves that list to its user. Only while no other tab sends, or this could put back what that one has sent. */
+async function moveBefore() {
+  const owner = ownerBefore();
+  if (!owner) return;
+  try {
+    move(localStorage, QUEUE, `${QUEUE}/${owner}`);
+    localStorage.removeItem(OWNER);
+  } catch { return; }      // there is no space, so it stays where it is
+  await new Promise((r) => setTimeout(r, 200));      // other tabs can see the change a moment later, and must not move it again
 }
 const queue = new Queue(globalThis.localStorage, (j: Job) => {
   const path = pathOf(j.comic), options = { keepalive: true, timeout: 15_000, now: true };
@@ -259,7 +264,7 @@ const queue = new Queue(globalThis.localStorage, (j: Job) => {
     : api(`${path}/place`, { ...options, method: "PUT", body: () => ({ ...(j.spot as object), age: age() }) });
   going.set(j.comic, sent.catch(() => {}));
   return sent;
-}, (e) => refusedWith(e, ...NEVER), queueOf);
+}, (e) => refusedWith(e, ...NEVER), queueOf, () => (actingAs() && ownerBefore() === actingAs() ? QUEUE : null));
 
 const sendMark = (comic: string, page: number, panel: number, note: string | null, options = {}) =>
   api(`${pathOf(comic)}/bookmarks/${page}/${panel}`, { ...options, ...(note === null ? { method: "DELETE" as const } : { method: "PUT" as const, body: { note } }) });
@@ -273,9 +278,9 @@ let again: ReturnType<typeof setTimeout> | undefined;
 /** Sends what waits, and tries again later if that fails. */
 export function sendWaiting() {
   clearTimeout(again);
-  if (away || !actingAs() || queue.empty) return Promise.resolve();      // before it is known who is here, it could go to someone else
+  if (away || !actingAs() || (queue.empty && !ownerBefore())) return Promise.resolve();      // before it is known who is here, it could go to someone else
   // One tab at a time, or reading time would count twice
-  const all = () => queue.flush();
+  const all = async () => { await moveBefore(); return queue.flush(); };
   const sent = (navigator.locks ? navigator.locks.request("panelglide-queue", all) : all()).then(async (about) => { for (const id of about) await renew(id); }, () => { again = setTimeout(sendWaiting, 30_000); });
   return track(sent);
 }

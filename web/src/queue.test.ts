@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
-import { dayOf, type Job, overlay, Queue } from "./queue";
+import { dayOf, type Job, move, overlay, Queue } from "./queue";
 import type { OpenComic } from "./types";
 
 let kept: Map<string, string>, sent: Job[], ids: string[], answer: () => Promise<unknown>, queue: Queue;
@@ -100,4 +100,39 @@ test("each user has their own", async () => {
   who = "a";
   await mine.flush();
   expect(sent).toEqual([place(1, 10)]);
+});
+
+test("an older list counts before it is moved, and nothing of either is lost when it is", async () => {
+  const send = (job: Job) => { sent.push(job); return Promise.resolve(); };
+  const old = new Queue(store, send, () => false, () => "old"), mine = new Queue(store, send, () => false, () => "mine", () => (kept.has("old") ? "old" : null));
+  const undo: Job = { kind: "place", comic: "a", spot: { page: 18, panel: 0, undo: true }, at: 20 };
+  for (const j of [place(1, 10), read(30)]) old.put(j);
+  for (const j of [undo, read(40, 2)]) mine.put(j);
+  old.put(place(2, 30));
+  expect([Object.keys(mine.jobs()), mine.undoing("a")]).toEqual([["reading/a/2026-12-20", "undo/a", "place/a"], true]);
+  move(store, "old", "mine");
+  expect(kept.has("old")).toBe(false);
+  await mine.flush();
+  expect(sent.map((j) => ({ ...j, id: undefined }))).toEqual([read(70, 3), undo, place(2, 30)]);
+});
+test("time that was on its way in both lists goes again with both numbers", async () => {
+  const send = (job: Job) => { sent.push(job); return Promise.resolve(); }, mine = new Queue(store, send, () => false, () => "mine");
+  const key = "reading/a/2026-12-20", part = (id: string, seconds: number) => ({ id, seconds, pages: 1 });
+  kept.set("old", JSON.stringify({ [key]: { ...read(50, 2), part: part("x", 20) } }));
+  kept.set("mine", JSON.stringify({ [key]: { ...read(70, 1), part: part("y", 70) } }));
+  move(store, "old", "mine");
+  await mine.flush();
+  const got = sent.map((j) => j.kind === "reading" ? [j.id, j.seconds, j.pages] : []);
+  expect(got).toContainEqual(["x", 20, 1]);
+  expect(got).toContainEqual(["y", 70, 1]);
+  expect(got.reduce((n, [, s]) => n + Number(s), 0)).toBe(120);
+  expect(mine.empty).toBe(true);
+});
+test("what is dropped goes from the older list too", () => {
+  const old = new Queue(store, answer, () => false, () => "old"), mine = new Queue(store, answer, () => false, () => "mine", () => "old");
+  for (const q of [old, mine]) { q.put(place(1, 10)); q.put(read(30)); }
+  mine.dropPlace("a");
+  expect(Object.keys(mine.jobs())).toEqual(["reading/a/2026-12-20"]);
+  mine.forget("a");
+  expect([mine.empty, kept.size]).toEqual([true, 0]);
 });
