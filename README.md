@@ -40,7 +40,7 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 In the controls, View chooses between panels, full pages, two pages and scroll, and page width for magazines. Settings, Reading sets how comics and magazines open. For a series that needs another view, press ⋮ in the reader, then "Always this view for this series"; the menu of the series can undo it.
 
 - **Scroll** has the pages below each other, for comic strips and long, narrow pages. Double-tap a page to see it panel to panel, and double-tap the middle of the screen to go back. Comics that are mostly wide strips open this way by themselves, except on an upright phone, which shows their panels. They have only these two views; Strips, in Settings, Reading, changes that. Scrolling past the last page finishes the comic.
-- **Page width**, for [magazines](#magazines), makes the page as wide as the screen. Each step goes down by nearly a screen, then to the top of the next page; the mouse wheel and the up and down arrows move the page too. On an upright phone, zoom in by hand on a column: the zoom stays from step to step and page to page.
+- **Page width**, for [magazines](#magazines), makes the page as wide as the screen, up to a width that is good to read. Each step goes down by nearly a screen, then to the top of the next page; the mouse wheel and the up and down arrows move the page too. On an upright phone, zoom in by hand on a column: the zoom stays from step to step and page to page.
 - **Two pages** are side by side, as in the printed comic, and right to left in manga. The cover and wide pictures stand alone. If the pairs are off by one, press ⋮, then "Shift pages by one"; this device remembers it for that comic. An upright phone or a narrow window shows one page. Until a comic's panels are found, the shapes of its pages are only known as they load, so a pair may rearrange once.
 - **Closing a comic near its end** counts it as finished: in the last tenth, with 5 pages or fewer left. The comic's page then says so, and "Keep my place" undoes it. Only leaving the reader does this, not locking the phone or switching apps, and not without a connection. Each user can switch it off under Settings, Reading.
 - **To see each page whole** after its last panel, switch that on in the same place. Both are kept for each user, on every device.
@@ -162,7 +162,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 
 The first two come with PanelGlide's own panel model and find panels at once. The slim ones are the same without it, for those who choose and download the [panel models](#panel-models) themselves.
 
-These are the newest release. A release such as `v2.1.3` also has `2.1.3` and `2.1`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
+These are the newest release. A release such as `v2.1.4` also has `2.1.4` and `2.1`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
 
 To build them yourself:
 
@@ -176,8 +176,8 @@ With `--build-arg MODEL=none` they are the slim ones.
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda`, `-slim` or `-cuda-slim` after it in the first line for the other images:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:2.1.3
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.1.3
+image=ghcr.io/rgathub/panelglide:2.1.4
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.1.4
 ```
 
 Docker and Unraid do not check this themselves.
@@ -508,7 +508,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start? For a slim one, add: none
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.1.3`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.1.4`. The published images are exactly the ones that were checked.
 
 ## License
 

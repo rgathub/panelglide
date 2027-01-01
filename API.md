@@ -332,7 +332,7 @@ Throws away what was sent.
 
 ### `GET /api/v1/comics/{comic_id}/details`
 
-All that can be corrected, and `corrected` (the fields that someone changed), `path`, `version`, `pages`, `cover` (`found`, `page` or `own`), `age`, `age_set`, `access_tags`, `panels` (`waiting`, `working`, `done`, `failed`, or `null` for a book), `error`, and `match`: the `provider`, its `name`, the `id` and when (`at`) the details were looked up the last time, or `null` if that is not known.
+All that can be corrected, and `corrected` (the fields that someone changed), `path`, `version`, `pages`, `cover` (`found`, `page` or `own`), `age`, `age_set`, `access_tags`, `panels` (`waiting`, `working`, `done`, `failed`, or `null` for a book or a magazine), `error`, and `match`: the `provider`, its `name`, the `id` and when (`at`) the details were looked up the last time, or `null` if that is not known.
 
 ### `PATCH /api/v1/comics/{comic_id}/details`
 
