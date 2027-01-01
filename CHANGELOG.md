@@ -2,9 +2,12 @@
 
 ## [Unreleased]
 
+## [2.1.5] - 2027-01-01
+
 Fixed:
 
 - Reading time that waited on the device since before version 2.0 could be counted twice when two tabs opened at the same time.
+- What else waited there since then could be sent as another user who signed in later, after the last comic was removed from the device.
 
 ## [2.1.4] - 2027-01-01
 
