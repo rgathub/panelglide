@@ -2,7 +2,7 @@
 import json
 import sqlite3
 import time
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from epubs import epub
@@ -101,7 +101,7 @@ def test_the_highest_of_a_year(client, store, good):
     year = client.get("/api/stats/year").json()
     assert [(c["title"], c["stars"]) for c in year["rated"]] == [(OTHER, 5), (GOOD, 3)]
     with store.db() as db:
-        db.execute("UPDATE ratings SET at=? WHERE comic_id=?", (time.time() - 2 * 366 * 86400, other))
+        db.execute("UPDATE ratings SET at=? WHERE comic_id=?", (datetime(now - 2, 7, 1).timestamp(), other))
     year = client.get("/api/stats/year").json()
     assert [c["title"] for c in year["rated"]] == [GOOD] and now - 2 in year["years"]
     assert [c["title"] for c in client.get(f"/api/stats/year?year={now - 2}").json()["rated"]] == [OTHER]
