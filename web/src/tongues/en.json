@@ -1625,6 +1625,8 @@
   "{{count}} pages a minute_other": "{{count}} pages a minute",
   "{{count}} pages corrected by hand_one": "{{count}} page corrected by hand",
   "{{count}} pages corrected by hand_other": "{{count}} pages corrected by hand",
+  "{{count}} pages could not be read._one": "{{count}} page could not be read.",
+  "{{count}} pages could not be read._other": "{{count}} pages could not be read.",
   "{{count}} pages keep your own correction_one": "{{count}} page keeps your own correction",
   "{{count}} pages keep your own correction_other": "{{count}} pages keep your own correction",
   "{{count}} places_one": "{{count}} place",

@@ -1519,6 +1519,8 @@
   "{{count}} more come once these are done._other": "{{count}} weitere kommen, sobald diese erledigt sind.",
   "{{count}} more. Type to find them_one": "{{count}} weiterer Eintrag. Tippe, um ihn zu finden",
   "{{count}} more. Type to find them_other": "{{count}} weitere. Tippe, um sie zu finden",
+  "{{count}} pages could not be read._one": "{{count}} Seite war nicht lesbar.",
+  "{{count}} pages could not be read._other": "{{count}} Seiten waren nicht lesbar.",
   "{{count}} pages_one": "{{count}} Seite",
   "{{count}} pages_other": "{{count}} Seiten",
   "{{count}} pages a minute_one": "{{count}} Seite pro Minute",

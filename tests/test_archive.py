@@ -56,6 +56,15 @@ def test_decodes_palette_gif_and_transparency():
     assert tuple(decode(image_bytes(clear, "PNG"))[0, 0]) == (255, 255, 255)
 
 
+def test_a_very_large_scan_is_read_up_to_a_limit():
+    scan = Image.new("L", (9300, 12_180), 255)
+    scan.paste(0, (0, 12_000, 100, 12_180))
+    page = decode(image_bytes(scan, "PNG"))
+    assert page.shape == (12_180, 9300, 3) and tuple(page[0, 0]) == (255, 255, 255) and tuple(page[-1, 0]) == (0, 0, 0)
+    with pytest.raises(ArchiveError, match="too many pixels"):
+        decode(image_bytes(Image.new("1", (12_500, 12_500)), "PNG"))
+
+
 def test_damaged_page_raises():
     with pytest.raises(ArchiveError):
         decode(b"\xff\xd8 not really a jpeg")

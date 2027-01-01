@@ -7,13 +7,13 @@ import threading
 import time
 import uuid
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from PIL import Image, ImageOps
 
 from . import epub
-from .archive import MAX_PIXELS, ArchiveError, decode, list_pages, read_page, why
+from .archive import LARGE, ArchiveError, decode, list_pages, read_page, shape, why
 from .busy import BUSY, ONLY_KEPT, Busy, NotKept, Turns
 
 log = logging.getLogger(__name__)
@@ -22,13 +22,21 @@ WIDTHS = (400, 800, 1200, 1600, 2400, 3200)
 COVER_WIDTHS = (200, 400, 800)
 MAX_COVER_BYTES = 50_000_000
 PICTURE_WIDTH = 1600
-TOO_LARGE = f"This picture has more than {MAX_PIXELS // 1_000_000} megapixels. Choose a smaller one"
+MAX_PICTURE = 100_000_000       # pixels of a picture someone chose
+TOO_LARGE = f"This picture has more than {MAX_PICTURE // 1_000_000} megapixels. Choose a smaller one"
 
 
 DECODING = Turns(2, 20, 4)       # a large one takes some hundred MB
 AGAIN, AT_LEAST = 600, 30       # seconds until what could not be read is tried again: twenty times as long as it took, within these
 LISTS, WAITING = 12, 6       # comics whose files are listed at the same time, and how many wait for that
 SLOTS, FOR_ONE, PATIENCE = 4, 3, 20      # pages made at the same time, those of one comic, and how many seconds others wait
+LARGE_ONES = Turns(1, PATIENCE)     # very large pages, which can take 1 GB each
+
+
+def turn_for(page):
+    """Very large pages are decoded one at a time, all others without waiting."""
+    width, height = shape(page)
+    return LARGE_ONES.turn() if width * height > LARGE else nullcontext()
 
 
 def picture(data):
@@ -40,7 +48,7 @@ def picture(data):
 def _picture(data):
     try:
         with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as im:
-            if im.width * im.height > MAX_PIXELS:
+            if im.width * im.height > MAX_PICTURE:
                 raise ArchiveError(TOO_LARGE)
             im = ImageOps.exif_transpose(im).convert("RGBA")
     except ArchiveError:
@@ -241,12 +249,14 @@ class PageCache:
             self.failed.check(name)
             began = time.monotonic()
             try:
-                im = Image.fromarray(decode(read()))
+                page = read()
+                with turn_for(page):
+                    im = Image.fromarray(decode(page))
+                    if im.width > width:
+                        im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
             except ArchiveError as e:
                 self.failed.add(name, e, path, began)
                 raise
-            if im.width > width:
-                im = im.resize((width, max(1, round(im.height * width / im.width))), Image.LANCZOS)
             out = io.BytesIO()
             im.save(out, "JPEG", quality=88)
         data = out.getvalue()

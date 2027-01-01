@@ -2,6 +2,7 @@
 import io
 import json
 import time
+import zipfile
 from types import SimpleNamespace
 
 import numpy as np
@@ -17,7 +18,7 @@ from panelglide.exchange import Exchange
 from panelglide.fetch import FetchError
 from panelglide.libraries import Folders
 from panelglide.match import _result
-from panelglide.pages import DECODING
+from panelglide.pages import DECODING, LARGE_ONES
 from panelglide.scan import scan
 from panelglide.uploads import Problem
 
@@ -212,6 +213,21 @@ def test_reading_the_first_page_of_an_upload_takes_no_turn(uploads_client, monke
         return real(path, name)
     monkeypatch.setattr(uploads, "read_page", read)
     assert send(uploads_client, "x.cbz", comic(3)).status_code == 200 and free == [2]
+
+
+def test_a_very_large_first_page_of_an_upload_waits_for_other_large_ones(uploads_client, monkeypatch):
+    def comic_of(size):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z, z.open("0.png", "w") as f:
+            Image.new("1", size).save(f, "PNG")
+        return out.getvalue()
+    monkeypatch.setattr(LARGE_ONES, "wait", .1)
+    end = held(LARGE_ONES, 1)
+    try:
+        assert send(uploads_client, "large.cbz", comic_of((10_100, 10_000))).status_code == 429
+        assert send(uploads_client, "small.cbz", comic_of((1000, 1000))).status_code == 200
+    finally:
+        end()
 
 
 # --- what comes from the internet ---

@@ -1519,6 +1519,8 @@
   "{{count}} more come once these are done._other": "इनके पूरा होने पर {{count}} और आएँगे।",
   "{{count}} more. Type to find them_one": "{{count}} और। ढूँढने के लिए लिखें",
   "{{count}} more. Type to find them_other": "{{count}} और। ढूँढने के लिए लिखें",
+  "{{count}} pages could not be read._one": "{{count}} पृष्ठ पढ़ा नहीं जा सका।",
+  "{{count}} pages could not be read._other": "{{count}} पृष्ठ पढ़े नहीं जा सके।",
   "{{count}} pages_one": "{{count}} पृष्ठ",
   "{{count}} pages_other": "{{count}} पृष्ठ",
   "{{count}} pages a minute_one": "{{count}} पृष्ठ प्रति मिनट",

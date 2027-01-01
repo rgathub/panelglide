@@ -519,6 +519,20 @@ def test_nothing_is_said_of_panels_that_are_not_looked_for(page, server):
     expect(page.locator(".fixing")).to_have_count(0)
 
 
+def test_the_page_of_a_title_says_how_many_pages_could_not_be_read(page, server):
+    comic = row(server, "West 1")["id"]
+    result = server.store.read_panels(comic)
+    for n in (0, 1):
+        result["pages"][n].update(width=0, height=0, mode="full", panels=[], reason="unreadable page")
+    result["pages"][2].update(mode="full", panels=[], reason="art outside the panels")
+    server.store.write_json(server.store.panels / f"{comic}.json", result)
+    with server.store.db() as db:
+        db.execute("UPDATE comics SET unsure_pages=3 WHERE id=?", (comic,))
+    page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
+    page.reload()
+    expect(page.locator("dd", has_text="shown whole")).to_have_text("3, 1 shown whole 2 pages could not be read.")
+
+
 def test_find_panels_again(page, server):
     comic = row(server, "West 1")["id"]
     open_comic = lambda: page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")

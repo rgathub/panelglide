@@ -3,9 +3,11 @@ import threading
 import time
 import zipfile
 
+import numpy as np
 import pytest
 from epubs import book, epub
 from helpers import Detector, held, make_comic, sign_in
+from PIL import Image
 from pydantic import ValidationError
 
 from panelglide import archive, busy, carry, catalog, chapters, contents, epub as module, exports, fetch, lists, match, pages, worker, xmls
@@ -211,6 +213,45 @@ def test_one_comic_does_not_take_all_places_for_pages(tmp_path, monkeypatch):
     with cache._slot("a"):
         pass
     assert not cache.doing
+
+
+def scans(path, size):
+    """Two comics of one page."""
+    found = []
+    for name in "ab":
+        file = path / f"{name}.cbz"
+        with zipfile.ZipFile(file, "w") as z, z.open("0.png", "w") as f:
+            Image.new("1", size).save(f, "PNG")
+        found.append((file, {"id": name, "size": file.stat().st_size, "mtime": int(file.stat().st_mtime), "fingerprint": name * 40}))
+    return found
+
+
+@pytest.mark.parametrize("size, most", [((10_100, 10_000), 1), ((1000, 1000), 2)])
+def test_very_large_pages_are_made_one_at_a_time(tmp_path, monkeypatch, size, most):
+    cache, now, seen = PageCache(tmp_path / "cache", 10 ** 9), [], []
+    def decode(data):
+        now.append(1)
+        time.sleep(.3)
+        seen.append(len(now))
+        now.pop()
+        return np.zeros((10, 10, 3), np.uint8)
+    monkeypatch.setattr(pages, "decode", decode)
+    both = [threading.Thread(target=cache.get, args=(file, comic, 0, 400)) for file, comic in scans(tmp_path, size)]
+    for one in both:
+        one.start()
+    for one in both:
+        one.join(30)
+    assert len(seen) == 2 and max(seen) == most
+
+
+def test_a_very_large_page_that_waits_too_long_can_be_asked_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(pages.LARGE_ONES, "wait", .05)
+    cache, (file, comic) = PageCache(tmp_path / "cache", 10 ** 9), scans(tmp_path, (10_100, 10_000))[0]
+    end = held(pages.LARGE_ONES, 1)
+    with pytest.raises(Busy):
+        cache.get(file, comic, 0, 400)
+    end()
+    assert cache.get(file, comic, 0, 400)
 
 
 def test_a_busy_server_says_so(client, store, monkeypatch):

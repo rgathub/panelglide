@@ -22,7 +22,8 @@ from PIL import Image
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 MAX_PAGE_BYTES = 200 * 1024 * 1024
 MAX_DICTIONARY = 128 * 1024 ** 2       # what unpacking LZMA may take. 7-Zip uses 64 MB at its strongest
-MAX_PIXELS = 100_000_000
+MAX_PIXELS = 150_000_000        # of a page. A scan of a large book at 600 dpi can have more than 100 million
+LARGE = 100_000_000     # from here a page is read with care for the memory: Pillow alone takes 4 bytes for each pixel
 MAX_LIST = 16 * 1024 ** 2       # of what 7-Zip says about the files in an archive, some hundred bytes for each
 MAX_DIRECTORY = 4 * 1024 ** 2      # of the list of files in a ZIP, about a hundred bytes for each. In memory it is many times that
 MOST_PAGES = 10_000             # of a comic
@@ -223,7 +224,7 @@ def decode(data):
         with Image.open(io.BytesIO(data), formats=FORMATS) as im:
             if im.width * im.height > MAX_PIXELS:
                 raise ArchiveError("page has too many pixels")
-            if im.mode in ("RGB", "L", "1") and "transparency" not in im.info:
+            if im.mode in ("RGB", "L", "1") and "transparency" not in im.info and im.width * im.height <= LARGE:
                 return np.asarray(im.convert("RGB"))
             return _on_white(im)
     except ArchiveError:

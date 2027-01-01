@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+Changed:
+
+- The page of a title says how many of its pages could not be read. They were counted among those shown whole.
+
+Fixed:
+
+- Pages of 100 to 150 megapixels can be read, as in large books that were scanned at a high resolution. To keep the memory in check, pages this large are made one at a time. For a title that has some, press "Find panels again" after the update.
+
 ## [2.1.5] - 2027-01-01
 
 Fixed:
