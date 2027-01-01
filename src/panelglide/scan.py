@@ -476,11 +476,8 @@ def _set_kind(db, comic_id, entry, before):
     db.execute(f"UPDATE comics SET magazine=0 WHERE id=? AND magazine=1 AND NOT ({ABLE})", (comic_id,))
     # So is the file that took its place. Not from `before`, as the admin can have said it while the file was read
     now = db.execute("SELECT size, fingerprint, magazine FROM comics WHERE id=?", (comic_id,)).fetchone()
-    if now["magazine"] and db.execute("INSERT OR IGNORE INTO magazines VALUES (?)", (now["fingerprint"],)).rowcount:
+    if now["magazine"] and db.execute("INSERT OR IGNORE INTO magazines VALUES (?,?)", (now["fingerprint"], comic_id)).rowcount:
         db.execute(f"UPDATE comics SET magazine=1 WHERE {ABLE} AND size=? AND fingerprint=?", (now["size"], now["fingerprint"]))      # so are its copies, as when the admin says it
-    # The file it had counts only as long as another title has it, or it would be a magazine with that one again after the admin said no
-    if before and before["fingerprint"] != now["fingerprint"]:
-        db.execute("DELETE FROM magazines WHERE fingerprint=?1 AND NOT EXISTS (SELECT 1 FROM comics WHERE size=?2 AND fingerprint=?1 AND magazine=1)", (before["fingerprint"], before["size"]))
     db.execute(f"UPDATE comics SET magazine=1 WHERE id=? AND {ABLE} AND fingerprint IN (SELECT fingerprint FROM magazines)", (comic_id,))
     if entry["kind"] == "book":
         db.execute("UPDATE comics SET state='done', error='', page_count=?, pages_done=0, unsure_pages=0, splits=NULL, finder=NULL WHERE id=?", (entry["chapters"], comic_id))

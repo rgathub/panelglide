@@ -262,3 +262,20 @@ def test_nothing_waits_for_one_that_was_marked_meanwhile(client, store, good):
     assert not store.wanted()
     before = {**dict(store.comic(good)), "magazine": 0}
     assert not store.take_panels(before, {"done": False, "whole": True, "pages": {}, "names": [], "fixes": {}, "again": {}, "finder": "pair-1"})
+
+
+def test_one_that_is_renamed_stays_one_when_another_takes_its_name(client, store, library):
+    """One scan sees both, and the file at the old name first."""
+    sign_in(client)
+    make_comic(library / "Latest.cbz", colour=41)
+    scan(store, library.parent)
+    assert many(client, by_title(client)["Latest"]["id"])["changed"] == 1
+    (library / "Latest.cbz").rename(library / "Older.cbz")
+    make_comic(library / "Latest.cbz", pages=3, colour=42)
+    scan(store, library.parent)
+    both = by_title(client)
+    assert both["Latest"]["magazine"] and both["Older"]["magazine"]
+    say(client, both["Latest"]["id"], "comic")      # not the other, and it stays one
+    make_comic(library / "Copy.cbz", colour=41)
+    scan(store, library.parent)
+    assert {t for t, c in by_title(client).items() if c.get("magazine")} == {"Copy", "Older"}

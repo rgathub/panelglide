@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS comics (
   uploaded INTEGER NOT NULL DEFAULT 0, age INTEGER, age_set INTEGER, kind TEXT NOT NULL DEFAULT 'comic', stars REAL, splits TEXT, finder TEXT,
   language TEXT NOT NULL DEFAULT '', isbn TEXT NOT NULL DEFAULT '', published TEXT NOT NULL DEFAULT '',
   sorts TEXT NOT NULL DEFAULT '', own TEXT NOT NULL DEFAULT '', more TEXT NOT NULL DEFAULT '', magazine INTEGER NOT NULL DEFAULT 0, UNIQUE (library, path));
-CREATE TABLE IF NOT EXISTS magazines (fingerprint TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS magazines (fingerprint TEXT PRIMARY KEY, comic_id TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE INDEX IF NOT EXISTS same_file ON comics (size, fingerprint);
 CREATE INDEX IF NOT EXISTS shelved ON comics (library, missing, kind, state);
@@ -356,7 +356,7 @@ TO_VERSION_39 = "ALTER TABLE keys ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;" 
 TO_VERSION_40 = "CREATE TABLE IF NOT EXISTS sync_marks (id TEXT PRIMARY KEY, key_id TEXT NOT NULL, at REAL NOT NULL, marks BLOB NOT NULL);"      # what an app knew
 TO_VERSION_41 = "CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, action TEXT NOT NULL, who TEXT, key TEXT, about TEXT, count INTEGER NOT NULL DEFAULT 1, place TEXT);"      # what admins can look up, see audit.py
 TO_VERSION_42 = "CREATE TABLE IF NOT EXISTS matched (comic_id TEXT PRIMARY KEY, provider TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL);"
-TO_VERSION_43 = "ALTER TABLE comics ADD COLUMN magazine INTEGER NOT NULL DEFAULT 0;CREATE TABLE IF NOT EXISTS magazines (fingerprint TEXT PRIMARY KEY);"
+TO_VERSION_43 = "ALTER TABLE comics ADD COLUMN magazine INTEGER NOT NULL DEFAULT 0;CREATE TABLE IF NOT EXISTS magazines (fingerprint TEXT PRIMARY KEY, comic_id TEXT NOT NULL);"
 LISTING = Turns(1, 30, 20)     # several long lists at the same time take far longer than one after the other. Only some wait, as the threads they wait in are needed by all others
 MOST_FILTERS = 50
 MOST_BOOKMARKS, MOST_BOOKMARKS_IN_ALL = 2000, 50_000        # of one user, in one title and in all
@@ -1629,10 +1629,15 @@ class Store:
                 row = db.execute(f"SELECT title, fingerprint, size, magazine FROM comics WHERE id=? AND {ABLE}", (comic_id,)).fetchone()
                 if not row or bool(row["magazine"]) == on:
                     continue
-                db.execute("INSERT OR IGNORE INTO magazines VALUES (?)" if on else "DELETE FROM magazines WHERE fingerprint=?", (row["fingerprint"],))
+                if on:
+                    db.execute("INSERT OR IGNORE INTO magazines VALUES (?,?)", (row["fingerprint"], comic_id))
+                else:
+                    db.execute("DELETE FROM magazines WHERE fingerprint=?", (row["fingerprint"],))
                 all_of_them += [r[0] for r in db.execute(f"UPDATE comics SET magazine=? WHERE {ABLE} AND size=? AND fingerprint=? RETURNING id", (on, row["size"], row["fingerprint"])).fetchall()]
                 changed.append(row["title"])
             these = (json.dumps(all_of_them),)
+            if not on:      # nor are the files that they had before, or they would be magazines again with those
+                db.execute("DELETE FROM magazines WHERE comic_id IN (SELECT value FROM json_each(?)) AND fingerprint NOT IN (SELECT fingerprint FROM comics WHERE magazine=1)", these)
             db.execute("UPDATE progress SET panel=0 WHERE panel<>0 AND comic_id IN (SELECT value FROM json_each(?))", these)
             if on:
                 db.execute("DELETE FROM settings WHERE key IN (SELECT 'asked:' || value FROM json_each(?))", these)

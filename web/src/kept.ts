@@ -8,7 +8,7 @@ import type { Contents } from "./book";
 import { unshown } from "./text";
 import type { Light, Me, OpenComic } from "./types";
 
-export type Entry = { id: string; title: string; bytes: number; version: string; cover_version: string; book?: boolean };
+export type Entry = { id: string; title: string; bytes: number; version: string; cover_version: string; book?: boolean; /** Its pages are kept wider then. */ magazine?: boolean };
 type Index = { me: Me | null; comics: Entry[] };
 type Doing = { done: number; of: number; stop: () => void };
 
@@ -188,7 +188,7 @@ async function download(id: string, me: Me) {
     stored.add(at(id, "comic"));
     if (had) await drop(id, stored);
     left();      // removed, or signed out, meanwhile
-    write({ me, comics: [...mine().filter((c) => c.id !== id), { id, title: comic.title, bytes, version: comic.version, cover_version: comic.cover_version, book: comic.kind === "book" }] });
+    write({ me, comics: [...mine().filter((c) => c.id !== id), { id, title: comic.title, bytes, version: comic.version, cover_version: comic.cover_version, book: comic.kind === "book", magazine: !!comic.magazine }] });
   } catch (e) {
     const stopped = abort.signal.aborted;
     abort.abort();
@@ -336,7 +336,7 @@ export async function renew(id: string) {
     const c = await api<OpenComic>(pathOf(id), { timeout: 15_000 });
     const entry = mine().find((k) => k.id === id), me = keeperOf();
     if (!entry || !me) return;
-    if (c.version !== entry.version || c.cover_version !== entry.cover_version) await keep(id, me);
+    if (c.version !== entry.version || c.cover_version !== entry.cover_version || !!c.magazine !== !!entry.magazine) await keep(id, me);
     else {
       await save(c);
       if (c.kind === "book") await saveContents(id, await api<Contents>(`${pathOf(id)}/contents`, { timeout: 15_000 }));
