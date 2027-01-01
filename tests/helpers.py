@@ -41,12 +41,13 @@ OPF = """<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http:
 
 
 def make_comic(path, pages=2, colour=0, bad=None):
+    """The same comic is the same file, whenever it is made: a name alone would note the time."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w") as z:
         for i in range(pages):
             out = io.BytesIO()
             Image.new("RGB", (900, 1200), (colour, i, 0)).save(out, "PNG")
-            z.writestr(f"{i}.png", b"broken" if i == bad else out.getvalue())
+            z.writestr(zipfile.ZipInfo(f"{i}.png"), b"broken" if i == bad else out.getvalue())
 
 
 class Detector:
