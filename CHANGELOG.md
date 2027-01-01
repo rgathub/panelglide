@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.1.4] - 2027-01-01
+
 Added:
 
 - A CBZ or CBR can be a magazine. No panels are looked for in it, and it opens in a view of its own, Page width: the page is as wide as the screen, and each step goes down by nearly a screen. A zoom by hand stays from page to page there, which helps on a phone. The admin says so in Edit details, or for many at once with Select, then Kind. Settings, Reading has "Open magazines in".
