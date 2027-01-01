@@ -1914,5 +1914,7 @@
   "Finding columns, {{done}} of {{count}} pages._other": "Detectando columnas, {{done}} de {{count}} páginas.",
   "Finding columns": "Detectando columnas",
   "Waiting to find panels.": "Esperando la detección de viñetas.",
-  "Waiting to find columns.": "Esperando la detección de columnas."
+  "Waiting to find columns.": "Esperando la detección de columnas.",
+  "Full screen": "Pantalla completa",
+  "Full screen on or off": "Activar o desactivar la pantalla completa"
 }

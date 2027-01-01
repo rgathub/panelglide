@@ -1914,5 +1914,7 @@
   "Finding columns, {{done}} of {{count}} pages._other": "Détection des colonnes, {{done}} sur {{count}} pages.",
   "Finding columns": "Détection des colonnes en cours",
   "Waiting to find panels.": "En attente de la détection des cases.",
-  "Waiting to find columns.": "En attente de la détection des colonnes."
+  "Waiting to find columns.": "En attente de la détection des colonnes.",
+  "Full screen": "Plein écran",
+  "Full screen on or off": "Activer ou désactiver le plein écran"
 }
