@@ -33,8 +33,16 @@ const lastOut = () => globalThis.localStorage?.getItem(OUT) ?? "";
 const listeners = new Set<() => void>();
 const changed = () => { for (const f of listeners) f(); };
 function write(next: Index) {
+  const before = ownerBefore();
   if (next.comics.length) localStorage.setItem(NAME, JSON.stringify(next));
   else localStorage.removeItem(NAME);
+  if (before && ownerBefore() !== before) {
+    try {
+      localStorage.setItem(OWNER, before);      // the list can only be moved when no other tab sends
+    } catch {
+      localStorage.removeItem(QUEUE);      // or it would go to the server as someone else's
+    }
+  }
   changed();
 }
 
@@ -202,8 +210,8 @@ async function download(id: string, me: Me) {
 
 export async function forget(id: string) {
   doing.get(id)?.stop();
+  queue.forget(id);      // first, as it is not known any more whose the older list is once nothing is kept
   if (isKept(id)) write({ ...index(), comics: mine().filter((c) => c.id !== id) });
-  queue.forget(id);
   await drop(id);
 }
 
@@ -218,8 +226,6 @@ export async function forgetAll() {
 /** When someone else signed in. What the one before did waits until they are back. */
 async function forgetKept() {
   for (const d of doing.values()) d.stop();
-  const before = ownerBefore();
-  if (before) localStorage.setItem(OWNER, before);      // the list can only be moved when no other tab sends
   write({ me: null, comics: [] });
   localStorage.setItem(OUT, String(Date.now()));
   if (POSSIBLE) await caches.delete(CACHE);      // the service worker stays, and has nothing to answer with
@@ -280,7 +286,13 @@ export function sendWaiting() {
   clearTimeout(again);
   if (away || !actingAs() || (queue.empty && !ownerBefore())) return Promise.resolve();      // before it is known who is here, it could go to someone else
   // One tab at a time, or reading time would count twice
-  const all = async () => { await moveBefore(); return queue.flush(); };
+  const all = async () => {
+    await moveBefore();
+    const about = await queue.flush();
+    if (!ownerBefore()) return about;
+    await moveBefore();      // there was no space until now, or a tab of the old version added to it
+    return new Set([...about, ...await queue.flush()]);
+  };
   const sent = (navigator.locks ? navigator.locks.request("panelglide-queue", all) : all()).then(async (about) => { for (const id of about) await renew(id); }, () => { again = setTimeout(sendWaiting, 30_000); });
   return track(sent);
 }

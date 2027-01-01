@@ -45,10 +45,10 @@ function add(jobs: Jobs, job: Job) {
   jobs[key] = { ...before, seconds: before.seconds + seconds, pages: before.pages + pages, ...(part && { part }) };
 }
 
-/** Two lists as one, in the order things were done. */
+/** Two lists as one, in the order things were done. Each keeps its own order, as the clock can have been set back. */
 function together(older: Jobs, newer: Jobs) {
-  const jobs: Jobs = {}, at = (j: Job) => ("at" in j ? j.at : 0);
-  for (const j of [...Object.values(older), ...Object.values(newer)].sort((a, b) => at(a) - at(b))) add(jobs, j);
+  const jobs: Jobs = {}, at = (j: Job) => ("at" in j ? j.at : 0), a = Object.values(older), b = Object.values(newer);
+  while (a.length || b.length) add(jobs, (!b.length || (a.length && at(a[0]!) <= at(b[0]!)) ? a : b).shift()!);
   return jobs;
 }
 

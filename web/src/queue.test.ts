@@ -109,11 +109,11 @@ test("an older list counts before it is moved, and nothing of either is lost whe
   for (const j of [place(1, 10), read(30)]) old.put(j);
   for (const j of [undo, read(40, 2)]) mine.put(j);
   old.put(place(2, 30));
-  expect([Object.keys(mine.jobs()), mine.undoing("a")]).toEqual([["reading/a/2026-12-20", "undo/a", "place/a"], true]);
+  expect([Object.keys(mine.jobs()), mine.undoing("a")]).toEqual([["undo/a", "reading/a/2026-12-20", "place/a"], true]);
   move(store, "old", "mine");
   expect(kept.has("old")).toBe(false);
   await mine.flush();
-  expect(sent.map((j) => ({ ...j, id: undefined }))).toEqual([read(70, 3), undo, place(2, 30)]);
+  expect(sent.map((j) => ({ ...j, id: undefined }))).toEqual([undo, read(70, 3), place(2, 30)]);
 });
 test("time that was on its way in both lists goes again with both numbers", async () => {
   const send = (job: Job) => { sent.push(job); return Promise.resolve(); }, mine = new Queue(store, send, () => false, () => "mine");
@@ -127,6 +127,14 @@ test("time that was on its way in both lists goes again with both numbers", asyn
   expect(got).toContainEqual(["y", 70, 1]);
   expect(got.reduce((n, [, s]) => n + Number(s), 0)).toBe(120);
   expect(mine.empty).toBe(true);
+});
+test("a clock that was set back loses no place when lists are moved", () => {
+  const undo: Job = { kind: "place", comic: "a", spot: { page: 18, panel: 0, undo: true }, at: 100 };
+  const mine = new Queue(store, answer, () => false, () => "mine");
+  mine.put(undo); mine.put(place(3, 40));
+  kept.set("old", JSON.stringify({ "mark/b/0/0": { kind: "mark", comic: "b", page: 0, panel: 0, note: "", at: 60 } }));
+  move(store, "old", "mine");
+  expect(Object.keys(mine.jobs())).toEqual(["mark/b/0/0", "undo/a", "place/a"]);
 });
 test("what is dropped goes from the older list too", () => {
   const old = new Queue(store, answer, () => false, () => "old"), mine = new Queue(store, answer, () => false, () => "mine", () => "old");

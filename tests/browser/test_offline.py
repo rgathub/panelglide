@@ -283,6 +283,13 @@ LATE = """(() => {
   Storage.prototype.getItem = function (key) { return !window.arrived && key in late ? late[key] : read.call(this, key); };
   Storage.prototype.setItem = function (key, value) { delete late[key]; write.call(this, key, value); };
   Storage.prototype.removeItem = function (key) { delete late[key]; remove.call(this, key); };
+  const ask = window.fetch;
+  window.fetch = async (url, options) => {
+    if (url !== '/api/me') return ask(url, options);
+    window.asked = true;
+    while (!window.go) await new Promise((r) => setTimeout(r, 20));
+    return ask(url, { ...options, signal: undefined });
+  };
 })()"""
 
 
@@ -299,22 +306,30 @@ def test_a_tab_that_opens_late_does_not_put_back_what_was_sent(page, server):
     other.evaluate("(j) => localStorage.setItem('panelglide-queue', JSON.stringify(j))", jobs)
     other.add_init_script(LATE)
     held = []
-    page.route("**/reading", lambda route: held.append(route) if len(held) < 2 else route.continue_())
+    page.route("**/reading", lambda route: route.continue_() if held else held.append(route))
     # The other tab reads the storage before this one changes it, and goes on after that
-    other.route("**/api/me", lambda route: held.append(route))
     other.goto(f"{server.url}/#/settings/reading")
-    wait_until(lambda: other.wait_for_timeout(20) or len(held) == 1)
+    wait_until(lambda: other.evaluate("window.asked"))
     page.goto(f"{server.url}/#/settings/reading")
-    wait_until(lambda: other.wait_for_timeout(20) or len(held) == 2)
-    me, reading = held
-    me.continue_()
+    wait_until(lambda: other.wait_for_timeout(20) or held)
+    other.evaluate("window.go = true")
     expect(other.get_by_text("1 comic, ")).to_be_visible()
     other.wait_for_timeout(300)
     other.evaluate("window.arrived = true")
-    reading.continue_()
+    held[0].continue_()
     wait_until(lambda: page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('panelglide-queue'))") == [])
     with server.store.db() as db:
         assert db.execute("SELECT total(seconds), total(pages) FROM reading").fetchone()[:] == (1800, 9)
+
+
+def test_removing_the_last_one_leaves_nothing_of_it_that_goes_to_someone_else(page, server):
+    comic = keep(page, server)
+    jobs = {f"mark/{c}/0/0": {"kind": "mark", "comic": c, "page": 0, "panel": 0, "note": "Mine", "at": 1} for c in (comic, "other")}
+    page.evaluate("(j) => localStorage.setItem('panelglide-queue', JSON.stringify(j))", jobs)
+    page.get_by_role("button", name="Remove from this device").click()
+    expect(page.get_by_role("button", name="Keep on this device")).to_be_visible()
+    assert page.evaluate("Object.keys(JSON.parse(localStorage.getItem('panelglide-queue')))") == ["mark/other/0/0"]
+    assert page.evaluate("localStorage.getItem('panelglide-queue-owner')") == "admin"
 
 
 def test_an_old_tab_does_not_hold_up_a_sign_out(page, server):
