@@ -169,12 +169,13 @@ export function Stage({ comic, sheets, box, lines, full, bars, around, wide, han
         // A page that is not there yet has steps nobody knows of, and must not be passed unseen
         if (wide && !v) return part > 0 && ready === "loading";
         if (box && lines && bars && v) {
-          const over = behind(), { top, high } = spans(v), room = innerHeight - over.top - over.bottom;
+          const from = free && target ? target : v;       // a zoom by hand ends with the step
+          const over = behind(), { top, high } = spans(from), room = innerHeight - over.top - over.bottom;
           const unseen = part > 0 ? top + high - (innerHeight - over.bottom) : over.top - top;
           if (unseen <= 1) return false;
           if (!covered) return true;       // the controls go, and it is all there
           const more = -Math.sign(part) * Math.min(unseen, STEP * room);
-          now.current = { ...v, y: v.y + more };
+          now.current = { ...from, y: from.y + more };
           setGlide(true);
           setFree(null);
           setShift(shift + more);

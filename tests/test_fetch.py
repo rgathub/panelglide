@@ -280,6 +280,18 @@ def test_a_download_that_brings_nothing_for_a_while_ends(site, tmp_path, monkeyp
     assert not list(tmp_path.iterdir())
 
 
+def test_a_download_does_not_wait_long_for_a_connection(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "QUIET", .2)
+    silent = socket.socket()       # accepts, and never says anything
+    silent.bind(("127.0.0.1", 0))
+    silent.listen()
+    start = time.monotonic()
+    with pytest.raises(FetchError, match="could not be reached"):
+        down(f"https://pictures.test:{silent.getsockname()[1]}/x", tmp_path / "model", timeout=4)
+    assert time.monotonic() - start < 2
+    silent.close()
+
+
 def test_a_download_never_goes_to_a_private_address(site, tmp_path):
     for url in ("http://inside.test/x", f"{site}/away"):
         with pytest.raises(FetchError, match="not on the internet"):

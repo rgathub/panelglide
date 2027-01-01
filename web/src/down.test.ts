@@ -57,6 +57,22 @@ test("a title over a picture is one step", () => {
   expect(steps[0]!.h).toBeCloseTo(.38);
 });
 
+describe("a headline over two columns", () => {
+  const above = { x: .05, y: .05, w: .9, h: .08, text: true }, left = { x: .05, y: .16, w: .44, h: .47, text: true }, right = { ...left, x: .51 };
+
+  test("leaves the first column as large as the second", () => {
+    for (const screen of [PHONE, { w: 820, h: 1180 }]) for (const h of [.3, .47, .6]) {
+      const steps = route(PAGE, [above, { ...left, h }, { ...right, h }], screen), of = (x: number) => steps.find((s) => s.x === x && s.y >= .16);
+      expect(of(.05)!.scale).toBeCloseTo(of(.51)!.scale!);
+    }
+  });
+
+  test("also where it is below them", () => {
+    const steps = route(PAGE, [left, right, { ...above, y: .65 }], PHONE);
+    expect(steps.filter((s) => s.w < .5).map((s) => s.x)).toEqual(expect.arrayContaining([.05, .51]));
+  });
+});
+
 test("pieces beside each other, or that do not fit together, are steps of their own", () => {
   const beside = route(PAGE, [{ x: .1, y: .1, w: .35, h: .1 }, { x: .55, y: .1, w: .35, h: .1 }], PHONE);
   expect(beside).toHaveLength(2);
@@ -88,6 +104,12 @@ test("the same lines are on the screen after it was turned", () => {
     expect(both).toBeGreaterThan(Math.min(now.h, before.h) / 2);
     if (from === to) expect(at).toBe(i);
   });
+});
+
+test("a step is found again also where a wider one holds all of it", () => {
+  const wide = { x: .05, y: .05, w: .9, h: .6 }, right = { x: .51, y: .16, w: .44, h: .47 };
+  expect(again([wide, right], right)).toBe(1);
+  expect(again([right, wide], wide)).toBe(1);
 });
 
 test("a screen that is a little lower shows nearly the same lines", () => {

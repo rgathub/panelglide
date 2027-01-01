@@ -102,14 +102,14 @@ class _Pinned(http.client.HTTPSConnection):
         self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
 
-def _connected(parts, port, addresses, deadline):
-    """A connection to the first address that answers. Each gets its share of the time that is left."""
+def _connected(parts, port, addresses, deadline, quiet=None):
+    """A connection to the first address that answers. Each gets its share of the time that is left, and no more than `quiet`."""
     context = ssl.create_default_context() if parts.scheme == "https" else None
     for i, address in enumerate(addresses):
         left = deadline - time.monotonic()
         if left <= 0:
             break
-        share = left / (len(addresses) - i)
+        share = min(left / (len(addresses) - i), quiet or left)
         if context:
             connection = _Pinned(parts.hostname, address, port=port, timeout=share, context=context)
         else:
@@ -137,7 +137,7 @@ def _cut(sock, late):
 
 
 def _take(url, receive, *, limit, headers, timeout, resolve, allow, quiet=None):
-    """Gives what is at `url` to `receive`, piece by piece, and returns its content type. `quiet`: how long one piece may take."""
+    """Gives what is at `url` to `receive`, piece by piece, and returns its content type. `quiet`: how long connecting or one piece may take."""
     deadline = time.monotonic() + timeout
     origin = None
     for _ in range(REDIRECTS + 1):
@@ -160,7 +160,7 @@ def _take(url, receive, *, limit, headers, timeout, resolve, allow, quiet=None):
         path = parts.path or "/"
         if parts.query:
             path += "?" + parts.query
-        connection = _connected(parts, port, addresses, deadline)
+        connection = _connected(parts, port, addresses, deadline, quiet)
         if quiet:
             connection.sock.settimeout(min(quiet, max(.001, deadline - time.monotonic())))
         late = threading.Event()

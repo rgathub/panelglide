@@ -347,8 +347,8 @@ export async function setLight(comic: string, id: string, light: Light | null) {
   void sendWaiting();
 }
 
-/** What a kept comic could not be renewed to. That is not tried again at every page, but with the next connection or when the user asks. */
-const failed = new Map<string, string>();
+/** What a kept comic could not be renewed to. That is not tried again at every page, but after a while or with the next connection. */
+const failed = new Map<string, { what: string; at: number }>(), LATER = 10 * 60_000;
 
 /** Takes over what changed about a kept comic. */
 export async function renew(id: string) {
@@ -359,10 +359,11 @@ export async function renew(id: string) {
     if (!entry || !me) return;
     if (c.version !== entry.version || c.cover_version !== entry.cover_version || !!c.magazine !== !!entry.magazine || hasColumns(c) && !entry.columns) {
       const what = [c.version, c.cover_version, !!c.magazine, hasColumns(c)].join();
-      if (failed.get(id) === what) return;
+      const before = failed.get(id);
+      if (doing.has(id) || before?.what === what && Date.now() - before.at < LATER) return;
       await keep(id, me);
       const now = mine().find((k) => k.id === id);
-      if (now && [now.version, now.cover_version, !!now.magazine, !!now.columns].join() !== what) failed.set(id, what);
+      if (now && [now.version, now.cover_version, !!now.magazine, !!now.columns].join() !== what) failed.set(id, { what, at: Date.now() });
     }
     else {
       await save(c);

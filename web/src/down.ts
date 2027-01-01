@@ -27,7 +27,7 @@ export function route(page: Size, pieces: Piece[], screen: Size): Box[] {
   /** How much of the page is seen at once. */
   const seen = (scale: number) => ({ w: (ROOM.w * screen.w) / (fit.w * scale), h: (ROOM.h * screen.h) / (fit.h * scale) });
   const steps: (Box & { scale: number })[] = [];
-  let last: (Box & { scale: number }) | null = null;       // one that others can join
+  let last: (Box & { scale: number }) | null = null, reads = 0;       // one that others can join, and how large its columns are to be
   for (const piece of pieces) {
     const { x, y, w, h } = piece, filled = Math.max(1, Math.min(most, filling(piece))), fits = (filled * seen(filled).h) / h;
     const least = Math.max(1, fits), scale = least * (1 + LITTLE) >= filled ? Math.min(least, filled) : filled, high = scale === 1 ? 1 : seen(scale).h;       // at 1 the whole page is there
@@ -37,14 +37,18 @@ export function route(page: Size, pieces: Piece[], screen: Size): Box[] {
       last = null;
       continue;
     }
+    const own = piece.text && h >= COLUMN ? scale : 0;
     if (last && below(last, piece)) {
       const both: Box & { scale: number } = { ...around(last, piece), scale: Math.min(last.scale, scale) }, room = seen(both.scale);
-      if (both.h <= room.h + 1e-6 && both.w <= room.w + 1e-6) {
+      // Not with a headline over all columns, as the lines of this one would be small then
+      if (both.h <= room.h + 1e-6 && both.w <= room.w + 1e-6 && Math.max(reads, own) <= both.scale * (1 + LITTLE)) {
         steps[steps.length - 1] = last = both;
+        reads = Math.max(reads, own);
         continue;
       }
     }
     steps.push(last = { x, y, w, h, scale });
+    reads = own;
   }
   return steps;
 }
@@ -59,11 +63,12 @@ export function clearOf(top: number, high: number, screen: number, covered: { to
 /** The step that shows most of what was on the screen, or of its beginning where not all of it fits, after the screen changed. */
 export function again(steps: Box[], before: Box): number {
   const x = before.x + before.w / 2;
-  let at = -1, most = 0;
+  let at = -1, most = 0, unlike = 0;
   steps.forEach((s, i) => {
     if (x < s.x || x > s.x + s.w) return;
     const part = Math.min(s.h, before.h), both = (Math.min(s.y + s.h, before.y + part) - Math.max(s.y, before.y)) / part;
-    if (both > most + 1e-6) { at = i; most = both; }
+    const other = Math.abs(s.x - before.x) + Math.abs(s.w - before.w);       // a wide step can hold all of a narrow one
+    if (both > most + 1e-6 || at >= 0 && both > most - 1e-6 && other < unlike - 1e-6) { at = i; most = both; unlike = other; }
   });
   return at >= 0 ? at : panelNear(steps, x, before.y);
 }

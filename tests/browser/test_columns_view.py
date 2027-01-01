@@ -204,6 +204,18 @@ def test_a_first_step_only_puts_the_controls_away_if_they_cover_lines(page, serv
     assert step(page) != first
 
 
+def test_a_button_after_a_zoom_by_hand_leaves_no_line_out(page, server, found):
+    read(page, server, "Quarterly")
+    first = step(page)
+    page.mouse.move(720, 400)
+    page.mouse.wheel(0, -300)
+    page.wait_for_timeout(200)
+    page.get_by_role("button", name="Next", exact=True).click()
+    now = step(page)
+    hole, upper, lower = (page.locator(one).bounding_box() for one in (".hole", ".controls.upper", ".controls.lower"))
+    assert now == first and abs(hole["y"] + hole["height"] - lower["y"]) < 3 and hole["y"] + hole["height"] * .2 > 0
+
+
 def test_the_same_lines_stay_when_the_screen_is_turned(page, server, found):
     page.set_viewport_size({"width": 844, "height": 390})
     read(page, server, "Quarterly")
@@ -309,7 +321,14 @@ def test_an_offline_copy_has_the_columns(page, server, found):
     page.problems[:] = [p for p in page.problems if "ERR_INTERNET_DISCONNECTED" not in p]
 
 
-def test_an_offline_copy_that_cannot_be_renewed_is_not_tried_at_every_page(page, server, magazine):
+def turn(page, key):
+    with page.expect_response("**/place"):
+        page.keyboard.press(key)
+    page.wait_for_timeout(300)
+
+
+def test_an_offline_copy_that_cannot_be_renewed_is_tried_again_only_later(page, server, magazine):
+    page.clock.install()
     page.goto(server.url)
     keep(page, server, "Quarterly")
     give_columns(server, magazine)
@@ -324,8 +343,30 @@ def test_an_offline_copy_that_cannot_be_renewed_is_not_tried_at_every_page(page,
     read(page, server, "Quarterly")
     button(view(page), "Full page").click()
     for key in ("ArrowRight", "ArrowRight", "ArrowLeft", "ArrowRight"):
-        with page.expect_response("**/place"):
-            page.keyboard.press(key)
-        page.wait_for_timeout(300)
+        turn(page, key)
     assert len(tried) == 1
+    page.clock.fast_forward(11 * 60_000)
+    turn(page, "ArrowLeft")
+    assert len(tried) == 2
     page.problems.clear()
+
+
+def test_columns_that_are_found_while_a_copy_is_renewed_come_after_it(page, server, magazine):
+    kept = "() => Object.values(localStorage).filter((v) => v.includes('cover_version')).flatMap((v) => JSON.parse(v).comics).map((c) => [c.magazine, c.columns])[0]"
+    server.store.say_magazine([magazine], False)
+    page.goto(server.url)
+    keep(page, server, "Quarterly")
+    server.store.say_magazine([magazine], True)
+    held = []
+    page.route("**/pages/0?*", lambda route: held.append(route) if route.request.resource_type == "fetch" and not held else route.continue_())
+    read(page, server, "Quarterly")
+    button(view(page), "Full page").click()
+    turn(page, "ArrowRight")
+    wait_until(lambda: page.wait_for_timeout(50) or held)
+    give_columns(server, magazine)
+    turn(page, "ArrowRight")
+    held[0].continue_()
+    wait_until(lambda: page.evaluate(kept)[0])
+    assert page.evaluate(kept) == [True, False]
+    turn(page, "ArrowLeft")
+    wait_until(lambda: page.evaluate(kept) == [True, True])
