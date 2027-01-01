@@ -70,6 +70,10 @@ def test_steps_go_down_the_page_and_back_up(page, server, magazine):
     page.mouse.move(700, 400)
     page.mouse.wheel(0, 50)
     assert frame(page) == (170, -571, 1100)
+    page.mouse.wheel(0, 3000)
+    assert frame(page) == (170, -607, 1100)     # no further than its end
+    page.mouse.wheel(0, -3000)
+    assert frame(page) == (170, 0, 1100)
 
 
 def test_a_zoom_by_hand_stays_on_a_phone(page, server, magazine):
@@ -120,3 +124,32 @@ def test_several_at_once_and_the_filter(page, server):
     bar.get_by_role("button", name="Done").click()
     show(page, "kind:magazine")
     expect(page.get_by_role("heading", name=re.compile(r"^1 of \d+ titles$"))).to_be_visible()
+
+
+def test_a_first_step_with_the_controls_shown_reaches_the_end(page, server, magazine):
+    read(page, server, "Monthly")
+    expect(page.locator(".reader.hushed")).to_have_count(0)
+    page.keyboard.press("ArrowRight")
+    hush(page)
+    while frame(page)[1] > -607:
+        page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".where")).to_have_text("Page 2 of 3")
+
+
+def test_a_page_that_is_not_there_yet_is_not_passed(page, server, magazine):
+    waiting, there = [], []
+    page.route("**/pages/1?*", lambda route: route.continue_() if there else waiting.append(route))
+    read(page, server, "Monthly")
+    hush(page)
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".where")).to_have_text("Page 2 of 3")
+    wait_until(lambda: waiting)
+    there.append(True)
+    for route in waiting:
+        route.continue_()
+    expect(page.locator(".stage")).to_be_visible()
+    expect(page.locator(".where")).to_have_text("Page 2 of 3")

@@ -4,6 +4,7 @@ import shutil
 import pytest
 from helpers import by_title, make_comic, rows, sign_in
 
+from panelglide.exchange import comics_of
 from panelglide.scan import scan
 from panelglide.store import Store
 
@@ -29,7 +30,7 @@ def finish(store, key, panels=({"x": 0, "y": 0, "w": 1, "h": .5}, {"x": 0, "y": 
     while (comic := store.claim())["id"] != key:
         pass
     pages = [{"name": f"{n}.png", "width": 900, "height": 1200, "mode": "panels", "panels": list(panels), "reason": ""} for n in range(2)]
-    assert store.finish(comic, {"pages": pages, "size": comic["size"], "mtime": comic["mtime"], "fingerprint": comic["fingerprint"]})
+    assert store.finish(comic, {"schema": 1, "comic": {k: comic[k] for k in ("path", "size", "mtime", "fingerprint")}, "pages": pages})
 
 
 def test_its_panels_are_never_looked_for(client, store, good):
@@ -136,3 +137,42 @@ def test_the_mark_survives_an_upgrade(tmp_path):
         db.execute("PRAGMA user_version=42")
     with Store(tmp_path).db() as db:
         assert db.execute("SELECT count(*) FROM magazines").fetchone()[0] == 0 and not db.execute("SELECT magazine FROM comics").fetchall()
+
+
+def test_one_that_cannot_be_read_says_so(client, store, library, good):
+    """No pages at all would take the place of those that were kept on a phone."""
+    say(client, good, "magazine")
+    (library / store.comic(good)["path"]).write_bytes(b"broken")
+    assert client.get(f"/api/comics/{good}").status_code == 422
+
+
+def test_one_that_waited_to_be_found_again_has_its_panels_later(client, store, good):
+    store.set_finding(True)
+    finish(store, good)
+    store.set_finding(False)
+    client.post(f"/api/comics/{good}/process")
+    assert store.comic(good)["state"] == "queued"
+    say(client, good, "magazine")
+    say(client, good, "comic")
+    assert store.comic(good)["state"] == "done" and store.claim() is None
+
+
+def test_the_check_up_does_not_offer_to_find_its_panels(client, store, good):
+    store.set_finding(True)
+    while store.claim()["id"] != good:
+        pass
+    store.fail(good, "It did not work")
+    failed = lambda: [one["id"] for one in client.get("/api/checkup").json()["failed"]]
+    assert failed() == [good]
+    say(client, good, "magazine")
+    assert failed() == []
+
+
+def test_its_panels_are_not_exchanged(client, store, good):
+    store.set_finding(True)
+    finish(store, good)
+    me = store.user(client.get("/api/me").json()["id"])
+    assert good in [c["id"] for c in comics_of(store, me)]
+    say(client, good, "magazine")
+    assert good not in [c["id"] for c in comics_of(store, me)]
+    assert client.get(f"/api/comics/{good}/panels/file").status_code == 409

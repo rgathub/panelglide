@@ -14,6 +14,8 @@ def add(app, parts):
 
     @app.get("/api/comics/{comic_id}/panels/file", dependencies=admins)
     def export_comic(comic=Depends(parts.wanted)):
+        if comic["magazine"]:
+            raise HTTPException(409, "A magazine has no panels. Make it a comic first")
         if not (one := exchange.shared(store, folders, comic)):
             raise HTTPException(409, "The panels of this comic have not been found yet")
         return attached(exchange.text(one), f"{comic['title']}.panels.json", "application/json")

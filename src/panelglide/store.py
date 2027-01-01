@@ -1621,7 +1621,7 @@ class Store:
         """These comics are magazines, or comics again, and so are other copies of their files. Returns the titles of those that were not so yet.
 
         The pages are the same, so places, bookmarks and the panels that were found stay. Only the panel in a place goes, as a magazine has none."""
-        changed = []
+        changed, settled = [], []
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             for comic_id in dict.fromkeys(ids):
@@ -1632,8 +1632,10 @@ class Store:
                 same = [r[0] for r in db.execute("UPDATE comics SET magazine=? WHERE kind='comic' AND size=? AND fingerprint=? RETURNING id", (on, row["size"], row["fingerprint"])).fetchall()]
                 db.executemany("UPDATE progress SET panel=0 WHERE comic_id=?", [(one,) for one in same])
                 if on:
-                    db.executemany("DELETE FROM settings WHERE key IN ('asked:' || ?1, 'later:' || ?1)", [(one,) for one in same])
+                    db.executemany("DELETE FROM settings WHERE key='asked:' || ?", [(one,) for one in same])
+                    settled += same
                 changed.append(row["title"])
+        self._as_before(settled)        # or one that waited to be found again would do so for good, if it is a comic again where finding is off
         return changed
 
     def remove_library(self, key):

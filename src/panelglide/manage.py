@@ -829,7 +829,7 @@ def add(serve, shared, reader, paged, parts):
 
     @do("GET", "/comics/{comic_id}/panels/export", "exportPanels", "The panels as a file for another PanelGlide", 404, 409, 422, says={409: "The panels have not been found yet"},
         responses=download("application/json", "The format is in PANELS.md"), response_class=Response)
-    def export_panels(comic=Depends(comic_only)):
+    def export_panels(comic=Depends(with_panels)):
         if not (one := exchange.shared(store, folders, comic)):
             raise HTTPException(409, "The panels of this comic have not been found yet")
         return attached(exchange.text(one), f"{comic['title']}.panels.json", "application/json")

@@ -233,9 +233,15 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const end = () => { setEnded(true); if (!silent) forgetEarly(comic.id); done.current = finished.current = true; keeper.current?.finish(); };
   /** Goes to a page, wherever pages are scrolled too. */
   const show = (to: Spot, read = true) => { move(to, read); roll.current?.go(to); };
-  const hush = () => { settle(); if (!root.current?.querySelector(".controls :focus-visible")) setMenu(false); };
+  /** Hides the controls, unless the keyboard is in them. Says whether they stay. */
+  const hush = () => {
+    settle();
+    if (root.current?.querySelector(".controls :focus-visible")) return true;
+    setMenu(false);
+    return false;
+  };
   const step = (forward: boolean) => {
-    hush();
+    const covered = hush();
     if (ended) {
       if (!forward) { setEnded(false); roll.current?.up(); }
       return;
@@ -248,7 +254,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
       const to = pairs[spreadOf(pairs, at.page) + (forward ? 1 : -1)];
       return to ? move({ page: to[0]!, panel: 0 }) : forward ? end() : undefined;
     }
-    if (wide && staged.current?.by(forward ? STEP : -STEP)) return setSteps((n) => n + 1);
+    if (wide && staged.current?.by(forward ? STEP : -STEP, covered)) return setSteps((n) => n + 1);
     if (!forward) {
       const to = back(pages, spot, view, me.whole_page);
       if (to.page === spot.page && to.panel === spot.panel) return;
@@ -359,7 +365,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
         e.preventDefault();
         keeper.current?.active();
         setPlaying(false);
-        return void staged.current?.by(down);
+        return void staged.current?.by(down, true);
       }
       const forward = { ArrowRight: !rtl, ArrowLeft: rtl, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
       if (e.key === "Escape") return closeMore ? closeMore() : close();

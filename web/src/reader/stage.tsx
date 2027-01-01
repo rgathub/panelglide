@@ -24,7 +24,7 @@ type Props = {
 };
 
 /** Goes down the page by this part of a screen, or up. False if it is at its end already, or has none below. */
-export type Staged = { by: (part: number) => boolean };
+export type Staged = { /** Goes down by this part of a screen. `covered`: the controls stay over the page. False at its end. */ by: (part: number, covered: boolean) => boolean };
 
 /** The picture of one page. Without a page, for the second of only one, it does nothing. */
 export function usePicture(comic: Comic, sheet: Sheet | undefined, full: boolean, half: boolean, onSize: Props["onSize"], /** How wide it is shown, if that does not follow from the screen. */ across?: number) {
@@ -143,16 +143,19 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
     setFree(null);
   }, [spot, full, !!wide]);
 
-  const holding = useRef(wide);
+  const holding = useRef(wide), hidden = useRef(behind);
   holding.current = wide;
+  hidden.current = behind;
   useLayoutEffect(() => {
     if (!handle) return;
     handle.current = {
-      by: (part) => {
+      by: (part, covered) => {
         const v = now.current;
+        // A page that is not there yet has steps nobody knows of, and must not be passed unseen
+        if (wide && !v) return ready === "loading";
         // What fits on the screen has no steps, also while the controls are over it
         if (!wide || !v || v.h * v.scale <= innerHeight + 1) return false;
-        const { top, bottom } = behind(), y = lower({ ...v, y: v.y - top }, { w: innerWidth, h: Math.max(1, innerHeight - top - bottom) }, part);
+        const { top, bottom } = covered ? behind() : { top: 0, bottom: 0 }, y = lower({ ...v, y: v.y - top }, { w: innerWidth, h: Math.max(1, innerHeight - top - bottom) }, part);
         if (y === null) return false;
         now.current = { ...v, y: y + top };
         setGlide(true);
@@ -185,6 +188,17 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
       setFree({ x, y, scale });
       holding.current?.onHold({ scale, x: (innerWidth / 2 - x) / (v.w * scale) });
     };
+    /** Down the page, and no further than its end. */
+    const scroll = (pixels: number) => {
+      const v = now.current;
+      if (!v) return;
+      const { top, bottom } = hidden.current(), lowest = innerHeight - bottom - v.h * v.scale;
+      if (lowest >= top) return;
+      const y = Math.max(Math.min(v.y, lowest), Math.min(Math.max(v.y, top), v.y - pixels));
+      now.current = { ...v, y };
+      setGlide(false);
+      setFree({ x: v.x, y, scale: v.scale });
+    };
     const centre = () => {
       const all = [...fingers.values()];
       const x = all.reduce((s, f) => s + f.x, 0) / all.length, y = all.reduce((s, f) => s + f.y, 0) / all.length;
@@ -215,7 +229,7 @@ export function Stage({ comic, sheets, box, full, bars, around, wide, handle, on
       onInput();
       const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
       // As elsewhere, it goes down a page that is longer than the screen. With Ctrl, which a pinch on a touchpad has too, it zooms
-      if (holding.current && !e.ctrlKey) return zoom(1, { x: e.clientX, y: e.clientY }, { x: 0, y: -pixels });
+      if (holding.current && !e.ctrlKey) return scroll(pixels);
       zoom(Math.exp(-Math.max(-200, Math.min(200, pixels)) / 400), { x: e.clientX, y: e.clientY });
     };
     el.addEventListener("pointerdown", down);
