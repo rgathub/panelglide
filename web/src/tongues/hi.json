@@ -1809,5 +1809,7 @@
   "Finding columns, {{done}} of {{count}} pages._other": "कॉलम ढूँढे जा रहे हैं, {{count}} में से {{done}} पृष्ठ।",
   "Finding columns": "कॉलम ढूँढे जा रहे हैं",
   "Waiting to find panels.": "पैनल ढूँढे जाने का इंतज़ार है।",
-  "Waiting to find columns.": "कॉलम ढूँढे जाने का इंतज़ार है।"
+  "Waiting to find columns.": "कॉलम ढूँढे जाने का इंतज़ार है।",
+  "Full screen": "पूर्ण स्क्रीन",
+  "Full screen on or off": "पूर्ण स्क्रीन चालू या बंद करें"
 }

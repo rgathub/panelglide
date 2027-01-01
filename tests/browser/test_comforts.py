@@ -450,3 +450,75 @@ def test_the_top_of_the_reader_fits_with_longer_words(page, server):
     assert fix.evaluate("(b) => getComputedStyle(b).display") == "block"       # else its text is cut at both ends, without the dots
     play = page.get_by_role("button", name="Auto-read", exact=True).bounding_box()
     assert play["width"] >= 38 and play["x"] + play["width"] <= box["x"]
+
+
+def controls(page):
+    """They hide by themselves after a while."""
+    listening(page)
+    if page.locator(".reader.hushed").count():
+        page.keyboard.press("m")
+    expect(page.locator(".reader.hushed")).to_have_count(0)
+
+
+def fills(page, wanted):
+    return soon(lambda: page.evaluate("!!document.fullscreenElement") == wanted)
+
+
+@pytest.mark.parametrize("kind", ["comic", "book"])
+def test_full_screen(page, server, books, kind):
+    if kind == "book":
+        opened(page, books)
+    else:
+        read(page, server, "West 1")
+    controls(page)
+    button = page.get_by_role("button", name="Full screen", exact=True)
+    expect(button).to_have_attribute("aria-pressed", "false")
+    button.click()
+    assert fills(page, True)
+    expect(button).to_have_attribute("aria-pressed", "true")
+    button.click()
+    assert fills(page, False)
+    page.keyboard.press("f")
+    assert fills(page, True)
+    page.keyboard.press("Escape")       # which leaves only this, not the reader
+    assert fills(page, False)
+    expect(page.locator(".reader")).to_be_visible()
+    page.keyboard.press("f")
+    assert fills(page, True)
+    page.evaluate("location.hash = '#/'")
+    expect(page.locator(".reader")).to_have_count(0)
+    assert fills(page, False)
+
+
+def test_full_screen_on_a_narrow_phone_is_in_the_menu(page, server, books):
+    page.set_viewport_size({"width": 360, "height": 740})
+    for app, title in ((server, "West 1"), (books, None)):
+        read(page, app, title) if title else opened(page, app)
+        controls(page)
+        button = page.get_by_role("button", name="Full screen", exact=True)
+        expect(button).to_have_count(0)
+        page.get_by_role("button", name="More", exact=True).click()
+        expect(button).to_have_count(1)
+        button.click()
+        assert fills(page, True)
+        page.keyboard.press("f")
+        assert fills(page, False)
+
+
+def test_full_screen_stays_for_the_next_comic(page, server):
+    read(page, server, "West 1")
+    page.keyboard.press("f")
+    assert fills(page, True)
+    page.evaluate("key => { location.hash = '#/read/' + key; }", row(server, "Plain")["id"])
+    expect(page.get_by_role("region", name="Plain")).to_be_visible()
+    page.wait_for_timeout(200)
+    assert fills(page, True)
+
+
+def test_no_button_where_the_browser_cannot_fill_the_screen(page, server):
+    """As on an iPhone."""
+    page.add_init_script("Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false })")
+    read(page, server, "West 1")
+    controls(page)
+    expect(page.get_by_role("button", name="Close", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Full screen", exact=True)).to_have_count(0)

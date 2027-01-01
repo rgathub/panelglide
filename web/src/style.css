@@ -451,6 +451,7 @@ kbd { padding: 1px 8px; font: inherit; font-size: 14px; background: var(--field)
 .turn svg { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .to-mark svg { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .to-play { margin-left: auto; } .to-play ~ .fixing { margin-left: 0; } .to-play svg { display: block; width: 20px; height: 20px; margin: auto; fill: currentColor; }
+.to-fill { margin-left: auto; } :is(.to-play, .fixing) ~ .to-fill { margin-left: 0; } .to-fill svg { display: block; width: 20px; height: 20px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; }
 .ribbon { position: absolute; top: 0; right: 22px; z-index: 2; width: 20px; height: 32px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%); pointer-events: none; }
 .note { position: absolute; top: calc(72px + env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); z-index: 3; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100% - 36px)); max-height: 40%; overflow-y: auto; padding: 10px 14px; background: #1b1f26f5; border-radius: 4px; }
 .note p { margin: 0; min-width: 0; overflow-wrap: anywhere; } .note .button { flex: none; }
@@ -465,8 +466,9 @@ kbd { padding: 1px 8px; font: inherit; font-size: 14px; background: var(--field)
 .sizes { display: flex; flex: none; } .sizes .button + .button { border-left: 0; border-radius: 0 4px 4px 0; } .sizes .button:first-child { border-radius: 4px 0 0 4px; } .sizes .button:disabled { opacity: .45; }
 .further { flex: none; }
 .fixing { flex: none; margin-left: auto; display: flex; gap: 8px; }
-/* On a narrow phone the title gives way first, then the words of the button */
-@media (max-width: 640px) { .controls.upper h1 { flex-shrink: 100; } .upper .fixing { flex-shrink: 1; min-width: 0; } .upper .fixing .button { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
+/* On a narrow phone the title gives way first, then the words of the button. Full screen is in the menu there */
+.fill-here { display: none; }
+@media (max-width: 640px) { .to-fill { display: none; } .fill-here { display: block; } .controls.upper h1 { flex-shrink: 100; } .upper .fixing { flex-shrink: 1; min-width: 0; } .upper .fixing .button { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
 .fixing [role=status] { padding: 0 6px; font-size: 14px; color: var(--soft); }
 .further-menu { width: max-content; position: absolute; right: 12px; bottom: calc(100% + 10px); max-width: calc(100% - 24px); max-height: calc(100dvh - 150px); overflow-y: auto; display: grid; gap: 8px; padding: 10px; background: var(--frame); border: 1px solid var(--ledge); border-radius: 6px; box-shadow: 0 8px 24px #000a; } .further-menu.left { right: auto; left: 12px; } .further-menu .choose button { white-space: nowrap; }
 
@@ -822,7 +824,7 @@ body.windowed { overflow: hidden; }
   .controls .button, .controls .choose button { min-height: 38px; padding: 4px 9px; font-size: 14px; } .controls .choose { min-height: 40px; } .controls > span:has(.choose) { flex: none; }
   .controls .slide { order: 0; flex: 1 1 60px; min-width: 60px; height: 40px; }
   .controls .where { display: none; }
-  .fixing, .to-play { margin-left: 0; }
+  .fixing, .to-play, .here ~ .to-fill { margin-left: 0; }
   .further-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; width: min(620px, 100% - 24px); max-height: calc(100dvh - 64px); }
   .further-menu > :is(.always, .bright) { min-height: 40px; } .further-menu .bright input { min-width: 80px; height: 40px; } .further-menu > :has(> .choose), .further-menu > .choose { grid-column: 1 / -1; }
   .here { display: block; flex: none; margin-left: auto; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }

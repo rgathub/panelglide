@@ -1809,5 +1809,7 @@
   "Finding columns, {{done}} of {{count}} pages._other": "Spalten werden erkannt, {{done}} von {{count}} Seiten.",
   "Finding columns": "Spalten werden erkannt",
   "Waiting to find panels.": "Wartet auf die Erkennung der Panels.",
-  "Waiting to find columns.": "Wartet auf die Erkennung der Spalten."
+  "Waiting to find columns.": "Wartet auf die Erkennung der Spalten.",
+  "Full screen": "Vollbild",
+  "Full screen on or off": "Vollbild ein oder aus"
 }

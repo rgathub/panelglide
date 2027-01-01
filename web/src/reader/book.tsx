@@ -18,7 +18,7 @@ import { onArrived, share as shareSettings } from "../travel";
 import { lettersOf, paragraphOf, rangeOf } from "../text";
 import type { Light, OpenComic, Spot } from "../types";
 import { oneWord } from "../words";
-import { Comforts, Dimmer, Keys, StartOver, Turn, useDim } from "./comforts";
+import { Comforts, Dimmer, Fill, Keys, StartOver, Turn, useDim, useFull } from "./comforts";
 import { End } from "./end";
 import { useKeeper } from "./keeping";
 import { CAN_LIGHT, Colors, draw, LightBox, type Lit, litAt, LONGEST } from "./lights";
@@ -54,6 +54,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
   const [found, setFound] = useState<{ chapter: number; start: number; end: number } | null>(null), [, redraw] = useState(0);
   const [asked, setAsked] = useState("");      // the word whose meaning is open
   const [silent, setSilent] = useState(unsaving), [dim, setDim] = useDim(), [keys, setKeys] = useState(false);
+  const [full, fill] = useFull();
   const [asking, setAsking] = useState(() => settings.ask && !anew && !marked && !unsaved(comic.id) && stale(comic));
   const [sliding, setSliding] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), text = useRef<HTMLDivElement>(null);
@@ -380,16 +381,18 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
   /** To the first or the last chapter, to look at. */
   const far = (to: number) => { setFrom(null); setFound(null); go(to, { part: 0 }, "looked"); };
 
-  const latest = useRef({ silent, over, far, setKeys, move, back, bookmark, shut, open, at, sizes, known: !!about, near_end: me.near_end, flowed, toSearch });
-  latest.current = { silent, over, far, setKeys, move, back, bookmark, shut, open, at, sizes, known: !!about, near_end: me.near_end, flowed, toSearch };
+  const latest = useRef({ fill, silent, over, far, setKeys, move, back, bookmark, shut, open, at, sizes, known: !!about, near_end: me.near_end, flowed, toSearch });
+  latest.current = { fill, silent, over, far, setKeys, move, back, bookmark, shut, open, at, sizes, known: !!about, near_end: me.near_end, flowed, toSearch };
   useLayoutEffect(() => {       // before the page shows, or a key pressed at once is lost
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey || root.current?.closest("[inert]")) return;
       const { move, back, bookmark, shut, open, toSearch, over, far } = latest.current, target = e.target as HTMLElement;
       if (over) return e.key === "Escape" ? over() : undefined;
+      if (e.key === "Escape" && document.fullscreenElement) return latest.current.fill();      // most browsers do this themselves, and do not tell
       if (e.key === "Escape") return open ? shut() : back();
       if (target.matches("input:not([type=range]), textarea")) return;
       if (e.key === "m") { clearTimeout(timer.current); return setMenu((on) => !on); }
+      if (e.key === "f" && !e.repeat) return latest.current.fill();
       if (e.key === "?") return latest.current.setKeys(true);
       if ((e.key === "Home" || e.key === "End") && !target.matches("input, select")) { e.preventDefault(); return far(e.key === "Home" ? 0 : end); }
       if (e.key === "/") { e.preventDefault(); return toSearch(); }
@@ -497,6 +500,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
         <h1>{comic.title}</h1>
         {silent && <span class="unsaving">{t("Not saving")}</span>}
         {problem && <p class="problem" role="alert">{problem}</p>}
+        <Fill full={full} onFill={fill} />
       </div>
       {open === "contents" && <ContentsPanel about={about} now={about ? entryAt(about.contents, at.chapter, (e) => reachedIt(e)) : -1} onClose={shut} edit={me.edit && !isAway()} book={comic.id}
         onChange={setAbout}
@@ -524,7 +528,7 @@ export function BookReading({ comic, unsaving, anew, marked, onRate, onGone }: {
         )}
         <span class="further">
           <button class="button icon" aria-label={t("More")} title={t("More")} aria-expanded={open === "more"} onClick={panel("more")}><Dots /></button>
-          {open === "more" && <span class="further-menu" role="group" aria-label={t("More")}><Comforts dim={dim} onDim={setDim} silent={silent} onSilent={setSilent} onKeys={() => { setOpen(""); setKeys(true); }} /></span>}
+          {open === "more" && <span class="further-menu" role="group" aria-label={t("More")}><Comforts full={full} onFill={fill} dim={dim} onDim={setDim} silent={silent} onSilent={setSilent} onKeys={() => { setOpen(""); setKeys(true); }} /></span>}
         </span>
       </div>
       </div>

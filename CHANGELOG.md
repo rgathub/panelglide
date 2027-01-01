@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+Added:
+
+- A button for full screen in the reader of comics and the one of books, and the F key for it. It stays for the next title, and ends with the reader.
+
 ## [2.2.1] - 2027-01-01
 
 Fixed:

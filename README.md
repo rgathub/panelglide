@@ -35,6 +35,7 @@ Panel finding is not perfect. Pages where the panels are unsure are shown whole,
 | Next or previous panel | Tap or click the sides of the screen, arrow keys, Space, Page Down and Page Up |
 | Start or pause auto-read | ▶ at the top of the controls, or P. A tap or the mouse wheel pauses it too |
 | Show or hide the controls | Tap the middle, or press M |
+| Full screen | The button at the top right of the controls, on a phone held upright under ⋮, or F. Not on an iPhone, whose browser cannot do it |
 | Zoom | Pinch or mouse wheel, then drag; the next step ends it. Not in Scroll. In Page width, hold Ctrl with the wheel, and the zoom stays |
 | Close | Escape |
 

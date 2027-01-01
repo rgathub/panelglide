@@ -21,7 +21,7 @@ import { sorted } from "../queue";
 import { NoteForm } from "../screens/bookmarks";
 import type { Box, Direction as Reads, OpenComic, Page, Spot } from "../types";
 import { BookReading } from "./book";
-import { Comforts, Dimmer, Keys, Slide, StartOver, Turn, useDim } from "./comforts";
+import { Comforts, Dimmer, Fill, Keys, Slide, StartOver, Turn, useDim, useFull } from "./comforts";
 import { Editor } from "./editor";
 import { End } from "./end";
 import { useKeeper } from "./keeping";
@@ -104,6 +104,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
   const around = (page: number) => pairs?.[spreadOf(pairs, page)] ?? [page];
   const noteSize = useCallback((number: number, size: Size) => setSeen((all) => (all[number] ? all : { ...all, [number]: size })), []);
   const [silent, setSilent] = useState(unsaving), [dim, setDim] = useDim(), [dark, setDark] = useState(settings.around), [speed, setSpeed] = useState(settings.speed);
+  const [full, fill] = useFull();
   const [asking, setAsking] = useState(() => settings.ask && !anew && !marked && !unsaved(comic.id) && stale(comic)), [keys, setKeys] = useState(false);
   const [trim, setTrim] = useState(settings.trim), [cuts, setCuts] = useState<Record<number, Box | null>>({});
   const noteCut = useCallback((number: number, cut: Box | null) => setCuts((all) => ({ ...all, [number]: cut })), []);
@@ -349,8 +350,8 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
     return () => { over = true; void lock?.release(); document.removeEventListener("visibilitychange", hidden); };
   }, [playing]);
   const closeMore = more && (() => { setMore(false); opener.current?.focus(); });
-  const latest = useRef({ silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play, wide, comic, pages, panel, columns });
-  latest.current = { silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play, wide, comic, pages, panel, columns };
+  const latest = useRef({ fill, silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play, wide, comic, pages, panel, columns });
+  latest.current = { fill, silent, over, far, setKeys, step, rtl, close, show, ended, change, bookmark, page: at.page, editing, closeMore, near_end: me.near_end, count: pages.length, last, playing, play, wide, comic, pages, panel, columns };
   useEffect(() => () => clearTimeout(waited.current), []);
   /** Waits for a second tap before it takes one for a single one. */
   const tapped = useCallback((once: () => void, twice: () => void) => {
@@ -390,9 +391,11 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
         return void staged.current?.by(down, true);
       }
       const forward = { ArrowRight: !rtl, ArrowLeft: rtl, " ": !e.shiftKey, PageDown: true, PageUp: false }[e.key];
+      if (e.key === "Escape" && document.fullscreenElement) return latest.current.fill();      // most browsers do this themselves, and do not tell
       if (e.key === "Escape") return closeMore ? closeMore() : close();
       if (e.key === "m") { clearTimeout(timer.current); return setMenu((shown) => !shown); }
       if (e.key === "p" && !e.repeat) return latest.current.play();
+      if (e.key === "f" && !e.repeat) return latest.current.fill();
       if (e.key === "?") return latest.current.setKeys(true);
       if ((e.key === "Home" || e.key === "End") && !target.matches("input")) { e.preventDefault(); return far(e.key === "Home" ? 0 : latest.current.count - 1); }
       if (e.key === "b" && !e.repeat) {
@@ -455,6 +458,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
             ))}
           </span>
         )}
+        <Fill full={full} onFill={fill} />
       </div>
       <div class="controls lower" onFocusIn={used} onPointerDown={used} onClick={clicked} style={{ direction: rtl ? "rtl" : "ltr" }}>
         <button class="button turn" onClick={() => { step(false, true); setMenu(true); }} disabled={!first && !wide && (two || scroll || !panel)}><Turn name={t("Back")} left={!rtl} /></button>
@@ -486,7 +490,7 @@ function Reading({ comic, unsaving, anew, marked, reload, onRate, onGone }: { /*
               {viewed !== "panels" && <label class="always"><input type="checkbox" checked={trim} onChange={(e) => { remember({ trim: e.currentTarget.checked }); setTrim(e.currentTarget.checked); }} />{t("Trim white margins")}</label>}
               {!scroll && <Slide name={t("Auto-read speed")} says={`${speed}×`} min={SLOWEST} max={FASTEST} step={.25} value={speed} onChange={(next) => { remember({ speed: next }); setSpeed(next); }} />}
               {(viewed === "panels" || columns) && <Slide name={columns ? t("Dark around the column") : t("Dark around the panel")} says={`${dark}%`} min={0} max={100} step={5} value={dark} onChange={(next) => { remember({ around: next }); setDark(next); }} />}
-              <Comforts dim={dim} onDim={setDim} silent={silent} onSilent={setSilent} onKeys={() => { setMore(false); setKeys(true); }} />
+              <Comforts full={full} onFill={fill} dim={dim} onDim={setDim} silent={silent} onSilent={setSilent} onKeys={() => { setMore(false); setKeys(true); }} />
               {me.fix && <Direction value={comic.direction} onChange={turn} />}
             </span>
           )}
