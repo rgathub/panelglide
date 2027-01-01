@@ -242,7 +242,7 @@ export function ComicPage({ id }: { id: string }) {
             {c.magazine && <Fact name={t("Kind")}>{t("Magazine")}</Fact>}
             {book ? (within?.entries ?? 0) > 1 && <Fact name={t("Chapters")}>{within!.entries}</Fact> : !!pages && <Fact name={t("Pages")}>{whole > 0 ? t("{{pages}}, {{count}} shown whole", { pages: String(pages), count: whole }) : pages}
               {unreadable > 0 && <span class="problem"> {t("{{count}} pages could not be read.", { count: unreadable })}</span>}</Fact>}
-            {c.magazine && c.guided && !columns && (
+            {c.magazine && (c.guided?.state === "done" || c.guided?.state === "failed") && (
               <Fact name={t("Columns")}>
                 {c.guided.state === "done" ? t("Found.") : <span class="problem">{t("The columns could not be found: {{why}}.", { why: heard(c.guided.error).replace(/\.$/, "") })}</span>}
               </Fact>

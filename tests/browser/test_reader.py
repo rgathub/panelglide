@@ -534,6 +534,7 @@ def test_the_page_of_a_title_says_how_many_pages_could_not_be_read(page, server)
 
 
 def test_find_panels_again(page, server):
+    page.clock.install()
     comic = row(server, "West 1")["id"]
     open_comic = lambda: page.goto(f"{page.url.split('#')[0]}#/comic/{comic}")
     again = page.get_by_role("button", name="Find panels again")
@@ -548,9 +549,11 @@ def test_find_panels_again(page, server):
         if finding:
             claimed = server.store.claim()
             server.store.page_done(comic, 1, 3)
+            page.clock.fast_forward(5000)
             expect(page.get_by_text("Finding panels, 1 of 3 pages. The ones from before are used meanwhile.")).to_be_in_viewport(timeout=20_000)
             expect(page.get_by_role("progressbar", name="Finding panels")).to_have_js_property("value", 1)
             worker.process(server.store, page_library(server), claimed, Detector())
+            page.clock.fast_forward(5000)
             expect(again).to_be_visible(timeout=20_000)
     page.get_by_role("link", name="Read", exact=True).click()
     expect(page.locator(".where")).to_have_text("Page 1 of 3, panel 1 of 4")

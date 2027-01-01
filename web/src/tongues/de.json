@@ -1808,6 +1808,6 @@
   "Finding panels, {{done}} of {{count}} pages._other": "Panels werden erkannt, {{done}} von {{count}} Seiten.",
   "Finding columns, {{done}} of {{count}} pages._other": "Spalten werden erkannt, {{done}} von {{count}} Seiten.",
   "Finding columns": "Spalten werden erkannt",
-  "Waiting to find panels.": "Warten auf die Panel-Erkennung.",
-  "Waiting to find columns.": "Warten auf die Spalten-Erkennung."
+  "Waiting to find panels.": "Wartet auf die Erkennung der Panels.",
+  "Waiting to find columns.": "Wartet auf die Erkennung der Spalten."
 }
