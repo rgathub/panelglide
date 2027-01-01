@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+Fixed:
+
+- A comic that is opened, or added, while columns are found in a magazine no longer waits for the whole magazine. That one goes on afterwards.
+- Covers of very large pages that the server was too busy to make come by themselves, a little later.
+
 ## [2.2.0] - 2027-01-01
 
 The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v44.db` in `/data`.

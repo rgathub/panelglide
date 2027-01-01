@@ -3,6 +3,7 @@ import { t } from "./i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { coverUrl, pageUrl } from "./api";
+import { patiently, pause } from "./kept";
 import { progress, rating, readOf } from "./library";
 import { useMe } from "./me";
 import { listed } from "./opened";
@@ -32,11 +33,27 @@ export function Cover({ comic, width = shelfWidth(), children }: { comic: Comic;
   const src = coverUrl(comic, width);
   const seen = coverUrl(comic, 0);      // the same for every width
   const [shape, setShape] = useState(shapes.get(seen)), [none, setNone] = useState(false);
+  const [again, setAgain] = useState(0), leaving = useRef(new AbortController());
+  useEffect(() => {
+    const now = leaving.current = new AbortController();
+    return () => now.abort();
+  }, [src]);
+  /** The picture does not say why it failed. While the server is busy, as with very large ones, it is asked for again. */
+  const failed = async () => {
+    const { signal } = leaving.current;
+    try {
+      const answer = again ? null : await patiently(() => fetch(src, { signal }), () => signal.throwIfAborted(), (ms) => pause(ms, signal));
+      if (answer?.ok) await answer.blob();       // all of it, so that it is in the browser's cache
+      if (!signal.aborted) (answer?.ok ? setAgain(1) : setNone(true));
+    } catch {
+      if (!signal.aborted) setNone(true);
+    }
+  };
   return (
     <span class={shape && shape >= BROAD && !none ? "cover broad" : "cover"} style={shape && !none ? { aspectRatio: String(shape) } : undefined}>
       {!none && !shape && <span class="no-cover soon" data-title={comic.title} aria-hidden="true" />}
       {none ? <span class="no-cover">{comic.title}</span> : (
-        <img class="front" src={src} alt="" loading="lazy" onError={() => setNone(true)} onLoad={(e) => {
+        <img key={again} class="front" src={src} alt="" loading="lazy" onError={() => void failed()} onLoad={(e) => {
           const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
           if (!w || !h) return;
           shapes.set(seen, Math.min(FLATTEST, Math.max(TALLEST, w / h)));
