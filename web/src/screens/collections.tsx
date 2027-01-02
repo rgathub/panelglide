@@ -5,7 +5,7 @@ import { Card, enter, focused, NameForm, Notice, Stack, Unready, useOnly, useRet
 import { replace, to, useScroll } from "../route";
 import { listed } from "../opened";
 import { calledIn, withGaps } from "../lists";
-import { filled, type Offer, offers, sent } from "../finding";
+import { filled, nameOf, type Offer, offers, sent } from "../finding";
 import { byName, called, filterComics } from "../library";
 import { useItsLibrary } from "../its";
 import { useComics, useMe, within } from "../me";
@@ -34,14 +34,14 @@ function Making({ onName }: { onName: (name: string) => Promise<unknown> }) {
   );
 }
 
-/** Collections that are worth making here, each with one click. */
-function Offers({ comics, library }: { comics: Comic[]; library: string }) {
-  const all = useMemo(() => offers(comics), [comics]), busy = useRef(false), [problem, setProblem] = useState("");
+/** Collections that are worth making here and are not there yet, each with one click. */
+function Offers({ comics, library, rules, names }: { comics: Comic[]; library: string; rules: SavedFilter["view"][]; names: string[] }) {
+  const all = useMemo(() => offers(comics, rules, names), [comics, rules, names]), busy = useRef(false), [problem, setProblem] = useState("");
   const make = async ({ kind, value }: Offer) => {
     if (busy.current) return;
     busy.current = true;
     try {
-      const { id } = await api<{ id: string }>("filters", { method: "POST", body: { name: value.slice(0, 100), home: false, library, view: sent({ filters: [{ kind, value }], sort: "title", descending: false, group: false }) } });
+      const { id } = await api<{ id: string }>("filters", { method: "POST", body: { name: nameOf(value), home: false, library, view: sent({ filters: [{ kind, value }], sort: "title", descending: false, group: false }) } });
       location.hash = to("collections", id);
     } catch (e) {
       setProblem((e as Error).message);
@@ -69,6 +69,10 @@ export function Collections() {
   useScroll(ready);
   const ruled = useMemo(() => (kept ?? []).filter((f) => f.library === library).map((f) => ({ key: f.id, name: f.name, owner: null, note: t("Fills itself"), comics: filled(comics ?? [], f.view, me.admin).comics })), [kept, comics, library, me.admin]);
   const known = useMemo(() => new Map((comics ?? []).map((c) => [c.id, c])), [comics]);
+  const [rules, names] = useMemo(() => {
+    const here = (kept ?? []).filter((f) => f.library === library), mine = (data ?? []).filter((c) => c.owner === null && (!c.library || c.library === library));
+    return [here.map((f) => f.view), [...here, ...mine].map((c) => c.name)];
+  }, [kept, data, library]);
   if (!ready) return <Unready title={t("The collections did not load")} error={error || fault || lost} />;
   if (list) return <Importing list={list} comics={comics} library={library} onClose={() => setList(null)} onSaved={reload} />;
   const open = async (chosen: File | undefined) => {
@@ -101,7 +105,7 @@ export function Collections() {
       {problem && <p class="problem" role="alert">{problem}</p>}
       {!all.length && <Notice title={t("No collections yet")}><p>{t("A collection can fill itself, such as with all romance novels, or have the titles that you choose.")}</p></Notice>}
       {!!all.length && <div class="grid wide">{all.map((c) => <Stack key={c.key} name={c.name} href={to("collections", c.key)} comics={c.comics} note={c.note} />)}</div>}
-      {!ruled.length && <Offers comics={comics} library={library} />}
+      <Offers key={library} comics={comics} library={library} rules={rules} names={names} />
     </Covering>
   );
 }

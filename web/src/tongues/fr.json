@@ -1848,6 +1848,7 @@
   "Find columns in magazines of {{name}}": "Détecter les colonnes des magazines de {{name}}",
   "Found.": "Détectées.",
   "Go down the columns, where they were found": "Descendre les colonnes, là où elles ont été détectées",
+  "Go to its page": "Aller à sa page",
   "Guides the reader down each column of a magazine, and from panel to panel on its comic pages.": "Guide la lecture le long de chaque colonne d’un magazine, et de case en case sur ses pages de BD.",
   "Had the columns found": "A fait rechercher les colonnes",
   "How sure the finder must be of comic pages": "Degré de certitude exigé de la détection pour les pages de BD",

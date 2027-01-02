@@ -1747,6 +1747,7 @@
   "Find columns in magazines of {{name}}": "{{name}} की पत्रिकाओं में कॉलम ढूँढें",
   "Found.": "ढूँढ लिए गए।",
   "Go down the columns, where they were found": "जहाँ कॉलम मिले हैं, वहाँ उनके साथ नीचे चलें",
+  "Go to its page": "इसके पेज पर जाएँ",
   "Guides the reader down each column of a magazine, and from panel to panel on its comic pages.": "पढ़ने वाले को पत्रिका के हर कॉलम में नीचे तक, और उसके कॉमिक पृष्ठों पर एक पैनल से दूसरे पैनल तक ले जाता है।",
   "Had the columns found": "कॉलम खोजने को कहा",
   "How sure the finder must be of comic pages": "कॉमिक पृष्ठों के बारे में खोजक को कितना यकीन होना चाहिए",

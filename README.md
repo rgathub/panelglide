@@ -88,7 +88,7 @@ Press Bookmark, or the B key, to mark the panel you are at, and add a note if yo
 
 Each collection has titles of one library. The Collections page shows those of the library that is chosen. **New collection** asks which kind it should be:
 
-- **It fills itself:** choose filters, such as a genre, a publisher or Unread, and the order. What fits is in it, also titles that come later. While a library has no such collection, the page offers some for its largest genres and publishers, each made with one click. With a filter on in the library, **Save as collection** makes one of what is shown there. **Change rules** on its page changes the filters, the order and the name. It can be a shelf on Home. Each user has their own, up to 50, and they cannot be shared or seen in other apps.
+- **It fills itself:** choose filters, such as a genre, a publisher or Unread, and the order. What fits is in it, also titles that come later. At its end, the Collections page offers some that you do not have yet, for the largest genres and publishers of the library, each made with one click. With a filter on in the library, **Save as collection** makes one of what is shown there. **Change rules** on its page changes the filters, the order and the name. It can be a shelf on Home. Each user has their own, up to 50, and they cannot be shared or seen in other apps.
 - **I choose the titles:** a reading list, in your own order.
 
 ### Reading lists

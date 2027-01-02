@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { arrangeAuthors, filterComics, sortComics, sortName, withFilter, yearsOf } from "./library";
 import { named } from "./languages";
 import { columnsOf, filled, offers, ownFilter, shelfOf, viewOf } from "./finding";
-import type { Comic } from "./types";
+import type { Comic, SavedFilter } from "./types";
 
 const DAY = 86_400, NOW = 1_800_000_000;
 const comic = (id: string, more: Partial<Comic> = {}): Comic => ({
@@ -131,4 +131,14 @@ test("offers are the largest publishers and genres, three of each", () => {
 test("a genre in other capitals is one offer", () => {
   const some = (count: number, genre: string) => Array.from({ length: count }, (_, i) => comic(`${genre}${i}`, { genres: [genre] }));
   expect(offers([...some(7, "Horror"), ...some(6, "horror")])).toEqual([{ kind: "genre", value: "Horror", count: 13 }]);
+});
+
+test("what is there already is not offered, and the next largest comes in its place", () => {
+  const some = (count: number, genre: string) => Array.from({ length: count }, (_, i) => comic(`${genre}${i}`, { genres: [genre] }));
+  const list = "ABCDEFGH".split("").flatMap((g, i) => some(20 - i, g)), values = (...had: [SavedFilter["view"][], string[]]) => offers(list, ...had).map((o) => o.value).join("");
+  expect(values([view([by("genre", "a")])], [])).toBe("BCDEFG");       // whatever its name is
+  expect(values([], ["b"])).toBe("ACDEFG");       // a name can be used once
+  expect(values([view([by("genre", "A"), by("show", "unread")]), view([by("publisher", "B")])], ["C and more"])).toBe("ABCDEF");
+  expect(offers(some(10, "Science  Fiction"), [], ["Science Fiction"])).toEqual([]);      // the server makes one space of it
+  expect(values("ABCDEFGH".split("").map((g) => view([by("genre", g)])), [])).toBe("");
 });

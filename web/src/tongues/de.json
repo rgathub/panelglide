@@ -1747,6 +1747,7 @@
   "Find columns in magazines of {{name}}": "Spalten in Zeitschriften von {{name}} erkennen",
   "Found.": "Erkannt.",
   "Go down the columns, where they were found": "Die Spalten hinunterlesen, wo sie erkannt wurden",
+  "Go to its page": "Zur Seite des Titels",
   "Guides the reader down each column of a magazine, and from panel to panel on its comic pages.": "Führt beim Lesen jede Spalte einer Zeitschrift hinunter und auf ihren Comicseiten von Panel zu Panel.",
   "Had the columns found": "Spalten suchen lassen",
   "How sure the finder must be of comic pages": "Wie sicher die Erkennung bei Comicseiten sein muss",
