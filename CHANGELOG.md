@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.3.0] - 2027-01-02
 
 The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v46.db` in `/data`.
 
