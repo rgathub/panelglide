@@ -289,7 +289,8 @@ def test_what_is_refused_is_said_the_same_way(api, signed, store):
     refused(api.get("nothing"), 404)
     answer = api.post("me")
     refused(answer, 405)
-    assert answer.headers["allow"] == "GET"
+    assert api.head("me").status_code == 200
+    assert answer.headers["allow"] == "GET, HEAD"
     assert signed.get("/api/comics/none").headers["content-type"] == "application/json"      # the web app's own stay
 
 

@@ -172,7 +172,8 @@ def add(app, shared, reader, readable, keep_place, cover, page, file):
         if error.status_code == 401:
             headers["WWW-Authenticate"] = 'Bearer realm="PanelGlide"'
         if error.status_code == 405:        # the framework only names those of one function
-            headers["Allow"] = ", ".join(sorted({m for r in app.routes if r.path_regex.match(request.url.path) for m in r.methods}))
+            allowed = {m for r in app.routes if r.path_regex.match(request.url.path) for m in r.methods}
+            headers["Allow"] = ", ".join(sorted(allowed | ({"HEAD"} if "GET" in allowed else set())))     # it answers HEAD by itself
         return problem(error.status_code, error.detail, headers)
 
     def everything(me=Depends(reader)):
