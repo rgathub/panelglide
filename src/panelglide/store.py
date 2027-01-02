@@ -479,24 +479,28 @@ class Store:
     def _split_collections(db):
         """Gives each collection the library of its titles. One with titles of several becomes one for each: that with the most keeps it, with its gaps."""
         for one in db.execute("SELECT * FROM collections ORDER BY created, id").fetchall():
-            by_library = {}
-            for r in db.execute("SELECT c.id, c.library FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? ORDER BY l.position", (one["id"],)):
-                by_library.setdefault(r["library"], []).append(r["id"])
-            if by_library:
+            by_library, deleted = {}, {}
+            for r in db.execute("SELECT c.id, c.library, c.missing FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? ORDER BY l.position", (one["id"],)):
+                (deleted if r["missing"] == 2 else by_library).setdefault(r["library"], []).append(r["id"])
+            for library in by_library:      # those can be put back, but decide nothing where there are others
+                by_library[library] += deleted.get(library, [])
+            if by_library := by_library or deleted:
                 Store._divide(db, one, by_library)
 
     @staticmethod
     def leave_removed(db):
         """A collection whose library was removed goes where its titles are found now, such as after its folder got another name or was divided into several.
 
-        Not while most of them still wait in the removed one, which can come back. Those that were missing already do not count, and stay with the most."""
+        Not while most of them still wait in the removed one, which can come back. Those that were missing already do not count, but wait there in one of
+        their own, as they can turn up in a library that is scanned later. One without any title is for no library then: nothing else could lead it to another."""
+        db.execute("UPDATE collections SET library=NULL WHERE library IN (SELECT id FROM libraries WHERE removed=1) AND NOT EXISTS (SELECT 1 FROM collection_comics WHERE collection_id=id)")
         rows = db.execute("SELECT o.id AS collection, c.id, c.library, c.missing, x.removed FROM collections o JOIN libraries lost ON lost.id=o.library AND lost.removed=1 "
                           "JOIN collection_comics l ON l.collection_id=o.id JOIN comics c ON c.id=l.comic_id JOIN libraries x ON x.id=c.library WHERE c.missing<2 ORDER BY o.id, l.position").fetchall()
         for key, titles in itertools.groupby(rows, key=lambda r: r["collection"]):
             by_library, found = {}, 0
             for r in titles:
+                by_library.setdefault(r["library"], []).append(r["id"])
                 if not (r["removed"] and r["missing"]):
-                    by_library.setdefault(r["library"], []).append(r["id"])
                     found += -1 if r["removed"] else 1
             if found > 0:
                 Store._divide(db, db.execute("SELECT * FROM collections WHERE id=?", (key,)).fetchone(), by_library)

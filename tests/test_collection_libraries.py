@@ -223,20 +223,31 @@ def test_a_renamed_folder_with_a_title_that_is_gone(two):
     assert listed(two) == {"Best": (two.keys["New"], ["A1", "A2"])}
 
 
-def test_a_folder_that_is_divided(two):
+@pytest.mark.parametrize("seen", [False, True])
+def test_a_folder_that_is_divided(two, seen):
+    """Also when a scan saw before that its files are gone."""
     make(two, "Best", "Comics", "A1", "A2", "A3")
-    for name, titles in (("Marvel", ("A1", "A3")), ("DC", ("A2",))):
+    make_comic(two.root / "Comics/Other.cbz", pages=1, colour=90)
+    for name, titles in (("Marvel", ("A1",)), ("DC", ("A2", "A3"))):
         (two.root / name).mkdir()
         for t in titles:
             shutil.move(two.root / f"Comics/{t}.cbz", two.root / f"{name}/{t}.cbz")
+    if seen:
+        two.look()
     two.store.remove_library(two.keys["Comics"])
     for name in ("Marvel", "DC"):       # one is scanned before the other is there
         two.keys[name] = two.store.name_library(name, folder=name)
         two.look()
         two.look()
-    found = listed(two)
-    assert found.pop("Best") == (two.keys["Marvel"], ["A1", "A3"])
-    assert list(found.values()) == [(two.keys["DC"], ["A2"])]
+    assert sorted(listed(two).values()) == sorted([(two.keys["Marvel"], ["A1"]), (two.keys["DC"], ["A2", "A3"])])
+
+
+def test_a_list_without_titles_outlives_its_library(two):
+    """Nothing could ever lead it to another library, and its owner could not reach it."""
+    make(two, "Empty", "Comics")
+    two.store.remove_library(two.keys["Comics"])
+    two.look()
+    assert listed(two) == {"Empty": (None, [])}
 
 
 def test_a_library_that_is_only_removed_for_a_while(two):
@@ -319,3 +330,30 @@ def test_upgrade_gives_it_to_a_library_that_is_there(two):
     assert upgraded(two) == {"Best": ("k", two.keys["Books"], False, ["B1"], [])}
     two.store.name_library("Comics", folder="Comics")
     assert upgraded(two)["Best (Comics)"][3] == ["A1", "A2"]
+
+
+def test_upgrade_goes_by_titles_that_are_not_deleted(two):
+    with two.store.db() as db:
+        db.execute("UPDATE comics SET missing=2 WHERE title IN ('A1', 'A2')")
+    before(two, ("k", "Best", 0, ["A1", "A2", "B1"]))
+    assert upgraded(two) == {"Best": ("k", two.keys["Books"], False, ["B1"], [])}
+
+
+def test_upgrade_with_only_deleted_titles(two):
+    with two.store.db() as db:
+        db.execute("UPDATE comics SET missing=2")
+    before(two, ("k", "Best", 0, ["A1", "A2", "B1"]))
+    assert {name: one[1] for name, one in upgraded(two).items()} == {"Best": two.keys["Comics"], "Best (Books)": two.keys["Books"]}
+
+
+def test_upgrade_from_one_library_for_all_folders(two):
+    """Before version 9 the whole mount was one library, which is removed now."""
+    with two.store.db() as db:
+        db.execute("INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 1)")
+        db.execute("UPDATE comics SET path=(SELECT folder FROM libraries WHERE id=library) || '/' || path, library='main'")
+    before(two, ("k", "Best", 0, ["A1", "B1", "A2"]))
+    assert upgraded(two) == {}
+    two.look()
+    two.look()
+    assert sorted(t for _, titles in listed(two).values() for t in titles) == ["A1", "A2", "B1"]
+    assert listed(two)["Best"] == (two.keys["Comics"], ["A1", "A2"])
