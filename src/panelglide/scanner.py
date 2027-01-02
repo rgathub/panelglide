@@ -24,6 +24,7 @@ class Scanner:
         self.asking, self.changed, self.doing = threading.Lock(), threading.Event(), set()     # `doing`: what is left of the scan that goes on
         self.now = None         # the library that is looked through
         self.counting, self.uncountable = threading.Lock(), set()
+        self.knowing = threading.Lock()
 
     def _want(self, library, panels):
         with self.asking:       # of what is asked for one library, a Rescan with panels counts most
@@ -50,6 +51,17 @@ class Scanner:
                 self.doing, self.now = set(), None
                 self.lock.release()
         self._count()
+        self._know_damaged()
+
+    def _know_damaged(self):
+        if not self.knowing.acquire(blocking=False):
+            return
+        try:
+            self.store.know_damaged()
+        except Exception:      # the scans go on
+            log.exception("the pages that could not be read were not looked up")
+        finally:
+            self.knowing.release()
 
     def _count(self):
         """Counts the pages of comics whose panels were not found, a few at a time. Else the first app that asks for many of them waits until all are opened."""

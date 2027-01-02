@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import { useMemo, useState } from "preact/hooks";
 import { useLoad } from "../api";
-import { Card, Fan, Notice, Unready } from "../cards";
+import { Card, Notice, Stack, Unready } from "../cards";
 import { arrangeAuthors, AUTHOR_SORTS, type AuthorSort, called, compare, groupSeries, letterOf, own, sortComics, sortName } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
 import { useMore } from "../more";
@@ -15,7 +15,7 @@ import { Covering } from "./covering";
 let view: { sort: AuthorSort; descending: boolean; letter: string } = { sort: "name", descending: false, letter: "" };
 
 export function Authors() {
-  const { data, error } = useComics(), { library } = useMe(), { data: photos } = useLoad<Record<string, string>>("authors"), [{ sort, descending, letter }, redraw] = useState(view);
+  const { data, error, reload } = useComics(), { library } = useMe(), { data: photos } = useLoad<Record<string, string>>("authors"), [{ sort, descending, letter }, redraw] = useState(view);
   const change = (next: Partial<typeof view>) => { view = { ...view, ...next }; redraw(view); };
   const authors = useMemo(() => {
     const found = new Map<string, Comic[]>();
@@ -33,8 +33,9 @@ export function Authors() {
   useScroll(!!data);
   if (!data) return <Unready title={t("The authors did not load")} error={error} />;
   if (!authors.length) return <Notice title={t("No authors yet")}><p>{t("Authors come from Calibre's details or the folder names.")}</p></Notice>;
+  listed([]);      // the edit window has nothing to step through here
   return (
-    <>
+    <Covering comics={shown.flatMap(([, comics]) => comics)} reload={reload}>
       <div class="bar">
         <h1>{only ? t("{{shown}} of {{count}} authors", { shown: shown.length, count: authors.length }) : t("{{count}} authors", { count: authors.length })}</h1>
         {letters.length > 1 && (
@@ -53,10 +54,10 @@ export function Authors() {
           title={t("Reverse the order")} onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>
       </div>
       <div class="grid wide">
-        {near.map(([name, comics]) => <Fan key={name} name={name} href={to("authors", name)} comics={comics} note={called(comics)} photo={photos?.[name] && photoOf(name, photos[name])} />)}
+        {near.map(([name, comics]) => <Stack key={name} name={name} href={to("authors", name)} comics={comics} note={called(comics)} photo={photos?.[name] && photoOf(name, photos[name])} />)}
       </div>
       {end}
-    </>
+    </Covering>
   );
 }
 
@@ -70,14 +71,15 @@ export function OneAuthor({ name }: { name: string }) {
   if (!comics.length) return <Notice title={t("There is no such author")}><a class="button" href="#/authors">{t("All authors")}</a></Notice>;
   const series = groupSeries(comics.filter((c) => c.series_key)), single = comics.filter((c) => !c.series_key);
   const whole = new Map(groupSeries(data).map((g) => [g.key, g.comics]));       // others can have written some of it
-  listed(single.map((c) => c.id));      // for the edit window
+  const shown = [...series.flatMap((g) => g.comics), ...single];
+  listed(shown.map((c) => c.id));      // for the edit window
   return (
-    <Covering comics={single} reload={reload}>
+    <Covering comics={shown} reload={reload}>
       <About name={name} count={called(comics)} />
       {!!series.length && (
         <section aria-label={t("Series", { count: 2 })}>
           <h2 class="part">{t("Series", { count: 2 })}</h2>
-          <div class="grid wide">{series.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={whole.get(g.key)} />)}</div>
+          <div class="grid wide">{series.map((g) => <Stack key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={whole.get(g.key)} />)}</div>
         </section>
       )}
       {!!single.length && (

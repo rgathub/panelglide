@@ -6,7 +6,7 @@ import { type Category, type Choice, Dropdown } from "../dropdown";
 import { columnsOf, ownFilter, ownName, said } from "../finding";
 import { named } from "../languages";
 import { byName, compare, countNames, decade, type Filter, type Lack, LACKS, ownOf, READ, sameFilter, SHOWS, type Sort, sortOf, SORTS, withFilter } from "../library";
-import type { Comic, SavedFilter, Tag } from "../types";
+import type { Comic, Tag } from "../types";
 import { Years } from "./saving";
 
 const unique = (values: string[], order = compare) => [...new Set(values.filter(Boolean))].sort(order);
@@ -41,8 +41,8 @@ export const nameOf = ({ kind, value }: Filter, tags: Tag[]) => {
   return value;
 };
 
-type Filtering = { comics: Comic[]; tags: Tag[]; admin: boolean; saved: SavedFilter[]; filters: Filter[]; onFilters: (next: Filter[]) => void; onSaved: (one: SavedFilter) => void };
-export function FilterMenu({ comics: all, tags, admin, saved, filters, onFilters, onSaved }: Filtering) {
+type Filtering = { comics: Comic[]; tags: Tag[]; admin: boolean; filters: Filter[]; onFilters: (next: Filter[]) => void };
+export function FilterMenu({ comics: all, tags, admin, filters, onFilters }: Filtering) {
   const options = useMemo(() => ({
     names: (Object.keys(NAMES) as (keyof typeof NAMES)[]).map((kind) => [kind, kind === "genre" || kind === "label" ? countNames(all, kind === "genre" ? "genres" : "labels").map(([name]) => name).sort(byName)
       : unique(all.flatMap((c) => NAMES[kind][2](c) as string[]), byName)] as const).filter(([, names]) => names.length),
@@ -68,7 +68,6 @@ export function FilterMenu({ comics: all, tags, admin, saved, filters, onFilters
   const rows: (Choice | Category)[] = [
     { key: "", name: everything, checked: !filters.length, pick: () => onFilters([]) },
     ...some(
-      !!saved.length && { key: "saved", name: t("Saved"), find: t("Search"), choices: () => saved.map((f) => ({ key: `saved:${f.id}`, name: f.name, pick: () => onSaved(f) })) },
       category(["show"], t("Status"), () => SHOWS.map((value) => ({ kind: "show", value }))),
       (options.kinds.length > 1 || filters.some((f) => f.kind === "kind")) && category(["kind"], t("Kind"), () => options.kinds.map((value) => ({ kind: "kind", value }))),
       names.get("genre"),

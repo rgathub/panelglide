@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+Added:
+
+- More on a cover has Go to its page, which leads to the page of the title, also from Continue reading, where the cover opens the reader.
+
+Changed:
+
+- The Collections page always offers more collections at its end, made with one click, and not only until there is one. What you have already is left out, and the next largest genre or publisher comes in its place.
+
+## [2.3.0] - 2027-01-02
+
+The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v46.db` in `/data`.
+
+Added:
+
+- Collections that fill themselves with what fits their filters, such as all romance novels or all comics of a publisher, also with titles that come later. Make one on the Collections page, where some are offered with one click, or with Save as collection in the library. Reading goes on from one title to the next in them.
+- The buttons on covers (Read, Edit details, More and the tick to select) are in every view now: also on series, authors and collections, on the series of an author, in the library with Group series, and in More like this. On a cover that stands for several titles they are for all of them, and Read goes on with the next one.
+- Check-up lists pages that could not be read, by title and with their names, and magazines whose columns could not be found. Those of titles that were done before are collected after the first scan.
+
+Changed:
+
+- Saved filters are collections now, with their names, and are changed and deleted on their own pages. Old addresses lead there.
+- Each collection has titles of one library, and the Collections page shows those of the library that is chosen. A collection with titles of several libraries becomes one for each, in the same order. The one with the most titles keeps its name, and the others get the name of their library behind it. Importing a `.cbl` list looks in the chosen library only. In the [API](API.md), a collection has the field `library`, and putting in a comic of another library is refused with 409.
+
+Fixed:
+
+- A filter that was saved with a genre still finds its titles after an admin gives that genre another name.
+
 ## [2.2.2] - 2027-01-01
 
 Added:

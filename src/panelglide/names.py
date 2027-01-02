@@ -7,7 +7,7 @@ import json
 from . import details
 from .access import rule
 from .details import KINDS, fitted, key_of
-from .shelves import composed, series_key, series_name
+from .shelves import composed, folded, series_key, series_name
 
 FILTERS = {"authors": "author", "series": "series", "publishers": "publisher"}      # what a saved filter calls them
 
@@ -115,6 +115,25 @@ def _along(db, kind, key, now, library, knows):
                 one["value"] = shown(kind, now)
         if (new := json.dumps(view)) != json.dumps(json.loads(r["view"])):
             db.execute("UPDATE saved_filters SET view=? WHERE id=?", (new, r["id"]))
+
+
+def genre_along(db, key, now):
+    """Rules of collections with this genre or tag get its new name, where the user may see a title that has it: else a guessed one tells the new one."""
+    found = {}
+    for r in db.execute("SELECT f.id AS filter_id, f.view, u.* FROM saved_filters f JOIN users u ON u.id=f.user_id").fetchall():
+        view = json.loads(r["view"])
+        ours = [one for one in view.get("filters", ()) if one["kind"] in ("genre", "label") and folded(one["value"]) == key]
+        if not ours:
+            continue
+        if r["id"] not in found:
+            allowed, values = rule(r)
+            found[r["id"]] = any(folded(name) == key for (name,) in db.execute(
+                "SELECT DISTINCT n.name FROM (SELECT comic_id, tag AS name FROM comic_tags UNION ALL SELECT comic_id, name FROM comic_labels) n "
+                f"JOIN comics c ON c.id=n.comic_id WHERE {allowed}", values))
+        if found[r["id"]]:
+            for one in ours:
+                one["value"] = now
+            db.execute("UPDATE saved_filters SET view=? WHERE id=?", (json.dumps(view), r["filter_id"]))
 
 
 def undo(db, kind, name, library=""):

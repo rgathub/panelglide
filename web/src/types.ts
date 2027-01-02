@@ -101,7 +101,7 @@ export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", num
 export type Copy = Comic & { path: string; isbn: string; published: string; language: string };
 type Place = { id: string; title: string; library: string; path: string };
 /** `lacks`: how many titles are without each detail, by library. */
-export type CheckUp = { twice: Copy[][]; gone: Place[]; broken: { library: string; path: string; size: number }[]; failed: (Place & { error: string })[]; lacks: Record<string, Record<string, number>>; spelled: Spelled[] };
+export type CheckUp = { twice: Copy[][]; gone: Place[]; broken: { library: string; path: string; size: number }[]; failed: (Place & { error: string })[]; /** The number and the name of each page that could not be read. */ pages: (Place & { pages: [number, string][] })[]; /** Magazines without theirs. */ columns: (Place & { error: string })[]; lacks: Record<string, Record<string, number>>; spelled: Spelled[] };
 /** How far the look-up of many titles is. `until`: when a provider that had enough is asked again, in seconds. */
 export type LookedUp = { running: boolean; waiting: number; sure: number; unsure: number; none: number; failed: number; problem: string; until: number | null };
 /** What was found for a title. `wanted`: what was looked for. */
@@ -120,7 +120,7 @@ export type InTrash = { titles: { key: string; title: string; library: string; s
 /** A title of a reading list that is not in the library. `at`: how many titles come before it. */
 export type Gap = { id: number; series: string; number: string; volume: string; year: string; at: number };
 /** `owner`: whose it is, or null for one's own. `gaps` are only told to the owner. */
-export type Collection = { id: string; name: string; comics: string[]; shared: boolean; owner: string | null; gaps: Gap[] };
+export type Collection = { id: string; name: string; comics: string[]; shared: boolean; owner: string | null; /** The one all its titles are of. None as long as no title decided it. */ library: string | null; gaps: Gap[] };
 /** A reading list from a file. `comics`: the titles each entry can be, the most likely first. */
 export type ReadList = { name: string; entries: { series: string; number: string; volume: string; year: string; state: "sure" | "unsure" | "missing"; comics: string[] }[] };
 /** What a file with panels of another PanelGlide is for. */

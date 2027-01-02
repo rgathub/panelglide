@@ -2,10 +2,12 @@
 import shutil
 
 import pytest
-from helpers import make_comic, person, titles
+from helpers import Detector, Looker, make_comic, person, rows, titles
 
+from panelglide import worker
 from panelglide.checkup import bare
 from panelglide.scan import scan
+from panelglide.scanner import Scanner
 
 OPF = """<package xmlns='http://www.idpf.org/2007/opf' xmlns:dc='http://purl.org/dc/elements/1.1/'><metadata>
 <dc:title>{title}</dc:title><dc:creator>{author}</dc:creator>{more}</metadata></package>"""
@@ -180,3 +182,143 @@ def test_copies_of_two_volumes_say_which(client, library, rescan):
             add(library, f"at {folder}{number}", "Saga", number=number)
     rescan()
     assert sorted([c["series_index"] for c in group] for group in look(client)["twice"]) == [[1, 1], [2, 2]]
+
+
+def pages(client):
+    return {one["title"]: one["pages"] for one in look(client)["pages"]}
+
+
+def find(store, library):
+    while comic := store.claim():
+        worker.process(store, library.parent, comic, Detector())
+
+
+def test_pages_that_cannot_be_read(client, store, library, rescan):
+    make_comic(library / "bad/Bad.cbz", pages=4, bad=2, colour=next(made))
+    rescan()
+    assert look(client)["pages"] == []       # nobody looked yet
+    store.set_finding(True)
+    find(store, library)
+    assert pages(client) == {"Bad": [[3, "2.png"]]}
+    assert client.get("/api/checkup", params={"library": "main"}).json()["pages"][0]["path"] == "bad/Bad.cbz"
+    # A better copy takes its place
+    make_comic(library / "bad/Bad.cbz", pages=5, colour=next(made))
+    rescan()
+    assert pages(client) == {}
+    find(store, library)
+    assert pages(client) == {}
+
+
+def test_those_of_magazines_and_magazines_without_columns(client, store, library, rescan):
+    make_comic(library / "m/Monthly.cbz", pages=3, bad=1, colour=next(made))
+    make_comic(library / "m/Weekly.cbz", pages=3, colour=next(made))
+    rescan()
+    store.say_magazine([rows(store)[name]["id"] for name in ("Monthly", "Weekly")], True)
+    store.ask_columns(rows(store)["Monthly"]["id"])
+    worker.read_magazine(store, library.parent, store.claim_magazine(), Looker(), None)
+    assert pages(client) == {"Monthly": [[2, "1.png"]]} and look(client)["columns"] == []
+    store.ask_columns(rows(store)["Weekly"]["id"])
+    store.fail_columns(store.claim_magazine(), "its pages take too long to be read")
+    assert [(one["title"], one["error"]) for one in look(client)["columns"]] == [("Weekly", "its pages take too long to be read")]
+    store.say_magazine([rows(store)["Weekly"]["id"]], False)
+    assert look(client)["columns"] == []
+
+
+def test_titles_done_before_the_app_kept_their_pages(client, store, library, rescan):
+    make_comic(library / "bad/Bad.cbz", pages=4, bad=2, colour=next(made))
+    make_comic(library / "m/Monthly.cbz", pages=3, bad=1, colour=next(made))
+    rescan()
+    store.say_magazine([rows(store)["Monthly"]["id"]], True)
+    store.ask_columns(rows(store)["Monthly"]["id"])
+    worker.read_magazine(store, library.parent, store.claim_magazine(), Looker(), None)
+    store.set_finding(True)
+    find(store, library)
+    found = pages(client)
+    with store.db() as db:
+        db.execute("DELETE FROM damaged")
+    assert pages(client) == {}
+    store.know_damaged()
+    assert pages(client) == found == {"Bad": [[3, "2.png"]], "Monthly": [[2, "1.png"]]}
+    with store.db() as db:
+        before = db.execute("SELECT count(*) FROM damaged").fetchone()[0]
+        db.execute("UPDATE damaged SET pages='[]'")
+    store.know_damaged()       # what is known is not read again
+    assert pages(client) == {} and before > 2
+
+
+def test_a_scan_looks_for_them(client, store, library):
+    make_comic(library / "bad/Bad.cbz", pages=4, bad=2, colour=next(made))
+    scanner = Scanner(store, library.parent)
+    scanner.run()
+    store.set_finding(True)
+    find(store, library)
+    with store.db() as db:
+        db.execute("DELETE FROM damaged")
+    scanner.run()
+    assert pages(client) == {"Bad": [[3, "2.png"]]}
+
+
+def forget_damaged(store):
+    with store.db() as db:
+        db.execute("DELETE FROM damaged")
+
+
+@pytest.fixture
+def bad(store, library, rescan):
+    make_comic(library / "bad/Bad.cbz", pages=4, bad=2, colour=next(made))
+    rescan()
+    store.set_finding(True)
+    find(store, library)
+    forget_damaged(store)
+    return rows(store)["Bad"]["id"]
+
+
+def test_panels_from_before_files_had_a_fingerprint_count_whatever_their_date(client, store, bad):
+    saved = store.read_panels(bad)
+    del saved["comic"]["fingerprint"]
+    saved["comic"]["mtime"] -= 100
+    store.write_json(store.panels / f"{bad}.json", saved)
+    store.know_damaged()
+    assert pages(client) == {"Bad": [[3, "2.png"]]}
+
+
+def test_panels_of_another_file_say_nothing(client, store, bad):
+    saved = store.read_panels(bad)
+    store.write_json(store.panels / f"{bad}.json", {**saved, "comic": {**saved["comic"], "fingerprint": "other"}})
+    store.know_damaged()
+    with store.db() as db:
+        assert not db.execute("SELECT 1 FROM damaged d JOIN comics c ON c.fingerprint=d.fingerprint WHERE c.id=?", (bad,)).fetchone()
+
+
+def test_what_could_not_be_read_this_time_is_read_the_next(client, store, bad, monkeypatch):
+    def refused(*_):
+        raise PermissionError
+    with monkeypatch.context() as m:
+        m.setattr(store, "read_panels", refused)
+        store.know_damaged()
+    assert pages(client) == {}
+    store.know_damaged()
+    assert pages(client) == {"Bad": [[3, "2.png"]]}
+
+
+def test_a_magazine_that_keeps_its_columns_is_not_without(client, store, library, rescan):
+    make_comic(library / "m/Monthly.cbz", pages=3, colour=next(made))
+    rescan()
+    key = rows(store)["Monthly"]["id"]
+    store.say_magazine([key], True)
+    store.ask_columns(key)
+    worker.read_magazine(store, library.parent, store.claim_magazine(), Looker(), None)
+    store.ask_columns(key)
+    store.fail_columns(store.claim_magazine(), "no luck")
+    assert look(client)["columns"] == []
+
+
+def test_it_looks_only_once_at_the_same_time(store, library):
+    scanner, calls = Scanner(store, library.parent), []
+
+    def slow():
+        calls.append(1)
+        scanner._know_damaged()
+    store.know_damaged = slow
+    scanner._know_damaged()
+    assert calls == [1]

@@ -3,6 +3,7 @@ import base64
 import binascii
 import contextlib
 import time
+from collections import Counter
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Query, Request, Response
@@ -226,7 +227,10 @@ def add(app, parts):
 
     @app.get("/opds/collections")
     def collections(page: Part = 1, found=Depends(catalog)):
-        return leading("Collections", "/collections", [(c["name"], opds.address(f"/collections/{c['id']}"), f"{len(c['comics'])} in it", True) for c in found.collections()], page)
+        every = found.collections()
+        twice, where = {name for name, n in Counter(c["name"].casefold() for c in every).items() if n > 1}, {one["id"]: one["name"] for one in found.libraries()}
+        called = lambda c: f"{c['name']} ({where[c['library']]})" if c["name"].casefold() in twice and c["library"] in where else c["name"]
+        return leading("Collections", "/collections", [(called(c), opds.address(f"/collections/{c['id']}"), f"{len(c['comics'])} in it", True) for c in every], page)
 
     @app.get("/opds/collections/{collection_id}")
     def collection(collection_id: str, page: Part = 1, found=Depends(catalog)):

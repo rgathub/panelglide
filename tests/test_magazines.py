@@ -136,6 +136,7 @@ def test_the_mark_survives_an_upgrade(tmp_path):
         db.execute("ALTER TABLE comics DROP COLUMN magazine")
         db.execute("DROP TABLE magazines")
         db.execute("ALTER TABLE libraries DROP COLUMN guided")
+        db.execute("ALTER TABLE collections DROP COLUMN library")
         db.execute("PRAGMA user_version=42")
     with Store(tmp_path).db() as db:
         assert db.execute("SELECT count(*) FROM magazines").fetchone()[0] == 0 and not db.execute("SELECT magazine FROM comics").fetchall()

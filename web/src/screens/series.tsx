@@ -2,7 +2,7 @@ import { t } from "../i18n";
 import { useMemo, useRef, useState } from "preact/hooks";
 import { listed } from "../opened";
 import { api } from "../api";
-import { Card, Direction, Fan, Notice, Unready } from "../cards";
+import { Card, Direction, Notice, Stack, Unready } from "../cards";
 import { choose } from "../edit";
 import { arrange, groupSeries, SERIES_SHOWS, SERIES_SORTS, type SeriesShow, type SeriesSort } from "../library";
 import { useComics, useElsewhere, useMe } from "../me";
@@ -10,7 +10,7 @@ import { useMore } from "../more";
 import { to, useScroll } from "../route";
 import { MAGAZINES, OPENINGS } from "../settings";
 import type { Comic } from "../types";
-import { Dots } from "../picking";
+import { Dots, nextOf } from "../picking";
 import { Covering, Marks, MenuWindow } from "./covering";
 import { AgePicker, TagPicker } from "./tags";
 
@@ -20,7 +20,7 @@ const SHOWN: Record<(typeof SERIES_SHOWS)[number], string> = { "not started": t(
 let view: { sort: SeriesSort; descending: boolean; show: SeriesShow } = { sort: "name", descending: false, show: "" };
 
 export function Series() {
-  const { data, error } = useComics(), [{ sort, descending, show }, redraw] = useState(view);
+  const { data, error, reload } = useComics(), [{ sort, descending, show }, redraw] = useState(view);
   const change = (next: Partial<typeof view>) => { view = { ...view, ...next }; redraw(view); };
   const groups = useMemo(() => groupSeries((data ?? []).filter((c) => c.series_key)), [data]);
   const shown = useMemo(() => arrange(groups, sort, descending, show), [groups, sort, descending, show]);
@@ -30,8 +30,9 @@ export function Series() {
   if (!groups.length) {
     return <Notice title={t("No series yet")}><p>{t("Comics join a series through their Calibre details or their file names.")}</p></Notice>;
   }
+  listed([]);      // the edit window has nothing to step through here
   return (
-    <>
+    <Covering comics={shown.flatMap((g) => g.comics)} reload={reload}>
       <div class="bar">
         <h1>{show ? t("{{shown}} of {{all}}", { shown: shown.length, all: t("{{count}} series", { count: groups.length }) }) : t("{{count}} series", { count: groups.length })}</h1>
         <select aria-label={t("Show")} value={show} onChange={(e) => change({ show: e.currentTarget.value as SeriesShow })}>
@@ -48,8 +49,8 @@ export function Series() {
           title={t("Reverse the order")} onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>
       </div>
       {!shown.length ? <Notice title={t("Nothing matches")}><button type="button" class="button" onClick={() => change({ show: "" })}>{t("Show all series")}</button></Notice>
-        : <><div class="grid wide">{some.map((g) => <Fan key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={g.comics} />)}</div>{end}</>}
-    </>
+        : <><div class="grid wide">{some.map((g) => <Stack key={g.key} name={g.name} href={to("series", g.key)} comics={g.comics} volumes={g.comics} />)}</div>{end}</>}
+    </Covering>
   );
 }
 
@@ -65,7 +66,7 @@ export function OneSeries({ series }: { series: string }) {
   if (!first) return <Notice title={t("There is no such series")}><a class="button" href="#/series">{t("All series")}</a></Notice>;
   const here = volumes.filter((c) => !c.missing);
   listed(volumes.map((c) => c.id));      // for the edit window
-  const next = here.find((c) => c.place && !c.finished) ?? here.find((c) => !c.finished);
+  const next = nextOf(volumes);
   const send = async (path: "direction" | "hidden", change: { direction: Comic["direction"] } | { hidden: boolean }) => {
     try {
       await api(`series/${path}`, { method: "PUT", body: { library, key: series, ...change } });

@@ -11,6 +11,7 @@ A self-hosted comic reader that moves panel to panel. A background worker finds 
 
 - Home with shelves: continue reading at the panel where you stopped, the next volume of a series, new volumes of series you follow, recently added. Hide what you have dropped
 - Library with search, filters you can save and put on Home, sorting, series with how far you are, and authors
+- Collections that fill themselves, such as with all romance novels or all comics of a publisher
 - Your own collections as reading lists: read on from one title to the next, share them with the other users, and bring lists from other apps (`.cbl`)
 - Several users, each with their own places, collections and reading time, who see only the comics you allow by tag and age rating
 - Several libraries
@@ -83,12 +84,19 @@ Press Bookmark, or the B key, to mark the panel you are at, and add a note if yo
 
 **Export**, beside Highlights on a book's page, saves its highlights and your notes as a text file (Markdown), chapter by chapter with the dates. Export in Bookmarks does it for all titles in the library, with the bookmarks that have a note, also those in comics. The files hold only your own.
 
+### Collections
+
+Each collection has titles of one library. The Collections page shows those of the library that is chosen. **New collection** asks which kind it should be:
+
+- **It fills itself:** choose filters, such as a genre, a publisher or Unread, and the order. What fits is in it, also titles that come later. At its end, the Collections page offers some that you do not have yet, for the largest genres and publishers of the library, each made with one click. With a filter on in the library, **Save as collection** makes one of what is shown there. **Change rules** on its page changes the filters, the order and the name. It can be a shelf on Home. Each user has their own, up to 50, and they cannot be shared or seen in other apps.
+- **I choose the titles:** a reading list, in your own order.
+
 ### Reading lists
 
-A collection is a reading list. **Continue** on its page opens the first title you have not finished, and at the end of a title that you opened from there, the next one in the list comes, also from another series.
+**Continue** on the page of a collection opens the first title you have not finished, and at the end of a title that you opened from there, the next one in the list comes, also from another series.
 
-- **Share** lets the other users see it under Collections, with your name. They see only the titles in it that they may see, are not told that there are more, and read with their own places. They cannot change it. The admin says in a profile who may share.
-- **Import a list** on the Collections page reads a `.cbl` file, as ComicRack, Kavita and others make them. It shows which titles were found, which are unsure and which you do not have, and you can choose another title for each. Nothing is saved before you press Save the list.
+- **Share** lets the other users see one whose titles you chose under Collections, with your name. They see only the titles in it that they may see, are not told that there are more, and read with their own places. They cannot change it. The admin says in a profile who may share.
+- **Import a list** on the Collections page reads a `.cbl` file, as ComicRack, Kavita and others make them. It shows which titles were found, which are unsure and which you do not have, and you can choose another title for each. It looks in the library that is chosen. Nothing is saved before you press Save the list.
 - What is not in the library stays in the list as a gap. Only you see it, and it fills itself when the title is added.
 - **Export** saves the collection as a `.cbl` file.
 
@@ -165,7 +173,7 @@ Corrections are kept in the database, never in your files, and a scan does not u
 
 The first two come with PanelGlide's own panel model and find panels at once. The slim ones are the same without it, for those who choose and download the [panel models](#panel-models) themselves.
 
-These are the newest release. A release such as `v2.2.2` also has `2.2.2` and `2.2`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
+These are the newest release. A release such as `v2.3.0` also has `2.3.0` and `2.3`, with `-cuda`, `-slim` or `-cuda-slim` after it for the other images. The slim images are there from 2.0.0 on.
 
 To build them yourself:
 
@@ -179,8 +187,8 @@ With `--build-arg MODEL=none` they are the slim ones.
 Releases from 1.0.0 on have signed build provenance, which shows that this repository's release workflow built the image. To check one with the [GitHub CLI](https://cli.github.com/), put in the version you use, with `-cuda`, `-slim` or `-cuda-slim` after it in the first line for the other images:
 
 ```sh
-image=ghcr.io/rgathub/panelglide:2.2.2
-gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.2.2
+image=ghcr.io/rgathub/panelglide:2.3.0
+gh attestation verify "oci://$image" --repo rgathub/panelglide --source-ref refs/tags/v2.3.0
 ```
 
 Docker and Unraid do not check this themselves.
@@ -420,7 +428,7 @@ Settings, Activity shows admins who changed what and when, for the last 90 days:
 
 ### Check-up
 
-Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, and titles without a cover file, an author, a year, a genre or tag, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. It also shows names that differ only in capitals, accents or punctuation, such as two spellings of a publisher, to make them one. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage.
+Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, pages that could not be read, magazines whose columns could not be found, and titles without a cover file, an author, a year, a genre or tag, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. It also shows names that differ only in capitals, accents or punctuation, such as two spellings of a publisher, to make them one. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage: pages that could not be read are those the panel finder came across, so a title that it did not do yet is not among them.
 
 ## New releases
 
@@ -479,7 +487,7 @@ Comics whose files are gone stay in the library, marked as missing. Choose Statu
 
 **One name for all:** Settings, Names changes the name of an author, a series or a publisher in all titles, of one library or all. Give two spellings the same name and they become one. The change also holds for titles that are added later. Undo takes it back. The files stay as they are.
 
-**Saved filters:** with a filter on, press Save filter in the library. It keeps the filters and the order under a name, and can be a shelf on Home. Each user has their own, up to 50.
+**Keeping filters:** with a filter on, press Save as collection in the library. See [Collections](#collections).
 
 **Details to take along:** Download, then With details, on a title's page, gives you a copy of the file with the details as they are in PanelGlide: in the `ComicInfo.xml` of a CBZ, or inside an EPUB. A CBR cannot be written, so it comes in a ZIP with a `metadata.opf` beside it. For a whole library, or what a filter shows, the admin presses ⤓, then Details for other apps: a ZIP with a `metadata.opf` for each title, in the folders of the library, and the covers you chose. Calibre and others read these. Nothing is written into the library.
 
@@ -526,7 +534,7 @@ python tools/smoke.py http://127.0.0.1:8080 /path/to/password "Some Title"   # a
 sh tools/check_image.sh panelglide:cuda CUDAExecutionProvider                # does a built image start? For a slim one, add: none
 ```
 
-GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.2.2`. The published images are exactly the ones that were checked.
+GitHub Actions runs the tests on every change, and publishes the images only for a new version, from its tag such as `v2.3.0`. The published images are exactly the ones that were checked.
 
 ## License
 

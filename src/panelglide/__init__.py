@@ -1,1 +1,1 @@
-__version__ = "2.2.2"      # as in pyproject.toml, which is not in the image
+__version__ = "2.3.0"      # as in pyproject.toml, which is not in the image
