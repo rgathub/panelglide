@@ -5,6 +5,7 @@ import { api } from "../api";
 import { NameForm } from "../cards";
 import { search } from "../library";
 import { calledIn } from "../lists";
+import { useMe } from "../me";
 import { useMore } from "../more";
 import { to } from "../route";
 import type { Comic, ReadList } from "../types";
@@ -34,18 +35,19 @@ function Entry({ row, known, comics, onPick }: { row: Row; known: Map<string, Co
   );
 }
 
-export function Importing({ list, comics, onClose, onSaved }: { list: ReadList; comics: Comic[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+export function Importing({ list, comics, library, onClose, onSaved }: { list: ReadList; comics: Comic[]; library: string; onClose: () => void; onSaved: () => Promise<unknown> }) {
   const known = new Map(comics.map((c) => [c.id, c]));
   const [rows, setRows] = useState<Row[]>(() => list.entries.map((e, at) => ({ ...e, at, comic: e.state === "sure" ? e.comics[0] ?? null : null })));
   const order = (Object.keys(PARTS) as (keyof typeof PARTS)[]).flatMap((state) => rows.filter((r) => r.state === state)), { some, end } = useMore(order, "import");
-  const gaps = rows.filter((r) => !r.comic).length;
+  const { me } = useMe(), where = me.libraries.find((l) => l.id === library)?.name, gaps = rows.filter((r) => !r.comic).length;
   return (
     <div class="settings importing">
       <h1>{t("Import a list")}</h1>
       <p>{t("{{titles}} found, {{gaps}} not. What is not found stays in the list as a gap that only you see, and fills itself when the title is added.", { titles: t("{{count}} titles", { count: rows.length - gaps }), gaps })}</p>
+      {me.libraries.length > 1 && where && <p>{t("It only looks for titles in the library {{name}}, and the list will be of that one.", { name: where })}</p>}
       <NameForm label={t("Name")} name={list.name.slice(0, 100)} button={t("Save the list")} onName={async (name) => {
         const entries = rows.map(({ comic, series, number, volume, year }) => ({ comic, series, number, volume, year }));
-        const { id } = await api<{ id: string }>("collections/import", { method: "POST", body: { name, entries } });
+        const { id } = await api<{ id: string }>("collections/import", { method: "POST", body: { name, entries, library: library || null } });
         await onSaved();
         location.hash = to("collections", id);
       }} />

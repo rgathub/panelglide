@@ -173,6 +173,8 @@ class Collection(BaseModel):
     comics: list[str] | None = Field(None, max_length=100_000)
 class Named(BaseModel):
     name: Name
+class NewCollection(Named):
+    library: str | None = Field(None, max_length=100)
 ListText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=lists.LONGEST)]
 class ListEntry(BaseModel):
     comic: str | None = Field(None, max_length=100)
@@ -180,8 +182,7 @@ class ListEntry(BaseModel):
     number: ListText = ""
     volume: ListText = ""
     year: ListText = ""
-class Imported(BaseModel):
-    name: Name
+class Imported(NewCollection):
     entries: list[ListEntry] = Field(max_length=lists.MOST)
 class Tagging(BaseModel):
     comics: list[str] = Field(max_length=100_000)

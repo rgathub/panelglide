@@ -64,10 +64,12 @@ class Collection(BaseModel):
     comics: list[str] = Field(description="The ids of those that this user sees, in order")
     shared: bool = Field(description="Whether other users see it too")
     owner: str | None = Field(description="The name of whose it is. Null for this user's own")
+    library: str | None = Field(description="The id of the library that all its comics are of. Null as long as none is decided")
 
 
 class NewCollection(BaseModel):
     name: Name
+    library: str | None = Field(None, max_length=100, description="The id of the library it is for. Without one, the first comic decides")
 
 
 class ChangedCollection(BaseModel):
@@ -207,7 +209,7 @@ def add(store, serve, reader, readable, everything, whole, paged, parts):
     def collected(me, found):
         every = store.collections(me, others=True)
         there = found.present({i for c in every for i in c["comics"]})
-        shown = [Collection(**{k: c[k] for k in ("id", "name", "shared", "owner")}, comics=[i for i in c["comics"] if i in there]) for c in every]
+        shown = [Collection(**{k: c[k] for k in ("id", "name", "shared", "owner", "library")}, comics=[i for i in c["comics"] if i in there]) for c in every]
         return [c for c in shown if c.comics or c.owner is None]
 
     def one_of(me, found, key):
@@ -216,13 +218,13 @@ def add(store, serve, reader, readable, everything, whole, paged, parts):
         raise HTTPException(404, "No such collection")
 
     def owned(collection_id: str, me=Depends(reader)):
-        if not store.has_collection(me["id"], collection_id):
+        if not store.has_collection(me, collection_id):
             raise HTTPException(404, "No such collection")
         return collection_id
 
-    def named(name, me, key=None):
+    def named(name, me, key=None, library=None):
         try:
-            made = store.name_collection(me["id"], name, key)
+            made = store.name_collection(me["id"], name, key, library)
         except ValueError as e:
             raise HTTPException(409, str(e)) from e
         if not made:
@@ -235,9 +237,11 @@ def add(store, serve, reader, readable, everything, whole, paged, parts):
     def collections(response: Response, limit: int = limited, offset: int = skipped, me=Depends(reader), found=Depends(everything)) -> parts(Collection):
         return paged(response, "/collections", collected(me, found), limit, offset)
 
-    @serve("POST", "/collections", "addCollection", "Make a collection", 409, 422, says=taken, status_code=201)
+    @serve("POST", "/collections", "addCollection", "Make a collection", 404, 409, 422, says=taken | {404: "There is no such library"}, status_code=201)
     def add_collection(body: NewCollection, me=Depends(reader), found=Depends(everything)) -> Collection:
-        return one_of(me, found, named(body.name, me))
+        if body.library is not None and body.library not in {one["id"] for one in store.libraries(me)}:
+            raise HTTPException(404, "No such library")
+        return one_of(me, found, named(body.name, me, library=body.library))
 
     @serve("GET", "/collections/{collection_id}", "getCollection", "One collection", 404, 422)
     def collection(collection_id: str, me=Depends(reader), found=Depends(everything)) -> Collection:
@@ -259,9 +263,12 @@ def add(store, serve, reader, readable, everything, whole, paged, parts):
     def delete_collection(key=Depends(owned)) -> None:
         store.delete_collection(key)
 
-    @serve("PUT", "/collections/{collection_id}/comics/{comic_id}", "addToCollection", "Put a comic in one's own, as the last", 404, 422, status_code=204)
+    @serve("PUT", "/collections/{collection_id}/comics/{comic_id}", "addToCollection", "Put a comic in one's own, as the last", 404, 409, 422, says={409: "The collection is for comics of another library"}, status_code=204)
     def collect(key=Depends(owned), comic=Depends(readable)) -> None:
-        store.collect(key, comic["id"], True)
+        try:
+            store.collect(key, comic["id"], True)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
 
     @serve("DELETE", "/collections/{collection_id}/comics/{comic_id}", "removeFromCollection", "Take a comic out of one's own", 404, 422, status_code=204)
     def uncollect(key=Depends(owned), comic=Depends(readable)) -> None:

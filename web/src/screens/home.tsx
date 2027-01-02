@@ -57,7 +57,7 @@ export function Home() {
   return (
     <Covering comics={[...data, ...own].flatMap((s) => s.comics)} reload={reload} extra={extra} note={note}>
       <h1 class="unseen">{t("Home")}</h1>
-      <div class="shelves">{data.map((s) => <ShelfRow key={s.name} shelf={s} />)}{own.map((s) => <ShelfRow key={s.id} shelf={s} href={to("library", "saved", s.id)} />)}</div>
+      <div class="shelves">{data.map((s) => <ShelfRow key={s.name} shelf={s} />)}{own.map((s) => <ShelfRow key={s.id} shelf={s} href={to("collections", s.id)} />)}</div>
     </Covering>
   );
 }

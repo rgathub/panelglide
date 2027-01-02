@@ -288,7 +288,9 @@ def test_collections(page, server):
 def test_a_taken_collection_name_is_explained(page, server):
     server.store.name_collection("admin", "Best")
     page.goto(server.url + "/#/collections")
-    page.get_by_label("New collection").fill("best")
+    page.get_by_role("button", name="New collection").click()
+    page.get_by_role("button", name="I choose the titles").click()
+    page.get_by_label("Name", exact=True).fill("best")
     page.get_by_role("button", name="Create").click()
     expect(page.get_by_role("alert")).to_contain_text("already")
     page.problems.clear()       # the browser logs the refusal
@@ -313,7 +315,9 @@ def test_a_new_collection_is_there_at_once(page, server):
     page.evaluate("""() => new MutationObserver(() => {
         if (document.body.innerText.includes("There is no such collection")) window.missed = true;
     }).observe(document.body, { childList: true, subtree: true, characterData: true })""")
-    page.get_by_label("New collection").fill("Best")
+    page.get_by_role("button", name="New collection").click()
+    page.get_by_role("button", name="I choose the titles").click()
+    page.get_by_label("Name", exact=True).fill("Best")
     page.get_by_role("button", name="Create").click()
     expect(page.get_by_role("heading", name="Best, 0 comics")).to_be_visible()
     assert not page.evaluate("window.missed")

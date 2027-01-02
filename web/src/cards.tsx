@@ -105,7 +105,7 @@ export function Card({ comic: c, text, plain, stars }: { comic: Comic; text?: bo
       {text && <small>{condition(c) || c.authors.join(", ")}</small>}
     </a>
   );
-  return plain ? card : <Holder ids={[c.id]} name={c.title} comic={c}>{card}</Holder>;
+  return plain ? card : <Holder name={c.title} comics={[c]}>{card}</Holder>;
 }
 
 const WIDEST = 1.9, NARROWEST = 0.6;      // there is room for the buttons
@@ -122,7 +122,7 @@ function StopCard({ comic: c, stop }: { comic: Comic; stop: Stop }) {
     Object.assign(shown, { x: Math.min(1 - w, Math.max(0, shown.x + (shown.w - w) / 2)), w, shape: (shown.shape * w) / shown.w });
   }
   return (
-    <Holder ids={[c.id]} name={c.title} comic={c}><a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`${t("Continue reading {{title}}", { title: c.title })}, ${c.kind === "book" ? readShare(c) : t("page {{page}}", { page: stop.page + 1 })}`}
+    <Holder name={c.title} comics={[c]}><a class={shown ? "card stop" : "card"} href={to("read", c.id)} aria-label={`${t("Continue reading {{title}}", { title: c.title })}, ${c.kind === "book" ? readShare(c) : t("page {{page}}", { page: stop.page + 1 })}`}
       style={shown ? { aspectRatio: String(shown.shape) } : undefined}>
       {shown ? (
         <>
@@ -178,6 +178,9 @@ export function Fan({ name, note, href, comics, volumes, photo }: { name: string
     </a></div>
   );
 }
+
+/** A `Fan` with the buttons of a cover. They are for all of its comics. */
+export const Stack = (fan: Parameters<typeof Fan>[0]) => <Holder name={fan.name} comics={fan.comics} stack><Fan {...fan} /></Holder>;
 
 type Choice<T extends string> = { label: string; value: T | null; choices: Record<T, string>; onChange: (value: T) => void };
 export function Choose<T extends string>({ label, value, choices, onChange }: Choice<T>) {

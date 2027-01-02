@@ -163,6 +163,7 @@ def test_upgrade_from_30(tmp_path):
     db.execute("ALTER TABLE collections DROP COLUMN shared")
     db.execute("ALTER TABLE comics DROP COLUMN magazine")
     db.execute("ALTER TABLE libraries DROP COLUMN guided")
+    db.execute("ALTER TABLE collections DROP COLUMN library")
     db.execute("PRAGMA user_version=30")
     db.commit()
     db.close()
@@ -210,3 +211,40 @@ def test_undo_of_a_name_that_was_typed_after_the_change(client):
     assert one(client, "Two")["publisher"] == "Tor Books"
     undo(client, "publishers", "Tor")
     assert one(client, "Two")["publisher"] == "Tor"
+
+
+# --- rules with a genre ---
+
+def ruled(client, kind, value, name="Mine", who=None):
+    view = {"filters": [{"kind": kind, "value": value}, {"kind": "publisher", "value": value}], "sort": "title", "descending": False, "grouped": False}
+    where = one(client, "One")["library"]
+    assert (who or client).post("/api/filters", json={"name": name, "library": where, "home": False, "view": view}).status_code == 200
+
+
+def rules(store, user="admin"):
+    return {f["name"]: [x["value"] for x in f["view"]["filters"]] for f in store.filters(user)}
+
+
+def test_dynamic_collections_follow_a_genre(client, store):
+    store.edit(store.user("admin"), [one(client, "One")["id"]], lambda i, now: {"genres": ["Romance"]})
+    ruled(client, "genre", "romance")
+    ruled(client, "label", "Romance", "Tagged")
+    ruled(client, "character", "Romance", "Another kind")
+    assert client.put("/api/genres", json={"genre": "Romance", "name": "Love"}).status_code == 204
+    assert rules(store) == {"Mine": ["Love", "romance"], "Tagged": ["Love", "Romance"], "Another kind": ["Romance", "Romance"]}
+
+
+def test_a_removed_genre_leaves_the_rule(client, store):
+    store.edit(store.user("admin"), [one(client, "One")["id"]], lambda i, now: {"genres": ["Romance"]})
+    ruled(client, "genre", "Romance")
+    assert client.put("/api/genres", json={"genre": "Romance", "name": ""}).status_code == 204
+    assert rules(store)["Mine"][0] == "Romance"
+
+
+def test_a_guessed_genre_tells_nothing(client, store):
+    store.edit(store.user("admin"), [one(client, "One")["id"]], lambda i, now: {"genres": ["Romance"]})
+    tag = client.post("/api/tags", json={"name": "Kid"}).json()["id"]
+    kid = person(client, tag_access="only", tags=[tag])
+    ruled(client, "genre", "Romance", who=kid)
+    assert client.put("/api/genres", json={"genre": "Romance", "name": "Love"}).status_code == 204
+    assert rules(store, kid.id)["Mine"][0] == "Romance"
