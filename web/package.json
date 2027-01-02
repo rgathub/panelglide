@@ -14,7 +14,7 @@
     "@fontsource-variable/literata": "^6.0.2",
     "@fontsource-variable/lora": "^5.3.1",
     "@fontsource/barlow": "^6.0.2",
-    "@fontsource/opendyslexic": "^5.3.1",
+    "@fontsource/opendyslexic": "^6.0.1",
     "i18next": "^27.2.17",
     "preact": "^11.3.0",
     "uqr": "^0.1.3"
