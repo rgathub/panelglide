@@ -180,11 +180,11 @@ Answers 204, also when there was none.
 
 ### `GET /api/v1/collections`
 
-This user's collections, then those that others share, with what this user sees of them, in parts. Each has `id`, `name`, `comics` (their ids, in order), `shared`, and `owner`: the name of whose it is, or `null` for this user's own. Only one's own can be changed.
+This user's collections, then those that others share, with what this user sees of them, in parts. Each has `id`, `name`, `comics` (their ids, in order), `shared`, `owner`: the name of whose it is, or `null` for this user's own, and `library`: the id of the library that all its comics are of, or `null` as long as none is decided. Only one's own can be changed. Collections that fill themselves are not among them.
 
 ### `POST /api/v1/collections`
 
-`{"name": "Best"}`. Answers 201 with the collection.
+`{"name": "Best", "library": "main"}`. `library` is optional: without it, the first comic that is put in decides. Answers 201 with the collection, 404 if there is no such library, and 409 if the name is taken.
 
 ### `GET /api/v1/collections/{collection_id}`
 
@@ -200,7 +200,7 @@ The comics stay.
 
 ### `PUT /api/v1/collections/{collection_id}/comics/{comic_id}`
 
-Puts a comic in it, as the last. Answers 204.
+Puts a comic in it, as the last. Answers 204, or 409 if the collection is for comics of another library.
 
 ### `DELETE /api/v1/collections/{collection_id}/comics/{comic_id}`
 

@@ -5,7 +5,7 @@ import { isAway, openComic } from "../kept";
 import { replace, to } from "../route";
 import { Rate } from "../stars";
 import { api } from "../api";
-import { listFor, nextIn } from "../lists";
+import { listFor, nextIn, orderOf } from "../lists";
 import type { Collection, OpenComic } from "../types";
 
 export function End({ comic, onRate, onNext, onBack, onClose }: { /** Before the next one opens. */ onNext: () => void; comic: OpenComic; onRate: (stars: number | null) => void; onBack: () => void; onClose: () => void }) {
@@ -19,7 +19,7 @@ export function End({ comic, onRate, onNext, onBack, onClose }: { /** Before the
     if (!from || isAway()) usual();
     else {
       void (async () => {
-        const inside = nextIn(await api<Collection[]>("collections"), from, comic.id);
+        const inside = nextIn(orderOf(from) ?? (await api<Collection[]>("collections")).find((c) => c.id === from), comic.id);
         if (!inside) return usual();
         for (const id of inside.next) {       // the first whose file is there
           const c = await openComic(id);

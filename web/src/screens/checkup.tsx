@@ -55,6 +55,18 @@ function OneCopy({ copy: c, ticked, last, onTick }: { copy: Copy; ticked: boolea
   );
 }
 
+const MOST_PAGES = 10;
+/** Which pages of a title could not be read. */
+function BadPages({ pages }: { pages: [number, string][] }) {
+  const [all, setAll] = useState(false), more = pages.length - MOST_PAGES;
+  return (
+    <>
+      {(all ? pages : pages.slice(0, MOST_PAGES)).map(([number, name]) => <small key={number}>{t("Page {{number}}: {{name}}", { number: String(number), name: name.split(/[\\/]/).pop()! })}</small>)}
+      {!all && more > 0 && <button type="button" class="button" onClick={() => setAll(true)}>{t("Show {{count}} more pages", { count: more })}</button>}
+    </>
+  );
+}
+
 /** The volume, when all of the copies are the same one. */
 const numbered = (group: Copy[]) => (group[0]!.series_index !== null && group.every((c) => c.series_index === group[0]!.series_index) ? ` #${group[0]!.series_index}` : "");
 
@@ -116,6 +128,7 @@ export function CheckUpPage() {
     if (document.activeElement === document.body) focusTitle();     // the button went with what it was for
   };
   const twice = useMore(d?.twice ?? [], `twice ${library}`), broken = useMore(d?.broken ?? [], `broken ${library}`), failed = useMore(d?.failed ?? [], `failed ${library}`);
+  const pages = useMore(d?.pages ?? [], `pages ${library}`), columns = useMore(d?.columns ?? [], `columns ${library}`);
   const spelled = useMore(d?.spelled ?? [], `spelled ${library}`);
   const lacks = me.libraries.map((l) => ({ ...l, names: Object.keys(WITHOUT).filter((name) => d?.lacks[l.id]?.[name]) })).filter((l) => l.names.length);
   return (
@@ -130,7 +143,7 @@ export function CheckUpPage() {
         </label>
       )}
       {(problem || error) && <p class="problem" role="alert">{problem || error}</p>}
-      {d && !d.twice.length && !d.gone.length && !d.broken.length && !d.failed.length && !d.spelled.length && !lacks.length && <p>{t("Nothing needs a look.")}</p>}
+      {d && !d.twice.length && !d.gone.length && !d.broken.length && !d.failed.length && !d.pages.length && !d.columns.length && !d.spelled.length && !lacks.length && <p>{t("Nothing needs a look.")}</p>}
       {!!d?.twice.length && (
         <Part name={t("More than once")} count={d.twice.length} note={t("The same title and authors, or the very same file. Compare the copies, and choose which to keep.")}>
           <ul class="rows">{twice.some.map((group) => <Twice key={JSON.stringify([group[0]!.kind, group[0]!.title, group[0]!.authors, group[0]!.series_index])} group={group} act={act} busy={busy} />)}</ul>
@@ -154,6 +167,19 @@ export function CheckUpPage() {
               <div><button type="button" class="button" disabled={busy} aria-label={t("Move {{title}} to the trash", { title: f.path })} onClick={() => act(() => trash([], [{ library: f.library, path: f.path }]))}>{t("Move to the trash")}</button></div></li>)}
           </ul>
           {failed.end}{broken.end}
+        </Part>
+      )}
+      {!!d?.pages.length && (
+        <Part name={t("Pages that could not be read")} count={d.pages.length} note={t("These pages are damaged, or larger than the limit in Settings, Libraries. The rest of each title is fine. To repair one, replace its file with a better copy.")}>
+          <ul class="rows">{pages.some.map((c) => <li key={c.id}><span><b><a href={to("comic", c.id)}>{c.title}</a></b><BadPages pages={c.pages} /></span></li>)}</ul>
+          {pages.end}
+        </Part>
+      )}
+      {!!d?.columns.length && (
+        <Part name={t("Magazines without columns")} count={d.columns.length} note={t("Their columns could not be found, so they open in page width.")}>
+          <ul class="rows">{columns.some.map((c) => <li key={c.id}><span><b><a href={to("comic", c.id)}>{c.title}</a></b><small>{c.error && heard(c.error)}</small></span>
+            <div><button type="button" class="button" disabled={busy} aria-label={t("Try {{title}} again", { title: c.title })} onClick={() => act(() => api(`comics/${c.id}/guided`, { method: "POST" }))}>{t("Try again")}</button></div></li>)}</ul>
+          {columns.end}
         </Part>
       )}
       {!!d?.spelled.length && (

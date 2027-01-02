@@ -1,6 +1,8 @@
 """Settings, Check-up: copies, files that are gone or broken, and missing details."""
+import json
+
 import pytest
-from screen import add_comic, button, expect, once_free, soon
+from screen import add_comic, button, expect, once_free, row, soon
 
 from panelglide.scan import scan
 
@@ -74,3 +76,24 @@ def test_one_library_and_nothing_to_do(page, server):
     page.goto(server.url + "/#/settings/checkup")
     page.get_by_label("Look in").select_option("uploads")
     expect(page.get_by_text("Nothing needs a look")).to_be_visible()
+
+
+def test_pages_and_columns(page, server):
+    plain, east = row(server, "Plain"), row(server, "East 1")
+    with server.store.db() as db:
+        db.execute("INSERT OR REPLACE INTO damaged SELECT fingerprint, 0, ? FROM comics WHERE id=?", (json.dumps([[n, f"scans/a{n}.jpg"] for n in range(2, 14)]), plain["id"]))
+        db.execute("UPDATE comics SET magazine=1 WHERE id=?", (east["id"],))
+        db.execute("INSERT OR REPLACE INTO columns (fingerprint, state, error) SELECT fingerprint, 'failed', 'its pages take too long to be read' FROM comics WHERE id=?", (east["id"],))
+    page.goto(server.url + "/#/settings/checkup")
+    bad = page.get_by_role("group", name="Pages that could not be read")
+    expect(bad).to_contain_text("Page 2: a2.jpg")
+    expect(bad).not_to_contain_text("a13.jpg")
+    button(bad, "Show 2 more pages").click()
+    expect(bad).to_contain_text("Page 13: a13.jpg")
+    without = page.get_by_role("group", name="Magazines without columns")
+    expect(without.get_by_role("link", name="East 1")).to_be_visible()
+    button(without, "Try East 1 again").click()
+    expect(page.get_by_role("alert")).to_be_visible()       # without the model it says why
+    page.problems[:] = [p for p in page.problems if "409" not in p]
+    bad.get_by_role("link", name="Plain").click()
+    expect(page.get_by_role("heading", name="Plain", level=1)).to_be_visible()

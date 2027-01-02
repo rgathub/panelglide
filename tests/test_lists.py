@@ -60,7 +60,7 @@ def test_a_shared_one_is_seen_by_others_and_changed_by_none(client):
     assert client.put(f"/api/collections/{key}", json={"shared": True}).status_code == 204
     known = ids(client)
     assert client.get("/api/collections").json()[0]["shared"] is True
-    assert ann.get("/api/collections").json() == [{"id": key, "name": "War", "comics": [known["Saga 2"], known["Alone"]], "shared": True, "owner": "admin", "gaps": []}]
+    assert ann.get("/api/collections").json() == [{"id": key, "name": "War", "comics": [known["Saga 2"], known["Alone"]], "shared": True, "owner": "admin", "library": "main", "gaps": []}]
     for answer in (ann.put(f"/api/collections/{key}", json={"name": "Mine"}), ann.delete(f"/api/collections/{key}"), ann.put(f"/api/collections/{key}/comics/{known['Saga 1']}"),
                    ann.delete(f"/api/collections/{key}/comics/{known['Alone']}")):
         assert answer.status_code == 404

@@ -82,12 +82,16 @@ def checkup(store, me, library=None):
         if len(marks) == 1 and None not in marks:
             continue
         twice.append([{**entry, **{k: r[k] for k in ("path", "isbn", "published", "language", "series_index")}} for r, entry in zip(group, entries(group))])
+    place = ("id", "title", "library", "path")
+    damaged, without = store.damaged(library), store.without_columns(library)
     lacks = {}
     for entry in entries(here):
         lacks.setdefault(entry["library"], Counter()).update(name for name in entry["lacks"] if name in LACKS)
     return {"twice": twice, "gone": [{k: r[k] for k in ("id", "title", "library", "path")} for r in rows if r["missing"]],
             "broken": [{k: r[k] for k in ("library", "path", "size")} for r in store.left_out(library) if r["reason"] == "broken"],
             "failed": [{k: r[k] for k in ("id", "title", "library", "path", "error")} for r in here if r["state"] == "failed" and not r["magazine"]], "lacks": lacks,
+            "pages": [{**{k: r[k] for k in place}, "pages": damaged[r["id"]]} for r in here if r["id"] in damaged and (r["magazine"] or r["state"] != "failed")],
+            "columns": [{**{k: r[k] for k in place}, "error": without[r["id"]]} for r in here if r["id"] in without],
             "spelled": _spelled(store, here)}
 
 

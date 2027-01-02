@@ -8,7 +8,7 @@ import { called } from "../library";
 import { keepFocus } from "../focus";
 import { useMe } from "../me";
 import { openEdit } from "../opened";
-import { Covers, readable, touchOnly } from "../picking";
+import { Covers, nextOf, readable, touchOnly } from "../picking";
 import { setFinished } from "../place";
 import { to } from "../route";
 import { StarPicker } from "../stars";
@@ -18,6 +18,7 @@ import { LookUpThem } from "./lookup";
 import { AgePicker, KindsPicker, TagPicker } from "./tags";
 import { DeleteThem } from "./trash";
 
+const onlyLibrary = (all: Comic[]) => (all.every((c) => c.library === all[0]!.library) ? all[0]?.library ?? "" : null);
 const begun = (c: Comic) => !!(c.place || c.finished);
 
 /** Marks each, and says what went wrong with any. Goes on after one that failed. */
@@ -102,20 +103,37 @@ export function MenuWindow({ title, label = t("More for {{title}}", { title }), 
   );
 }
 
-type MenuProps = { comic: Comic; reload: () => Promise<void>; onClose: () => void; onSelect: () => void; children?: ComponentChildren };
-function Menu({ comic: c, reload, onClose, onSelect, children }: MenuProps) {
-  const { me } = useMe(), touch = touchOnly();
+type MenuProps = { title: string; comics: Comic[]; reload: () => Promise<void>; onClose: () => void; onSelect: () => void; children?: ComponentChildren };
+function Menu({ title, comics, reload, onClose, onSelect, children }: MenuProps) {
+  const { me } = useMe(), touch = touchOnly(), ids = comics.map((c) => c.id);
+  if (comics.length > 1) {
+    const next = nextOf(comics);
+    return (
+      <MenuWindow title={title} onClose={onClose}>
+        {touch && next && <a class="button" href={to("read", next.id)}>{t("Read {{title}}", { title: next.title })}</a>}
+        {touch && me.edit && <button type="button" class="button" onClick={() => choose(ids)}>{t("Edit details")}</button>}
+        {touch && <button type="button" class="button" onClick={onSelect}>{t("Select")}</button>}
+        <Marks comics={comics.filter((c) => !c.missing)} reload={reload} all={onClose} />
+        <StarPicker comics={comics} onChange={reload} />
+        <Collect comics={ids} library={onlyLibrary(comics)} onChange={reload} />
+        {me.admin && <TagPicker comics={comics} onChange={reload} />}
+        {me.admin && <AgePicker comics={comics} onChange={reload} />}
+      </MenuWindow>
+    );
+  }
+  const c = comics[0]!;
   return (
-    <MenuWindow title={c.title} onClose={onClose}>
+    <MenuWindow title={title} onClose={onClose}>
         {touch && readable(c) && <a class="button" href={to("read", c.id)}>{c.finished ? t("Read again") : c.place ? t("Continue reading") : t("Read")}</a>}
         {readable(c) && !!c.place && !c.finished && <a class="button" href={to("read", c.id, "start")}>{t("Read from beginning")}</a>}
+        <a class="button" href={to("comic", c.id)}>{t("Go to its page")}</a>
         {touch && me.edit && <button type="button" class="button" onClick={() => openEdit(c.id)}>{t("Edit details")}</button>}
         {touch && <button type="button" class="button" onClick={onSelect}>{t("Select")}</button>}
         <Marks comics={[c]} reload={reload} onDone={onClose} />
         {children}
         <StarPicker comics={[c]} onChange={reload} />
         {me.edit && <button type="button" class="button" onClick={() => openEdit(c.id, undefined, "match")}>{t("Match")}</button>}
-        <Collect comics={[c.id]} onChange={reload} />
+        <Collect comics={[c.id]} library={c.library} onChange={reload} />
         {me.admin && <TagPicker comics={[c]} onChange={reload} />}
         {me.admin && <AgePicker comics={[c]} onChange={reload} />}
     </MenuWindow>
@@ -128,7 +146,7 @@ const openPicker = () => document.querySelector<HTMLElement>(".selecting [aria-e
 type Around = { comics: Comic[]; reload: () => Promise<void>; children: ComponentChildren; /** More for the menu of a comic. */ extra?: (c: Comic, close: () => void) => ComponentChildren; /** At the bottom, where the bar for selecting comes. */ note?: ComponentChildren };
 /** `comics` are those on the screen, in their order: only they can be changed, so that nothing is changed unseen. */
 export function Covering({ comics, reload, children, extra, note }: Around) {
-  const { me } = useMe(), [picked, setPicked] = useState<Set<string> | null>(null), [menu, setMenu] = useState<string | null>(null);
+  const { me } = useMe(), [picked, setPicked] = useState<Set<string> | null>(null), [menu, setMenu] = useState<{ holder: string; ids: string[]; title: string } | null>(null);
   const last = useRef<HTMLElement | null>(null), opener = useRef<HTMLElement | null>(null);
   const select = (on: boolean) => { last.current = null; setPicked(on ? new Set() : null); };
   const toggle = (holder: HTMLElement, through: boolean) => {
@@ -162,7 +180,7 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
   }, [selecting]);
 
   const unique = [...new Map(comics.map((c) => [c.id, c])).values()];       // Home can have one on two shelves
-  const chosen = picked ? unique.filter((c) => picked.has(c.id)) : [], more = unique.find((c) => c.id === menu);
+  const chosen = picked ? unique.filter((c) => picked.has(c.id)) : [], opened = new Set(menu?.ids), more = unique.filter((c) => opened.has(c.id));
   // What was chosen can leave the list, as when it got the rating or tag it lacked, and the button pressed goes with it
   const done = useRef<HTMLButtonElement>(null), had = useRef(false);
   useEffect(() => {
@@ -170,10 +188,10 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
     had.current = !!chosen.length;
   }, [chosen.length]);
   // It can leave the page through its own menu, as from a collection
-  useEffect(() => { if (menu && !more) { setMenu(null); focusTitle(); } }, [menu, !more]);
+  useEffect(() => { if (menu && !more.length) { setMenu(null); focusTitle(); } }, [menu, !more.length]);
   const close = () => { if (opener.current?.isConnected) opener.current.focus(); setMenu(null); };
   return (
-    <Covers.Provider value={{ picked, toggle, select, menu, openMenu: (id) => { opener.current = document.activeElement as HTMLElement | null; setMenu(id); } }}>
+    <Covers.Provider value={{ picked, toggle, select, menu: menu && menu.holder, openMenu: (holder, ids, title) => { opener.current = document.activeElement as HTMLElement | null; setMenu({ holder, ids, title }); } }}>
       {children}
       {!picked && note}
       {picked && (
@@ -190,13 +208,13 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           {me.admin && <AgePicker comics={chosen} onChange={reload} />}
           {me.admin && <KindsPicker comics={chosen} onChange={reload} />}
           <StarPicker comics={chosen} onChange={reload} />
-          <Collect comics={chosen.map((c) => c.id)} onChange={reload} />
+          <Collect comics={chosen.map((c) => c.id)} library={onlyLibrary(chosen)} onChange={reload} />
           <Marks comics={chosen} reload={reload} />
           {me.admin && <DeleteThem comics={chosen} onChange={reload} />}
           <button type="button" class="button" ref={done} onClick={() => select(false)}>{t("Done")}</button>
         </div>
       )}
-      {more && <Menu key={more.id} comic={more} reload={reload} onClose={close} onSelect={() => { setMenu(null); setPicked(new Set([more.id])); }}>{extra?.(more, close)}</Menu>}
+      {menu && !!more.length && <Menu key={menu.holder} title={menu.title} comics={more} reload={reload} onClose={close} onSelect={() => { setMenu(null); setPicked(new Set(more.map((c) => c.id))); }}>{more.length === 1 && extra?.(more[0]!, close)}</Menu>}
     </Covers.Provider>
   );
 }

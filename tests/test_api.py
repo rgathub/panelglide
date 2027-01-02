@@ -237,7 +237,7 @@ def test_collections(api, signed, kid, store):
     good, other = (rows(store)[t]["id"] for t in ("Good, Vol. 1", "Other Vol. 3"))
     made = api.post("collections", json={"name": " Best "})
     key = made.json()["id"]
-    assert made.status_code == 201 and made.json() == {"id": key, "name": "Best", "comics": [], "shared": False, "owner": None}
+    assert made.status_code == 201 and made.json() == {"id": key, "name": "Best", "comics": [], "shared": False, "owner": None, "library": None}
     refused(api.post("collections", json={"name": "best"}), 409)
     refused(api.post("collections", json={"name": " "}), 422)
     for comic in (good, other):
@@ -252,7 +252,7 @@ def test_collections(api, signed, kid, store):
     assert theirs.get("collections").json()["items"] == []       # nothing in it that they see
     refused(theirs.get(f"collections/{key}"), 404)
     give(signed, kid, good)
-    assert theirs.get("collections").json()["items"] == [{"id": key, "name": "Better", "comics": [good], "shared": True, "owner": "admin"}]
+    assert theirs.get("collections").json()["items"] == [{"id": key, "name": "Better", "comics": [good], "shared": True, "owner": "admin", "library": "main"}]
     for method, path, body in (("PATCH", "", {"name": "Mine"}), ("DELETE", "", None), ("PUT", f"/comics/{good}", None), ("DELETE", f"/comics/{good}", None)):
         refused(theirs.request(method, f"collections/{key}{path}", json=body), 404)
     own = theirs.post("collections", json={"name": "Better"}).json()["id"]

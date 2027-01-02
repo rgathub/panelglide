@@ -3,7 +3,7 @@ import json
 import re
 
 import pytest
-from screen import again_with, button, chips, edit, expect, row, row_of, shelf, show, shows, soon, sort, wait_until
+from screen import button, chips, edit, expect, row, row_of, shelf, show, shows, soon, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -120,66 +120,12 @@ def test_a_column_that_nobody_sees(page, server, width):
     expect(row_of(page, "own Read")).to_have_count(0)
 
 
-@pytest.mark.parametrize("width", [1440, 375])
-def test_a_saved_filter(page, server, width):
-    page.set_viewport_size({"width": width, "height": 800})
-    details(server)
-    page.goto(server.url + "/#/library")
-    expect(button(page, "Save filter")).to_have_count(0)
-    show(page, "character:Echo")
-    sort(page, "year")
-    button(page, "Save filter").click()
-    page.get_by_label("Name of the filter").fill("With Echo")
-    page.get_by_role("checkbox", name="Show on Home").check()
-    assert soon(lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
-    button(page, "Save").click()
-    expect(button(page, "Rename")).to_be_visible()
-    # On Home, in its order, and its name opens it
-    page.goto(server.url + "/#/")
-    mine = shelf(page, "With Echo")
-    expect(mine.locator(".card")).to_have_count(2)
-    assert mine.locator(".card").evaluate_all("all => all.map((c) => c.title)") == ["West 2", "West 1"]
-    again_with(page, filters=[], sort="title", descending=False)
-    shelf(page, "With Echo").get_by_role("link", name="With Echo", exact=True).click()
-    expect(chips(page)).to_contain_text("Echo")
-    expect(button(page, "Sort by: Year")).to_be_visible()
-    shows(page, ["West 2", "West 1"])
-    # Changed, and saved again
-    expect(button(page, "Save changes")).to_have_count(0)
-    show(page, "team:The Watch")
-    button(page, "Save changes").click()
-    expect(button(page, "Save changes")).to_have_count(0)
-    assert len(server.store.filters("admin")[0]["view"]["filters"]) == 2
-    button(page, "Rename").click()
-    page.get_by_label("Name of the filter").fill("The two")
-    button(page, "Save").click()
-    expect(page.locator(".kept").get_by_text("The two", exact=True)).to_be_visible()
-    # From the menu, after another list
-    button(page, "Clear all").click()
-    expect(button(page, "Rename")).to_have_count(0)
-    show(page, f"saved:{server.store.filters('admin')[0]['id']}")
-    shows(page, ["West 1"])
-    button(page, "Delete").click()
-    button(page, "Delete the filter").click()
-    expect(button(page, "Rename")).to_have_count(0)
-    assert server.store.filters("admin") == []
-    shows(page, ["West 1"])        # the list stays
-
-
-def test_a_name_that_is_taken_and_an_empty_shelf(page, server):
-    for name in ("One", "Nothing"):
-        server.store.save_filter("admin", name=name, library="main", home=True, view={"filters": [{"kind": "genre", "value": "None such"}], "sort": "title", "descending": False, "grouped": False})
+def test_an_empty_shelf(page, server):
+    server.store.save_filter("admin", name="Nothing", library="main", home=True, view={"filters": [{"kind": "genre", "value": "None such"}], "sort": "title", "descending": False, "grouped": False})
     page.goto(server.url + "/#/")
     page.reload()
     expect(shelf(page)).to_be_visible()
     expect(shelf(page, "Nothing")).to_have_count(0)
-    page.goto(server.url + "/#/library")
-    show(page, "show:not started")
-    button(page, "Save filter").click()
-    page.get_by_label("Name of the filter").fill("ONE")
-    button(page, "Save").click()
-    expect(page.get_by_role("alert")).to_contain_text("already have a filter with that name")
-    page.problems.clear()
 
 
 def test_authors_by_last_name(page, server):

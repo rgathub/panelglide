@@ -102,7 +102,7 @@ function Search() {
   );
 }
 
-function Switcher({ place }: { place: string }) {
+function Switcher({ place, section }: { place: string; section: string }) {
   const { me, library, pick, locked } = useMe();
   if (!me.libraries.length || place === "edit") return null;     // what is edited belongs to one library
   const mark = <Icon path={PLACES[1][2]} />;
@@ -113,7 +113,8 @@ function Switcher({ place }: { place: string }) {
       // Settings are the same for every library, and a form may be half filled. Uploads go to the one just chosen
       if (place === "settings" || place === "upload") return;
       // One series, author or comic may not be in the other library
-      location.hash = ["library", "series", "authors", "bookmarks", "stats"].includes(place) ? to(place) : "#/";
+      if (place === "collections" && section === "new") return;
+      location.hash = ["library", "series", "collections", "authors", "bookmarks", "stats"].includes(place) ? to(place) : "#/";
     }}>
       {me.libraries.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
     </select><svg class="arrow" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" /></svg></label>
@@ -155,7 +156,7 @@ export function Frame({ place, section, children }: { place: string; section: st
     <>
       <header class="top">
         <a class="brand" href="#/" aria-label={t("PanelGlide, home")}><img src={icon} alt="" /><b>PanelGlide</b></a>
-        <Switcher place={place} />
+        <Switcher place={place} section={section} />
         <Search />
         <Tools place={place} section={section} />
       </header>
