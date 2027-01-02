@@ -168,8 +168,9 @@ main:has(> .selecting) { display: flex; flex-direction: column; padding-bottom: 
 @media (hover: none) { .drop-row { min-height: 44px; } }
 @media (forced-colors: active) { .drop-row:focus, .drop-row[aria-expanded=true] { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* What kind of collection to make, and the ones to make with one click */
-.making { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 10px; }
-:is(.making, .offers) .button:has(small) { display: grid; gap: 2px; justify-items: start; padding-block: 10px; text-align: left; } :is(.making, .offers) b { min-width: 0; max-width: 100%; overflow-wrap: anywhere; } :is(.making, .offers) small { color: var(--soft); }
+.making { order: 1; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 10px; }
+:is(.making, .offers) .button:has(small) { display: grid; gap: 2px; justify-content: start; justify-items: start; padding-block: 10px; text-align: left; } :is(.making, .offers) b { min-width: 0; max-width: 100%; overflow-wrap: anywhere; } :is(.making, .offers) small { color: var(--soft); }
+.notice:has(+ .offers) { padding-block: 40px; }
 .offers { padding: 12px var(--side) 40px; } .offers h2 { margin: 0 0 4px; font-size: 18px; } .offers p { margin: 0 0 14px; color: var(--soft); } .offers .problem { margin: 14px 0 0; }
 .offers > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 10px; max-width: 1000px; }
 .bar ~ .problem { padding: 12px var(--side) 0; }
@@ -591,6 +592,8 @@ main.away { margin: 0; padding: env(safe-area-inset-top) 0 28px; }
   .bar .drop { flex: 1 1 112px; } .bar .drop-button { width: 100%; gap: 6px; } .bar .sorting .drop { flex-basis: 0; } .bar .sorting { flex: 1 1 124px; display: flex; gap: 8px; min-width: 0; } .roomy { display: none; } .bar .tight { display: inline; }
   .bar .button.main, .bar .choose { flex: 1 1 100%; }
   .bar .choose button { flex: 1; }
+  .bar.of-rules form { flex: 1 1 100%; } .bar.of-rules form .button { flex: 1 1 0; }
+  .bar.of-rules .drop { flex-basis: 90px; } .bar.of-rules .sorting { flex-basis: 150px; } .bar.of-rules > .button, .bar.of-rules .drop-button { padding-inline: 10px; }
   .bar.of-series h1 { flex-basis: 100%; } .bar.of-series .button.main { flex: 1 1 0; min-width: 0; }
   .covered { grid-template-columns: 110px minmax(0, 1fr); } .covered .adding { flex-wrap: wrap; } .editing .covered .adding .field { flex: 1 1 100%; }
   .grid { grid-template-columns: repeat(var(--across), minmax(0, 1fr)); gap: 18px 12px; padding: 16px; }
