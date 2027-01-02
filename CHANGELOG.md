@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.3.0] - 2027-01-02
 
 The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v46.db` in `/data`.
 
@@ -13,7 +13,7 @@ Added:
 Changed:
 
 - Saved filters are collections now, with their names, and are changed and deleted on their own pages. Old addresses lead there.
-- Each collection has titles of one library, and the Collections page shows those of the library that is chosen. A collection with titles of several libraries becomes one for each, in the same order, with the name of the library behind its name. In the [API](API.md), a collection has the field `library`, and putting in a comic of another library is refused with 409.
+- Each collection has titles of one library, and the Collections page shows those of the library that is chosen. A collection with titles of several libraries becomes one for each, in the same order. The one with the most titles keeps its name, and the others get the name of their library behind it. Importing a `.cbl` list looks in the chosen library only. In the [API](API.md), a collection has the field `library`, and putting in a comic of another library is refused with 409.
 
 Fixed:
 
