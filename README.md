@@ -420,7 +420,7 @@ Settings, Activity shows admins who changed what and when, for the last 90 days:
 
 ### Check-up
 
-Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, and titles without a cover file, an author, a year, a genre or tag, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. It also shows names that differ only in capitals, accents or punctuation, such as two spellings of a publisher, to make them one. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage.
+Settings, Check-up shows the admin what could be put in order, in all libraries or one: titles that are there twice or more, files that are gone or cannot be read, pages that could not be read, magazines whose columns could not be found, and titles without a cover file, an author, a year, a genre or tag, a publisher or a description. Compare shows the copies of a title side by side, to choose which go to the trash. One always stays, and Keep all takes the group off the list. It also shows names that differ only in capitals, accents or punctuation, such as two spellings of a publisher, to make them one. The check-up changes nothing by itself. It is as new as the last scan, and does not open each file to look for damage: pages that could not be read are those the panel finder came across, so a title that it did not do yet is not among them.
 
 ## New releases
 

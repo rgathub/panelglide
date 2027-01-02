@@ -1916,5 +1916,13 @@
   "Waiting to find panels.": "Esperando la detección de viñetas.",
   "Waiting to find columns.": "Esperando la detección de columnas.",
   "Full screen": "Pantalla completa",
-  "Full screen on or off": "Activar o desactivar la pantalla completa"
+  "Full screen on or off": "Activar o desactivar la pantalla completa",
+  "Pages that could not be read": "Páginas que no se han podido leer",
+  "These pages are damaged, or larger than the limit in Settings, Libraries. The rest of each title is fine. To repair one, replace its file with a better copy.": "Estas páginas están dañadas o superan el límite de Ajustes, Bibliotecas. El resto de cada título está bien. Para reparar uno, sustituye su archivo por una copia mejor.",
+  "Magazines without columns": "Revistas sin columnas",
+  "Their columns could not be found, so they open in page width.": "No se han podido detectar sus columnas, así que se abren al ancho de la página.",
+  "Page {{number}}: {{name}}": "Página {{number}}: {{name}}",
+  "Show {{count}} more pages_one": "Mostrar {{count}} página más",
+  "Show {{count}} more pages_many": "Mostrar {{count}} de páginas más",
+  "Show {{count}} more pages_other": "Mostrar {{count}} páginas más"
 }

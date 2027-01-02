@@ -101,7 +101,7 @@ export type LeftOut = { counts: Partial<Record<"locked" | "broken" | "twin", num
 export type Copy = Comic & { path: string; isbn: string; published: string; language: string };
 type Place = { id: string; title: string; library: string; path: string };
 /** `lacks`: how many titles are without each detail, by library. */
-export type CheckUp = { twice: Copy[][]; gone: Place[]; broken: { library: string; path: string; size: number }[]; failed: (Place & { error: string })[]; lacks: Record<string, Record<string, number>>; spelled: Spelled[] };
+export type CheckUp = { twice: Copy[][]; gone: Place[]; broken: { library: string; path: string; size: number }[]; failed: (Place & { error: string })[]; /** The number and the name of each page that could not be read. */ pages: (Place & { pages: [number, string][] })[]; /** Magazines without theirs. */ columns: (Place & { error: string })[]; lacks: Record<string, Record<string, number>>; spelled: Spelled[] };
 /** How far the look-up of many titles is. `until`: when a provider that had enough is asked again, in seconds. */
 export type LookedUp = { running: boolean; waiting: number; sure: number; unsure: number; none: number; failed: number; problem: string; until: number | null };
 /** What was found for a title. `wanted`: what was looked for. */

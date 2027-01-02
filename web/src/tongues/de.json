@@ -1811,5 +1811,12 @@
   "Waiting to find panels.": "Wartet auf die Erkennung der Panels.",
   "Waiting to find columns.": "Wartet auf die Erkennung der Spalten.",
   "Full screen": "Vollbild",
-  "Full screen on or off": "Vollbild ein oder aus"
+  "Full screen on or off": "Vollbild ein oder aus",
+  "Pages that could not be read": "Nicht lesbare Seiten",
+  "These pages are damaged, or larger than the limit in Settings, Libraries. The rest of each title is fine. To repair one, replace its file with a better copy.": "Diese Seiten sind beschädigt oder größer als die Grenze unter Einstellungen, Bibliotheken. Der Rest jedes Titels ist in Ordnung. Um einen zu reparieren, ersetze seine Datei durch eine bessere Kopie.",
+  "Magazines without columns": "Zeitschriften ohne Spalten",
+  "Their columns could not be found, so they open in page width.": "Ihre Spalten konnten nicht erkannt werden, daher öffnen sie in Seitenbreite.",
+  "Page {{number}}: {{name}}": "Seite {{number}}: {{name}}",
+  "Show {{count}} more pages_one": "{{count}} weitere Seite anzeigen",
+  "Show {{count}} more pages_other": "{{count}} weitere Seiten anzeigen"
 }

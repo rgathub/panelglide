@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+Added:
+
+- The buttons on covers (Read, Edit details, More and the tick to select) are in every view now: also on series, authors and collections, on the series of an author, in the library with Group series, and in More like this. On a cover that stands for several titles they are for all of them, and Read goes on with the next one.
+- Check-up lists pages that could not be read, by title and with their names, and magazines whose columns could not be found. Those of titles that were done before are collected after the first scan.
+
 ## [2.2.2] - 2027-01-01
 
 Added:

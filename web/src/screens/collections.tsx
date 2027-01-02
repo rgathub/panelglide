@@ -1,7 +1,7 @@
 import { t } from "../i18n";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, useLoad } from "../api";
-import { Card, enter, Fan, focused, NameForm, Notice, Unready, useOnly, useReturn } from "../cards";
+import { Card, enter, focused, NameForm, Notice, Stack, Unready, useOnly, useReturn } from "../cards";
 import { replace, to, useScroll } from "../route";
 import { listed } from "../opened";
 import { calledIn, withGaps } from "../lists";
@@ -14,7 +14,7 @@ import { Importing } from "./importing";
 const create = (name: string) => api<{ id: string }>("collections", { method: "POST", body: { name } });
 
 export function Collections() {
-  const { data, error, reload } = useLoad<Collection[]>("collections"), { data: comics } = useLoad<Comic[]>("comics");
+  const { data, error, reload } = useLoad<Collection[]>("collections"), { data: comics, reload: again } = useLoad<Comic[]>("comics");
   const [list, setList] = useState<ReadList | null>(null), [problem, setProblem] = useState(""), file = useRef<HTMLInputElement>(null);
   useScroll(!!data && !!comics);
   if (!data || !comics) return <Unready title={t("The collections did not load")} error={error} />;
@@ -29,8 +29,9 @@ export function Collections() {
     }
   };
   const known = new Map(comics.map((c) => [c.id, c]));
+  listed([]);      // the edit window has nothing to step through here
   return (
-    <>
+    <Covering comics={data.flatMap((c) => c.comics.flatMap((id) => known.get(id) ?? []))} reload={async () => { await Promise.all([reload(), again()]); }}>
       <div class="bar">
         <h1>{t("{{count}} collections", { count: data.length })}</h1>
         <NameForm label={t("New collection")} button={t("Create")} onName={async (name) => {
@@ -46,10 +47,10 @@ export function Collections() {
       <div class="grid wide">
         {data.map((c) => {
           const found = c.comics.flatMap((id) => known.get(id) ?? []);
-          return <Fan key={c.id} name={c.name} href={to("collections", c.id)} comics={found} note={c.owner !== null ? t("Shared by {{name}}", { name: c.owner }) : c.shared ? t("Shared") : found.length ? undefined : t("Empty")} />;
+          return <Stack key={c.id} name={c.name} href={to("collections", c.id)} comics={found} note={c.owner !== null ? t("Shared by {{name}}", { name: c.owner }) : c.shared ? t("Shared") : found.length ? undefined : t("Empty")} />;
         })}
       </div>
-    </>
+    </Covering>
   );
 }
 
@@ -163,7 +164,8 @@ export function Collect({ comics, onChange }: { comics: string[]; onChange?: () 
   const { data: all = [], reload } = useLoad<Collection[]>("collections"), data = all.filter((c) => c.owner === null);
   const [open, setOpen] = useOnly(), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   useEffect(() => { if (!comics.length) setOpen(false); }, [!comics.length]);
-  const having = (c: Collection) => comics.filter((id) => c.comics.includes(id));
+  const held = useMemo(() => new Map(all.map((c) => [c.id, new Set(c.comics)])), [all]);
+  const having = (c: Collection) => comics.filter((id) => held.get(c.id)!.has(id));
   const within = data.filter((c) => having(c).length);
   /** One after the other, so that they are in the collection in the order they have here. */
   const put = async (key: string, ids: string[], wanted: boolean) => {
@@ -188,7 +190,7 @@ export function Collect({ comics, onChange }: { comics: string[]; onChange?: () 
                 <input type="checkbox" checked={n === comics.length} indeterminate={n > 0 && n < comics.length} disabled={busy} onChange={async (e) => {
                   const wanted = e.currentTarget.checked;
                   try {
-                    await put(c.id, wanted ? comics.filter((id) => !those.includes(id)) : those, wanted);
+                    await put(c.id, wanted ? comics.filter((id) => !held.get(c.id)!.has(id)) : those, wanted);
                     setProblem("");
                   } catch (x) {
                     setProblem((x as Error).message);

@@ -4,14 +4,17 @@ import { useLoad } from "../api";
 import { Card } from "../cards";
 import { listed } from "../opened";
 import type { Comic } from "../types";
+import { Covering } from "./covering";
 
 export function MoreLike({ comic }: { comic: Comic }) {
-  const { data } = useLoad<Comic[]>(`comics/${encodeURIComponent(comic.id)}/like`);
+  const { data, reload } = useLoad<Comic[]>(`comics/${encodeURIComponent(comic.id)}/like`);
   if (!data?.length) return null;
   return (
     <section class="alike" aria-label={t("More like this")}>
       <h2>{t("More like this")}</h2>
-      <div onClickCapture={() => listed(data.map((c) => c.id))}>{data.map((c) => <Card key={c.id} comic={c} text plain />)}</div>
+      <Covering comics={data} reload={reload}>
+        <div class="alike-row" onClickCapture={() => listed(data.map((c) => c.id))}>{data.map((c) => <Card key={c.id} comic={c} text />)}</div>
+      </Covering>
     </section>
   );
 }

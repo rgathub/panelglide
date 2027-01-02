@@ -1811,5 +1811,12 @@
   "Waiting to find panels.": "पैनल ढूँढे जाने का इंतज़ार है।",
   "Waiting to find columns.": "कॉलम ढूँढे जाने का इंतज़ार है।",
   "Full screen": "पूर्ण स्क्रीन",
-  "Full screen on or off": "पूर्ण स्क्रीन चालू या बंद करें"
+  "Full screen on or off": "पूर्ण स्क्रीन चालू या बंद करें",
+  "Pages that could not be read": "पृष्ठ जो पढ़े नहीं जा सके",
+  "These pages are damaged, or larger than the limit in Settings, Libraries. The rest of each title is fine. To repair one, replace its file with a better copy.": "ये पृष्ठ खराब हैं, या सेटिंग्स, लाइब्रेरियाँ की सीमा से बड़े हैं। हर शीर्षक का बाकी हिस्सा ठीक है। किसी को ठीक करने के लिए उसकी फ़ाइल की जगह बेहतर कॉपी रखें।",
+  "Magazines without columns": "बिना कॉलम की पत्रिकाएँ",
+  "Their columns could not be found, so they open in page width.": "इनके कॉलम नहीं ढूँढे जा सके, इसलिए ये पृष्ठ की चौड़ाई में खुलती हैं।",
+  "Page {{number}}: {{name}}": "पृष्ठ {{number}}: {{name}}",
+  "Show {{count}} more pages_one": "{{count}} और पृष्ठ दिखाएँ",
+  "Show {{count}} more pages_other": "{{count}} और पृष्ठ दिखाएँ"
 }

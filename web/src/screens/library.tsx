@@ -2,12 +2,12 @@ import { t } from "../i18n";
 import { useMemo, useState } from "preact/hooks";
 import { listed } from "../opened";
 import { api, useLoad } from "../api";
-import { Asking, Card, Empty, Fan, focusTitle, Notice, Unready } from "../cards";
+import { Asking, Card, Empty, focusTitle, Notice, Stack, Unready } from "../cards";
 import { called, filterComics, type Filter, type Group, groupSeries, groupsOf, LACKS, sameFilter, search, SHOWS, sortComics } from "../library";
 import { useComics, useMe } from "../me";
 import { useMore } from "../more";
 import { to, useScroll } from "../route";
-import { Holder, SelectButton } from "../picking";
+import { SelectButton } from "../picking";
 import { COVER_SIZES, remember, settings, sizeCovers } from "../settings";
 import type { Comic, SavedFilter, Tag } from "../types";
 import { Covering, MenuWindow } from "./covering";
@@ -140,11 +140,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         <div class={group ? "grid grouped" : "grid"}>
           {some.map((one) => ("comics" in one ? one : { key: "", name: one.title, comics: [one] })).map(({ key, name, comics }) => {
             if (!key) return <Card key={comics[0]!.id} comic={comics[0]!} text stars={starred} />;
-            return (
-              <Holder key={key} ids={comics.map((c) => c.id)} name={name}>
-                <Fan name={name} href={to("series", key)} comics={comics} volumes={whole!.get(key)} />
-              </Holder>
-            );
+            return <Stack key={key} name={name} href={to("series", key)} comics={comics} volumes={whole!.get(key)} />;
           })}
         </div>
       )}
