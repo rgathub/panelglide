@@ -1,5 +1,6 @@
 """The SQLite index, queue and settings, and the panel JSON files."""
 import hashlib
+import itertools
 import json
 import os
 import secrets
@@ -8,6 +9,7 @@ import threading
 import time
 import uuid
 import zlib
+from collections import Counter
 from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
@@ -65,7 +67,7 @@ CREATE TABLE IF NOT EXISTS comic_authors (comic_id TEXT, position INTEGER, name 
 CREATE TABLE IF NOT EXISTS corrected (comic_id TEXT, field TEXT, found TEXT NOT NULL, PRIMARY KEY (comic_id, field));
 CREATE TABLE IF NOT EXISTS reading (user_id TEXT, comic_id TEXT, day TEXT, seconds REAL NOT NULL, pages INTEGER NOT NULL,
   PRIMARY KEY (user_id, comic_id, day));
-CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, created REAL NOT NULL, shared INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS collections (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, created REAL NOT NULL, shared INTEGER NOT NULL DEFAULT 0, library TEXT);
 CREATE TABLE IF NOT EXISTS collection_gaps (id INTEGER PRIMARY KEY, collection_id TEXT NOT NULL, position INTEGER NOT NULL,
   series TEXT NOT NULL, number TEXT NOT NULL, volume TEXT NOT NULL, year TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS collection_comics (collection_id TEXT, comic_id TEXT, position INTEGER NOT NULL,
@@ -129,7 +131,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 45    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 46    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -145,7 +147,7 @@ VERSION = 45    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 33: what a scan saw of a title, so that it is only read again when that changes
                 # 34: who may see how scans go. 35: which panel finder did a comic
                 # 36: an index. 37: contents that were made, by title, and where a password was right. 38: more admins
-                # 41: who changed what. 42: where the details of a title were looked up, and when. 43: magazines. 44: their columns. 45: pages that could not be read
+                # 41: who changed what. 42: where the details of a title were looked up, and when. 43: magazines. 44: their columns. 45: pages that could not be read. 46: the library of a collection
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -367,6 +369,7 @@ CREATE TABLE IF NOT EXISTS columns (fingerprint TEXT PRIMARY KEY, state TEXT NOT
 """
 # The pages of a file that could not be read, as [number, name], when its panels or its `columns` were found. No row: nobody looked yet
 TO_VERSION_45 = "CREATE TABLE IF NOT EXISTS damaged (fingerprint TEXT, columns INTEGER, pages TEXT NOT NULL, PRIMARY KEY (fingerprint, columns));"
+TO_VERSION_46 = "ALTER TABLE collections ADD COLUMN library TEXT;"      # none: its first title decides
 LISTING = Turns(1, 30, 20)     # several long lists at the same time take far longer than one after the other. Only some wait, as the threads they wait in are needed by all others
 MOST_FILTERS = 50
 MOST_BOOKMARKS, MOST_BOOKMARKS_IN_ALL = 2000, 50_000        # of one user, in one title and in all
@@ -459,17 +462,37 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40), (41, TO_VERSION_41), (42, TO_VERSION_42), (43, TO_VERSION_43), (44, TO_VERSION_44), (45, TO_VERSION_45))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40), (41, TO_VERSION_41), (42, TO_VERSION_42), (43, TO_VERSION_43), (44, TO_VERSION_44), (45, TO_VERSION_45), (46, TO_VERSION_46))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
             # executescript would end the transaction, so run the statements one by one
             for statement in filter(str.strip, script.split(";")):
                 db.execute(statement)
+            if old and before < 46:
+                self._split_collections(db)
             if old:     # version 19 stores names in one form
                 details.mend(db)
                 details.look_again(db)      # what changed here can come from the files
             db.execute(f"PRAGMA user_version={VERSION}")
+
+    @staticmethod
+    def _split_collections(db):
+        """Gives each collection the library of its titles. One with titles of several becomes one for each: that with the most keeps it, with its gaps."""
+        libraries = {r["id"]: r for r in db.execute("SELECT * FROM libraries")}
+        for one in db.execute("SELECT * FROM collections ORDER BY created, id").fetchall():
+            counted = Counter(r[0] for r in db.execute("SELECT c.library FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? ORDER BY l.position", (one["id"],)))
+            if not counted:
+                continue
+            first, *others = sorted(counted, key=lambda key: (key not in libraries or libraries[key]["removed"], -counted[key]))
+            db.execute("UPDATE collections SET library=? WHERE id=?", (first, one["id"]))
+            for library in others:
+                used = {alike(r[0]) for r in db.execute("SELECT name FROM collections WHERE user_id=? UNION ALL SELECT name FROM saved_filters WHERE user_id=?", (one["user_id"], one["user_id"]))}
+                ends = (f" ({libraries[library]['name'] if library in libraries else library}){f' {n}' if n > 1 else ''}"[-100:] for n in itertools.count(1))
+                name = next(name for end in ends if alike(name := one["name"][:100 - len(end)] + end) not in used)
+                key = uuid.uuid4().hex
+                db.execute("INSERT INTO collections (id, user_id, name, created, shared, library) VALUES (?,?,?,?,?,?)", (key, one["user_id"], name, one["created"], one["shared"], library))
+                db.execute("UPDATE collection_comics SET collection_id=? WHERE collection_id=? AND comic_id IN (SELECT id FROM comics WHERE library=?)", (key, one["id"], library))
 
     def _copy(self):
         """Keep the database as it was. Reads through its own connection, which sees nothing of the upgrade."""
@@ -1147,10 +1170,10 @@ class Store:
             if key and not now:
                 return None
             if not key and db.execute("SELECT count(*) FROM saved_filters WHERE user_id=?", (user_id,)).fetchone()[0] >= MOST_FILTERS:
-                raise ValueError(f"You have {MOST_FILTERS} saved filters. Delete one first")
+                raise ValueError(f"You have {MOST_FILTERS} collections that fill themselves. Delete one first")
             library = now["library"] if now else library
-            if name is not None and self._taken(db, "saved_filters", name, key, " WHERE user_id=? AND library=?", (user_id, library)):
-                raise ValueError("You already have a filter with that name")
+            if name is not None and self._name_used(db, user_id, name, library, key):
+                raise ValueError("There is already a collection with that name")
             if now:
                 db.execute("UPDATE saved_filters SET name=coalesce(?,name), home=coalesce(?,home), view=coalesce(?,view) WHERE id=?",
                            (name, home, view and json.dumps(view), key))
@@ -1259,21 +1282,22 @@ class Store:
     def collections(self, user, others=False):
         """This user's own. With `others` also those that others share, as far as this user may see what is in them, and never that there is more.
 
-        `owner` is the name of the one whose it is, or None for one's own. `gaps` are only told to the owner: `at` is how many titles come before it."""
+        `owner` is the name of the one whose it is, or None for one's own. `gaps` are only told to the owner: `at` is how many titles come before it.
+        `library` is None as long as none is decided. Titles that are in another one now are left out, and so are one's own of libraries one does not have."""
         allowed, values = rule(user)
         with self.db() as db:
-            found = {r["id"]: {"id": r["id"], "name": r["name"], "comics": [], "shared": bool(r["shared"]), "owner": None, "gaps": []}
-                     for r in db.execute("SELECT * FROM collections WHERE user_id=?", (user["id"],))}
+            found = {r["id"]: {"id": r["id"], "name": r["name"], "comics": [], "shared": bool(r["shared"]), "owner": None, "library": r["library"], "gaps": []}
+                     for r in db.execute("SELECT * FROM collections WHERE user_id=?", (user["id"],)) if r["library"] is None or self._has_library(db, user, r["library"])}
             mine = set(found)
             if others:
-                found |= {r["id"]: {"id": r["id"], "name": r["name"], "comics": [], "shared": True, "owner": r["owner"], "gaps": []}
+                found |= {r["id"]: {"id": r["id"], "name": r["name"], "comics": [], "shared": True, "owner": r["owner"], "library": r["library"], "gaps": []}
                           for r in db.execute("SELECT l.*, u.name AS owner FROM collections l JOIN users u ON u.id=l.user_id "
                                               "WHERE l.shared=1 AND l.user_id<>? AND (u.id=? OR u.admin=1 OR u.share=1)", (user["id"], ADMIN))}
             gaps = {}
             for r in db.execute("SELECT g.* FROM collection_gaps g JOIN collections l ON l.id=g.collection_id WHERE l.user_id=? ORDER BY g.position, g.id", (user["id"],)):
                 gaps.setdefault(r["collection_id"], []).append(r)
             for r in db.execute("SELECT l.collection_id, l.comic_id, l.position FROM collection_comics l "
-                                f"JOIN comics c ON c.id=l.comic_id WHERE l.collection_id IN (SELECT id FROM collections WHERE shared=1 OR user_id=?) AND {allowed} ORDER BY l.position", (user["id"], *values)):
+                                f"JOIN comics c ON c.id=l.comic_id JOIN collections o ON o.id=l.collection_id AND o.library=c.library WHERE (o.shared=1 OR o.user_id=?) AND {allowed} ORDER BY l.position", (user["id"], *values)):
                 if one := found.get(r[0]):
                     self._gaps(one, gaps.get(r[0]), r[2])
                     one["comics"].append(r[1])
@@ -1288,19 +1312,22 @@ class Store:
             gap = waiting.pop(0)
             one["gaps"].append({**{k: gap[k] for k in ("id", "series", "number", "volume", "year")}, "at": len(one["comics"])})
 
-    def import_collection(self, user, name, entries):
-        """Makes a collection of `entries`: a title each, or what a title that is not here is called. Returns its key, None if the name is taken, or False if the user cannot see a title."""
+    def import_collection(self, user, name, entries, library=None):
+        """Makes a collection of `entries`: a title each, or what a title that is not here is called. Returns its key, None if the name is taken, or False if the user cannot see a title, or it is of another library. Without one the first title decides."""
         allowed, values = rule(user)
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            if self._taken(db, "collections", name, None, " WHERE user_id=?", (user["id"],)):
+            first = next((e["comic"] for e in entries if e["comic"]), None)
+            if first and library is None:
+                library = (db.execute("SELECT library FROM comics WHERE id=?", (first,)).fetchone() or [None])[0]
+            if self._name_used(db, user["id"], name, library):
                 return None
             self._room(db, user["id"], sum(not e["comic"] and bool(e["series"]) for e in entries))
-            seen = {r[0] for r in db.execute(f"SELECT c.id FROM comics c WHERE {allowed}", values)}
+            seen = {r[0] for r in db.execute(f"SELECT c.id FROM comics c WHERE {allowed} AND c.library=?", (*values, library))}
             if not seen.issuperset(e["comic"] for e in entries if e["comic"]):
                 return False
             key = uuid.uuid4().hex
-            db.execute("INSERT INTO collections (id, user_id, name, created) VALUES (?,?,?,?)", (key, user["id"], name, time.time()))
+            db.execute("INSERT INTO collections (id, user_id, name, created, library) VALUES (?,?,?,?,?)", (key, user["id"], name, time.time(), library))
             for i, e in enumerate(entries):
                 if e["comic"]:
                     db.execute("INSERT OR IGNORE INTO collection_comics VALUES (?,?,?)", (key, e["comic"], i))
@@ -1324,19 +1351,28 @@ class Store:
         with self.db() as db:
             db.execute("DELETE FROM collection_gaps WHERE collection_id=? AND id=?", (key, gap))
 
-    def name_collection(self, user_id, name, key=None):
-        """Make a collection, or rename the one with this key. Returns its key, or None if the name is taken."""
+    def name_collection(self, user_id, name, key=None, library=None):
+        """Make a collection in this library, or rename the one with this key. Returns its key, or None if the name is taken."""
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            if self._taken(db, "collections", name, key, " WHERE user_id=?", (user_id,)):
+            if key:
+                library = db.execute("SELECT library FROM collections WHERE id=?", (key,)).fetchone()[0]
+            if self._name_used(db, user_id, name, library, key):
                 return None
             if key:
                 db.execute("UPDATE collections SET name=? WHERE id=?", (name, key))
                 return key
             self._room(db, user_id)
             key = uuid.uuid4().hex
-            db.execute("INSERT INTO collections (id, user_id, name, created) VALUES (?,?,?,?)", (key, user_id, name, time.time()))
+            db.execute("INSERT INTO collections (id, user_id, name, created, library) VALUES (?,?,?,?,?)", (key, user_id, name, time.time(), library))
             return key
+
+    @classmethod
+    def _name_used(cls, db, user_id, name, library, key=None):
+        """Whether another collection of this user in this library has the name, made by hand or filled by rules. Where no library is decided, one of any."""
+        here = "(SELECT id, name FROM collections WHERE user_id=:user AND (library IS NULL OR :library IS NULL OR library=:library) AND (library IS NULL OR library NOT IN (SELECT id FROM libraries WHERE removed=1)) " \
+               "UNION ALL SELECT id, name FROM saved_filters WHERE user_id=:user AND (:library IS NULL OR library=:library) AND library NOT IN (SELECT id FROM libraries WHERE removed=1))"
+        return cls._taken(db, here, name, key, values={"user": user_id, "library": library})
 
     @staticmethod
     def _taken(db, table, name, key, where="", values=()):
@@ -1347,9 +1383,16 @@ class Store:
         # Two from before may be alike already, which must not stop other changes to them. But they never get one name
         return any(other == name.casefold() for k, other in same.items() if k != key)
 
-    def has_collection(self, user_id, key):
+    def has_collection(self, user, key):
+        """Whether it is this user's own, and of a library they have."""
         with self.db() as db:
-            return bool(db.execute("SELECT 1 FROM collections WHERE id=? AND user_id=?", (key, user_id)).fetchone())
+            one = db.execute("SELECT library FROM collections WHERE id=? AND user_id=?", (key, user["id"])).fetchone()
+            return bool(one) and (one["library"] is None or self._has_library(db, user, one["library"]))
+
+    @staticmethod
+    def _has_library(db, user, key):
+        every = runs(user) or user["all_libraries"]
+        return bool(db.execute("SELECT 1 FROM libraries l WHERE id=? AND removed=0 AND (? OR EXISTS (SELECT 1 FROM user_libraries WHERE user_id=? AND library_id=l.id))", (key, bool(every), user["id"])).fetchone())
 
     def delete_collection(self, key):
         with self.db() as db:
@@ -1358,8 +1401,13 @@ class Store:
             db.execute("DELETE FROM collections WHERE id=?", (key,))
 
     def collect(self, key, comic_id, wanted):
+        """ValueError if this title is of another library. The first one decides which it is."""
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
             if wanted:
+                db.execute("UPDATE collections SET library=(SELECT library FROM comics WHERE id=?) WHERE id=? AND library IS NULL", (comic_id, key))
+                if not db.execute("SELECT 1 FROM collections o JOIN comics c ON c.library=o.library WHERE o.id=? AND c.id=?", (key, comic_id)).fetchone():
+                    raise ValueError("This collection is for titles of another library")
                 db.execute("INSERT OR IGNORE INTO collection_comics SELECT ?, ?, coalesce(max(position), 0)+1 FROM "
                            "(SELECT position FROM collection_comics WHERE collection_id=? UNION ALL SELECT position FROM collection_gaps WHERE collection_id=?)", (key, comic_id, key, key))
             else:
@@ -1667,6 +1715,8 @@ class Store:
                 if wanted in rules and folded(rules[wanted]) not in (key, wanted):
                     raise ValueError(name)
                 name = next((s for s in spelled if folded(s) == wanted), name)
+            if name:
+                names.genre_along(db, key, name)
             # What was changed to this genre goes along
             for k in [k for k, now in rules.items() if now and folded(now) == key]:
                 db.execute("UPDATE genre_rules SET name=? WHERE key=?", (name, k))

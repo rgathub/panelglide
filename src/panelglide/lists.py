@@ -4,6 +4,7 @@ Nobody has written down what is in such a file. This reads what ComicRack, Kavit
 a name, and for each issue its series, number, volume (the year the series began) and year."""
 import re
 from collections import defaultdict
+from itertools import groupby
 from xml.etree import ElementTree as ET
 
 from .access import rule
@@ -66,10 +67,10 @@ def _key(name):
 
 
 class Titles:
-    """What a user can see, by series and number."""
+    """What a user can see, by series and number. With a library, only its titles."""
 
-    def __init__(self, db, user):
-        allowed, values = rule(user)
+    def __init__(self, db, user, library=None):
+        allowed, values = rule(user, library)
         self.issues, self.alone, keys = defaultdict(list), defaultdict(list), {}
         self.known = {}     # a list can name the same one thousands of times
         for r in db.execute(f"SELECT c.id, c.title, c.series, c.series_index, c.year FROM comics c WHERE c.missing=0 AND {allowed} ORDER BY c.path", values):
@@ -112,22 +113,53 @@ class Titles:
         return "unsure" if options else "missing", options[:MAX_OPTIONS]
 
 
-def fill(store):
-    """Puts titles that came since into the gaps of the lists that wait for them."""
+def follow(store):
+    """A collection goes along when all its titles are in one other library now."""
     with store.db() as db:
-        owners = [r[0] for r in db.execute("SELECT DISTINCT l.user_id FROM collection_gaps g JOIN collections l ON l.id=g.collection_id")]
-    for owner in owners:
-        if not (user := store.user(owner)):
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("UPDATE collections AS o SET library=(SELECT min(c.library) FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=o.id AND c.missing<2) "
+                   "WHERE o.library IS NOT NULL AND (SELECT count(DISTINCT c.library)=1 AND min(c.library)<>o.library AND min(c.library) IN (SELECT id FROM libraries WHERE removed=0) "
+                   "FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=o.id AND c.missing<2)")
+
+
+def fill(store):
+    """Puts titles that came since into the gaps of the lists that wait for them, each from the library of its list."""
+    follow(store)
+    with store.db() as db:
+        waiting = db.execute("SELECT DISTINCT o.id, o.user_id, o.library FROM collections o JOIN collection_gaps g ON g.collection_id=o.id ORDER BY o.user_id").fetchall()
+    for owner, theirs in groupby(waiting, key=lambda one: one["user_id"]):
+        if user := store.user(owner):
+            _fill(store, user, theirs)
+
+
+def _fill(store, user, waiting):
+    known = {}
+
+    def titles(library):
+        if library not in known:
+            with store.db() as db:
+                known[library] = Titles(db, user, library)
+        return known[library]
+
+    for one in waiting:
+        with store.db() as db:
+            gaps = db.execute("SELECT * FROM collection_gaps WHERE collection_id=? ORDER BY position, id", (one["id"],)).fetchall()
+            library = one["library"]
+            if library is None:     # the first that is surely found decides
+                first = next((ids[0] for g in gaps for state, ids in [titles(None).find(g)] if state == "sure"), None)
+                library = first and db.execute("SELECT library FROM comics WHERE id=?", (first,)).fetchone()[0]
+                if not library:
+                    continue
+        found = [(g["id"], ids[0]) for g in gaps for state, ids in [titles(library).find(g)] if state == "sure"]
+        if not found:
             continue
         with store.db() as db:
-            titles = Titles(db, user)
-            gaps = db.execute("SELECT g.* FROM collection_gaps g JOIN collections l ON l.id=g.collection_id WHERE l.user_id=?", (owner,)).fetchall()
-            found = [(g, ids[0]) for g in gaps for state, ids in [titles.find(g)] if state == "sure"]
-            if not found:
-                continue
             db.execute("BEGIN IMMEDIATE")
+            db.execute("UPDATE collections SET library=? WHERE id=? AND library IS NULL", (library, one["id"]))
+            if not db.execute("SELECT 1 FROM collections WHERE id=? AND library=?", (one["id"], library)).fetchone():      # it was decided otherwise meanwhile
+                continue
             for gap, comic_id in found:
-                if not (gap := db.execute("SELECT * FROM collection_gaps WHERE id=?", (gap["id"],)).fetchone()):      # the list can have been changed meanwhile
+                if not (gap := db.execute("SELECT * FROM collection_gaps WHERE id=?", (gap,)).fetchone()):      # the list can have been changed meanwhile
                     continue
                 db.execute("DELETE FROM collection_gaps WHERE id=?", (gap["id"],))
                 db.execute("INSERT OR IGNORE INTO collection_comics VALUES (?,?,?)", (gap["collection_id"], comic_id, gap["position"]))

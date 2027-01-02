@@ -1561,6 +1561,16 @@
               }
             }
           },
+          "404": {
+            "description": "There is no such library",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "409": {
             "description": "There is one with this name, or there are too many",
             "content": {
@@ -1820,6 +1830,16 @@
           },
           "404": {
             "description": "There is none, or this user may not see it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The collection is for comics of another library",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8134,6 +8154,18 @@
             ],
             "title": "Owner",
             "description": "The name of whose it is. Null for this user's own"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library",
+            "description": "The id of the library that all its comics are of. Null as long as none is decided"
           }
         },
         "type": "object",
@@ -8142,7 +8174,8 @@
           "name",
           "comics",
           "shared",
-          "owner"
+          "owner",
+          "library"
         ],
         "title": "Collection"
       },
@@ -9715,6 +9748,19 @@
             "maxLength": 100,
             "minLength": 1,
             "title": "Name"
+          },
+          "library": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library",
+            "description": "The id of the library it is for. Without one, the first comic decides"
           }
         },
         "type": "object",
