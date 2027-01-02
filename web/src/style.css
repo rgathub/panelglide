@@ -227,7 +227,7 @@ dt:has(+ dd .choose) { align-self: center; }  dt:has(+ dd .rate) { line-height: 
 .holder { position: relative; isolation: isolate; min-width: 0; -webkit-touch-callout: none; }
 .row .holder { flex: none; }
 /* `--under` is the text below the cover. A low cover has room above it for the buttons */
-.holder { --under: 0px; } .holder:has(small) { --under: 46px; } .grid.grouped .holder:has(small) { --under: 71px; } [data-shelves="wood"] .grid.grid .holder.holder { --under: var(--face); }
+.holder { --under: 0px; } .holder:has(small) { --under: 46px; } .grid:is(.wide, .grouped) .holder:has(small) { --under: 71px; } [data-shelves="wood"] .grid.grid .holder.holder { --under: var(--face); }
 .holder.one { display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(92px + var(--under)); }
 .grid .holder.one { width: var(--cover); }
 .selecting-it { cursor: pointer; user-select: none; }
@@ -961,7 +961,7 @@ body.windowed { overflow: hidden; }
 
 /* More like this */
 .alike { margin: 0 40px; padding: 20px 0; border-top: 1px solid var(--ledge); } .alike h2 { margin: 0 0 14px; font-size: 18px; }
-.alike > div { display: flex; align-items: flex-start; gap: 20px; padding: 4px 4px 14px; overflow-x: auto; } .alike .card { flex: none; width: var(--cover); }
+.alike-row { display: flex; align-items: flex-start; gap: 20px; padding: 4px 4px 14px; overflow-x: auto; } .alike-row .holder { flex: none; width: var(--cover); }
 @media (max-width: 720px) { .alike { margin: 0 var(--side); } }
 
 /* Files to take along */

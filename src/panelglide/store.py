@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS comics (
 CREATE TABLE IF NOT EXISTS magazines (fingerprint TEXT PRIMARY KEY, comic_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS columns (fingerprint TEXT PRIMARY KEY, state TEXT NOT NULL, asked INTEGER NOT NULL DEFAULT 0, priority REAL NOT NULL DEFAULT 0,
   attempts INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', pages_done INTEGER NOT NULL DEFAULT 0, page_count INTEGER NOT NULL DEFAULT 0, finder TEXT);
+CREATE TABLE IF NOT EXISTS damaged (fingerprint TEXT, columns INTEGER, pages TEXT NOT NULL, PRIMARY KEY (fingerprint, columns));
 CREATE INDEX IF NOT EXISTS queue ON comics (state, missing, priority);
 CREATE INDEX IF NOT EXISTS same_file ON comics (size, fingerprint);
 CREATE INDEX IF NOT EXISTS shelved ON comics (library, missing, kind, state);
@@ -128,7 +129,7 @@ INSERT INTO libraries (id, name, folder, removed) VALUES ('main', 'Comics', '', 
 ASKED = "EXISTS (SELECT 1 FROM settings WHERE key='asked:' || c.id)"
 LATER = "EXISTS (SELECT 1 FROM settings WHERE key='later:' || c.id)"
 ANSWERED = "DELETE FROM settings WHERE (key LIKE 'asked:%' OR key LIKE 'later:%') AND substr(key, 7) IN (SELECT id FROM comics WHERE state IN ('done','failed'))"
-VERSION = 44    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
+VERSION = 45    # 1: places by panel, details, reading time. 2: collections. 3: every time a comic was finished.
                 # 4: users, tags and libraries. 5: corrected details. 6: the whole page after its panels. 7: uploads.
                 # 8: which comics were uploaded. 9: each folder in the mount is a library. 10: ComicInfo.xml details.
                 # 11: what each creator did, from ComicInfo.xml. 12: the files uploaded beside a comic.
@@ -144,7 +145,7 @@ VERSION = 44    # 1: places by panel, details, reading time. 2: collections. 3: 
                 # 33: what a scan saw of a title, so that it is only read again when that changes
                 # 34: who may see how scans go. 35: which panel finder did a comic
                 # 36: an index. 37: contents that were made, by title, and where a password was right. 38: more admins
-                # 41: who changed what. 42: where the details of a title were looked up, and when. 43: magazines. 44: their columns
+                # 41: who changed what. 42: where the details of a title were looked up, and when. 43: magazines. 44: their columns. 45: pages that could not be read
 TO_VERSION_1 = """
 ALTER TABLE comics ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE comics ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
@@ -364,6 +365,8 @@ TO_VERSION_44 = """ALTER TABLE libraries ADD COLUMN guided INTEGER NOT NULL DEFA
 CREATE TABLE IF NOT EXISTS columns (fingerprint TEXT PRIMARY KEY, state TEXT NOT NULL, asked INTEGER NOT NULL DEFAULT 0, priority REAL NOT NULL DEFAULT 0,
   attempts INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', pages_done INTEGER NOT NULL DEFAULT 0, page_count INTEGER NOT NULL DEFAULT 0, finder TEXT);
 """
+# The pages of a file that could not be read, as [number, name], when its panels or its `columns` were found. No row: nobody looked yet
+TO_VERSION_45 = "CREATE TABLE IF NOT EXISTS damaged (fingerprint TEXT, columns INTEGER, pages TEXT NOT NULL, PRIMARY KEY (fingerprint, columns));"
 LISTING = Turns(1, 30, 20)     # several long lists at the same time take far longer than one after the other. Only some wait, as the threads they wait in are needed by all others
 MOST_FILTERS = 50
 MOST_BOOKMARKS, MOST_BOOKMARKS_IN_ALL = 2000, 50_000        # of one user, in one title and in all
@@ -383,6 +386,11 @@ NOT_UNREAD_SINCE = "WHERE NOT EXISTS (SELECT 1 FROM unread WHERE user_id=? AND c
 def _split(sure, asked):
     """Whether a page that the finder is this `sure` of is split in a library that asks for so many percent."""
     return sure * 100 >= asked
+
+
+def _damaged(pages):
+    """Those that could not be read have no size."""
+    return json.dumps([[n, page["name"]] for n, page in enumerate(pages, 1) if not page["width"]], ensure_ascii=False)
 
 
 def _asked(chosen, finder):
@@ -451,7 +459,7 @@ class Store:
                 old = True
                 later = ((5, TO_VERSION_5), (6, TO_VERSION_6), (7, TO_VERSION_7), (8, TO_VERSION_8), (9, TO_VERSION_9),
                          (10, TO_VERSION_10), (11, TO_VERSION_11), (12, TO_VERSION_12), (13, TO_VERSION_13), (14, TO_VERSION_14),
-                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40), (41, TO_VERSION_41), (42, TO_VERSION_42), (43, TO_VERSION_43), (44, TO_VERSION_44))
+                         (15, TO_VERSION_15), (16, TO_VERSION_16), (17, TO_VERSION_17), (18, TO_VERSION_18), (20, TO_VERSION_20), (21, TO_VERSION_21), (22, TO_VERSION_22), (23, TO_VERSION_23), (24, TO_VERSION_24), (25, TO_VERSION_25), (26, TO_VERSION_26), (27, TO_VERSION_27), (28, TO_VERSION_28), (29, TO_VERSION_29), (30, TO_VERSION_30), (31, TO_VERSION_31), (32, TO_VERSION_32), (33, TO_VERSION_33), (34, TO_VERSION_34), (35, TO_VERSION_35), (36, TO_VERSION_36), (37, TO_VERSION_37), (38, TO_VERSION_38), (39, TO_VERSION_39), (40, TO_VERSION_40), (41, TO_VERSION_41), (42, TO_VERSION_42), (43, TO_VERSION_43), (44, TO_VERSION_44), (45, TO_VERSION_45))
                 script = "".join(change for version, change in later if before < version) if before > 3 else "".join((
                                   TO_VERSION_1 if before < 1 else "", TO_VERSION_3 if before < 3 else "",
                                   BEFORE_VERSION_4, SCHEMA, AFTER_VERSION_4, TO_VERSION_9, TO_VERSION_10, TO_VERSION_11, TO_VERSION_12, SWITCHES))
@@ -620,6 +628,7 @@ class Store:
             self.write_json(self.panels / f"{comic['id']}.json", {**saved, "pages": [given.get(p["name"], p) for p in saved["pages"]]})
             db.execute("UPDATE comics SET state='done', attempts=0, error=?, pages_done=page_count, unsure_pages=?, splits=? WHERE id=?",
                        (error, *self._unsure(comic["id"]), comic["id"]))
+            self._keep_damaged(db, comic["fingerprint"], self.read_panels(comic["id"])["pages"])
             db.execute(ANSWERED)
             self.drop_given(comic["id"])
         return True
@@ -670,6 +679,7 @@ class Store:
             self.write_json(self.panels / f"{comic['id']}.json", result)
             db.execute("UPDATE comics SET state='done', attempts=0, page_count=?, pages_done=?, unsure_pages=?, splits=?, finder=?, processed=? WHERE id=?",
                        (len(pages), len(pages), *self._unsure(comic["id"]), result.get("detector"), time.time(), comic["id"]))
+            self._keep_damaged(db, comic["fingerprint"], pages)
             db.execute(ANSWERED)
             self.drop_given(comic["id"])
         return True
@@ -762,6 +772,7 @@ class Store:
         with self.db() as db:
             db.execute("UPDATE columns SET state='done', asked=0, attempts=0, priority=0, error='', pages_done=?, page_count=?, finder=? WHERE fingerprint=?",
                        (count, count, result["finder"], comic["fingerprint"]))
+            self._keep_damaged(db, comic["fingerprint"], result["pages"], columns=True)
 
     def fail_columns(self, comic, error):
         """It is not tried again until somebody asks. Columns from before stay."""
@@ -818,6 +829,53 @@ class Store:
                 flow, boxes = "panels", page["panels"]
             return {"name": page["name"], "width": page["width"], "height": page["height"], "mode": "full", "panels": [], "flow": flow, "boxes": boxes}
         return [shown(page) for page in saved]
+
+    # --- pages that could not be read ---
+
+    @staticmethod
+    def _keep_damaged(db, fingerprint, pages, columns=False):
+        db.execute("INSERT OR REPLACE INTO damaged VALUES (?,?,?)", (fingerprint, columns, _damaged(pages)))
+
+    def know_damaged(self):
+        """Looks in what was found before versions kept which pages could not be read. Takes a while for a large library, but only once."""
+        with self.db() as db:
+            old = [(r, False) for r in db.execute("SELECT id, fingerprint FROM comics c WHERE kind='comic' AND state='done' AND missing=0 "
+                                                  "AND NOT EXISTS (SELECT 1 FROM damaged d WHERE d.fingerprint=c.fingerprint AND d.columns=0)")]
+            old += [(r, True) for r in db.execute("SELECT fingerprint FROM columns k WHERE state='done' "
+                                                  "AND NOT EXISTS (SELECT 1 FROM damaged d WHERE d.fingerprint=k.fingerprint AND d.columns=1)")]
+        for i in range(0, len(old), 200):
+            found = [(r["fingerprint"], columns, self._found_damaged(r, columns)) for r, columns in old[i:i + 200]]
+            with self.db() as db:       # one that was done meanwhile knows better
+                db.executemany("INSERT OR IGNORE INTO damaged VALUES (?,?,?)", [one for one in found if one[2] is not None])
+
+    def _found_damaged(self, row, columns):
+        """None if that cannot be told now, so that the next scan looks again."""
+        try:
+            found = json.loads(self._columns_file(row).read_text("utf-8")) if columns else self.read_panels(row["id"])
+            # Panels from before 1.4 say nothing of a fingerprint. As the title is done, they are of its file, see `_mark_file`
+            if not columns and found["comic"].get("fingerprint", row["fingerprint"]) != row["fingerprint"]:
+                return None
+            return _damaged(found["pages"])
+        except FileNotFoundError:
+            return "[]"
+        except OSError:
+            return None
+        except (ValueError, KeyError, TypeError):      # there is nothing in it, or it is broken
+            return "[]"
+
+    def damaged(self, library=None):
+        """The pages that could not be read, as [number, name], by title. Of a magazine those from finding its columns, if that was done."""
+        with self.db() as db:
+            rows = db.execute("SELECT c.id, CASE WHEN c.magazine=1 THEN coalesce(k.pages, p.pages) ELSE p.pages END AS pages FROM comics c "
+                              "LEFT JOIN damaged p ON p.fingerprint=c.fingerprint AND p.columns=0 LEFT JOIN damaged k ON k.fingerprint=c.fingerprint AND k.columns=1 "
+                              "WHERE c.kind='comic' AND (c.library=? OR ? IS NULL)", (library, library)).fetchall()
+        return {key: json.loads(pages) for key, pages in rows if pages and pages != "[]"}
+
+    def without_columns(self, library=None):
+        """Why the columns of a magazine were not found, by title. Not of one that still has those from before."""
+        with self.db() as db:
+            return dict(db.execute("SELECT c.id, k.error FROM comics c JOIN columns k ON k.fingerprint=c.fingerprint "
+                                   "WHERE c.magazine=1 AND k.state='failed' AND k.finder IS NULL AND (c.library=? OR ? IS NULL)", (library, library)).fetchall())
 
     def _columns_file(self, comic):
         return self.column_files / f"{comic['fingerprint']}.json"
@@ -1863,6 +1921,7 @@ class Store:
             self.drop_given(key)
             db.execute("UPDATE comics SET state='done', attempts=0, error='', page_count=?, pages_done=?, unsure_pages=?, splits=?, finder=?, processed=? WHERE id=?",
                        (len(pages), len(pages), *self._unsure(key), plan["finder"], time.time(), key))
+            self._keep_damaged(db, comic["fingerprint"], pages)
             db.execute(ANSWERED)
             return True
 

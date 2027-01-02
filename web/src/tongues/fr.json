@@ -1916,5 +1916,13 @@
   "Waiting to find panels.": "En attente de la détection des cases.",
   "Waiting to find columns.": "En attente de la détection des colonnes.",
   "Full screen": "Plein écran",
-  "Full screen on or off": "Activer ou désactiver le plein écran"
+  "Full screen on or off": "Activer ou désactiver le plein écran",
+  "Pages that could not be read": "Pages illisibles",
+  "These pages are damaged, or larger than the limit in Settings, Libraries. The rest of each title is fine. To repair one, replace its file with a better copy.": "Ces pages sont endommagées ou dépassent la limite fixée dans Réglages, Bibliothèques. Le reste de chaque titre est intact. Pour en réparer un, remplacez son fichier par une meilleure copie.",
+  "Magazines without columns": "Magazines sans colonnes",
+  "Their columns could not be found, so they open in page width.": "Leurs colonnes n’ont pas pu être détectées : ils s’ouvrent donc en largeur de page.",
+  "Page {{number}}: {{name}}": "Page {{number}} : {{name}}",
+  "Show {{count}} more pages_one": "Afficher {{count}} page de plus",
+  "Show {{count}} more pages_many": "Afficher {{count}} de pages de plus",
+  "Show {{count}} more pages_other": "Afficher {{count}} pages de plus"
 }
