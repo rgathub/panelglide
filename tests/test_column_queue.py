@@ -200,6 +200,7 @@ def test_the_switches_are_off_after_an_upgrade(tmp_path):
     with Store(tmp_path).db() as db:
         db.execute("ALTER TABLE libraries DROP COLUMN guided")
         db.execute("DROP TABLE columns")
+        db.execute("ALTER TABLE collections DROP COLUMN library")
         db.execute("PRAGMA user_version=43")
     store = Store(tmp_path)
     with store.db() as db:

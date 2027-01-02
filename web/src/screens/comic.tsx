@@ -206,7 +206,7 @@ export function ComicPage({ id }: { id: string }) {
           </MenuWindow>
         )}
         <div class="pickers">
-          <Collect comics={[c.id]} />
+          <Collect comics={[c.id]} library={c.library} />
           {me.admin && <TagPicker comics={[c]} onChange={reload} />}
           {me.admin && <AgePicker comics={[c]} onChange={reload} />}
           {me.admin && !c.missing && !deleting && <button class="button" ref={remover} onClick={() => setDeleting(true)}>{t("Delete")}</button>}

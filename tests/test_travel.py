@@ -118,11 +118,12 @@ def test_the_upgrade_from_27(store):
         db.execute("ALTER TABLE collections DROP COLUMN shared")
         db.execute("ALTER TABLE comics DROP COLUMN magazine")
         db.execute("ALTER TABLE libraries DROP COLUMN guided")
+        db.execute("ALTER TABLE collections DROP COLUMN library")
         db.execute("PRAGMA user_version=27")
         before = db.execute("SELECT count(*) FROM comics").fetchone()[0]
     again = Store(store.data)
     with again.db() as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 45 and db.execute("SELECT count(*) FROM comics").fetchone()[0] == before
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 46 and db.execute("SELECT count(*) FROM comics").fetchone()[0] == before
     again.save_settings("admin", SETTINGS)
     assert again.own_settings("admin") == SETTINGS
-    assert sqlite3.connect(store.data / "panelglide-before-v45.db").execute("PRAGMA user_version").fetchone()[0] == 27
+    assert sqlite3.connect(store.data / "panelglide-before-v46.db").execute("PRAGMA user_version").fetchone()[0] == 27

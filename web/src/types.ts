@@ -120,7 +120,7 @@ export type InTrash = { titles: { key: string; title: string; library: string; s
 /** A title of a reading list that is not in the library. `at`: how many titles come before it. */
 export type Gap = { id: number; series: string; number: string; volume: string; year: string; at: number };
 /** `owner`: whose it is, or null for one's own. `gaps` are only told to the owner. */
-export type Collection = { id: string; name: string; comics: string[]; shared: boolean; owner: string | null; gaps: Gap[] };
+export type Collection = { id: string; name: string; comics: string[]; shared: boolean; owner: string | null; /** The one all its titles are of. None as long as no title decided it. */ library: string | null; gaps: Gap[] };
 /** A reading list from a file. `comics`: the titles each entry can be, the most likely first. */
 export type ReadList = { name: string; entries: { series: string; number: string; volume: string; year: string; state: "sure" | "unsure" | "missing"; comics: string[] }[] };
 /** What a file with panels of another PanelGlide is for. */

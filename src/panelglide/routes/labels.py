@@ -7,7 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from .. import audit, lists
 from ..accounts import runs
 from ..answers import attached, received, saved
-from ..bodies import ChangedFilter, Collection, Genre, GenreName, Imported, Named, NewName, OldName, Rating, SavedFilter, Stars, Tagging
+from ..bodies import ChangedFilter, Collection, Genre, GenreName, Imported, Named, NewCollection, NewName, OldName, Rating, SavedFilter, Stars, Tagging
 
 
 def name_genre(store, genre, name):
@@ -138,7 +138,7 @@ def add(app, parts):
         undo_name(store, scanner, kind, body)
 
     def collection(collection_id: str, me=Depends(user)):
-        if not store.has_collection(me["id"], collection_id):
+        if not store.has_collection(me, collection_id):
             raise HTTPException(404, "No such collection")
         return collection_id
 
@@ -148,21 +148,28 @@ def add(app, parts):
         except ValueError as e:
             raise HTTPException(409, str(e)) from e
 
+    def had(library, me):
+        """This library, if the user has it. None stays none."""
+        if library is not None and library not in {one["id"] for one in store.libraries(me)}:
+            raise HTTPException(404, "No such library")
+        return library
+
     @app.get("/api/collections")
     def collections(me=Depends(user)):
         """This user's own, then those that others share."""
         return store.collections(me, others=True)
 
     @app.post("/api/collections/read")
-    async def read_list(request: Request, me=Depends(user)):
+    async def read_list(request: Request, library: str | None = None, me=Depends(user)):
         """What is in this .cbl file, and which titles that is. Nothing is saved."""
         data = await received(request, lists.MAX_FILE, "This file is larger than 5 MB")
         me = await run_in_threadpool(parts.still, request, user)       # it can have taken long to arrive
 
         def found():
+            had(library, me)
             name, entries = lists.read(data)
             with store.db() as db:
-                titles = lists.Titles(db, me)
+                titles = lists.Titles(db, me, library)
             return {"name": name, "entries": [{**e, "state": state, "comics": ids} for e in entries for state, ids in [titles.find(e)]]}
         try:
             return await run_in_threadpool(found)
@@ -171,7 +178,7 @@ def add(app, parts):
 
     @app.post("/api/collections/import")
     def import_list(body: Imported, me=Depends(user)):
-        key = collected(lambda: store.import_collection(me, body.name, [e.model_dump() for e in body.entries]))
+        key = collected(lambda: store.import_collection(me, body.name, [e.model_dump() for e in body.entries], had(body.library, me)))
         if key is False:
             raise HTTPException(404, "One of these comics is not available any more, so nothing was saved")
         return {"id": saved(key, "collection")}
@@ -188,8 +195,8 @@ def add(app, parts):
         store.remove_gap(key, gap)
 
     @app.post("/api/collections")
-    def add_collection(body: Named, me=Depends(user)):
-        return {"id": saved(collected(lambda: store.name_collection(me["id"], body.name)), "collection")}
+    def add_collection(body: NewCollection, me=Depends(user)):
+        return {"id": saved(collected(lambda: store.name_collection(me["id"], body.name, library=had(body.library, me))), "collection")}
 
     @app.put("/api/collections/{collection_id}", status_code=204)
     def change_collection(body: Collection, key=Depends(collection), me=Depends(user)):
@@ -208,7 +215,7 @@ def add(app, parts):
 
     @app.put("/api/collections/{collection_id}/comics/{comic_id}", status_code=204, dependencies=private)
     def collect(key=Depends(collection), comic=Depends(wanted)):
-        store.collect(key, comic["id"], True)
+        collected(lambda: store.collect(key, comic["id"], True))
 
     @app.delete("/api/collections/{collection_id}/comics/{comic_id}", status_code=204, dependencies=private)
     def uncollect(key=Depends(collection), comic=Depends(wanted)):

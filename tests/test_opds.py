@@ -249,3 +249,14 @@ def test_a_library_has_no_empty_lists(reader, store):
         db.execute("DELETE FROM comic_authors")
     names = reader.names("/opds/libraries/main")
     assert names == ["Titles", "Recently added"]
+
+
+def test_two_collections_of_one_name(reader, signed, store, library):
+    make_comic(library.parent / "books" / "Novel.cbz", colour=77)
+    books = store.name_library("Books", folder="books")
+    scan(store, library.parent, books)
+    ids = {name: r["id"] for name, r in rows(store).items()}
+    for name, where, title in (("Mine", "main", "Other Vol. 3"), ("mine", books, "Novel"), ("Alone", books, "Novel")):
+        key = signed.post("/api/collections", json={"name": name, "library": where}).json()["id"]
+        assert signed.put(f"/api/collections/{key}/comics/{ids[title]}").status_code == 204
+    assert sorted(reader.names(reader.follow("/opds", "Collections"))) == ["Alone", "Mine (Comics)", "mine (Books)"]
