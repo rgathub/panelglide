@@ -53,7 +53,7 @@ export const shelfOf = (list: Comic[], view: SavedFilter["view"], admin: boolean
 export type Offer = { kind: "publisher" | "genre"; value: string; count: number };
 const ENOUGH = 10, OFFERS = 6;
 /** What its collection is called. */
-export const nameOf = (value: string) => value.slice(0, 100);
+export const nameOf = (value: string) => value.trim().replace(/\s+/g, " ").slice(0, 100).trim();
 /** Collections to make with one click: the largest publishers and genres, as many of each where there are.
  * Not what there is already, by the rules of those that fill themselves and the names of all. */
 export function offers(list: Comic[], rules: SavedFilter["view"][] = [], names: string[] = []): Offer[] {

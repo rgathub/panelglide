@@ -139,5 +139,6 @@ test("what is there already is not offered, and the next largest comes in its pl
   expect(values([view([by("genre", "a")])], [])).toBe("BCDEFG");       // whatever its name is
   expect(values([], ["b"])).toBe("ACDEFG");       // a name can be used once
   expect(values([view([by("genre", "A"), by("show", "unread")]), view([by("publisher", "B")])], ["C and more"])).toBe("ABCDEF");
+  expect(offers(some(10, "Science  Fiction"), [], ["Science Fiction"])).toEqual([]);      // the server makes one space of it
   expect(values("ABCDEFGH".split("").map((g) => view([by("genre", g)])), [])).toBe("");
 });
