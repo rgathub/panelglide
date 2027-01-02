@@ -114,9 +114,10 @@ class Titles:
 
 
 def follow(store):
-    """A collection goes along when all its titles are in one other library now."""
+    """A collection goes along when all its titles are in one other library now, or when its own was removed and they are found elsewhere."""
     with store.db() as db:
         db.execute("BEGIN IMMEDIATE")
+        store.leave_removed(db)
         db.execute("UPDATE collections AS o SET library=(SELECT min(c.library) FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=o.id AND c.missing<2) "
                    "WHERE o.library IS NOT NULL AND (SELECT count(DISTINCT c.library)=1 AND min(c.library)<>o.library AND min(c.library) IN (SELECT id FROM libraries WHERE removed=0) "
                    "FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=o.id AND c.missing<2)")

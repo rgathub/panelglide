@@ -9,7 +9,6 @@ import threading
 import time
 import uuid
 import zlib
-from collections import Counter
 from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
@@ -479,20 +478,42 @@ class Store:
     @staticmethod
     def _split_collections(db):
         """Gives each collection the library of its titles. One with titles of several becomes one for each: that with the most keeps it, with its gaps."""
-        libraries = {r["id"]: r for r in db.execute("SELECT * FROM libraries")}
         for one in db.execute("SELECT * FROM collections ORDER BY created, id").fetchall():
-            counted = Counter(r[0] for r in db.execute("SELECT c.library FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? ORDER BY l.position", (one["id"],)))
-            if not counted:
-                continue
-            first, *others = sorted(counted, key=lambda key: (key not in libraries or libraries[key]["removed"], -counted[key]))
-            db.execute("UPDATE collections SET library=? WHERE id=?", (first, one["id"]))
-            for library in others:
-                used = {alike(r[0]) for r in db.execute("SELECT name FROM collections WHERE user_id=? UNION ALL SELECT name FROM saved_filters WHERE user_id=?", (one["user_id"], one["user_id"]))}
-                ends = (f" ({libraries[library]['name'] if library in libraries else library}){f' {n}' if n > 1 else ''}"[-100:] for n in itertools.count(1))
-                name = next(name for end in ends if alike(name := one["name"][:100 - len(end)] + end) not in used)
-                key = uuid.uuid4().hex
-                db.execute("INSERT INTO collections (id, user_id, name, created, shared, library) VALUES (?,?,?,?,?,?)", (key, one["user_id"], name, one["created"], one["shared"], library))
-                db.execute("UPDATE collection_comics SET collection_id=? WHERE collection_id=? AND comic_id IN (SELECT id FROM comics WHERE library=?)", (key, one["id"], library))
+            by_library = {}
+            for r in db.execute("SELECT c.id, c.library FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? ORDER BY l.position", (one["id"],)):
+                by_library.setdefault(r["library"], []).append(r["id"])
+            if by_library:
+                Store._divide(db, one, by_library)
+
+    @staticmethod
+    def leave_removed(db):
+        """A collection whose library was removed goes where its titles are found now, such as after its folder got another name or was divided into several.
+
+        Not while most of them still wait in the removed one, which can come back. Those that were missing already do not count, and stay with the most."""
+        rows = db.execute("SELECT o.id AS collection, c.id, c.library, c.missing, x.removed FROM collections o JOIN libraries lost ON lost.id=o.library AND lost.removed=1 "
+                          "JOIN collection_comics l ON l.collection_id=o.id JOIN comics c ON c.id=l.comic_id JOIN libraries x ON x.id=c.library WHERE c.missing<2 ORDER BY o.id, l.position").fetchall()
+        for key, titles in itertools.groupby(rows, key=lambda r: r["collection"]):
+            by_library, found = {}, 0
+            for r in titles:
+                if not (r["removed"] and r["missing"]):
+                    by_library.setdefault(r["library"], []).append(r["id"])
+                    found += -1 if r["removed"] else 1
+            if found > 0:
+                Store._divide(db, db.execute("SELECT * FROM collections WHERE id=?", (key,)).fetchone(), by_library)
+
+    @staticmethod
+    def _divide(db, one, by_library):
+        """Gives this collection the library with the most of these titles, one that is there if it can be, and makes another one of it for each other library."""
+        libraries = {r["id"]: r for r in db.execute("SELECT * FROM libraries")}
+        first, *others = sorted(by_library, key=lambda key: (key not in libraries or libraries[key]["removed"], -len(by_library[key])))
+        db.execute("UPDATE collections SET library=? WHERE id=?", (first, one["id"]))
+        for library in others:
+            used = {alike(r[0]) for r in db.execute("SELECT name FROM collections WHERE user_id=? UNION ALL SELECT name FROM saved_filters WHERE user_id=?", (one["user_id"], one["user_id"]))}
+            ends = (f" ({libraries[library]['name'] if library in libraries else library}){f' {n}' if n > 1 else ''}"[-100:] for n in itertools.count(1))
+            name = next(name for end in ends if alike(name := one["name"][:100 - len(end)] + end) not in used)
+            key = uuid.uuid4().hex
+            db.execute("INSERT INTO collections (id, user_id, name, created, shared, library) VALUES (?,?,?,?,?,?)", (key, one["user_id"], name, one["created"], one["shared"], library))
+            db.executemany("UPDATE collection_comics SET collection_id=? WHERE collection_id=? AND comic_id=?", [(key, one["id"], comic) for comic in by_library[library]])
 
     def _copy(self):
         """Keep the database as it was. Reads through its own connection, which sees nothing of the upgrade."""
@@ -1172,7 +1193,7 @@ class Store:
             if not key and db.execute("SELECT count(*) FROM saved_filters WHERE user_id=?", (user_id,)).fetchone()[0] >= MOST_FILTERS:
                 raise ValueError(f"You have {MOST_FILTERS} collections that fill themselves. Delete one first")
             library = now["library"] if now else library
-            if name is not None and self._name_used(db, user_id, name, library, key):
+            if name is not None and not (now and name == now["name"]) and self._name_used(db, user_id, name, library, key):
                 raise ValueError("There is already a collection with that name")
             if now:
                 db.execute("UPDATE saved_filters SET name=coalesce(?,name), home=coalesce(?,home), view=coalesce(?,view) WHERE id=?",
@@ -1356,7 +1377,9 @@ class Store:
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if key:
-                library = db.execute("SELECT library FROM collections WHERE id=?", (key,)).fetchone()[0]
+                now, library = db.execute("SELECT name, library FROM collections WHERE id=?", (key,)).fetchone()
+                if name == now:     # also if another one has it, from before names had to differ
+                    return key
             if self._name_used(db, user_id, name, library, key):
                 return None
             if key:
@@ -1369,10 +1392,12 @@ class Store:
 
     @classmethod
     def _name_used(cls, db, user_id, name, library, key=None):
-        """Whether another collection of this user in this library has the name, made by hand or filled by rules. Where no library is decided, one of any."""
-        here = "(SELECT id, name FROM collections WHERE user_id=:user AND (library IS NULL OR :library IS NULL OR library=:library) AND (library IS NULL OR library NOT IN (SELECT id FROM libraries WHERE removed=1)) " \
-               "UNION ALL SELECT id, name FROM saved_filters WHERE user_id=:user AND (:library IS NULL OR library=:library) AND library NOT IN (SELECT id FROM libraries WHERE removed=1))"
-        return cls._taken(db, here, name, key, values={"user": user_id, "library": library})
+        """Whether another collection of this user in this library has the name, made by hand or filled by rules. Where no library is decided, one of any that the user has."""
+        user = db.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        had = "library IN (SELECT id FROM libraries WHERE removed=0 AND (:every OR id IN (SELECT library_id FROM user_libraries WHERE user_id=:user)))"
+        here = "(SELECT id, name FROM collections WHERE user_id=:user AND (library IS NULL OR :library IS NULL OR library=:library) AND (library IS NULL OR " + had + ") " \
+               "UNION ALL SELECT id, name FROM saved_filters WHERE user_id=:user AND (:library IS NULL OR library=:library) AND " + had + ")"
+        return cls._taken(db, here, name, key, values={"user": user_id, "library": library, "every": bool(runs(user) or user["all_libraries"])})
 
     @staticmethod
     def _taken(db, table, name, key, where="", values=()):
@@ -1422,7 +1447,7 @@ class Store:
             now = [tuple(r) for r in db.execute("SELECT position, comic_id, NULL FROM collection_comics WHERE collection_id=? "
                                                 "UNION ALL SELECT position, NULL, id FROM collection_gaps WHERE collection_id=? ORDER BY 1, 3", (key, key))]
             allowed, values = rule(user) if user else ("1", ())
-            here = [r[0] for r in db.execute(f"SELECT l.comic_id FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? AND {allowed}{'' if missing else ' AND c.missing=0'} ORDER BY l.position", (key, *values))]
+            here = [r[0] for r in db.execute(f"SELECT l.comic_id FROM collection_comics l JOIN comics c ON c.id=l.comic_id WHERE l.collection_id=? AND c.library=(SELECT library FROM collections WHERE id=l.collection_id) AND {allowed}{'' if missing else ' AND c.missing=0'} ORDER BY l.position", (key, *values))]
             there = set(here)
             wanted = dict.fromkeys([*(c for c in comic_ids if c in there), *here])
             after, last = {None: [], **{c: [] for c in wanted}}, None

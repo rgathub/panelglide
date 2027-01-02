@@ -127,3 +127,8 @@ test("offers are the largest publishers and genres, three of each", () => {
   expect(offers(some(9, { publisher: "Few" }))).toEqual([]);
   expect(offers([...list, ...some(13, { genres: ["Drama"] }), ...some(11, { genres: ["Sport"] })]).map((o) => o.value)).toEqual(["Marvel", "Romance", "DC", "Image", "Drama", "Crime"]);
 });
+
+test("a genre in other capitals is one offer", () => {
+  const some = (count: number, genre: string) => Array.from({ length: count }, (_, i) => comic(`${genre}${i}`, { genres: [genre] }));
+  expect(offers([...some(7, "Horror"), ...some(6, "horror")])).toEqual([{ kind: "genre", value: "Horror", count: 13 }]);
+});

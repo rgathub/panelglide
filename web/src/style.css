@@ -168,8 +168,8 @@ main:has(> .selecting) { display: flex; flex-direction: column; padding-bottom: 
 @media (hover: none) { .drop-row { min-height: 44px; } }
 @media (forced-colors: active) { .drop-row:focus, .drop-row[aria-expanded=true] { outline: 2px solid Highlight; outline-offset: -2px; } }
 /* What kind of collection to make, and the ones to make with one click */
-.making { order: 1; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 10px; }
-:is(.making, .offers) .button:has(small) { display: grid; gap: 2px; justify-content: start; justify-items: start; padding-block: 10px; text-align: left; } :is(.making, .offers) b { min-width: 0; max-width: 100%; overflow-wrap: anywhere; } :is(.making, .offers) small { color: var(--soft); }
+.kinds { order: 1; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 10px; }
+:is(.kinds, .offers) .button:has(small) { display: grid; gap: 2px; justify-content: start; justify-items: start; padding-block: 10px; text-align: left; } :is(.kinds, .offers) b { min-width: 0; max-width: 100%; overflow-wrap: anywhere; } :is(.kinds, .offers) small { color: var(--soft); }
 .notice:has(+ .offers) { padding-block: 40px; }
 .offers { padding: 12px var(--side) 40px; } .offers h2 { margin: 0 0 4px; font-size: 18px; } .offers p { margin: 0 0 14px; color: var(--soft); } .offers .problem { margin: 14px 0 0; }
 .offers > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 10px; max-width: 1000px; }

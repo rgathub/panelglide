@@ -1,6 +1,6 @@
 /** One's own columns of Calibre, and saved filters. */
 import { t } from "./i18n";
-import { compare, type Filter, filterComics, groupsOf, isFilter, ownOf, type Sort, sortComics, SORTS } from "./library";
+import { compare, type Filter, countNames, filterComics, groupsOf, isFilter, ownOf, type Sort, sortComics, SORTS } from "./library";
 import type { Comic, Own, SavedFilter } from "./types";
 
 type One = Own extends (infer T)[] | infer U ? T | U : never;
@@ -54,12 +54,11 @@ export type Offer = { kind: "publisher" | "genre"; value: string; count: number 
 const ENOUGH = 10, OFFERS = 6;
 /** Collections to make with one click: the largest publishers and genres, as many of each where there are. */
 export function offers(list: Comic[]): Offer[] {
-  const largest = (kind: Offer["kind"], of: (c: Comic) => string[]) => {
-    const counts = new Map<string, number>();
-    for (const c of list) if (!c.missing) for (const value of new Set(of(c))) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
-    return [...counts].filter(([, count]) => count >= ENOUGH).sort(([a, n], [b, m]) => m - n || compare(a, b)).map(([value, count]): Offer => ({ kind, value, count }));
-  };
-  const publishers = largest("publisher", (c) => [c.publisher]), genres = largest("genre", (c) => c.genres), half = OFFERS / 2;
+  const here = list.filter((c) => !c.missing), published = new Map<string, number>();
+  for (const { publisher } of here) if (publisher) published.set(publisher, (published.get(publisher) ?? 0) + 1);
+  const largest = (kind: Offer["kind"], counts: [string, number][]) =>
+    counts.filter(([value, count]) => value && count >= ENOUGH).sort(([a, n], [b, m]) => m - n || compare(a, b)).map(([value, count]): Offer => ({ kind, value, count }));
+  const publishers = largest("publisher", [...published]), genres = largest("genre", countNames(here, "genres")), half = OFFERS / 2;
   return [...publishers.slice(0, Math.max(half, OFFERS - genres.length)), ...genres.slice(0, Math.max(half, OFFERS - publishers.length))]
     .sort((a, b) => b.count - a.count || Number(a.kind === "genre") - Number(b.kind === "genre"));
 }

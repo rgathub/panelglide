@@ -199,6 +199,74 @@ def make_for(c, who, name, library, title):
     return key
 
 
+def test_one_that_shares_its_name_can_still_be_changed(two):
+    """The upgrade keeps two of one name. Only a new name has to be free."""
+    key = make(two, "Best", "Comics", "A1")
+    with two.store.db() as db:
+        db.execute("INSERT INTO saved_filters VALUES ('f', 'admin', ?, 'Best', 0, ?, 1)", (two.keys["Comics"], json.dumps(VIEW)))
+    assert two.put("/api/filters/f", json={"name": "Best", "home": True, "view": {**VIEW, "descending": True}}).status_code == 204
+    assert two.store.filters("admin")[0]["view"]["descending"] is True
+    assert two.put(f"/api/collections/{key}", json={"name": "Best"}).status_code == 204
+    make(two, "Other", "Comics")
+    assert two.put("/api/filters/f", json={"name": "Other"}).status_code == 409
+
+
+def test_a_renamed_folder_with_a_title_that_is_gone(two):
+    make(two, "Best", "Comics", "A1", "A2", "A3")
+    (two.root / "Comics/A3.cbz").unlink()
+    two.look()
+    shutil.move(two.root / "Comics", two.root / "New")
+    two.store.remove_library(two.keys["Comics"])
+    two.keys["New"] = two.store.name_library("New", folder="New")
+    two.look()
+    two.look()
+    assert listed(two) == {"Best": (two.keys["New"], ["A1", "A2"])}
+
+
+def test_a_folder_that_is_divided(two):
+    make(two, "Best", "Comics", "A1", "A2", "A3")
+    for name, titles in (("Marvel", ("A1", "A3")), ("DC", ("A2",))):
+        (two.root / name).mkdir()
+        for t in titles:
+            shutil.move(two.root / f"Comics/{t}.cbz", two.root / f"{name}/{t}.cbz")
+    two.store.remove_library(two.keys["Comics"])
+    for name in ("Marvel", "DC"):       # one is scanned before the other is there
+        two.keys[name] = two.store.name_library(name, folder=name)
+        two.look()
+        two.look()
+    found = listed(two)
+    assert found.pop("Best") == (two.keys["Marvel"], ["A1", "A3"])
+    assert list(found.values()) == [(two.keys["DC"], ["A2"])]
+
+
+def test_a_library_that_is_only_removed_for_a_while(two):
+    make(two, "Best", "Comics", "A1", "A2", "A3")
+    move(two, "A3", "Books")
+    two.store.remove_library(two.keys["Comics"])
+    two.look()
+    assert listed(two) == {}
+    two.store.name_library("Comics", folder="Comics")
+    assert listed(two) == {"Best": (two.keys["Comics"], ["A1", "A2"])}
+
+
+def test_the_order_keeps_the_place_of_one_that_is_elsewhere(two):
+    key = make(two, "Best", "Comics", "A1", "A2", "A3")
+    move(two, "A1", "Books")
+    i = ids(two)
+    assert two.put(f"/api/collections/{key}", json={"comics": [i["A3"], i["A2"]]}).status_code == 204
+    shutil.move(two.root / "Books/A1.cbz", two.root / "Comics/A1.cbz")
+    two.look()
+    two.look()
+    assert listed(two)["Best"][1] == ["A1", "A3", "A2"]
+
+
+def test_a_library_one_lost_blocks_no_name(two):
+    ann = person(two)
+    make_for(two, ann, "Hers", "Books", "B1")
+    two.store.save_user(ann.id, name="Ann", tag_access="all", all_libraries=False, libraries=[two.keys["Comics"]])
+    assert ann.post("/api/collections", json={"name": "Hers"}).status_code == 200
+
+
 # --- the upgrade ---
 
 def before(c, *collections):

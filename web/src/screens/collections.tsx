@@ -6,7 +6,7 @@ import { replace, to, useScroll } from "../route";
 import { listed } from "../opened";
 import { calledIn, withGaps } from "../lists";
 import { filled, type Offer, offers, sent } from "../finding";
-import { byName, called } from "../library";
+import { byName, called, filterComics } from "../library";
 import { useItsLibrary } from "../its";
 import { useComics, useMe, within } from "../me";
 import { readable } from "../picking";
@@ -24,12 +24,12 @@ function Making({ onName }: { onName: (name: string) => Promise<unknown> }) {
     <>
       <button type="button" class="button" ref={opener} aria-expanded={!!doing} onClick={() => setDoing(doing ? "" : "choose")}>{t("New collection")}</button>
       {doing === "choose" && (
-        <div class="making" role="group" aria-label={t("New collection")} ref={enter}>
+        <div class="kinds" role="group" aria-label={t("New collection")} ref={enter}>
           <button type="button" class="button" onClick={() => setDoing("name")}><b>{t("I choose the titles")}</b><small>{t("For a list in your own order")}</small></button>
           <a class="button" href="#/collections/new"><b>{t("It fills itself")}</b><small>{t("With a genre, a publisher or other filters")}</small></a>
         </div>
       )}
-      {doing === "name" && <div class="making" ref={enter}><NameForm label={t("Name")} button={t("Create")} onName={onName} /></div>}
+      {doing === "name" && <div class="kinds" ref={enter}><NameForm label={t("Name")} button={t("Create")} onName={onName} /></div>}
     </>
   );
 }
@@ -55,7 +55,7 @@ function Offers({ comics, library }: { comics: Comic[]; library: string }) {
       <p>{t("These fill themselves, also with titles that come later.")}</p>
       <div role="group" aria-label={t("Made with one click")}>
         {all.map((o) => (
-          <button key={`${o.kind} ${o.value}`} type="button" class="button" onClick={() => void make(o)}><b>{o.value}</b><small>{o.kind === "genre" ? t("Genre") : t("Publisher")}, {called(comics.filter((c) => (o.kind === "genre" ? c.genres.includes(o.value) : c.publisher === o.value)), o.count)}</small></button>
+          <button key={`${o.kind} ${o.value}`} type="button" class="button" onClick={() => void make(o)}><b>{o.value}</b><small>{o.kind === "genre" ? t("Genre") : t("Publisher")}, {called(filterComics(comics, [{ kind: o.kind, value: o.value }]), o.count)}</small></button>
         ))}
       </div>
       {problem && <p class="problem" role="alert">{problem}</p>}

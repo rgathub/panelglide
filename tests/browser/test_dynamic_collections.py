@@ -255,3 +255,31 @@ def test_another_version_kept_an_order(page, server):
     again_with(page, sort="title")
     page.goto(f"{server.url}/#/collections/{key}")
     shows(page, ["West 1"])
+
+
+def test_rules_that_were_changed_elsewhere(page, server):
+    horror(server, "West 1")
+    edit(server, "East 1", publisher="Image")
+    key = rules(server, "Scary", "genre:Horror")
+    page.goto(f"{server.url}/#/collections/{key}")
+    shows(page, ["West 1"])
+    server.store.save_filter("admin", key, name="Image", view={"filters": [{"kind": "publisher", "value": "Image"}], "sort": "title", "descending": True, "grouped": False})
+    page.get_by_role("link", name="Change rules").click()
+    expect(page.get_by_label("Name", exact=True)).to_have_value("Image")
+    expect(chips(page).get_by_role("listitem")).to_have_text(["Image×"])
+    button(page, "Save").click()
+    shows(page, ["East 1"])
+    assert server.store.filters("admin")[0]["view"]["descending"] is True
+
+
+def test_another_library_keeps_what_was_typed(page, server):
+    scan(server.store, server.folders, server.store.name_library("Manga", folder="manga"))
+    page.goto(server.url + "/#/collections/new")
+    page.reload()
+    page.get_by_label("Name", exact=True).fill("Typed")
+    page.get_by_role("checkbox", name="Show on Home").check()
+    page.get_by_role("combobox", name="Library").select_option("Manga")
+    show(page, "show:not started")
+    expect(page.get_by_role("status").filter(has_text="1 comic")).to_be_visible()
+    expect(page.get_by_label("Name", exact=True)).to_have_value("Typed")
+    expect(page.get_by_role("checkbox", name="Show on Home")).to_be_checked()

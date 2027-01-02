@@ -18,7 +18,7 @@ export function Rules({ id }: { id?: string }) {
   const { data, error, fresh } = useLoad<SavedFilter[]>(id ? "filters" : ""), one = data?.find((f) => f.id === id), here = useItsLibrary(one?.library);
   if (!id) return <Ruling />;
   if (!one && data && (fresh || error)) return <Notice title={t("There is no such collection")}><a class="button" href="#/collections">{t("All collections")}</a></Notice>;
-  if (!one || !here) return <Unready title={t("The collection did not load")} error={error} />;
+  if (!one || !fresh || !here) return <Unready title={t("The collection did not load")} error={error} />;
   return <Ruling one={one} />;
 }
 
@@ -32,7 +32,6 @@ function Ruling({ one }: { one?: SavedFilter }) {
   const [problem, setProblem] = useState(""), busy = useRef(false), name = useRef<HTMLInputElement>(null), home = useRef<HTMLInputElement>(null);
   const { comics } = useMemo(() => filled(data ?? [], sent(view), me.admin), [data, view, me.admin]);
   useScroll(!!data);
-  if (!data) return <Unready title={t("The library did not load")} error={error} />;
   const save = async () => {
     if (busy.current) return;
     busy.current = true;
@@ -60,10 +59,10 @@ function Ruling({ one }: { one?: SavedFilter }) {
           <button class="button main" disabled={!view.filters.length}>{one ? t("Save") : t("Create")}</button>
           <a class="button" href={one ? to("collections", one.id) : "#/collections"}>{t("Cancel")}</a>
         </form>
-        <Narrowing comics={data} tags={tags} admin={me.admin} view={view} onChange={({ seed: _, ...next }) => setView({ ...view, ...next })} />
+        <Narrowing comics={data ?? []} tags={tags} admin={me.admin} view={view} onChange={({ seed: _, ...next }) => setView({ ...view, ...next })} />
       </div>
       {problem && <p class="problem" role="alert">{problem}</p>}
-      {view.filters.length ? (
+      {!data ? <Unready title={t("The library did not load")} error={error} /> : view.filters.length ? (
         <>
           <div class="narrowed"><Chosen filters={view.filters} tags={tags} onFilters={(filters) => setView({ ...view, filters })} /><p role="status">{called(comics)}</p></div>
           {/* Only to look at: opening one would lose what is chosen here */}
