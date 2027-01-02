@@ -112,7 +112,8 @@ export function sortComics(list: Comic[], by: Sort, descending: boolean, seed = 
 }
 
 /** Capitals make no other genre or tag. By way of capitals, as "ß" and "SS" are the same to the server too. */
-const fold = (name: string) => name.toUpperCase().toLowerCase();
+/** So that names in other capitals are the same. */
+export const fold = (name: string) => name.toUpperCase().toLowerCase();
 
 /** The genres of these comics, or the tags of their files, and how many have each. Those that differ in capitals are one, spelled as most have it. */
 export function countNames(list: Comic[], of: "genres" | "labels"): [string, number][] {

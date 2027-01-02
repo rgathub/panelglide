@@ -83,21 +83,28 @@ def test_the_library_keeps_its_own_filters(page, server):
 def test_an_offer(page, server, width):
     page.set_viewport_size({"width": width, "height": 800})
     horror(server, "Plain")
-    with server.store.db() as db:       # nine more, whose files nobody asks for
+    edit(server, "Plain", genres=["Horror", "Crime"])
+    with server.store.db() as db:       # ten more, whose files nobody asks for
         names = ", ".join(r["name"] for r in db.execute("PRAGMA table_info(comics)") if r["name"] not in ("id", "path", "title"))
-        for i in range(9):
+        for i in range(10):
             db.execute(f"INSERT INTO comics (id, path, title, {names}) SELECT 'night{i}', 'Night {i}.cbz', 'Night {i}', {names} FROM comics WHERE title='Plain'")
-            db.execute(f"INSERT INTO comic_tags (comic_id, tag) VALUES ('night{i}', 'Horror')")
+            db.executemany("INSERT INTO comic_tags (comic_id, tag) VALUES (?,?)", [(f"night{i}", g) for g in ("Horror", "Crime")[:1 if i == 9 else 2]])
     page.goto(server.url + "/#/collections")
     offers = page.get_by_role("group", name="Made with one click")
-    expect(offers.get_by_role("button")).to_have_count(1)
-    expect(offers.get_by_role("button")).to_contain_text("10 comics")
+    expect(offers.get_by_role("button")).to_have_text(["HorrorGenre, 11 comics", "CrimeGenre, 10 comics"])
     fits(page, width)
-    offers.get_by_role("button").dblclick()
-    expect(page.get_by_role("heading", name="Horror, 10 comics")).to_be_visible()
+    offers.get_by_role("button").first.dblclick()
+    expect(page.get_by_role("heading", name="Horror, 11 comics")).to_be_visible()
     assert [f["name"] for f in server.store.filters("admin")] == ["Horror"]
     page.goto(server.url + "/#/collections")
     expect(page.get_by_text("Fills itself")).to_be_visible()
+    expect(offers.get_by_role("button")).to_have_text(["CrimeGenre, 10 comics"])        # the others stay, below
+    assert offers.bounding_box()["y"] > page.locator(".stand").bounding_box()["y"]
+    fits(page, width)
+    offers.get_by_role("button").click()
+    expect(page.get_by_role("heading", name="Crime, 10 comics")).to_be_visible()
+    page.goto(server.url + "/#/collections")
+    expect(page.get_by_text("Fills itself")).to_have_count(2)
     expect(offers).to_have_count(0)
     quiet(page, "422")
 

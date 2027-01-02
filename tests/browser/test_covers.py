@@ -69,6 +69,22 @@ def test_the_menu_marks_and_forgets(page, server):
     assert not finished(server, "Plain")
 
 
+def test_the_menu_leads_to_the_page_of_the_title(page, server):
+    """A cover in Continue reading opens the reader, so there is no other way from there."""
+    key = row(server, "West 1")["id"]
+    server.store.save_place("admin", key, 1, 0)
+    page.reload()
+    point(shelf(page, "Continue reading").locator(".holder"))
+    button(page, "More for West 1").click()
+    menu(page).get_by_role("link", name="Go to its page").click()
+    expect(page.get_by_role("heading", name="West 1")).to_be_visible()
+    assert page.url.endswith(f"/#/comic/{key}")
+    expect(menu(page)).to_have_count(0)
+    assert not page.evaluate("document.body.classList.contains('windowed')")
+    page.go_back()
+    expect(shelf(page, "Continue reading")).to_be_visible()
+
+
 def test_the_menu_starts_again_collects_tags_and_matches(page, server):
     key = row(server, "West 1")["id"]
     server.store.save_place("admin", key, 1, 0)

@@ -126,6 +126,7 @@ function Menu({ title, comics, reload, onClose, onSelect, children }: MenuProps)
     <MenuWindow title={title} onClose={onClose}>
         {touch && readable(c) && <a class="button" href={to("read", c.id)}>{c.finished ? t("Read again") : c.place ? t("Continue reading") : t("Read")}</a>}
         {readable(c) && !!c.place && !c.finished && <a class="button" href={to("read", c.id, "start")}>{t("Read from beginning")}</a>}
+        <a class="button" href={to("comic", c.id)}>{t("Go to its page")}</a>
         {touch && me.edit && <button type="button" class="button" onClick={() => openEdit(c.id)}>{t("Edit details")}</button>}
         {touch && <button type="button" class="button" onClick={onSelect}>{t("Select")}</button>}
         <Marks comics={[c]} reload={reload} onDone={onClose} />

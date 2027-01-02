@@ -1,6 +1,6 @@
 /** One's own columns of Calibre, and saved filters. */
 import { t } from "./i18n";
-import { compare, type Filter, countNames, filterComics, groupsOf, isFilter, ownOf, type Sort, sortComics, SORTS } from "./library";
+import { compare, type Filter, countNames, filterComics, fold, groupsOf, isFilter, ownOf, sameFilter, type Sort, sortComics, SORTS } from "./library";
 import type { Comic, Own, SavedFilter } from "./types";
 
 type One = Own extends (infer T)[] | infer U ? T | U : never;
@@ -52,12 +52,17 @@ export const shelfOf = (list: Comic[], view: SavedFilter["view"], admin: boolean
 
 export type Offer = { kind: "publisher" | "genre"; value: string; count: number };
 const ENOUGH = 10, OFFERS = 6;
-/** Collections to make with one click: the largest publishers and genres, as many of each where there are. */
-export function offers(list: Comic[]): Offer[] {
+/** What its collection is called. */
+export const nameOf = (value: string) => value.slice(0, 100);
+/** Collections to make with one click: the largest publishers and genres, as many of each where there are.
+ * Not what there is already, by the rules of those that fill themselves and the names of all. */
+export function offers(list: Comic[], rules: SavedFilter["view"][] = [], names: string[] = []): Offer[] {
   const here = list.filter((c) => !c.missing), published = new Map<string, number>();
   for (const { publisher } of here) if (publisher) published.set(publisher, (published.get(publisher) ?? 0) + 1);
+  const alone = rules.filter((r) => r.filters.length === 1).map((r) => r.filters[0] as Filter), taken = new Set(names.map(fold));
+  const fresh = (kind: Offer["kind"], value: string) => !taken.has(fold(nameOf(value))) && !alone.some((f) => sameFilter(f, { kind, value }));
   const largest = (kind: Offer["kind"], counts: [string, number][]) =>
-    counts.filter(([value, count]) => value && count >= ENOUGH).sort(([a, n], [b, m]) => m - n || compare(a, b)).map(([value, count]): Offer => ({ kind, value, count }));
+    counts.filter(([value, count]) => value && count >= ENOUGH && fresh(kind, value)).sort(([a, n], [b, m]) => m - n || compare(a, b)).map(([value, count]): Offer => ({ kind, value, count }));
   const publishers = largest("publisher", [...published]), genres = largest("genre", countNames(here, "genres")), half = OFFERS / 2;
   return [...publishers.slice(0, Math.max(half, OFFERS - genres.length)), ...genres.slice(0, Math.max(half, OFFERS - publishers.length))]
     .sort((a, b) => b.count - a.count || Number(a.kind === "genre") - Number(b.kind === "genre"));

@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+Added:
+
+- More on a cover has Go to its page, which leads to the page of the title, also from Continue reading, where the cover opens the reader.
+
+Changed:
+
+- The Collections page always offers more collections at its end, made with one click, and not only until there is one. What you have already is left out, and the next largest genre or publisher comes in its place.
+
 ## [2.3.0] - 2027-01-02
 
 The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v46.db` in `/data`.
