@@ -66,6 +66,7 @@ def test_of_a_book(page, books):
     books.store.bookmark("admin", books.key, 0, 0, "")
     page.goto(f"{books.url}/#/comic/{books.key}")       # for its library
     expect(page.get_by_role("heading", name="A novel")).to_be_visible()
+    expect(page.get_by_role("combobox", name="Library").locator("option:checked")).to_have_text("Uploads")     # a moment later
     asked = busy(page, books.key, 3)
     page.goto(f"{books.url}/#/bookmarks")
     picture = page.locator(".marks .piece img")
