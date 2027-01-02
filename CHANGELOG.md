@@ -2,10 +2,22 @@
 
 ## [Unreleased]
 
+The first start changes the database, and keeps a copy of it as it was: `panelglide-before-v46.db` in `/data`.
+
 Added:
 
+- Collections that fill themselves with what fits their filters, such as all romance novels or all comics of a publisher, also with titles that come later. Make one on the Collections page, where some are offered with one click, or with Save as collection in the library. Reading goes on from one title to the next in them.
 - The buttons on covers (Read, Edit details, More and the tick to select) are in every view now: also on series, authors and collections, on the series of an author, in the library with Group series, and in More like this. On a cover that stands for several titles they are for all of them, and Read goes on with the next one.
 - Check-up lists pages that could not be read, by title and with their names, and magazines whose columns could not be found. Those of titles that were done before are collected after the first scan.
+
+Changed:
+
+- Saved filters are collections now, with their names, and are changed and deleted on their own pages. Old addresses lead there.
+- Each collection has titles of one library, and the Collections page shows those of the library that is chosen. A collection with titles of several libraries becomes one for each, in the same order, with the name of the library behind its name. In the [API](API.md), a collection has the field `library`, and putting in a comic of another library is refused with 409.
+
+Fixed:
+
+- A filter that was saved with a genre still finds its titles after an admin gives that genre another name.
 
 ## [2.2.2] - 2027-01-01
 

@@ -129,8 +129,10 @@ all of them, and the scan notes what it found beneath it, so that a correction c
 
 What only `metadata.opf` can say (the date, how authors sort, one's own columns of Calibre, numbers at other sites) stays when that
 file is deleted, until the comic itself is another file. `store.library` leaves out one's own columns for everyone but the admin,
-except those the admin opened, and for the admin too those that nobody sees, unless details are taken along (`whole`). Saved filters are kept on the server, but what they show is worked out in the browser, by `library.ts`, so
-there is one set of rules.
+except those the admin opened, and for the admin too those that nobody sees, unless details are taken along (`whole`). Collections that fill themselves are kept on the server, as `saved_filters`, but what they show is worked out in the browser, by `finding.ts` and
+`library.ts`, so there is one set of rules. The library and their pages share the controls in `screens/narrowing.tsx`.
+
+Every collection is of one library. One made by hand without one gets that of its first title, and `store.collect` refuses titles of others.
 
 Settings that go with the account (`travel.ts`, `own_settings`) are kept on each device too, so that the app opens in the right look, also without a
 connection. A device also remembers what the account had when it last heard, and sends only what was changed since. The server puts that into what it

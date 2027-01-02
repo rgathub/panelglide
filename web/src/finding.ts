@@ -43,6 +43,9 @@ export function filled(list: Comic[], view: SavedFilter["view"], admin: boolean,
 /** For a random order that stays for the day. */
 export const seedOf = (day = new Date()) => day.getFullYear() * 366 + day.getMonth() * 31 + day.getDate();
 
+/** What is shown, as the server keeps it. */
+export const sent = ({ filters, sort, descending, group }: Shown): SavedFilter["view"] => ({ filters, sort, descending, grouped: group });
+
 const FEW = 20;
 /** The titles for its shelf on Home. */
 export const shelfOf = (list: Comic[], view: SavedFilter["view"], admin: boolean, today?: Date) => filled(list, view, admin, today).comics.slice(0, FEW);

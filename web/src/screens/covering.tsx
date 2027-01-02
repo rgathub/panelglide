@@ -18,6 +18,7 @@ import { LookUpThem } from "./lookup";
 import { AgePicker, KindsPicker, TagPicker } from "./tags";
 import { DeleteThem } from "./trash";
 
+const onlyLibrary = (all: Comic[]) => (all.every((c) => c.library === all[0]!.library) ? all[0]?.library ?? "" : null);
 const begun = (c: Comic) => !!(c.place || c.finished);
 
 /** Marks each, and says what went wrong with any. Goes on after one that failed. */
@@ -114,7 +115,7 @@ function Menu({ title, comics, reload, onClose, onSelect, children }: MenuProps)
         {touch && <button type="button" class="button" onClick={onSelect}>{t("Select")}</button>}
         <Marks comics={comics.filter((c) => !c.missing)} reload={reload} all={onClose} />
         <StarPicker comics={comics} onChange={reload} />
-        <Collect comics={ids} onChange={reload} />
+        <Collect comics={ids} library={onlyLibrary(comics)} onChange={reload} />
         {me.admin && <TagPicker comics={comics} onChange={reload} />}
         {me.admin && <AgePicker comics={comics} onChange={reload} />}
       </MenuWindow>
@@ -131,7 +132,7 @@ function Menu({ title, comics, reload, onClose, onSelect, children }: MenuProps)
         {children}
         <StarPicker comics={[c]} onChange={reload} />
         {me.edit && <button type="button" class="button" onClick={() => openEdit(c.id, undefined, "match")}>{t("Match")}</button>}
-        <Collect comics={[c.id]} onChange={reload} />
+        <Collect comics={[c.id]} library={c.library} onChange={reload} />
         {me.admin && <TagPicker comics={[c]} onChange={reload} />}
         {me.admin && <AgePicker comics={[c]} onChange={reload} />}
     </MenuWindow>
@@ -206,7 +207,7 @@ export function Covering({ comics, reload, children, extra, note }: Around) {
           {me.admin && <AgePicker comics={chosen} onChange={reload} />}
           {me.admin && <KindsPicker comics={chosen} onChange={reload} />}
           <StarPicker comics={chosen} onChange={reload} />
-          <Collect comics={chosen.map((c) => c.id)} onChange={reload} />
+          <Collect comics={chosen.map((c) => c.id)} library={onlyLibrary(chosen)} onChange={reload} />
           <Marks comics={chosen} reload={reload} />
           {me.admin && <DeleteThem comics={chosen} onChange={reload} />}
           <button type="button" class="button" ref={done} onClick={() => select(false)}>{t("Done")}</button>

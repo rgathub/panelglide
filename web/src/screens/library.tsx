@@ -1,25 +1,16 @@
 import { t } from "../i18n";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { listed } from "../opened";
-import { api, useLoad } from "../api";
-import { Asking, Card, Empty, focusTitle, Notice, Stack, Unready } from "../cards";
-import { called, filterComics, type Filter, type Group, groupSeries, groupsOf, LACKS, sameFilter, search, SHOWS, sortComics } from "../library";
+import { api } from "../api";
+import { Asking, Empty, Notice, Unready } from "../cards";
+import { called, filterComics, type Filter, groupsOf, LACKS, search, SHOWS, sortComics } from "../library";
 import { useComics, useMe } from "../me";
-import { useMore } from "../more";
-import { to, useScroll } from "../route";
+import { replace, to, useScroll } from "../route";
 import { SelectButton } from "../picking";
 import { COVER_SIZES, remember, settings, sizeCovers } from "../settings";
-import type { Comic, SavedFilter, Tag } from "../types";
 import { Covering, MenuWindow } from "./covering";
-import { FilterMenu, nameOf, SortMenu } from "./filtering";
-import { closeFilter, openFilter, OpenSaved, Saving } from "./saving";
-
-/** For the admin, who has tags. */
-function useTags() {
-  const { me } = useMe();
-  const { data } = useLoad<Tag[]>(me.admin ? "tags" : "");
-  return me.admin ? data ?? [] : [];
-}
+import { Chosen, Listing, Narrowing, useTags } from "./narrowing";
+import { SaveAs } from "./saving";
 
 /** From an address, if it is one. */
 const asked = (kind: string, value: string) =>
@@ -27,12 +18,13 @@ const asked = (kind: string, value: string) =>
 
 /** `kind` and `value` come from the address: a search, or the comics of one author or genre. */
 export function Library({ kind, value }: { kind: string; value: string }) {
-  return kind === "saved" ? <OpenSaved id={value} /> : <Listed kind={kind} value={value} />;
+  // Where filters were saved before they were collections
+  useEffect(() => { if (kind === "saved") replace(to("collections", value)); }, [kind, value]);
+  return kind === "saved" ? null : <Listed kind={kind} value={value} />;
 }
 
 function Listed({ kind, value }: { kind: string; value: string }) {
-  const { data, error, reload } = useComics(), { me, library } = useMe(), tags = useTags(), { data: allSaved = [], reload: resaved } = useLoad<SavedFilter[]>("filters");
-  const saved = allSaved.filter((f) => f.library === library);
+  const { data, error, reload } = useComics(), { me, library } = useMe(), tags = useTags();
   const [{ sort, descending, group, seed, covers, filters: kept }, redraw] = useState(settings);
   const filters = useMemo(() => {
     const one = asked(kind, value), wanted = !kind ? kept : one ? [one] : [];
@@ -47,23 +39,15 @@ function Listed({ kind, value }: { kind: string; value: string }) {
     return sortComics(found, sort, descending, seed);
   }, [data, kind, value, filters, sort, descending, seed]);
   const [fault, setFault] = useState("");
-  const whole = useMemo(() => (group ? new Map(groupSeries(data ?? []).map((g) => [g.key, g.comics])) : null), [data, group]);       // also what is filtered out
   const groups = useMemo(() => (group ? groupsOf(shown, sort, descending) : null), [group, shown, sort, descending]);
   const inOrder = useMemo(() => (groups ? groups.flatMap((g) => g.comics) : shown), [groups, shown]);
-  const { some, end } = useMore<Comic | Group>(groups ?? shown, `${library} ${group} ${sort} ${descending} ${seed} ${JSON.stringify(filters)}`);
   if (!data) return <Unready title={t("The library did not load")} error={error} />;
   if (!data.length) return <Empty />;
   const setFilters = (next: Filter[]) => {
-    if (!next.length || kind) closeFilter();
     change({ filters: next });
     if (kind) location.hash = "#/library";
   };
-  const openSaved = (one: SavedFilter) => {
-    openFilter(one);
-    redraw(settings);
-    if (kind) location.hash = "#/library";
-  };
-  const starred = sort === "rating" || filters.some((f) => f.kind === "stars");
+  const view = { filters, sort, descending, group };
   const missing = me.admin && filters.some((f) => f.kind === "show" && f.value === "missing") ? shown : [];
   const series = groups?.filter((g) => g.key).length ?? 0;
   const counted = kind === "search" ? t("{{shown}} for “{{value}}”", { shown: shown.length, value })
@@ -92,13 +76,7 @@ function Listed({ kind, value }: { kind: string; value: string }) {
         {kind === "search" && <a class="button" href="#/library">{t("Clear search")}</a>}
         {(me.upload || me.admin) && <a class="button by-title" href="#/upload">{t("Upload")}</a>}
         <SelectButton />
-        <button type="button" class="button" aria-label={t("Group series")} aria-pressed={group} onClick={() => change({ group: !group })}><span class="roomy">{t("Group series")}</span><span class="tight">{t("Group")}</span></button>
-        <FilterMenu comics={data} tags={tags} admin={me.admin} saved={saved} filters={filters} onFilters={setFilters} onSaved={openSaved} />
-        <span class="sorting">
-        <SortMenu sort={sort} descending={descending} onChange={change} />
-        {sort === "random" ? <button type="button" class="button" onClick={() => change({ seed: Date.now() % 2 ** 31 })}>{t("Shuffle")}</button> : <button type="button" class="button icon" aria-label={descending ? t("Sorted high to low") : t("Sorted low to high")}
-          title={t("Reverse the order")} onClick={() => change({ descending: !descending })}>{descending ? "↓" : "↑"}</button>}
-        </span>
+        <Narrowing comics={data} tags={tags} admin={me.admin} view={view} shuffles onChange={({ filters: next, ...rest }) => { if (next) setFilters(next); else change(rest); }} />
         <button type="button" class="button icon to-file" aria-label={me.admin ? t("Export") : t("Export list")} title={me.admin ? t("Export") : t("Save this list for a spreadsheet")} onClick={me.admin ? () => setAsking(true) : exportList}>⤓</button>
         {asking && (
           <MenuWindow title={t("Export")} label={t("Export")} onClose={() => setAsking(false)}>
@@ -126,25 +104,13 @@ function Listed({ kind, value }: { kind: string; value: string }) {
       {fault && <p class="problem" role="alert">{t("The list was not saved: {{fault}}", { fault })}</p>}
       {!!filters.length && (
         <div class="narrowed">
-        <ul class="filters" aria-label={t("Filters")}>
-          {filters.map((f) => {
-            const name = nameOf(f, tags);
-            return <li key={`${f.kind} ${f.value}`}>{name}<button type="button" aria-label={t("Remove filter {{name}}", { name })} onClick={() => { setFilters(filters.filter((other) => !sameFilter(other, f))); focusTitle(); }}>×</button></li>;
-          })}
-          {filters.length > 1 && <li class="all"><button type="button" onClick={() => { setFilters([]); focusTitle(); }}>{t("Clear all")}</button></li>}
-        </ul>
-        {kind !== "search" && <Saving all={saved} view={{ filters, sort, descending, group }} linked={!!kind} onChange={resaved} />}
+          <Chosen filters={filters} tags={tags} onFilters={setFilters} />
+          {kind !== "search" && <SaveAs view={view} />}
         </div>
       )}
       {!shown.length ? <Notice title={t("Nothing matches")}><button class="button" onClick={() => setFilters([])}>{t("Show all")}</button></Notice> : (
-        <div class={group ? "grid grouped" : "grid"}>
-          {some.map((one) => ("comics" in one ? one : { key: "", name: one.title, comics: [one] })).map(({ key, name, comics }) => {
-            if (!key) return <Card key={comics[0]!.id} comic={comics[0]!} text stars={starred} />;
-            return <Stack key={key} name={name} href={to("series", key)} comics={comics} volumes={whole!.get(key)} />;
-          })}
-        </div>
+        <Listing comics={inOrder} all={data} view={view} of={`${library} ${group} ${sort} ${descending} ${seed} ${JSON.stringify(filters)}`} />
       )}
-      {end}
     </Covering>
   );
 }

@@ -146,6 +146,7 @@ main:has(> .selecting) { display: flex; flex-direction: column; padding-bottom: 
 .columns li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; } .columns li > span { flex: 1 1 200px; overflow-wrap: anywhere; }
 .columns li > label { display: flex; align-items: center; gap: 10px; } .columns label .field { width: auto; } .columns .ignored > span { color: var(--soft); }
 .filters .all { padding: 0; border: 0; } .filters .all button { padding: 0 12px; font-size: inherit; }
+.told-only li { min-height: 40px; padding-right: 12px; } .narrowed > p { margin: 0; color: var(--soft); }
 .naming { flex: 1 1 100%; } .naming .field { flex: 1 1 200px; max-width: 420px; }
 /* The menus of filters and orders. What a row leads to is beside it, or in its place on a narrow screen */
 .drop { position: relative; min-width: 0; } .bar:has(.drop-panel) { z-index: 6; }
@@ -166,6 +167,11 @@ main:has(> .selecting) { display: flex; flex-direction: column; padding-bottom: 
 .drop-panel .years { flex-wrap: nowrap; gap: 6px; padding: 4px 8px 8px; } .drop-panel .years .field { flex: 1 1 0; width: 0; min-height: 40px; padding: 6px 8px; } .drop-panel .years .button.main { flex: none; min-height: 40px; padding: 6px 12px; }
 @media (hover: none) { .drop-row { min-height: 44px; } }
 @media (forced-colors: active) { .drop-row:focus, .drop-row[aria-expanded=true] { outline: 2px solid Highlight; outline-offset: -2px; } }
+/* What kind of collection to make, and the ones to make with one click */
+.making { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 10px; }
+:is(.making, .offers) .button:has(small) { display: grid; gap: 2px; justify-items: start; padding-block: 10px; text-align: left; } :is(.making, .offers) b { min-width: 0; max-width: 100%; overflow-wrap: anywhere; } :is(.making, .offers) small { color: var(--soft); }
+.offers { padding: 12px var(--side) 40px; } .offers h2 { margin: 0 0 4px; font-size: 18px; } .offers p { margin: 0 0 14px; color: var(--soft); } .offers .problem { margin: 14px 0 0; }
+.offers > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 10px; max-width: 1000px; }
 .bar ~ .problem { padding: 12px var(--side) 0; }
 .grid { display: grid; align-items: end; grid-template-columns: repeat(auto-fill, var(--cover)); gap: 24px 20px; padding: 20px var(--side); }
 .grid .card, .fan-card { content-visibility: auto; contain-intrinsic-size: auto var(--cover) auto calc(var(--cover) * 1.5 + 50px); }
