@@ -1,6 +1,6 @@
 /** One's own columns of Calibre, and saved filters. */
 import { t } from "./i18n";
-import { compare, type Filter, filterComics, isFilter, ownOf, type Sort, sortComics, SORTS } from "./library";
+import { compare, type Filter, filterComics, groupsOf, isFilter, ownOf, type Sort, sortComics, SORTS } from "./library";
 import type { Comic, Own, SavedFilter } from "./types";
 
 type One = Own extends (infer T)[] | infer U ? T | U : never;
@@ -31,10 +31,32 @@ export type Shown = { filters: Filter[]; sort: Sort; descending: boolean; group:
 export const viewOf = ({ filters, sort, descending, grouped }: SavedFilter["view"]): Shown =>
   ({ filters: filters.filter(isFilter), sort: sort in SORTS ? sort as Sort : "title", descending, group: grouped });
 
+/** What a collection with these rules has now, in the order on the screen. A random one is another each day.
+ * With a rule that cannot be used here it has nothing: without that rule it would show too much. */
+export function filled(list: Comic[], view: SavedFilter["view"], admin: boolean, today = new Date()): { comics: Comic[]; usable: boolean } {
+  const { filters, sort, descending, group } = viewOf(view);
+  if (!filters.length || filters.length < view.filters.length || !admin && filters.some((f) => f.kind === "tag")) return { comics: [], usable: false };
+  const gone = filters.some((f) => f.kind === "show" && f.value === "missing");
+  const comics = sortComics(filterComics(gone ? list : list.filter((c) => !c.missing), filters), sort, descending, seedOf(today));
+  return { comics: group ? groupsOf(comics, sort, descending).flatMap((g) => g.comics) : comics, usable: true };
+}
+/** For a random order that stays for the day. */
+export const seedOf = (day = new Date()) => day.getFullYear() * 366 + day.getMonth() * 31 + day.getDate();
+
 const FEW = 20;
-/** The titles for its shelf on Home. In a random order they are others each day. */
-export function shelfOf(list: Comic[], view: SavedFilter["view"], admin: boolean, today = new Date()): Comic[] {
-  const { filters, sort, descending } = viewOf(view);
-  const found = filterComics(list.filter((c) => !c.missing), admin ? filters : filters.filter((f) => f.kind !== "tag"));
-  return sortComics(found, sort, descending, today.getFullYear() * 366 + today.getMonth() * 31 + today.getDate()).slice(0, FEW);
+/** The titles for its shelf on Home. */
+export const shelfOf = (list: Comic[], view: SavedFilter["view"], admin: boolean, today?: Date) => filled(list, view, admin, today).comics.slice(0, FEW);
+
+export type Offer = { kind: "publisher" | "genre"; value: string; count: number };
+const ENOUGH = 10, OFFERS = 6;
+/** Collections to make with one click: the largest publishers and genres, as many of each where there are. */
+export function offers(list: Comic[]): Offer[] {
+  const largest = (kind: Offer["kind"], of: (c: Comic) => string[]) => {
+    const counts = new Map<string, number>();
+    for (const c of list) if (!c.missing) for (const value of new Set(of(c))) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+    return [...counts].filter(([, count]) => count >= ENOUGH).sort(([a, n], [b, m]) => m - n || compare(a, b)).map(([value, count]): Offer => ({ kind, value, count }));
+  };
+  const publishers = largest("publisher", (c) => [c.publisher]), genres = largest("genre", (c) => c.genres), half = OFFERS / 2;
+  return [...publishers.slice(0, Math.max(half, OFFERS - genres.length)), ...genres.slice(0, Math.max(half, OFFERS - publishers.length))]
+    .sort((a, b) => b.count - a.count || Number(a.kind === "genre") - Number(b.kind === "genre"));
 }
